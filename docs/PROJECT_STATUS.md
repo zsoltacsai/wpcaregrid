@@ -4,7 +4,7 @@
 
 - **Base:** 1.0.18 merged in PR #479 (`5ec8c60`). The earlier 1.0.18 post run hard-rejected the Nginx profile; later profiles did not run. The bounded diagnostic and static source review identified a same-window calibration matcher priority hazard.
 - **Change:** side-by-side 1.0.19 prefers the exact child-maps `open` record before the generic `ptrace` fallback and adds a 12 ms gap between measured probe calls (audit windows use ±5 ms). The verifier requirements are unchanged. AppArmor policy, service/runtime files, fixtures, 1.0.18 package and evidence are untouched.
-- **Validation:** regression tests cover overlapping maps/ptrace records, preserving the ptrace record for the next check, and insertion of the call gap. Package and runner hashes are regenerated and targeted local suites pass; exact-head CI and independent review remain pending.
+- **Validation:** regression tests cover overlapping maps/ptrace records, preserving the ptrace record for the next check, and insertion of the call gap. Package and runner hashes are regenerated and targeted local suites pass. DeepSeek's first exact-head review found no blockers and identified a stale README tree hash; that documentation correction and explicit trailing-gap coverage are in this follow-up. New-head CI and independent re-review are pending.
 - **Host status:** source-only. No new host/evidence read, probe, acceptance, verifier, cleanup or policy change. Gate 2 remains **HOLD**; 1.0.19 needs exact-head CI and independent review before any separately authorized live run.
 
 See [Gate 2 audit-correlation 1.0.19](PHP_FPM_CONFINEMENT_AUDIT_CORRELATION_1_0_19.md).

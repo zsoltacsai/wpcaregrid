@@ -96,7 +96,7 @@ Each transient probe unit has a random name, `TimeoutStartSec=10s`,
 seconds. A wait timeout is
 HOLD: the runner does not read, remove, or retry the output files. The service
 manager's runtime/stop bounds limit the unit lifetime and `--collect` collects
-it after it exits. The v4 runner retains one fixed rule in the generated,
+it after it exits. The 1.0.19 runner retains one fixed rule in the generated,
 run-scoped probe profile only: `owner @{PROC}/@{pid}/stat r,`. The probe reads
 `/proc/self/stat` to bind its own process start time into the JSON accepted by
 the pinned verifier. AppArmor resolves that self path through the numeric PID
@@ -111,7 +111,7 @@ remains HOLD and requires its own reviewed change.
 ## Inputs
 
 * `--package-dir`: the independently staged, root-owned 1.0.19 package whose
-  package tree is `c7af9368f04b2d37b4212207bd98bbcae016a691`.
+  package tree is `a442060f1441d6808c851a18cff2c76aeaadb58b`.
 * `--evidence-envelope`: an existing root:root mode-0700 directory. The
   runner creates a unique 0700 evidence subdirectory and writes raw evidence
   there only.

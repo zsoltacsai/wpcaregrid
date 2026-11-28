@@ -173,14 +173,18 @@ class Gate219VerifierTests(unittest.TestCase):
                                           "calibration:child-process_vm_readv", "calibration", {}, {})
         self.assertEqual(vm_hit, 0)
 
-    def test_probe_timed_calls_insert_audit_window_gap(self):
+    def test_probe_timed_calls_insert_gap_after_each_call_including_last(self):
         probe = load(ACCEPTANCE / "probe.py", "wpcg_probe_1019_test")
         results = []
         with mock.patch.object(probe.time, "sleep") as sleep:
             probe.timed(results, "gap-check", "control", "target", lambda: 0)
+            probe.timed(results, "gap-check-2", "control", "target", lambda: 0)
         self.assertGreater(probe.AUDIT_WINDOW_GAP_NS, 2 * verifier.EPS_NS)
-        sleep.assert_called_once_with(probe.AUDIT_WINDOW_GAP_NS / 1_000_000_000)
-        self.assertEqual(results[0]["errno"], 0)
+        self.assertEqual(sleep.call_args_list, [
+            mock.call(probe.AUDIT_WINDOW_GAP_NS / 1_000_000_000),
+            mock.call(probe.AUDIT_WINDOW_GAP_NS / 1_000_000_000),
+        ])
+        self.assertEqual([item["errno"] for item in results], [0, 0])
 
     def test_directory_audit_name_accepts_only_exact_slash_variants(self):
         checks, _ = verifier.expected_checks(MATRIX, "wpcaregrid-nginx", {"production": [2101]}, "post")

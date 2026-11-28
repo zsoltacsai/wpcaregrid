@@ -229,7 +229,8 @@ def timed(results: list, ident: str, kind: str, target: str, call, *, pid: int |
     entry.update(extra or {})
     results.append(entry)
     # Audit windows are expanded by EPS_NS on both sides. Leave a fixed gap
-    # between calls so adjacent kernel records cannot bind to the wrong check.
+    # after every measured call, including the last, to keep untimed fd0/SCM
+    # work outside the measured-record stream as well as separating calls.
     time.sleep(AUDIT_WINDOW_GAP_NS / 1_000_000_000)
 
 
