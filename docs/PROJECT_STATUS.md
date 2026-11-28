@@ -1,5 +1,14 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-11-28 (Gate 2 audit-window isolation, package 1.0.19 — source only)
+
+- **Base:** 1.0.18 merged in PR #479 (`5ec8c60`). The earlier 1.0.18 post run hard-rejected the Nginx profile; later profiles did not run. The bounded diagnostic and static source review identified a same-window calibration matcher priority hazard.
+- **Change:** side-by-side 1.0.19 prefers the exact child-maps `open` record before the generic `ptrace` fallback and adds a 12 ms gap between measured probe calls (audit windows use ±5 ms). The verifier requirements are unchanged. AppArmor policy, service/runtime files, fixtures, 1.0.18 package and evidence are untouched.
+- **Validation:** regression tests cover overlapping maps/ptrace records, preserving the ptrace record for the next check, and insertion of the call gap. Package and runner hashes are regenerated and targeted local suites pass; exact-head CI and independent review remain pending.
+- **Host status:** source-only. No new host/evidence read, probe, acceptance, verifier, cleanup or policy change. Gate 2 remains **HOLD**; 1.0.19 needs exact-head CI and independent review before any separately authorized live run.
+
+See [Gate 2 audit-correlation 1.0.19](PHP_FPM_CONFINEMENT_AUDIT_CORRELATION_1_0_19.md).
+
 ## Update — 2026-11-28 (Gate 2 fast-track 1.0.18 — source only, review/CI pending)
 
 - **Source commit:** `b6f7722c4589f712611b7b16052b245324bd7dda` on `codex/gate2-fast-verifier-finalization`, based on protected primary `cb3c4c380eca90093eeffaa09fac73a920543999`. Draft PR #478 is open; this status note is a docs-only follow-up to the code commit.
