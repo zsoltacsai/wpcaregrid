@@ -619,6 +619,7 @@ _TRACEBACK_PARSE_SUBSTAGES = {
 }
 
 _VERIFIER_REASON_PATTERNS = (
+    ("wrong schema/mode/profile/label/matrix hash", "RUN_IDENTITY_FAILURE"),
     ("no AppArmor DENIED record binds to this call", "AUDIT_BINDING_MISSING"),
     ("no AppArmor DENIED record for this exact stage", "SCM_AUDIT_BINDING_MISSING"),
     ("confined access not refused", "CONFINED_ACCESS_NOT_REFUSED"),
@@ -639,7 +640,7 @@ _VERIFIER_REASON_PATTERNS = (
 )
 _VERIFIER_STATIC_IDS = {
     "calibration", "scm-rights", "unexplained-denial", "identity", "phase",
-    "run", "inventory", "peers", "results", "audit", "fd0",
+    "run", "run:baseline", "run:confined", "inventory", "peers", "results", "audit", "fd0",
     "inventory:post", "fd-inventory:post", "inventory:before", "inventory:after",
     "fd-inventory:before", "fd-inventory:after",
 }

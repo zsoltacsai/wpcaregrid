@@ -19,9 +19,11 @@ is still a diagnostic correlation, not an independent verdict.
 Evidence is opened through descriptor-anchored `O_NOFOLLOW` reads with strict
 root ownership, mode, link-count, run-time, size, aggregate-size, and pre/post
 identity checks. Unallowlisted files are stat-only and their names are hashed.
-Reports contain only normalized check IDs, fixed reason enums, counts,
-booleans, and pinned digests. They never include raw audit records, raw stderr,
-exception messages, target paths, peer labels, serials, or ACK payloads. The
+Reports contain normalized check IDs, fixed reason enums, counts, booleans,
+pinned digests, and bounded evidence metadata such as PIDs, nanosecond
+timestamps, file sizes, modes, ownership IDs, and modification times. They
+never include raw audit records, raw stderr, exception messages, target paths,
+peer labels, serials, or ACK payloads. The
 report includes both inventory snapshots and whether cleanup/later-profile
 artifacts were present, without opening those files.
 

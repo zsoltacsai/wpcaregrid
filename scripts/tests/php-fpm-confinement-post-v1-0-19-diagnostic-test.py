@@ -335,6 +335,17 @@ class EvidenceExportSafetyTests(unittest.TestCase):
         self.assertTrue(summary["failures"][0]["check_id"].startswith("UNKNOWN_CHECK:"))
         self.assertNotIn(secret_id, __import__("json").dumps(summary))
 
+    def test_verifier_run_identity_failures_keep_allowlisted_ids_and_reason(self):
+        expected_ids = set()
+        matrix = {"role_profiles": {}}
+        for ident in ("run:baseline", "run:confined"):
+            with self.subTest(ident=ident):
+                self.assertEqual(HELPER._verifier_failure_id(ident, expected_ids, matrix), ident)
+        self.assertEqual(
+            HELPER._verifier_reason("wrong schema/mode/profile/label/matrix hash"),
+            "RUN_IDENTITY_FAILURE",
+        )
+
     def test_verifier_summary_requires_a_recognized_terminal_marker(self):
         verifier = types.SimpleNamespace(expected_checks=lambda *_args: ({}, []))
         cases = [
