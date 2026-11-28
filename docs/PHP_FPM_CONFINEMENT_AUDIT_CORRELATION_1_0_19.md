@@ -25,9 +25,11 @@ Package 1.0.19 makes two narrow changes:
 
 The regression suite proves record priority with two overlapping synthetic
 records and checks that a later check can still consume the ptrace record. It
-also asserts that `timed()` inserts the fixed gap. The AppArmor profiles,
-service configuration, fixture definitions and all other package files are
-byte-identical to 1.0.18. The verifier's hard-denial, calibration, SCM,
+also asserts that `timed()` inserts the fixed gap after each result is recorded.
+The AppArmor profiles, service configuration and fixture definitions are
+unchanged from 1.0.18. Apart from the package/matrix version metadata and
+checksum manifest, the remaining package files are byte-identical to 1.0.18.
+The verifier's hard-denial, calibration, SCM,
 unproven and cleanup requirements are not relaxed.
 
 ## Validation boundary

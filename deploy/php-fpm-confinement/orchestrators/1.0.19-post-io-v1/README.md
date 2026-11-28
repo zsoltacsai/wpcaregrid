@@ -2,7 +2,7 @@
 
 This is a side-by-side, commit-pinned runner for the immutable 1.0.19 acceptance
 package. It preserves the 1.0.18 AppArmor policy and runtime files. The 1.0.19
-probe inserts a 12 ms gap between measured calls so the verifier's ±5 ms audit
+probe inserts a 12 ms gap after each measured call, including the last, so the verifier's ±5 ms audit
 windows do not overlap; the verifier prefers the exact `/proc/<child>/maps`
 open record before considering a generic ptrace record for `child-maps`. These
 changes address a source-confirmed audit-record selection hazard. They do not

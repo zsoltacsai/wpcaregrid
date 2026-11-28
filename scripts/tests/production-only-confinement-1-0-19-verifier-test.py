@@ -176,7 +176,8 @@ class Gate219VerifierTests(unittest.TestCase):
     def test_probe_timed_calls_insert_gap_after_each_call_including_last(self):
         probe = load(ACCEPTANCE / "probe.py", "wpcg_probe_1019_test")
         results = []
-        with mock.patch.object(probe.time, "sleep") as sleep:
+        sleep_after_result_counts = []
+        with mock.patch.object(probe.time, "sleep", side_effect=lambda _seconds: sleep_after_result_counts.append(len(results))) as sleep:
             probe.timed(results, "gap-check", "control", "target", lambda: 0)
             probe.timed(results, "gap-check-2", "control", "target", lambda: 0)
         self.assertGreater(probe.AUDIT_WINDOW_GAP_NS, 2 * verifier.EPS_NS)
@@ -184,6 +185,7 @@ class Gate219VerifierTests(unittest.TestCase):
             mock.call(probe.AUDIT_WINDOW_GAP_NS / 1_000_000_000),
             mock.call(probe.AUDIT_WINDOW_GAP_NS / 1_000_000_000),
         ])
+        self.assertEqual(sleep_after_result_counts, [1, 2])
         self.assertEqual([item["errno"] for item in results], [0, 0])
 
     def test_directory_audit_name_accepts_only_exact_slash_variants(self):
