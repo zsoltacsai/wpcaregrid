@@ -82,6 +82,18 @@ and cleanup remain `NOT_RUN`. Exact-head CI and independent review are required
 before immutable installation, followed by separate Owner authorization for
 this one read-only evidence read. See the versioned README.
 
+## One-run 1.0.19 post-HOLD diagnostic
+
+`1.0.19-post-v1/` is pinned to the existing Nginx-only run
+`acceptance-1.0.19-post-20261128T232243Z-63cdd6` and the exact 1.0.19 package.
+It reads only allowlisted evidence from that run and summarizes existing
+verifier output and audit bindings without rerunning acceptance, the verifier,
+a probe, or cleanup. The report is diagnostic-only; acceptance and cleanup
+remain `NOT_RUN`, so it cannot establish Gate 2 PASS. Exact-head CI, independent
+review, immutable installation, and separate Owner authorization are required
+before the one-time read. See the versioned README for the full pin and
+redaction contract.
+
 ## One-run v2 I/O diagnostic
 
 `1.0.16-post-v2/` contains a separate diagnostic-only bundle for the existing

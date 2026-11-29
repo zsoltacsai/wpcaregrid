@@ -98,6 +98,8 @@ jobs:
           python3 -B scripts/tests/php-fpm-confinement-post-v5-watchdog-test.py
           python3 -B scripts/tests/php-fpm-confinement-post-v1-0-18-diagnostic-test.py
           python3 -B scripts/tests/php-fpm-confinement-post-v1-0-18-watchdog-test.py
+          python3 -B scripts/tests/php-fpm-confinement-post-v1-0-19-diagnostic-test.py
+          python3 -B scripts/tests/php-fpm-confinement-post-v1-0-19-watchdog-test.py
           python3 -B scripts/tests/php-fpm-confinement-post-io-v1-1-0-19-integrity-test.py
           python3 -B scripts/tests/php-fpm-confinement-post-io-v1-1-0-19-test.py
   quality:
