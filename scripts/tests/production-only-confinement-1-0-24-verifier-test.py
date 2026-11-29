@@ -204,8 +204,12 @@ def prior_evidence_meta(meta):
 class Gate224VerifierTests(unittest.TestCase):
     # ---- package invariants ---------------------------------------------------------------
     def test_side_by_side_copy_limits_the_policy_delta(self):
-        previous_files = {p.relative_to(PREVIOUS).as_posix() for p in PREVIOUS.rglob("*") if p.is_file()}
-        new_files = {p.relative_to(PKG).as_posix() for p in PKG.rglob("*") if p.is_file()}
+        def files(root):
+            return {p.relative_to(root).as_posix() for p in root.rglob("*")
+                    if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"}
+
+        previous_files = files(PREVIOUS)
+        new_files = files(PKG)
         self.assertEqual(new_files, previous_files)
         permitted = {"binding.json", "acceptance/matrix.json", "SHA256SUMS",
                      "acceptance/verify-acceptance.py"}
