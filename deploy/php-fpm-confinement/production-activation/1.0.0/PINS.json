@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "artifact": "wpcg-production-activation-installer",
+  "version": "1.0.0",
+  "activation_status": "DEPLOY_ACTIVATED",
+  "activation_only": true,
+  "gate2_pass": false,
+  "package_version": "1.0.23",
+  "package_tree": "584aa19216c7506e0bf847449b4a5191c1b6bb6c",
+  "package_sha256sums": "f0ff7589afc684838e8f6d6358937dfa45d60985d13ccf1e5ecb5a856fb48b5d",
+  "binding_json": "ee6686b01bca6162fc03b2f2ce42ed48f9025e1e17fee890a7ce92648b1da571",
+  "installed_files_count": 9,
+  "tools": {
+    "collector": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "derive": "22503809027074cce467ab8651531b1d9b5d75732af165be7f8cafcc83202a8a",
+    "fixtures": "e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd",
+    "listener": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
+    "matrix": "20fd8e1bacbd665442ef28b563dc3b8fe7090b22e33002ffd72c0a1952cd9181",
+    "probe": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
+    "sender": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac",
+    "verifier": "77737da4b6ca4bd4052808613e5bf3adcd3740348415e442e82b836891ba917e"
+  },
+  "host": {
+    "hostname": "stg1.wpcaregrid.com",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310"
+  },
+  "labels": {
+    "success": "DEPLOY_ACTIVATED",
+    "refused": "REFUSED"
+  }
+}

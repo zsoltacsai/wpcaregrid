@@ -1,5 +1,18 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-11-29 (Production activation fallback installer 1.0.0 — source only)
+
+- **Base:** `30b7f1ae6f2de71792423afda9bd52ea8293d9f8` (`t3/production-activation-installer`). The 1.0.18–1.0.23 packages, runners, permission stages, evidence and the existing Nginx waiver remain byte-unchanged; no host/VPS/B16/SSH/evidence access and no probe, acceptance, cleanup or install ran.
+- **Decision implemented:** the Owner-approved fallback is a separate, versioned **production-activation installer**, not a Gate 2 acceptance path and not another Gate version. Its only success outcome is `DEPLOY_ACTIVATED`; a failure is `REFUSED`. It never emits `PASS`, `EVIDENCE-CONSISTENT`, `PASS_RELAXED_AUDIT` or `PASS_WITH_OWNER_NGINX_WAIVER`.
+- **Artifact:** `deploy/php-fpm-confinement/production-activation/1.0.0/` (`activate-production.py`, `PINS.json`, `README.md`, `SHA256SUMS`). It pins the exact 1.0.23 package tree/`SHA256SUMS`/`binding`/matrix/tools and the host fingerprint.
+- **What it does:** validates the preserved `audit-coverage` HOLD report/evidence with the pinned 1.0.23 verifier (no probe rerun), installs exact pinned bytes/modes, loads the four profiles in enforce mode, restarts production FPM and Nginx, proves same-UID mapping, removes the exact 21 fixtures and verifies empty cleanup, then writes a root-only `activation-receipt.json` with `activation_only: true` and `not_gate2_pass: true`.
+- **Hard stops:** non-root/host/machine-id/pin mismatch; non-HOLD or non-audit-coverage report; waiver/relaxed/PASS-shaped report; any non-audit-gap verifier failure (including unexpected denial or required-deny `errno=0`); capture loss/malformed/empty/foreign-boot/stale-boot evidence; non-enforce profile or unit mismatch; incomplete/unstable inventory or unmapped UID/GID 33 peer; non-empty production surface; content/link/ownership/type drift; invalid route closure; fixture mismatch; cleanup leftovers or canary socket; service not active.
+- **Repair/rollback:** only exact pinned bytes/modes; idempotent and evidence-logged. Missing files are installed, mode drift is corrected, changed content is never overwritten. A failure before any service restart rolls back created files/mode changes and unloads newly loaded profiles; after a service restart it keeps the running service's files/profiles and records `rollback: deferred-services-touched`. A second run in the exact activated state is a no-op.
+- **Audit gap preserved:** the receipt records the audit-coverage gap as lower assurance and `per_call_apparmor_attribution: not_claimed`. It never claims per-call AppArmor attribution and never converts the gap into a pass.
+- **Validation:** `scripts/tests/production-activation-installer-1-0-0-test.py` — 47 passed. CI now runs it in the pinned orchestrator/diagnostics step. Offline tests do not prove live kernel enforcement, journal retention or a successful live activation.
+- **Docs:** [Production activation fallback](PRODUCTION_ACTIVATION_FALLBACK.md).
+- **Next:** independent review and exact-head CI; a separately authorized live run only after the package/evidence/route prerequisites are staged.
+
 ## Update — 2026-11-29 (Gate 2 1.0.23 owner Nginx waiver — source only)
 
 - **Base:** PR #485 merge `ed1b306` (tree identical to `a14fc06`). The 1.0.18–1.0.22 packages, runners, permission stages, evidence and diagnostic bundles remain immutable and byte-unchanged; every 1.0.21/1.0.22 suite still passes.
