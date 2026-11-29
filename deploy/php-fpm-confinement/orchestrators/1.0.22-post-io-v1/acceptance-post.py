@@ -10,8 +10,8 @@ PKG = pathlib.Path('/')
 ENVELOPE = pathlib.Path('/')
 ROUTE_CLOSURE_EVIDENCE = pathlib.Path('/')
 EXPECTED = {
- 'package_tree':'8c296914ffcaabce57195920756cc6181f8156c5',
- 'sums':'333ddd1d296ebdbbd450bcf023ae3c243ded1381d4c5a2d5dc45dce752fa8aab',
+ 'package_tree':'2b5b0f8cc24fe614b4c1e6546a00c2af4b8b68e3',
+ 'sums':'939dce818eb11f0cbb50dcefe44cdc05236e396e28da68766660616b78acab76',
  'binding':'186347060ac83e99f62d7ab64edf1aa70bca4fd5d3a22cb6a5b8f1c083e01b10',
  'matrix':'d5ebad154cb94b774a1674d547a2a426b08477f7ebbb95708d2b0f4c7a453083',
  'collector':'ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7',
@@ -19,7 +19,7 @@ EXPECTED = {
  'probe':'ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb',
  'sender':'76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac',
  'listener':'88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0',
- 'verifier':'d7c91227c236c79aed43cafb097d5d34e1c812f0fff66d665bfce1a03f688b57',
+ 'verifier':'47e5c21a0ab733513b8ae25293d17f07b664b42e13f4b4a915333d5a07ba62e9',
  'fixtures':'e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd',
 }
 SENDER = pathlib.Path('/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.22/fd-sender.py')
@@ -478,10 +478,28 @@ def _ensure_sender_parent():
             or base_st.st_uid != 0 or base_st.st_gid != 0 or stat.S_IMODE(base_st.st_mode) & 0o022):
         raise Hold('sender-pin')
     version_dir.mkdir(mode=0o755, exist_ok=True)
-    info = os.lstat(version_dir)
-    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != 0 or info.st_gid != 0 or stat.S_IMODE(info.st_mode) & 0o022):
-        raise Hold('sender-pin')
+    flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        fd = os.open(version_dir, flags)
+    except OSError:
+        raise Hold('sender-pin') from None
+    try:
+        before = os.fstat(fd)
+        if (not stat.S_ISDIR(before.st_mode) or before.st_uid != 0 or before.st_gid != 0
+                or stat.S_IMODE(before.st_mode) & 0o022):
+            raise Hold('sender-pin')
+        if stat.S_IMODE(before.st_mode) != 0o755:
+            try:
+                os.fchmod(fd, 0o755)
+            except OSError:
+                raise Hold('sender-pin') from None
+        after = os.fstat(fd)
+        if ((before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+                or not stat.S_ISDIR(after.st_mode) or after.st_uid != 0 or after.st_gid != 0
+                or stat.S_IMODE(after.st_mode) != 0o755):
+            raise Hold('sender-pin')
+    finally:
+        os.close(fd)
 
 
 def _repair_sender_harness(repaired, allow_nonroot=False):

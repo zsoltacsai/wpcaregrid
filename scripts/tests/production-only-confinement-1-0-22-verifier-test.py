@@ -140,6 +140,23 @@ class Gate222VerifierTests(unittest.TestCase):
         self.assertTrue(verdict.audit_gap_only)
         self.assertTrue(verdict.missing_bindings)
 
+    def test_unproven_checks_and_missing_bindings_cannot_become_relaxed_candidate(self):
+        def mixed(state):
+            keep_first_denials(state, 7)
+            for run_name in ("baseline", "confined"):
+                row = next(r for r in state[run_name]["results"] if r["id"] == "public-staging-next")
+                row["errno"] = 2  # Optional target is unreachable in both runs.
+
+        verdict, state, _ = verify_all(mutate=mixed)
+        self.assertTrue(verdict.missing_bindings)
+        self.assertTrue(verdict.unproven)
+        self.assertFalse(verdict.audit_gap_only)
+        rc, out, err = run_cli(state)
+        self.assertEqual(rc, 1)
+        self.assertNotIn("RELAXED_AUDIT_CANDIDATE", out)
+        self.assertNotIn("PASS_RELAXED_AUDIT", out)
+        self.assertIn("REJECTED:", err)
+
     def test_cli_returns_4_and_emits_explicit_relaxed_marker(self):
         verdict, state, _ = verify_all(mutate=lambda state: keep_first_denials(state, 7))
         self.assertTrue(verdict.audit_gap_only)

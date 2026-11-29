@@ -1001,7 +1001,8 @@ def verify(matrix_text: str, profile: str, phase: str, baseline: dict, confined:
     # unexplained denial, malformed/empty/foreign-boot/loss-marker capture, ...) keeps this False, so it can
     # never turn into a relaxed PASS.
     v.missing_bindings = list(missing_bindings)
-    v.audit_gap_only = bool(missing_bindings) and all(line in v.audit_gap_lines for line in v.failures)
+    v.audit_gap_only = (bool(missing_bindings) and not v.unproven
+                        and all(line in v.audit_gap_lines for line in v.failures))
     return v
 
 

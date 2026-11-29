@@ -249,6 +249,27 @@ class Gate222RunnerIntegrityTests(unittest.TestCase):
                 runner._repair_sender_harness(repaired, allow_nonroot=True)
             self.assertEqual(repaired['sender'], [])
 
+    def test_sender_parent_is_traversable_under_restrictive_umask(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory(prefix='wpcg-1022-parent-') as temp:
+            parent = Path(temp) / 'harness' / '1.0.22'
+            parent.parent.mkdir()
+            runner.SENDER = parent / 'fd-sender.py'
+            directory_type = stat.S_IFDIR
+            before = SimpleNamespace(st_mode=directory_type | 0o700, st_uid=0, st_gid=0,
+                                     st_dev=1, st_ino=2)
+            after = SimpleNamespace(st_mode=directory_type | 0o755, st_uid=0, st_gid=0,
+                                    st_dev=1, st_ino=2)
+            original_umask = os.umask(0o077)
+            try:
+                with patch.object(runner.os, 'lstat', return_value=SimpleNamespace(
+                        st_mode=directory_type | 0o755, st_uid=0, st_gid=0)), \
+                     patch.object(runner.os, 'fstat', side_effect=[before, after]):
+                    runner._ensure_sender_parent()
+            finally:
+                os.umask(original_umask)
+            self.assertEqual(stat.S_IMODE(os.stat(parent).st_mode), 0o755)
+
     # ---- collect-all preflight diagnostics -------------------------------------------------
     def test_preflight_accumulates_independent_findings(self):
         runner.PKG = PKG

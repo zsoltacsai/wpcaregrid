@@ -11,7 +11,7 @@ Package 1.0.22 keeps every 1.0.21 strict check. It adds three source-level contr
 
 1. **Owner-relaxed audit outcome.** When the only verifier failures are denied calls
    whose exact AppArmor DENIED record is absent from a complete, loss-free capture
-   envelope, the pinned verifier reports one explicit `RELAXED_AUDIT_CANDIDATE`
+   envelope and there are no UNPROVEN checks, the pinned verifier reports one explicit `RELAXED_AUDIT_CANDIDATE`
    outcome and exits 4. This runner records the profile as
    `RELAXED_AUDIT_CANDIDATE` / `relaxed-audit-ack-required`, preserves evidence, does
    not run cleanup, and continues to the next independent profile. The Owner confirms

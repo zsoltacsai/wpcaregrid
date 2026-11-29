@@ -14,7 +14,7 @@
     "files": {
       "SHA256SUMS": {
         "mode": "0644",
-        "sha256": "333ddd1d296ebdbbd450bcf023ae3c243ded1381d4c5a2d5dc45dce752fa8aab"
+        "sha256": "939dce818eb11f0cbb50dcefe44cdc05236e396e28da68766660616b78acab76"
       },
       "acceptance/collect-peers.py": {
         "mode": "0644",
@@ -54,7 +54,7 @@
       },
       "acceptance/verify-acceptance.py": {
         "mode": "0644",
-        "sha256": "d7c91227c236c79aed43cafb097d5d34e1c812f0fff66d665bfce1a03f688b57"
+        "sha256": "47e5c21a0ab733513b8ae25293d17f07b664b42e13f4b4a915333d5a07ba62e9"
       },
       "apparmor/abstractions/wpcaregrid-php-fpm-common": {
         "mode": "0644",
@@ -97,8 +97,8 @@
         "sha256": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc"
       }
     },
-    "sha256sums": "333ddd1d296ebdbbd450bcf023ae3c243ded1381d4c5a2d5dc45dce752fa8aab",
-    "tree": "8c296914ffcaabce57195920756cc6181f8156c5",
+    "sha256sums": "939dce818eb11f0cbb50dcefe44cdc05236e396e28da68766660616b78acab76",
+    "tree": "2b5b0f8cc24fe614b4c1e6546a00c2af4b8b68e3",
     "version": "1.0.22"
   },
   "runner": {
@@ -108,19 +108,19 @@
     "files": {
       "PINNED_INPUTS.json": {
         "mode": "0644",
-        "sha256": "57eeb8e4f8c2bfc7a660e434fa725025eb00695121ef9698e0569639334dd115"
+        "sha256": "5f1a66a627ec5c50b6fc3620bd42b250f0572dd065909497e155de74c4bde346"
       },
       "README.md": {
         "mode": "0644",
-        "sha256": "8abccbb978f72305fb14ca1370d5f135ddc5562d0a6cfc65d428e2836d88fd62"
+        "sha256": "ca28db5851df9a6d0d4545a54d90664677ba8a20133629d0f5efcaaa1da868e2"
       },
       "SHA256SUMS": {
         "mode": "0644",
-        "sha256": "f3f3a3deaa25161213221372b8b162a901fa0f3c332dc16885e7e75859e46239"
+        "sha256": "d9b8bf02f11348a63a87deb79fc3935b8c5495000293c27a1fe1077804184c3e"
       },
       "acceptance-post.py": {
         "mode": "0755",
-        "sha256": "79a91e97b5f8b4829d727d6135abd463e48bfb70df0b690a4ea25c0df02d70b4"
+        "sha256": "aa7643924b696c800e2764588a39ce3a61e4c6ef37ca6d9803f66cfd211a8865"
       },
       "one_shot_bridge.py": {
         "mode": "0755",
@@ -131,8 +131,8 @@
         "sha256": "bf09ca097894c1b15ba63f1c1367803eb69fe41c0faed5ad872f33f07ba926f9"
       }
     },
-    "sha256sums": "f3f3a3deaa25161213221372b8b162a901fa0f3c332dc16885e7e75859e46239",
-    "tree": "f77d6720eb0f1c85710d3bd4a7c07c742f20144d",
+    "sha256sums": "d9b8bf02f11348a63a87deb79fc3935b8c5495000293c27a1fe1077804184c3e",
+    "tree": "46d55844bf12a98accfaf14c9e4b1a5911830e8e",
     "version": "1.0.22-post-io-v1"
   },
   "schema": 1

@@ -37,10 +37,12 @@ envelope:
 > target, and **no** exact AppArmor DENIED record (profile, pid, operation, target,
 > boot, own window) binds to it — and **nothing else** failed.
 
-When that is the *only* remaining failure class, the 1.0.22 verifier reports an
+When that is the *only* remaining failure class, with **zero UNPROVEN checks**, the 1.0.22 verifier reports an
 explicit `RELAXED_AUDIT_CANDIDATE` outcome and exits 4 instead of a blanket
 `REJECTED`. It still fails every individual check and prints the
 `AGGREGATE_CAUSE=audit-coverage missing=<n> captured=<m>` line.
+If any check is UNPROVEN, the candidate is suppressed; the mixed result remains a
+hard rejection and cannot use the relaxed-audit acknowledgment.
 
 ### What is never relaxed (hard HOLD in both 1.0.21 and 1.0.22)
 
@@ -164,11 +166,11 @@ Cleanup runs only after four strict `PASS` results.
 Package pins:
 
 ```text
-tree     8c296914ffcaabce57195920756cc6181f8156c5
-SHA256SUMS 333ddd1d296ebdbbd450bcf023ae3c243ded1381d4c5a2d5dc45dce752fa8aab
+tree     2b5b0f8cc24fe614b4c1e6546a00c2af4b8b68e3
+SHA256SUMS 939dce818eb11f0cbb50dcefe44cdc05236e396e28da68766660616b78acab76
 binding  186347060ac83e99f62d7ab64edf1aa70bca4fd5d3a22cb6a5b8f1c083e01b10
 matrix   d5ebad154cb94b774a1674d547a2a426b08477f7ebbb95708d2b0f4c7a453083
-verifier d7c91227c236c79aed43cafb097d5d34e1c812f0fff66d665bfce1a03f688b57
+verifier 47e5c21a0ab733513b8ae25293d17f07b664b42e13f4b4a915333d5a07ba62e9
 ```
 
 ## Runner 1.0.22 changes
@@ -186,13 +188,13 @@ verifier d7c91227c236c79aed43cafb097d5d34e1c812f0fff66d665bfce1a03f688b57
 Permission stage: `deploy/php-fpm-confinement/permission-normalize/1.0.22/`
 (re-pinned `normalize-permissions.py`, `pins.json`, `README.md`, `SHA256SUMS`; stage
 `SHA256SUMS` digest
-`c58a90978f3e1ba232b5caf703a8c0f248dda63c4f99a7fc3948796f64851656`).
+`d8d4c7529f8a050fc6d7fa480d6ebe6a8d6b9f02fba72a636fbcd2aa07ddfb68`).
 
 ## Validation boundary
 
 Offline suites prove: 1.0.21 strict behaviour is unchanged (its own suites rerun
 green); 1.0.22 strict PASS for all four profiles is preserved; a missing-bindings-only
-run classifies as `RELAXED_AUDIT_CANDIDATE` (exit 4) and becomes `PASS_RELAXED_AUDIT`
+run with zero UNPROVEN checks classifies as `RELAXED_AUDIT_CANDIDATE` (exit 4) and becomes `PASS_RELAXED_AUDIT`
 (exit 5) only with the exact evidence-bound acknowledgment; mismatched or out-of-place
 acknowledgments are hard failures; hard failures (loss marker, empty/malformed/foreign
 capture, wrong profile/boot, baseline failure, confined `errno=0`) can never become a
