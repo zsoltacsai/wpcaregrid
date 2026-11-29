@@ -144,7 +144,7 @@ fails its individual verifier check, while an omitted unexpected event cannot be
 detected from the captured bytes. The verifier also requires the exact sidecar
 field allowlist and binds the sidecar bytes into the evidence digest used by any
 unproven acknowledgment. A failure is a hard `HOLD` (`audit-capture-file`, `audit-capture-encoding`,
-`audit-capture-incomplete`, `audit-capture-probe`, or `audit-capture`) before
+`audit-capture-meta`, `audit-capture-incomplete`, `audit-capture-probe`, or `audit-capture`) before
 the verifier runs, and the verifier also fails the profile if the sidecar is
 missing, malformed, mismatched or marked incomplete. There is no fallback that
 treats missing audit evidence as zero denials or as an unproven PASS.

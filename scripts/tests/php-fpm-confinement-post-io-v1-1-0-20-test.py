@@ -148,6 +148,7 @@ class Gate220AuditCaptureTests(unittest.TestCase):
         audit, meta_path = self.capture(journal_line() + "\n")
         self.assertTrue(audit.is_file())
         self.assertTrue(meta_path.is_file())
+        self.assertEqual(os.stat(meta_path).st_mode & 0o777, 0o600)
         meta = json.loads(meta_path.read_text())
         self.assertEqual(set(meta["summary"]),
                          {"line_count", "journal_record_count", "malformed_line_count",
@@ -158,6 +159,15 @@ class Gate220AuditCaptureTests(unittest.TestCase):
         self.assertEqual(meta["package_version"], "1.0.20")
         self.assertEqual(meta["audit_sha256"], __import__("hashlib").sha256(audit.read_bytes()).hexdigest())
         self.assertNotIn("/tmp/x", meta_path.read_text())
+
+    def test_sidecar_open_failure_is_a_specific_hard_hold(self):
+        real_lstat = os.lstat
+        with patch.object(runner, "PKG", PKG), patch.object(runner, "run", side_effect=fake_run(journal_line() + "\n")), \
+             patch.object(runner.os, "lstat", side_effect=owned_lstat(real_lstat)), \
+             patch.object(runner.os, "open", side_effect=PermissionError("private detail")):
+            with self.assertRaises(runner.Hold) as caught:
+                runner.capture_audit("wpcaregrid-nginx", self.evidence, BOOT, self.confined, verifier)
+        self.assertEqual(caught.exception.code, "audit-capture-meta")
 
     def test_journalctl_failure_is_a_hard_hold(self):
         with self.assertRaises(runner.Hold) as caught:

@@ -833,7 +833,10 @@ def write_audit_meta(path, meta):
     nofollow = getattr(os, 'O_NOFOLLOW', None)
     if nofollow is None:
         raise Hold('audit-capture-meta')
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow, 0o600)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow, 0o600)
+    except OSError:
+        raise Hold('audit-capture-meta') from None
     try:
         os.fchmod(fd, 0o600)
         payload = json.dumps(meta, sort_keys=True, separators=(',', ':')).encode('ascii')
@@ -847,7 +850,10 @@ def write_audit_meta(path, meta):
         try: os.unlink(path)
         except OSError: pass
         raise
-    st = os.lstat(path)
+    try:
+        st = os.lstat(path)
+    except OSError:
+        raise Hold('audit-capture-meta') from None
     if (not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode)
             or (st.st_uid, st.st_gid) != (0, 0)
             or stat.S_IMODE(st.st_mode) != 0o600 or st.st_nlink != 1):
