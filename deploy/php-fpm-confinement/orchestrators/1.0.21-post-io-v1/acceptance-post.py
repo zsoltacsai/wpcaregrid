@@ -196,6 +196,13 @@ PERMISSION_REPORT_KEYS = {'schema', 'status', 'mode_scope', 'content_changed', '
                           'package', 'runner', 'repaired'}
 PERMISSION_SIDE_KEYS = {'version', 'tree', 'sha256sums', 'files_verified', 'dirs_verified'}
 PERMISSION_REPAIR_KEYS = {'path', 'from', 'to'}
+PACKAGE_DIR_MODES = {
+    '': '0755', 'acceptance': '0755', 'apparmor': '0755',
+    'apparmor/abstractions': '0755', 'php-fpm': '0755',
+    'php-fpm/production': '0755', 'php-fpm/production/pool.d': '0755',
+    'systemd': '0755', 'systemd/nginx.service.d': '0755',
+}
+BUNDLE_DIR_MODES = {'': '0755'}
 
 
 def _expected_package_files():
@@ -210,22 +217,30 @@ def _expected_package_files():
     return files
 
 
-def _valid_repairs(repaired, expected):
-    if not isinstance(repaired, dict) or set(repaired) != set(expected):
+def _valid_repairs(repaired, expected_files, expected_dirs):
+    if (not isinstance(repaired, dict)
+            or set(repaired) != set(expected_files)
+            or set(expected_files) != set(expected_dirs)):
         return False
     for side, rows in repaired.items():
-        allowed = expected[side]
+        allowed = expected_files[side]
+        allowed_dirs = expected_dirs[side]
         if not isinstance(rows, list):
             return False
+        seen = set()
         for row in rows:
             if not isinstance(row, dict) or set(row) != PERMISSION_REPAIR_KEYS:
                 return False
             path, before, after = row.get('path'), row.get('from'), row.get('to')
-            if not isinstance(path, str) or path not in allowed:
+            if not isinstance(path, str) or path not in allowed and path not in allowed_dirs:
                 return False
+            if path in seen:
+                return False
+            seen.add(path)
             if not (isinstance(before, str) and re.fullmatch(r'0[0-7]{3}', before)):
                 return False
-            if after != allowed[path]:
+            pinned_mode = allowed[path] if path in allowed else allowed_dirs[path]
+            if after != pinned_mode or before == after:
                 return False
     return True
 
@@ -254,8 +269,9 @@ def permission_report_problems(report, runner_tree, runner_sums, package_files):
             or runner.get('sha256sums') != runner_sums
             or runner.get('files_verified') != 6 or runner.get('dirs_verified') != 1):
         problems.append('runner-binding')
-    expected = {'package': package_files, 'runner': dict(BUNDLE_FILES)}
-    if not _valid_repairs(report.get('repaired'), expected):
+    expected_files = {'package': package_files, 'runner': dict(BUNDLE_FILES)}
+    expected_dirs = {'package': PACKAGE_DIR_MODES, 'runner': BUNDLE_DIR_MODES}
+    if not _valid_repairs(report.get('repaired'), expected_files, expected_dirs):
         problems.append('repairs')
     return problems
 

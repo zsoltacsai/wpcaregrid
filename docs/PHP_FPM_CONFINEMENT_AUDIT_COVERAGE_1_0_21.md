@@ -137,17 +137,22 @@ The stage is
 `deploy/php-fpm-confinement/permission-normalize/1.0.21/`
 (`normalize-permissions.py`, `pins.json`, `README.md`, `SHA256SUMS`; stage
 `SHA256SUMS` digest
-`4c313bce949fcc6bd585e9ac9dbcc75361e5c35eb8b4d5d7d406b724d5e7139d`).
+`e0c0c3f68deefaf842b37cec2086e8d5ecfaa87d82fa46f1eba8d010f9faf4ee`).
 
 It runs as root after the package and runner are installed and before
 acceptance preflight. Before any `chmod` it verifies the exact file/directory
 set, real regular-file/directory types, root ownership, single link counts,
 pinned SHA-256 content for every file and the manifest, and a non-symlink,
-root-owned, non-group/world-writable parent chain. It refuses on any mismatch
-without changing a mode bit. It then applies only the pinned Git mode bits
+root-owned, non-group/world-writable parent chain. A preflight mismatch refuses
+before changing any mode bit. It then applies only the pinned Git mode bits
 through no-follow descriptors with identity rechecks, rescans the tree,
 recomputes the Git tree object, re-verifies every checksum, and writes a
 root-only `0600` report binding both trees.
+
+An operating-system failure during chmod or post-repair validation can leave
+earlier exact mode corrections in place. Such a failure writes no success
+report, so the runner holds before preflight; rerun the read-only check or stage
+after resolving the underlying filesystem issue.
 
 The report has an exact schema and can only list `{path, from, to}` mode
 repairs. It records `mode_scope: mode-bits-only`, `content_changed: false` and

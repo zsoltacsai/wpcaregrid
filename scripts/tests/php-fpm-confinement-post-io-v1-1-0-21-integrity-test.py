@@ -96,6 +96,8 @@ class Gate221RunnerIntegrityTests(unittest.TestCase):
             self.assertEqual(record['tools'][key], runner.EXPECTED[rel])
         self.assertEqual(stage['package']['tree'], runner.EXPECTED['package_tree'])
         self.assertEqual(stage['package']['sha256sums'], runner.EXPECTED['sums'])
+        self.assertEqual(runner.PACKAGE_DIR_MODES, stage['package']['dirs'])
+        self.assertEqual(runner.BUNDLE_DIR_MODES, stage['runner']['dirs'])
         self.assertEqual(stage['runner']['tree'], runner.git_tree_oid(BUNDLE))
         self.assertEqual(stage['runner']['sha256sums'], hashlib.sha256((BUNDLE / 'SHA256SUMS').read_bytes()).hexdigest())
         self.assertIn('/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.21/fd-sender.py',
@@ -119,6 +121,19 @@ class Gate221RunnerIntegrityTests(unittest.TestCase):
         package_files = runner._expected_package_files()
         self.assertEqual(runner.permission_report_problems(report, tree, sums, package_files), [])
 
+        # The permission stage reports directory-mode repairs as well as files.
+        # The runner must accept only directory paths and modes pinned by 1.0.21.
+        directory_repairs = json.loads(json.dumps(report))
+        directory_repairs['repaired']['package'] = [
+            {'path': '', 'from': '0700', 'to': '0755'},
+            {'path': 'acceptance', 'from': '0700', 'to': '0755'},
+        ]
+        directory_repairs['repaired']['runner'] = [
+            {'path': '', 'from': '0700', 'to': '0755'},
+        ]
+        self.assertEqual(runner.permission_report_problems(
+            directory_repairs, tree, sums, package_files), [])
+
         mutations = [
             lambda r: r.update(content_changed=True),
             lambda r: r.update(ownership_changed=True),
@@ -128,6 +143,8 @@ class Gate221RunnerIntegrityTests(unittest.TestCase):
             lambda r: r['runner'].update(tree='0' * 40),
             lambda r: r['runner'].update(sha256sums='0' * 64),
             lambda r: r['repaired'].update(package=[{'path': 'acceptance/probe.py', 'from': '0600', 'to': '0644'}]),
+            lambda r: r['repaired'].update(package=[{'path': 'acceptance', 'from': '0700', 'to': '0700'}]),
+            lambda r: r['repaired'].update(package=[{'path': 'unlisted-dir', 'from': '0700', 'to': '0755'}]),
             lambda r: r['repaired'].update(runner=[{'path': '../escape', 'from': '0600', 'to': '0755'}]),
             lambda r: r.update(raw_message='sentinel'),
         ]

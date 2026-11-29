@@ -13,9 +13,11 @@ Before any ``chmod`` it verifies, for every object:
 * the pinned SHA-256 of every file and of the checksum manifest;
 * a non-symlink, root-owned, non-group/world-writable parent chain.
 
-Any mismatch refuses the whole stage without changing a mode bit. After applying the
-pinned Git modes it rescans the tree, recomputes the Git tree object and re-verifies the
-checksum manifest. It never changes content, ownership, group, type or link count.
+Any preflight mismatch refuses the whole stage before changing a mode bit. An
+operating-system failure during chmod or post-repair validation can leave earlier exact
+mode corrections in place, but writes no success report. After applying the pinned Git
+modes it rescans the tree, recomputes the Git tree object and re-verifies the checksum
+manifest. It never changes content, ownership, group, type or link count.
 
 Usage:
     normalize-permissions.py --package-dir DIR --runner-dir DIR --report FILE
