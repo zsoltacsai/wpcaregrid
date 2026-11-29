@@ -1,0 +1,30 @@
+{
+  "acceptance_package_tree": "8c296914ffcaabce57195920756cc6181f8156c5",
+  "acceptance_package_version": "1.0.22",
+  "artifact_kind": "commit-pinned-acceptance-orchestrator-io-v1-relaxed-audit-and-permission-normalization",
+  "binding_json": "186347060ac83e99f62d7ab64edf1aa70bca4fd5d3a22cb6a5b8f1c083e01b10",
+  "minimum_systemd_major": 249,
+  "package_sha256sums": "333ddd1d296ebdbbd450bcf023ae3c243ded1381d4c5a2d5dc45dce752fa8aab",
+  "permission_normalize": {
+    "mode_scope": "mode-bits-only",
+    "report_schema": 1,
+    "stage_version": "1.0.22"
+  },
+  "probe_output_model": "systemd-append-files-v1",
+  "probe_profile_overlay": {
+    "ptrace_policy": "unchanged; deny ptrace remains",
+    "rule": "owner @{PROC}/@{pid}/stat r,",
+    "scope": "derived probe profile only"
+  },
+  "schema": 1,
+  "tools": {
+    "collect-peers.py": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "derive-probe-profile.py": "22503809027074cce467ab8651531b1d9b5d75732af165be7f8cafcc83202a8a",
+    "fd-sender.py": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac",
+    "fixtures.py": "e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd",
+    "matrix.json": "d5ebad154cb94b774a1674d547a2a426b08477f7ebbb95708d2b0f4c7a453083",
+    "probe.py": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
+    "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
+    "verify-acceptance.py": "d7c91227c236c79aed43cafb097d5d34e1c812f0fff66d665bfce1a03f688b57"
+  }
+}
