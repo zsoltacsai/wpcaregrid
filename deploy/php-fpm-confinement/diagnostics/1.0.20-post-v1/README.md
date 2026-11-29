@@ -15,7 +15,9 @@ capture-envelope validator, but never calls `verify()` or `main()`. Its
 `verifier_diagnostic` summarizes the verifier's already-preserved stdout and
 stderr; `audit_capture_diagnostic` independently rechecks only the redacted
 capture envelope against the saved audit bytes and probe lifetime. Neither is
-an acceptance verdict.
+an acceptance verdict. `ENVELOPE_VALID` means only that this sidecar matches
+the pinned capture contract; it does not show that the verifier reached that
+check or that any profile passed.
 
 Evidence is opened through descriptor-anchored `O_NOFOLLOW` reads with strict
 root ownership, mode, link-count, run-time, size, aggregate-size and pre/post
@@ -27,7 +29,7 @@ serials or acknowledgment payloads.
 
 The package path is
 `/usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.20` (root:root mode
-0755). Install the three bundle files side-by-side at
+0755). Install the three runtime bundle files side-by-side at
 `/usr/local/lib/wpcaregrid/php-fpm-confinement/1.0.20-post-watchdog-1` only
 after exact-head CI and independent review pass. The bundle directory must be
 root-owned mode 0555; each regular file root-owned mode 0444 and single-link.

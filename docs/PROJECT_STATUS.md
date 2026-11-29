@@ -6,7 +6,7 @@
 - **Live attempt:** one authorized full-run invocation created `acceptance-1.0.20-post-20261129T074704Z-213480`. Nginx baseline/confined and inventory commands returned rc=0; the verifier returned rc=1 (`HOLD`, failure_code `verifier`). The runner stopped at Nginx, correctly skipped fixture cleanup, and reported `overall_pass=false`. No other profile ran. Gate 2 and production closure remain **HOLD**.
 - **Next:** build, test, and independently review a one-run read-only diagnostic pinned to this exact evidence and the 1.0.20 verifier, then make only justified versioned fixes. No acceptance/verifier rerun or cleanup until that review and source/CI cycle is complete.
 - **Host/evidence boundary:** no old run evidence was read. The new run's evidence has not yet been opened; the diagnostic package is source-only until CI/review and a separate root one-shot invocation.
-- **Diagnostic implementation:** added `diagnostics/1.0.20-post-v1` with the run-specific evidence allowlist, six package file pins, exact capture-sidecar validation, redacted verifier-output summary and watchdog schema. Local validation: diagnostic 53 passed, watchdog 13 passed; exact-head CI and independent review pending.
+- **Diagnostic implementation:** added `diagnostics/1.0.20-post-v1` with the run-specific evidence allowlist, six package file pins, exact capture-sidecar validation, redacted verifier-output summary and watchdog schema. Local validation: diagnostic 54 passed, watchdog 13 passed; exact-head CI and independent review pending. Existing local `storage/delivery/` artifacts were left untouched and excluded via `.git/info/exclude`; they are not part of the branch.
 
 ## Update — 2026-11-29 (Gate 2 audit-capture provenance, package 1.0.20 — source only)
 

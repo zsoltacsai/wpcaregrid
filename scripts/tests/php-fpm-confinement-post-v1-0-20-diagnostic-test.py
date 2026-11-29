@@ -18,7 +18,7 @@ SPEC = importlib.util.spec_from_file_location("evidence_export", HELPER_PATH)
 HELPER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(HELPER)
 VERIFIER_PATH = ROOT / "deploy/php-fpm-confinement/1.0.20/acceptance/verify-acceptance.py"
-VERIFIER = types.ModuleType("pinned_1_0_18_verifier_for_test")
+VERIFIER = types.ModuleType("pinned_1_0_20_verifier_for_test")
 VERIFIER.__file__ = str(VERIFIER_PATH)
 exec(compile(VERIFIER_PATH.read_bytes(), str(VERIFIER_PATH), "exec"), VERIFIER.__dict__)
 
@@ -47,12 +47,49 @@ class EvidenceExportSafetyTests(unittest.TestCase):
         confined = {"boot_id": boot, "started_ns": start, "ended_ns": end}
         result = HELPER._audit_capture_summary(raw, audit, confined,
                                                {"version": "1.0.20"}, VERIFIER)
-        self.assertEqual(result, {"status": "VALID", "problem_count": 0, "reason_code": "NONE"})
+        self.assertEqual(result, {"status": "ENVELOPE_VALID", "problem_count": 0,
+                                  "reason_code": "CAPTURE_ENVELOPE_VALID"})
         meta["raw_message"] = "private marker"
         invalid = HELPER._audit_capture_summary(__import__("json").dumps(meta).encode(), audit,
                                                 confined, {"version": "1.0.20"}, VERIFIER)
-        self.assertEqual(invalid["status"], "INVALID")
+        self.assertEqual(invalid["status"], "ENVELOPE_INVALID")
         self.assertNotIn("private marker", __import__("json").dumps(invalid))
+
+    def test_audit_capture_sidecar_negative_shapes_are_diagnostic_only(self):
+        boot = "a" * 32
+        start = 1_700_000_000_000_000_000
+        end = start + 1_000_000
+        event = {"MESSAGE": 'apparmor="DENIED" profile="wpcaregrid-nginx-probe" pid=321 operation="open"',
+                 "_BOOT_ID": boot, "__REALTIME_TIMESTAMP": "1700000000000000"}
+        audit = (__import__("json").dumps(event) + "\n").encode()
+        meta = {
+            "schema": 1, "package_version": "1.0.20", "profile": "wpcaregrid-nginx",
+            "boot_id": boot, "since_epoch": 1_699_999_999, "until_epoch": 1_700_000_002,
+            "captured_ns": end + 1, "journalctl_returncode": 0,
+            "audit_sha256": hashlib.sha256(audit).hexdigest(),
+            "summary": VERIFIER.audit_capture_summary(audit.decode(), boot, "wpcaregrid-nginx-probe"),
+            "complete": True, "reason_codes": [],
+        }
+        confined = {"boot_id": boot, "started_ns": start, "ended_ns": end}
+        cases = []
+        changed = dict(meta); changed["audit_sha256"] = "0" * 64; cases.append((changed, confined, None, "ENVELOPE_INVALID"))
+        changed = dict(meta); changed["package_version"] = "1.0.19"; cases.append((changed, confined, None, "ENVELOPE_INVALID"))
+        changed = dict(meta); changed["complete"] = False; cases.append((changed, confined, None, "ENVELOPE_INVALID"))
+        cases.append((meta, {"boot_id": boot, "started_ns": "bad", "ended_ns": end}, None, "UNBOUND"))
+        for changed, doc, manifest, expected_status in cases:
+            with self.subTest(expected_status=expected_status, meta=changed, manifest=manifest):
+                result = HELPER._audit_capture_summary(
+                    __import__("json").dumps(changed).encode(), audit, doc,
+                    {"version": "1.0.20"}, VERIFIER, manifest)
+                self.assertEqual(result["status"], expected_status)
+                self.assertEqual(set(result), {"status", "problem_count", "reason_code"})
+                self.assertNotIn("apparmor", __import__("json").dumps(result))
+        missing = HELPER._audit_capture_summary(None, audit, confined, {"version": "1.0.20"}, VERIFIER)
+        self.assertEqual(missing["status"], "ENVELOPE_UNAVAILABLE")
+        oversized = HELPER._audit_capture_summary(
+            __import__("json").dumps(meta).encode(), None, confined, {"version": "1.0.20"},
+            VERIFIER, [{"basename": "wpcaregrid-nginx-audit.jsonl", "reason_code": "file-size-bound"}])
+        self.assertEqual(oversized["status"], "ENVELOPE_OVER_BOUND")
 
     def test_unconsumed_audit_summary_emits_only_fixed_categories(self):
         secret = "/private/raw-audit-target-secret"
@@ -239,6 +276,14 @@ class EvidenceExportSafetyTests(unittest.TestCase):
     def test_run_pin_and_nginx_evidence_allowlist_are_exact(self):
         self.assertEqual(HELPER.RUN_DIR_NAME, "acceptance-1.0.20-post-20261129T074704Z-213480")
         self.assertEqual(HELPER.ENVELOPE_DIR, "/root/wpcg-route-attestation-20261127.KbA7hY")
+        self.assertEqual(HELPER.PACKAGE_DIR,
+                         "/usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.20")
+        self.assertEqual(HELPER.PINNED_PACKAGE_FILES["SHA256SUMS"],
+                         "4e301ecd303fd110d1305a7c559553def95a9227fb43c4a97e1c34d00872b742")
+        self.assertEqual(HELPER.PINNED_PACKAGE_FILES["acceptance/verify-acceptance.py"],
+                         "acba80ae056984a41b104c8bb48ae2f96cd46f3d65b970736cd2578aa4ad88b0")
+        self.assertEqual(HELPER.PACKAGE_TREE_EXPECTED,
+                         "3957452a8a32eb4b8316be69b13c73f8362bb396")
         self.assertEqual(
             HELPER.EVIDENCE_ALLOWLIST,
             {
@@ -407,7 +452,7 @@ class EvidenceExportSafetyTests(unittest.TestCase):
         summary = HELPER._verifier_summary(b"PASS check: okay\n" + marker.encode(), b"", {}, {"peers": {}}, verifier)
         self.assertEqual(summary["status"], "PARSED")
         self.assertEqual(summary["fail_count"], 0)
-        self.assertEqual(summary["reason_code"], "EVIDENCE_CONSISTENT")
+        self.assertEqual(summary["reason_code"], "VERIFIER_PRINTED_CONSISTENT_MARKER")
 
     def test_verifier_summary_accepts_ack_hold_terminal_shapes_without_exposing_payload(self):
         verifier = types.SimpleNamespace(expected_checks=lambda *_args: ({}, []))

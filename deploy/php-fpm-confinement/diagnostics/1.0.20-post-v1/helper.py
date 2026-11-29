@@ -38,10 +38,11 @@ def _progress(stage: str) -> None:
 PACKAGE_DIR = "/usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.20"
 ENVELOPE_DIR = "/root/wpcg-route-attestation-20261127.KbA7hY"
 RUN_DIR_NAME = "acceptance-1.0.20-post-20261129T074704Z-213480"
-MAX_FILE_BYTES = 24_000_000
-MAX_TOTAL_EVIDENCE_BYTES = 48_000_000
+MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_TOTAL_EVIDENCE_BYTES = 128 * 1024 * 1024
 MAX_CHILDREN = 256
 MAX_RUN_SECONDS = 1800
+PACKAGE_TREE_EXPECTED = "3957452a8a32eb4b8316be69b13c73f8362bb396"
 
 PINNED_PACKAGE_FILES = {
     "SHA256SUMS": "4e301ecd303fd110d1305a7c559553def95a9227fb43c4a97e1c34d00872b742",
@@ -412,7 +413,12 @@ def _evidence_manifest(run_dir: str) -> tuple[list[dict], dict[str, bytes], set[
             continue
         trusted_meta = (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode), info.st_nlink) == (0, 0, 0o600, 1)
         in_run_window = start <= info.st_mtime_ns <= start + MAX_RUN_SECONDS * 1_000_000_000 and start <= info.st_ctime_ns <= start + MAX_RUN_SECONDS * 1_000_000_000
-        if not trusted_meta or not in_run_window or info.st_size > MAX_FILE_BYTES:
+        if info.st_size > MAX_FILE_BYTES:
+            item.update({"origin": "UNKNOWN", "sha256": None, "reason_code": "file-size-bound"})
+            manifest.append(item)
+            unknown.add(name)
+            continue
+        if not trusted_meta or not in_run_window:
             item.update({"origin": "UNKNOWN", "sha256": None, "reason_code": "metadata-or-time-window"})
             manifest.append(item)
             unknown.add(name)
@@ -1530,7 +1536,7 @@ def _verifier_summary(stdout: bytes | None, stderr: bytes | None, matrix: dict,
             "FAILURES_AND_ACK_WITHOUT_IDS" if failures and ack_without_ids else
             "ACK_REQUIRED" if ack_required else "ACK_MISMATCH" if ack_mismatch else
             "ACK_WITHOUT_IDS" if ack_without_ids else
-            "EVIDENCE_CONSISTENT" if consistent else
+            "VERIFIER_PRINTED_CONSISTENT_MARKER" if consistent else
             "REJECTED" if failures else "UNKNOWN"
         ),
         "raw_output_emitted": False,
@@ -1539,22 +1545,38 @@ def _verifier_summary(stdout: bytes | None, stderr: bytes | None, matrix: dict,
 
 def _audit_capture_summary(meta_bytes: bytes | None, audit_bytes: bytes | None,
                            confined: dict | None, matrix: dict,
-                           verifier: types.ModuleType) -> dict:
+                           verifier: types.ModuleType, manifest: list[dict] | None = None) -> dict:
     """Validate the stored 1.0.20 capture envelope without re-running the verifier."""
-    if meta_bytes is None or audit_bytes is None or not isinstance(confined, dict):
-        return {"status": "ABSENT_OR_UNBOUND", "problem_count": None,
-                "reason_code": "AUDIT_CAPTURE_INPUT_MISSING"}
+    if meta_bytes is None or audit_bytes is None:
+        oversized = any(
+            item.get("basename") in {"wpcaregrid-nginx-audit-meta.json", "wpcaregrid-nginx-audit.jsonl"}
+            and item.get("reason_code") in {"file-size-bound", "aggregate-size-bound"}
+            for item in (manifest or [])
+        )
+        return {"status": "ENVELOPE_OVER_BOUND" if oversized else "ENVELOPE_UNAVAILABLE",
+                "problem_count": None,
+                "reason_code": "AUDIT_CAPTURE_INPUT_OVER_BOUND" if oversized
+                else "AUDIT_CAPTURE_INPUT_MISSING"}
+    if not isinstance(confined, dict):
+        return {"status": "ENVELOPE_UNAVAILABLE", "problem_count": None,
+                "reason_code": "AUDIT_CAPTURE_PROBE_UNAVAILABLE"}
     if len(meta_bytes) > MAX_FILE_BYTES:
-        return {"status": "OVER_BOUND", "problem_count": None,
+        return {"status": "ENVELOPE_OVER_BOUND", "problem_count": None,
                 "reason_code": "AUDIT_CAPTURE_INPUT_OVER_BOUND"}
+    if (type(confined.get("started_ns")) is not int
+            or type(confined.get("ended_ns")) is not int
+            or confined["started_ns"] < 0
+            or confined["ended_ns"] < confined["started_ns"]):
+        return {"status": "UNBOUND", "problem_count": None,
+                "reason_code": "PROBE_LIFETIME_UNAVAILABLE"}
     try:
         meta = json.loads(meta_bytes.decode("utf-8", "strict"))
         audit_text = audit_bytes.decode("utf-8", "strict")
     except (UnicodeDecodeError, ValueError):
-        return {"status": "INVALID_FORMAT", "problem_count": None,
+        return {"status": "ENVELOPE_INVALID", "problem_count": None,
                 "reason_code": "AUDIT_CAPTURE_INPUT_INVALID"}
     if not isinstance(meta, dict):
-        return {"status": "INVALID_FORMAT", "problem_count": 1,
+        return {"status": "ENVELOPE_INVALID", "problem_count": 1,
                 "reason_code": "AUDIT_CAPTURE_METADATA_INVALID"}
     try:
         problems = verifier.audit_capture_problems(
@@ -1562,14 +1584,14 @@ def _audit_capture_summary(meta_bytes: bytes | None, audit_bytes: bytes | None,
             str(confined.get("boot_id", "")), "wpcaregrid-nginx",
             int(confined["started_ns"]), int(confined["ended_ns"]))
     except Exception:
-        return {"status": "INVALID_FORMAT", "problem_count": None,
+        return {"status": "ENVELOPE_INVALID", "problem_count": None,
                 "reason_code": "AUDIT_CAPTURE_VALIDATION_ERROR"}
     if meta.get("complete") is not True or meta.get("package_version") != matrix.get("version"):
         problems.append("capture provenance complete/version contract differs")
     return {
-        "status": "VALID" if not problems else "INVALID",
+        "status": "ENVELOPE_VALID" if not problems else "ENVELOPE_INVALID",
         "problem_count": len(problems),
-        "reason_code": "NONE" if not problems else "AUDIT_CAPTURE_CONTRACT_MISMATCH",
+        "reason_code": "CAPTURE_ENVELOPE_VALID" if not problems else "AUDIT_CAPTURE_CONTRACT_MISMATCH",
     }
 
 
@@ -1659,7 +1681,7 @@ def summarize(package_dir: str = PACKAGE_DIR, envelope_dir: str = ENVELOPE_DIR) 
     audit_capture_diagnostic = _audit_capture_summary(
         selected.get("wpcaregrid-nginx-audit-meta.json"),
         selected.get("wpcaregrid-nginx-audit.jsonl"), confined_doc,
-        package["matrix"], verifier)
+        package["matrix"], verifier, manifest)
     return {
         "schema": 1,
         "diagnostic_only": True,
@@ -1667,7 +1689,7 @@ def summarize(package_dir: str = PACKAGE_DIR, envelope_dir: str = ENVELOPE_DIR) 
         "fixture_cleanup": "NOT_RUN",
         "run_id": RUN_DIR_NAME,
         "package_pins": package["files"],
-        "package_tree_expected": "3957452a8a32eb4b8316be69b13c73f8362bb396",
+        "package_tree_expected": PACKAGE_TREE_EXPECTED,
         "run_manifest": manifest,
         "untrusted_or_unknown_files": sorted(
             name if name in KNOWN_EVIDENCE_NAMES else "sha256:" + hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()

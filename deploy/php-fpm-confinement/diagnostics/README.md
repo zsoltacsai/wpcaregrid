@@ -1,13 +1,5 @@
 # One-run post-acceptance diagnostic
 
-## Gate 2 1.0.20 post-HOLD — Nginx run `20261129T074704Z-213480`
-
-[`1.0.20-post-v1`](1.0.20-post-v1/README.md) is a read-only, pinned
-diagnostic for the single Nginx profile run that stopped with verifier HOLD.
-It checks the 1.0.20 audit-capture sidecar and summarizes the saved verifier
-output without rerunning the verifier, acceptance, probes or cleanup. Its
-report is diagnostic only and keeps Gate 2 on HOLD.
-
 1.0.16-post-evidence.py is a diagnostic-only reader for the single
 b726ce partial post run recorded in the script constants. It does not run
 acceptance, the verifier, a probe, or cleanup. Its output always labels the
@@ -79,6 +71,16 @@ This source must not be run on the host until it has passed versioned review
 and exact-head CI and the Owner separately authorizes that diagnostic run. Its
 output never replaces the pinned orchestrator or verifier result and cannot
 establish acceptance.
+
+## One-run 1.0.20 post-HOLD diagnostic
+
+[`1.0.20-post-v1`](1.0.20-post-v1/README.md) is pinned to the single
+Nginx profile run `acceptance-1.0.20-post-20261129T074704Z-213480` and exact
+1.0.20 package. It checks the stored audit-capture sidecar and summarizes the
+saved verifier output without rerunning acceptance, the verifier, probes or
+cleanup. The report is diagnostic only. Exact-head CI and independent review
+are required before immutable installation, followed by separate Owner
+authorization for this one-time evidence read.
 
 ## One-run 1.0.18 post-HOLD audit diagnostic
 
