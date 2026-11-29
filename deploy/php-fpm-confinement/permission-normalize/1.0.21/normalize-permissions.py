@@ -286,15 +286,48 @@ def verify_after(root: pathlib.Path, spec: dict, owner: tuple, allow_nonroot: bo
             raise Refuse("post-checksum-mismatch")
 
 
-def normalize(root: pathlib.Path, spec: dict, *, owner=(0, 0), allow_nonroot=False,
-              verify_parents=True, allow_writable_parents=False, apply=True) -> dict:
+def prepare_tree(root: pathlib.Path, spec: dict, *, owner=(0, 0), allow_nonroot=False,
+                 verify_parents=True, allow_writable_parents=False) -> dict:
+    """Validate one complete tree without changing its permissions."""
     root = pathlib.Path(root)
     if verify_parents:
         verify_parent_chain(root, owner, allow_nonroot, allow_writable_parents)
     identities = verify_tree(root, spec, owner, allow_nonroot)
+    return {"root": root, "spec": spec, "identities": identities}
+
+
+def finish_tree(prepared: dict, *, owner=(0, 0), allow_nonroot=False, apply=True) -> dict:
+    """Apply the already-approved mode set, then verify the final tree."""
+    root, spec, identities = prepared["root"], prepared["spec"], prepared["identities"]
     repaired = apply_modes(root, spec, identities) if apply else []
     verify_after(root, spec, owner, allow_nonroot)
     return {"repaired": repaired, "files": len(spec["files"]), "dirs": len(spec["dirs"])}
+
+
+def normalize_pair(package_root: pathlib.Path, package_spec: dict,
+                   runner_root: pathlib.Path, runner_spec: dict, *, owner=(0, 0),
+                   allow_nonroot=False, verify_parents=True,
+                   allow_writable_parents=False) -> tuple:
+    """Preflight both trees completely before changing any package or runner mode."""
+    package_prepared = prepare_tree(package_root, package_spec, owner=owner,
+                                    allow_nonroot=allow_nonroot,
+                                    verify_parents=verify_parents,
+                                    allow_writable_parents=allow_writable_parents)
+    runner_prepared = prepare_tree(runner_root, runner_spec, owner=owner,
+                                   allow_nonroot=allow_nonroot,
+                                   verify_parents=verify_parents,
+                                   allow_writable_parents=allow_writable_parents)
+    package = finish_tree(package_prepared, owner=owner, allow_nonroot=allow_nonroot)
+    runner = finish_tree(runner_prepared, owner=owner, allow_nonroot=allow_nonroot)
+    return package, runner
+
+
+def normalize(root: pathlib.Path, spec: dict, *, owner=(0, 0), allow_nonroot=False,
+              verify_parents=True, allow_writable_parents=False, apply=True) -> dict:
+    prepared = prepare_tree(root, spec, owner=owner, allow_nonroot=allow_nonroot,
+                            verify_parents=verify_parents,
+                            allow_writable_parents=allow_writable_parents)
+    return finish_tree(prepared, owner=owner, allow_nonroot=allow_nonroot, apply=apply)
 
 
 def load_pins(path: pathlib.Path) -> dict:
@@ -391,8 +424,12 @@ def main(argv=None) -> int:
         pins = load_pins(pathlib.Path(args.pins))
         if pins["package"]["version"] != "1.0.21" or pins["runner"]["version"] != "1.0.21-post-io-v1":
             raise Refuse("version-mismatch")
-        package = normalize(pathlib.Path(args.package_dir), pins["package"], apply=not args.check_only)
-        runner = normalize(pathlib.Path(args.runner_dir), pins["runner"], apply=not args.check_only)
+        if args.check_only:
+            package = normalize(pathlib.Path(args.package_dir), pins["package"], apply=False)
+            runner = normalize(pathlib.Path(args.runner_dir), pins["runner"], apply=False)
+        else:
+            package, runner = normalize_pair(pathlib.Path(args.package_dir), pins["package"],
+                                             pathlib.Path(args.runner_dir), pins["runner"])
         if args.check_only:
             print("OK: modes exact")
             return 0

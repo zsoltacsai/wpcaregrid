@@ -100,6 +100,21 @@ class Gate221PermissionNormalizeTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "content-mismatch")
             self.assertEqual({p: mode(p) for p in before}, before)
 
+    def test_pair_validates_both_trees_before_any_chmod(self):
+        with tempfile.TemporaryDirectory(prefix="wpcg-perm-pair-preflight-") as temp:
+            package = self._copy(temp, "package")
+            runner = Path(temp) / "runner"
+            shutil.copytree(BUNDLE, runner)
+            os.chmod(package / "acceptance", 0o700)
+            with open(runner / "README.md", "ab") as stream:
+                stream.write(b"\n# tampered\n")
+            with self.assertRaises(normalizer.Refuse) as caught:
+                normalizer.normalize_pair(
+                    package, PINS["package"], runner, PINS["runner"], owner=OWNER,
+                    allow_nonroot=True, verify_parents=False)
+            self.assertEqual(caught.exception.code, "content-mismatch")
+            self.assertEqual(mode(package / "acceptance"), 0o700)
+
     def test_symlink_entry_refuses_without_chmod(self):
         with tempfile.TemporaryDirectory(prefix="wpcg-perm-symlink-") as temp:
             root = self._copy(temp, "package")

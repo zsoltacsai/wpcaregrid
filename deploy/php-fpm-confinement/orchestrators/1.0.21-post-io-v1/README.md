@@ -69,8 +69,11 @@ python3 -B /usr/local/libexec/wpcg-gate2-permissions/1.0.21/normalize-permission
   --report '<root-owned 0700 evidence envelope>/permission-normalize.json'
 ```
 
-`--check-only` verifies without writing a report or changing a mode. The stage
-refuses on any of the following, and then no mode bit is changed:
+`--check-only` verifies without writing a report or changing a mode. Before
+the first chmod, the stage verifies both trees; a validation refusal leaves
+both trees unchanged. If an OS-level chmod or post-repair check fails after
+some exact pinned modes were corrected, no success report is written and the
+runner holds. The stage refuses on any of the following:
 
 - a missing or unexpected file/directory, including symlinks, hard links and
   special files;

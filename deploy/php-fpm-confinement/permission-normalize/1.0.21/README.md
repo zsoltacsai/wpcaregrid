@@ -5,9 +5,12 @@ This is a side-by-side, root-only pre-acceptance stage. It runs after the exact
 before the runner's preflight, listeners, derived probe profiles or probes.
 
 It repairs **permission bits only** for the exact Git-pinned package and runner
-file/directory set. It refuses the whole stage without changing a mode bit when
-anything else differs. It never changes content, ownership, group, type or link
-count, and it never accepts an unexpected file.
+file/directory set. Both trees are fully checked before the first mode change,
+so a content, ownership, type, path-set or parent-chain mismatch leaves both
+trees untouched. It never changes content, ownership, group, type or link
+count, and it never accepts an unexpected file. A later OS-level chmod or
+post-repair failure can leave earlier pinned mode corrections in place, but
+the stage writes no success report and the acceptance runner must HOLD.
 
 ## Install and use
 
