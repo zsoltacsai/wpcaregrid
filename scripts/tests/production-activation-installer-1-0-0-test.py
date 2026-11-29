@@ -1015,23 +1015,24 @@ class VerdictAndReportTests(unittest.TestCase):
 
 
 class EvidenceValidationTests(InstallerTestCase):
-    def make_evidence(self, meta=None):
+    def make_evidence(self, meta=None, profile='wpcaregrid-nginx'):
         evidence = self.tmp / 'evidence'
         evidence.mkdir(mode=0o700, exist_ok=True)
+        stem = profile
         for suffix in ('baseline', 'confined'):
-            write_json(evidence / f'wpcaregrid-nginx-{suffix}.json',
+            write_json(evidence / f'{stem}-{suffix}.json',
                        {'boot_id': BOOT, 'label': 'x', 'schema': 2})
         for suffix in ('inventory-before', 'inventory-after'):
-            write_json(evidence / f'wpcaregrid-nginx-{suffix}.json', {})
-        write_json(evidence / 'wpcaregrid-nginx-audit-meta.json', meta or {
+            write_json(evidence / f'{stem}-{suffix}.json', {})
+        write_json(evidence / f'{stem}-audit-meta.json', meta or {
             'complete': True,
             'summary': {'line_count': 1, 'journal_record_count': 1,
                         'malformed_line_count': 0, 'missing_field_count': 0,
                         'foreign_boot_count': 0, 'denied_record_count': 1,
                         'probe_profile_record_count': 1, 'loss_marker_count': 0}})
-        (evidence / 'wpcaregrid-nginx-audit.jsonl').write_text('{}\n')
+        (evidence / f'{stem}-audit.jsonl').write_text('{}\n')
         for suffix in ('stdout', 'stderr'):
-            (evidence / f'wpcaregrid-nginx-verifier.{suffix}').write_text('')
+            (evidence / f'{stem}-verifier.{suffix}').write_text('')
         return evidence
 
     @staticmethod
@@ -1067,6 +1068,34 @@ class EvidenceValidationTests(InstallerTestCase):
             installer.validate_gate2_evidence(
                 FakeHost(), report, PKG, MATRIX, MATRIX_TEXT,
                 self.fake_verifier(verdict))
+        self.assertEqual(caught.exception.code, 'gate2-report-evidence-mismatch')
+
+    def test_each_profile_report_classification_must_match_evidence(self):
+        evidence = self.make_evidence()
+        self.make_evidence(profile='wpcaregrid-php-fpm-production')
+        report = sample_report(evidence_path=str(evidence))
+        second = {**report['profile_results'][0],
+                  'profile': 'wpcaregrid-php-fpm-production'}
+        report['profile_results'].append(second)
+        gap_line = 'FAIL x: refused by errno but no AppArmor DENIED record binds to this call'
+        gap_verdict = SimpleNamespace(
+            failures=[gap_line], audit_gap_lines={gap_line},
+            aggregate={'cause': 'audit-coverage', 'missing': 1, 'captured': 1},
+            missing_bindings=['x'], unproven=[])
+        strict_verdict = SimpleNamespace(
+            failures=[], audit_gap_lines=set(), aggregate=None,
+            missing_bindings=[], unproven=[])
+
+        class SequenceVerifier:
+            verdicts = [gap_verdict, strict_verdict]
+
+            @classmethod
+            def verify(cls, *args, **kwargs):
+                return cls.verdicts.pop(0)
+
+        with self.assertRaises(installer.Hold) as caught:
+            installer.validate_gate2_evidence(
+                FakeHost(), report, PKG, MATRIX, MATRIX_TEXT, SequenceVerifier)
         self.assertEqual(caught.exception.code, 'gate2-report-evidence-mismatch')
 
     def test_evidence_hard_failure_is_a_stop(self):

@@ -133,7 +133,7 @@ not install it.
 | identity | not root, wrong hostname, wrong machine-id hash, wrong bundle/package pin |
 | Stage 4/6 | real application release or real production file before fixture removal; non-fixture production config; fixture set not exact |
 | post-activation verify | non-canonical real env, incomplete authorized release, SHA mismatch, attempt to repair drift |
-| Gate 2 context | not `HOLD`, no audit-coverage profile, report/evidence classification mismatch, waiver/relaxed label, PASS-shaped report, missing evidence |
+| Gate 2 context | not `HOLD`, any profile report/evidence classification mismatch, no audit-coverage profile, waiver/relaxed label, PASS-shaped report, missing evidence |
 | evidence | hard verifier failure, unexpected denial, required-deny errno 0, capture loss, malformed/empty capture, foreign boot, stale boot |
 | AppArmor | profile not enforce, reload/load failure, unit/profile mismatch |
 | identity map | incomplete/unstable inventory, unmapped UID/GID 33 process, wrong unit/label, unexpected production path |

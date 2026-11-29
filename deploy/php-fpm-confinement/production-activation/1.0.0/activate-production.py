@@ -776,6 +776,13 @@ def validate_gate2_evidence(host, report, package, matrix, matrix_text, verifier
         except (KeyError, TypeError, ValueError, AttributeError):
             raise Hold('gate2-evidence-verifier') from None
         classification = classify_verdict(verdict)
+        expected_report_result = {
+            'strict-evidence': ('PASS', 'none'),
+            'unproven-optional': ('UNPROVEN', 'owner-ack-required'),
+            'audit-coverage': ('HOLD', 'audit-coverage'),
+        }.get(classification['level'])
+        if expected_report_result != (item['status'], item['failure_code']):
+            raise Hold('gate2-report-evidence-mismatch')
         if classification['level'] == 'audit-coverage':
             audit_gap_seen = True
         records.append({'profile': name,

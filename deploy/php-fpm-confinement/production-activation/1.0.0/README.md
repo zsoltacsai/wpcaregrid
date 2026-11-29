@@ -161,7 +161,7 @@ Any of these produces `REFUSED` and no success receipt:
 | identity | not root, wrong hostname, wrong machine-id hash, wrong bundle/package pin |
 | Stage 4/6 | real application release or real production file before fixture removal; non-fixture production config; fixture set not exact |
 | post-activation verify | non-canonical real env (must be `root:33` `0640`), incomplete authorized release, SHA mismatch, attempt to repair drift |
-| Gate 2 context | report is not `HOLD`, no `audit-coverage` profile, waiver/relaxed label, PASS-shaped report, missing evidence |
+| Gate 2 context | report is not `HOLD`, profile report/evidence classification mismatch, no `audit-coverage` profile, waiver/relaxed label, PASS-shaped report, missing evidence |
 | evidence | hard verifier failure (not an audit-gap line), capture loss marker, malformed/empty capture, foreign boot, stale boot |
 | AppArmor | profile not loaded in enforce, reload/load failure, unit/profile mismatch |
 | identity map | incomplete/unstable inventory, unmapped UID/GID 33 process, wrong unit/label, unexpected production path |
@@ -186,7 +186,7 @@ persistently; post-cleanup health, attachment, enforce and inventory are recheck
 file install and partial profile load roll back; daemon-reload/enable/restart return codes
 and partial service mutations are recorded; post-activation rerun is refused and
 `--verify-only` is read-only and refused before any managed mutation while fixtures remain;
-the preserved HOLD report must still match the pinned verifier's audit-gap classification;
-pin integrity; and that a success receipt cannot be shaped like a Gate PASS. They do not prove live kernel enforcement, journal retention, the current
-host fingerprint, a real application release, or a successful live activation. Those remain
-separate host-run facts.
+each profile result must match the pinned verifier's classification; pin integrity; and that
+a success receipt cannot be shaped like a Gate PASS. They do not prove live kernel
+enforcement, journal retention, the current host fingerprint, a real application release,
+or a successful live activation. Those remain separate host-run facts.
