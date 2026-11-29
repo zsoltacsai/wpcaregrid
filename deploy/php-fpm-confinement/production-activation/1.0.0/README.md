@@ -185,7 +185,8 @@ every pinned policy is reloaded even when already enforce; production FPM is ena
 persistently; post-cleanup health, attachment, enforce and inventory are rechecked; partial
 file install and partial profile load roll back; daemon-reload/enable/restart return codes
 and partial service mutations are recorded; post-activation rerun is refused and
-`--verify-only` is read-only; pin integrity; and that a success receipt cannot be shaped
-like a Gate PASS. They do not prove live kernel enforcement, journal retention, the current
+`--verify-only` is read-only and refused before any managed mutation while fixtures remain;
+the preserved HOLD report must still match the pinned verifier's audit-gap classification;
+pin integrity; and that a success receipt cannot be shaped like a Gate PASS. They do not prove live kernel enforcement, journal retention, the current
 host fingerprint, a real application release, or a successful live activation. Those remain
 separate host-run facts.

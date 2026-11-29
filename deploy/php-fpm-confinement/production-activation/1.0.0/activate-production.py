@@ -783,6 +783,10 @@ def validate_gate2_evidence(host, report, package, matrix, matrix_text, verifier
                         **classification})
     if not records:
         raise Hold('gate2-evidence')
+    if not audit_gap_seen:
+        # The input report claims an audit-coverage HOLD. Do not issue an
+        # activation receipt if independent re-evaluation cannot reproduce it.
+        raise Hold('gate2-report-evidence-mismatch')
     return {
         'profiles': records,
         'audit_coverage_gap': audit_gap_seen,

@@ -133,7 +133,7 @@ not install it.
 | identity | not root, wrong hostname, wrong machine-id hash, wrong bundle/package pin |
 | Stage 4/6 | real application release or real production file before fixture removal; non-fixture production config; fixture set not exact |
 | post-activation verify | non-canonical real env, incomplete authorized release, SHA mismatch, attempt to repair drift |
-| Gate 2 context | not `HOLD`, no audit-coverage profile, waiver/relaxed label, PASS-shaped report, missing evidence |
+| Gate 2 context | not `HOLD`, no audit-coverage profile, report/evidence classification mismatch, waiver/relaxed label, PASS-shaped report, missing evidence |
 | evidence | hard verifier failure, unexpected denial, required-deny errno 0, capture loss, malformed/empty capture, foreign boot, stale boot |
 | AppArmor | profile not enforce, reload/load failure, unit/profile mismatch |
 | identity map | incomplete/unstable inventory, unmapped UID/GID 33 process, wrong unit/label, unexpected production path |
@@ -171,7 +171,8 @@ Offline tests prove the activation-only receipt shape, forbidden-label absence, 
 pre-release window, Stage-4 refusal of a real app/file, absent pre-release env and canonical
 `root:33 0640` env metadata, every pinned policy reload, persistent FPM enable, post-cleanup
 runtime recheck, partial file/profile rollback, service return-code handling, one-shot /
-`--verify-only` semantics, pin integrity and that no success receipt can be shaped like a
+`--verify-only` semantics (including refusal while fixtures remain), evidence/report
+classification consistency, pin integrity and that no success receipt can be shaped like a
 Gate PASS. They do not prove kernel enforcement, journal retention, the live host
 fingerprint, a real application release or a successful live activation. Those remain
 host-run facts and must be recorded by the operator.

@@ -1057,6 +1057,18 @@ class EvidenceValidationTests(InstallerTestCase):
         self.assertEqual(result['profiles'][0]['level'], 'audit-coverage')
         self.assertEqual(result['audit_attribution'], 'not_claimed')
 
+    def test_audit_coverage_report_must_match_recomputed_evidence(self):
+        evidence = self.make_evidence()
+        report = sample_report(evidence_path=str(evidence))
+        verdict = SimpleNamespace(
+            failures=[], audit_gap_lines=set(), aggregate=None,
+            missing_bindings=[], unproven=[])
+        with self.assertRaises(installer.Hold) as caught:
+            installer.validate_gate2_evidence(
+                FakeHost(), report, PKG, MATRIX, MATRIX_TEXT,
+                self.fake_verifier(verdict))
+        self.assertEqual(caught.exception.code, 'gate2-report-evidence-mismatch')
+
     def test_evidence_hard_failure_is_a_stop(self):
         evidence = self.make_evidence()
         report = sample_report(evidence_path=str(evidence))
