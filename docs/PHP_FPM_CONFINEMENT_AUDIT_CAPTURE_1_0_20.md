@@ -25,12 +25,13 @@ proof of:
   captured.
 
 That is a provenance gap, not a weakened matcher: missing records cannot turn a
-required denial into PASS, but an incomplete capture can be reported as an
-ordinary per-check failure and can hide unexpected denials that were never
-captured.
+required denial into PASS, but a missing required record may appear as an
+ordinary per-check failure and an uncaptured unexpected denial cannot be
+detected.
 
-Package 1.0.20 closes that gap with an explicit, hash-bound capture sidecar. It
-does not add a new source of truth for whether a check passed.
+Package 1.0.20 adds a hash-bound capture-provenance sidecar for information the
+runner can observe. It does not prove that the journal retained every kernel
+event and does not add a new source of truth for whether a check passed.
 
 ## Assumptions and limits of the analysis
 
@@ -38,14 +39,18 @@ This change is justified by the runner/verifier source above. It does **not**
 claim to explain the existing 1.0.19 run. The redacted counters from that run
 are not available here, so this work does not assert that the prior HOLD was
 caused by an empty, partial, mixed-boot or otherwise unbound capture. It only
-makes such a condition an explicit hard HOLD/FAIL on any future run and makes a
-complete capture independently auditable.
+makes such an observable condition an explicit hard HOLD/FAIL on any future run
+and makes the capture provenance independently auditable.
 
 `journalctl` still reads the system journal after the fact. This change cannot
 detect a record that the kernel or journald never wrote, or one that was rotated
 away before capture and is absent from both the file and the counts. It only
 rejects a capture that is observably empty, malformed, from another boot, or
-missing the exact probe-profile records and requested-window coverage.
+missing the exact probe-profile records and requested-window coverage. Missing
+required denial events also fail their individual check bindings. Missing
+non-required events, including an unexpected denial that was never captured,
+cannot be detected from the bytes that remain. Here, `complete: true` means the
+sidecar's observable checks passed; it does not prove every event is present.
 
 ## Package changes
 
@@ -60,8 +65,8 @@ The package directory is `deploy/php-fpm-confinement/1.0.20/`. Relative to
 All other package files are byte-identical to 1.0.19, including every AppArmor
 profile, `probe.py`, the fixtures, the matrix checks and the runner-facing
 tools. The package tree pin is
-`65867926e54208684d9cb04b6eb905fe5241513a`; `SHA256SUMS` hashes to
-`70f245d40f0965b02c0d35f294a23357f1fd5466422980ba3443d19a2cdcb61b`.
+`3957452a8a32eb4b8316be69b13c73f8362bb396`; `SHA256SUMS` hashes to
+`4e301ecd303fd110d1305a7c559553def95a9227fb43c4a97e1c34d00872b742`.
 
 ## Capture contract
 
@@ -86,10 +91,16 @@ complete, reason_codes
 It never contains raw audit messages, names, peers, PIDs, serials, target
 paths, stderr or exception text.
 
+The verifier requires exactly these sidecar keys; extra fields are rejected.
+It also rejects `complete: true` with non-empty `reason_codes`. The sidecar's
+exact bytes are included in the verifier's evidence digest, so any unproven
+acknowledgment request is bound to both the audit bytes and their provenance.
+
 The runner computes the summary with the pinned verifier's own
-`audit_capture_summary` and `audit_capture_problems` functions. It writes the
-sidecar before deciding, so an incomplete capture preserves its redacted
-counters for review, then raises `HOLD` with one of:
+`audit_capture_summary` and `audit_capture_problems` functions. For a non-empty,
+decodable capture that fails content checks, it writes the sidecar before
+raising `HOLD`, preserving redacted counters for review. Earlier file, decode
+or `journalctl` failures may stop before a sidecar can be written. HOLD codes:
 
 - `audit-capture` — `journalctl` returned nonzero;
 - `audit-capture-file` — missing, non-regular, symlinked, wrongly owned/moded,
@@ -107,7 +118,8 @@ digest or summary does not match the supplied audit bytes and the confined
 probe lifetime, when the summary is not exactly reproducible from those bytes,
 or when the sidecar is marked incomplete.
 
-The sidecar is only a precondition. Every required denial still needs its own
+The sidecar is only an observable-provenance precondition, not a completeness
+proof for the underlying journal. Every required denial still needs its own
 unconsumed record with the exact profile label, permitted pid, appropriate
 operation, exact target or peer, same boot, and a timestamp inside that call's
 own `t0 - EPS_NS .. t1 + EPS_NS` window. Missing records are still failures, not
@@ -124,7 +136,7 @@ still passes every profile. They also prove that the 1.0.20 package differs from
 pinned verifier.
 
 They do not prove what a live kernel or journald emits, that the prior 1.0.19
-HOLD had any particular cause, or that any real capture will be complete. Gate 2
+HOLD had any particular cause, or that any real capture contains every event. Gate 2
 remains **HOLD** until a separately authorized, exact-pinned 1.0.20 run
 completes all four profiles with zero hard failures, zero unproven checks,
 confirmed fixture cleanup and empty-state verification. No diagnostic, ACK,

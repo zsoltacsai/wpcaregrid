@@ -177,6 +177,58 @@ class Gate220VerifierTests(unittest.TestCase):
         verdict, _, _ = verify_all(meta_mutate=lambda meta, _state: meta.update(complete=False))
         self.assertTrue(any("not marked complete" in f for f in verdict.failures), verdict.failures[:8])
 
+    def test_sidecar_rejects_unexpected_fields_and_complete_with_reasons(self):
+        for mutate in (
+            lambda meta, _state: meta.update(raw_message="sentinel-secret"),
+            lambda meta, _state: meta.update(reason_codes=["capture-warning"]),
+            lambda meta, _state: meta.update(schema=True),
+        ):
+            verdict, _, _ = verify_all(meta_mutate=mutate)
+            self.assertTrue(any("capture provenance" in f for f in verdict.failures), verdict.failures[:8])
+            self.assertNotIn("sentinel-secret", "\n".join(verdict.failures))
+
+    def test_ack_digest_binds_exact_capture_sidecar_bytes(self):
+        _, state, meta = verify_all()
+        row = next(r for r in state["baseline"]["results"] if r["id"] == "public-staging-next")
+        row["errno"] = 2
+        meta = capture_meta("wpcaregrid-nginx", state["audit"], state["confined"])
+        meta_bytes_a = json.dumps(meta, sort_keys=True, separators=(",", ":")).encode()
+        meta["captured_ns"] += 1
+        meta_bytes_b = json.dumps(meta, sort_keys=True, separators=(",", ":")).encode()
+        ack_payloads = []
+        expected_digests = []
+        with tempfile.TemporaryDirectory(prefix="wpcg-1020-ack-digest-") as temp:
+            root = Path(temp)
+            paths = [root / name for name in ("matrix.json", "base.json", "conf.json", "before.json",
+                                              "after.json", "audit.jsonl", "audit-meta.json")]
+            paths[0].write_text(MATRIX_TEXT)
+            for path, data in zip(paths[1:5], (state["baseline"], state["confined"], state["before"], state["after"])):
+                path.write_text(json.dumps(data))
+            paths[5].write_text(state["audit"])
+            for payload in (meta_bytes_a, meta_bytes_b):
+                paths[6].write_bytes(payload)
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    rc = verifier.main([str(paths[0]), "wpcaregrid-nginx", "post", *map(str, paths[1:])])
+                self.assertEqual(rc, 3)
+                ack_payloads.append(next(line for line in stderr.getvalue().splitlines()
+                                         if line.startswith("ACK_REQUIRED=")))
+                hashes = {
+                    "baseline": hashlib.sha256(paths[1].read_bytes()).hexdigest(),
+                    "confined": hashlib.sha256(paths[2].read_bytes()).hexdigest(),
+                    "inventory_before": hashlib.sha256(paths[3].read_bytes()).hexdigest(),
+                    "inventory_after": hashlib.sha256(paths[4].read_bytes()).hexdigest(),
+                    "audit": hashlib.sha256(paths[5].read_bytes()).hexdigest(),
+                    "audit_meta": hashlib.sha256(payload).hexdigest(),
+                }
+                expected_digests.append(
+                    hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+                )
+        self.assertNotEqual(ack_payloads[0], ack_payloads[1])
+        for payload, expected in zip(ack_payloads, expected_digests):
+            ack = payload.removeprefix("ACK_REQUIRED=--ack-unproven=").split(":")
+            self.assertEqual(ack[4], expected)
+
     def test_capture_metadata_does_not_replace_the_per_check_audit_binding(self):
         def remove_target(state):
             state["audit"] = state["audit"].replace(

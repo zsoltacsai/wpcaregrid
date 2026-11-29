@@ -10,10 +10,13 @@ establish that every prior HOLD cause is fixed; live kernel/audit validation and
 all four profile results remain required for Gate 2 PASS.
 
 Package 1.0.20 adds one contract only: every profile capture must produce a
-hash-bound, redacted provenance sidecar. A missing, empty, mixed-boot, truncated
-or unparseable capture is an explicit hard HOLD at the runner and a hard FAIL at
-the verifier. The per-check audit binding, expected-check set, ±5 ms EPS and
-unproven/ACK rules are unchanged.
+hash-bound, redacted provenance sidecar. Observable capture defects—such as an
+empty or malformed file, foreign-boot records, or no record for the exact probe
+profile—are an explicit hard HOLD at the runner and hard FAIL at the verifier.
+A missing required denial remains a per-check hard failure. The sidecar cannot
+prove that the journal retained every event, especially unexpected events that
+were never captured. The per-check audit binding, expected-check set, ±5 ms EPS
+and unproven/ACK rules are unchanged.
 
 The runner verifies package hashes, exact file set, modes, ownership, link
 counts, package version and source tree before it runs. It preserves the v5
@@ -130,12 +133,17 @@ malformed/missing-field records, foreign-boot records, AppArmor DENIED records,
 and exact probe-profile DENIED records). It never contains raw audit messages,
 target paths, PIDs, peers, serials or stderr.
 
-The sidecar is complete only when the capture is non-empty, every line is a
+The sidecar is marked complete only when the capture is non-empty, every line is a
 complete `journalctl -o json` record, every record belongs to the probe boot,
 at least one AppArmor DENIED record exists, at least one DENIED record names the
 exact probe profile, the requested window covers the confined probe lifetime,
 and the recorded summary equals a recomputation from the captured bytes. A
-failure is a hard `HOLD` (`audit-capture-file`, `audit-capture-encoding`,
+`complete` sidecar means these observable checks passed; it does not prove that
+the journal or kernel retained every event. A missing required event still
+fails its individual verifier check, while an omitted unexpected event cannot be
+detected from the captured bytes. The verifier also requires the exact sidecar
+field allowlist and binds the sidecar bytes into the evidence digest used by any
+unproven acknowledgment. A failure is a hard `HOLD` (`audit-capture-file`, `audit-capture-encoding`,
 `audit-capture-incomplete`, `audit-capture-probe`, or `audit-capture`) before
 the verifier runs, and the verifier also fails the profile if the sidecar is
 missing, malformed, mismatched or marked incomplete. There is no fallback that
@@ -144,7 +152,7 @@ treats missing audit evidence as zero denials or as an unproven PASS.
 ## Inputs
 
 * `--package-dir`: the independently staged, root-owned 1.0.20 package whose
-  package tree is `65867926e54208684d9cb04b6eb905fe5241513a`.
+  package tree is `3957452a8a32eb4b8316be69b13c73f8362bb396`.
 * `--evidence-envelope`: an existing root:root mode-0700 directory. The
   runner creates a unique 0700 evidence subdirectory and writes raw evidence
   there only.

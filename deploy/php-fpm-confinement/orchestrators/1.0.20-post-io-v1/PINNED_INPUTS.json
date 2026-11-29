@@ -1,10 +1,10 @@
 {
-  "acceptance_package_tree": "65867926e54208684d9cb04b6eb905fe5241513a",
+  "acceptance_package_tree": "3957452a8a32eb4b8316be69b13c73f8362bb396",
   "acceptance_package_version": "1.0.20",
   "artifact_kind": "commit-pinned-acceptance-orchestrator-io-v1-audit-capture-provenance",
   "binding_json": "b1a02340264f954515bb9a5d2b15bd3fc2accdcf989993b52f42291f9d60fbab",
   "minimum_systemd_major": 249,
-  "package_sha256sums": "70f245d40f0965b02c0d35f294a23357f1fd5466422980ba3443d19a2cdcb61b",
+  "package_sha256sums": "4e301ecd303fd110d1305a7c559553def95a9227fb43c4a97e1c34d00872b742",
   "probe_output_model": "systemd-append-files-v1",
   "probe_profile_overlay": {
     "ptrace_policy": "unchanged; deny ptrace remains",
@@ -20,6 +20,6 @@
     "matrix.json": "010ba244feace50fee5da55d84d21bda7c0e96e219740aef1dd8811f7516ca76",
     "probe.py": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
     "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
-    "verify-acceptance.py": "8d7633f7267c3688f737f346b1f4c49e3c19dbc51b9239397607f8dc737fbbee"
+    "verify-acceptance.py": "acba80ae056984a41b104c8bb48ae2f96cd46f3d65b970736cd2578aa4ad88b0"
   }
 }

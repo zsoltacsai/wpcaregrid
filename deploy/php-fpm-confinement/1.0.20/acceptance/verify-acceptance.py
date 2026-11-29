@@ -20,9 +20,10 @@ check explains, rejects the run. Descriptor-transfer outcomes need an actual den
 the exact stage that failed; ENOENT, EIO, a missing event or an unrelated event is a failure.
 
 Audit capture provenance is a separate, mandatory input: the runner records the requested boot and journal
-window, the capture return code, the audit file digest, and redacted journal counts in a sidecar. A missing,
-malformed, truncated, mixed-boot or empty capture is a hard failure; it is never treated as "no denial". The
-sidecar cannot widen the per-call window, the expected-check set or any binding rule.
+window, the capture return code, the audit file digest, and redacted journal counts in a sidecar. An
+observably malformed, empty, mixed-boot or unbound capture is a hard failure; it is never treated as "no
+denial". Missing required records also fail their individual checks. The sidecar cannot prove that the
+journal retained every event, widen the per-call window, or change any binding rule.
 
 Anything missing, duplicated, unexpected or unexplained is a failure. Exit 0 means only that THIS run's
 evidence is consistent; it is a record, not a standing guarantee.
@@ -53,6 +54,9 @@ AUDIT_CAPTURE_SCHEMA = 1
 AUDIT_SUMMARY_KEYS = ("line_count", "journal_record_count", "malformed_line_count",
                       "missing_field_count", "foreign_boot_count", "denied_record_count",
                       "probe_profile_record_count")
+AUDIT_META_KEYS = {"schema", "package_version", "profile", "boot_id", "since_epoch", "until_epoch",
+                   "captured_ns", "journalctl_returncode", "audit_sha256", "summary", "complete",
+                   "reason_codes"}
 LEFTOVER_NS = 1_000_000  # an extra record is tolerated only if it falls inside a denied call's own window
 # Same-UID processes allowed to stay unconfined. Empty on purpose and permanent: there is no cron/sh
 # exception. A pinned crontab does not confine an unconfined same-UID shell; www-data cron is not permitted.
@@ -405,7 +409,7 @@ def audit_capture_summary(text: str, boot: str, probe_profile: str) -> dict:
 
 def audit_capture_problems(meta, text: str, audit_sha256: str | None, boot: str, profile: str,
                            lifetime_start_ns: int, lifetime_end_ns: int) -> list:
-    """Return hard failure reasons for missing, malformed, truncated or unbound capture provenance.
+    """Return hard failure reasons for missing, observably malformed or unbound capture provenance.
 
     This validates only the capture envelope. It does not replace the exact per-check audit binding
     below: every denial still needs its own record, pid, operation, target, boot and time window.
@@ -413,13 +417,20 @@ def audit_capture_problems(meta, text: str, audit_sha256: str | None, boot: str,
     if not isinstance(meta, dict):
         return ["capture provenance metadata is missing or not an object"]
     problems: list = []
-    if meta.get("schema") != AUDIT_CAPTURE_SCHEMA:
+    if set(meta) != AUDIT_META_KEYS:
+        problems.append("capture provenance fields are missing or unexpected")
+    reason_codes = meta.get("reason_codes")
+    if not isinstance(reason_codes, list) or any(not isinstance(code, str) for code in reason_codes):
+        problems.append("capture provenance reason codes are malformed")
+    elif meta.get("complete") is True and reason_codes:
+        problems.append("complete capture provenance contains failure reason codes")
+    if type(meta.get("schema")) is not int or meta.get("schema") != AUDIT_CAPTURE_SCHEMA:
         problems.append("capture provenance schema is missing or unsupported")
     if meta.get("profile") != profile:
         problems.append("capture provenance names a different profile")
     if _normalized_boot(meta.get("boot_id")) != _normalized_boot(boot):
         problems.append("capture provenance boot id differs from the probe boot")
-    if meta.get("journalctl_returncode") != 0:
+    if type(meta.get("journalctl_returncode")) is not int or meta.get("journalctl_returncode") != 0:
         problems.append("journalctl did not report success for the audit capture")
     if audit_sha256 is None or meta.get("audit_sha256") != audit_sha256:
         problems.append("capture provenance digest does not bind the supplied audit bytes")
@@ -994,16 +1005,19 @@ def main(argv: list) -> int:
         audit_bytes, audit_text = b"", ""
     audit_sha256 = hashlib.sha256(audit_bytes).hexdigest()
     try:
-        with open(args[8], encoding="utf-8") as source:
-            audit_meta = json.load(source)
+        audit_meta_bytes = Path(args[8]).read_bytes()
+        audit_meta = json.loads(audit_meta_bytes.decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
+        audit_meta_bytes = b""
         audit_meta = None
+    audit_meta_sha256 = hashlib.sha256(audit_meta_bytes).hexdigest()
     evidence_hashes = {
         "baseline": hashlib.sha256(Path(args[3]).read_bytes()).hexdigest(),
         "confined": hashlib.sha256(Path(args[4]).read_bytes()).hexdigest(),
         "inventory_before": hashlib.sha256(Path(args[5]).read_bytes()).hexdigest(),
         "inventory_after": hashlib.sha256(Path(args[6]).read_bytes()).hexdigest(),
         "audit": audit_sha256,
+        "audit_meta": audit_meta_sha256,
     }
     evidence_digest = hashlib.sha256(json.dumps(
         evidence_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
