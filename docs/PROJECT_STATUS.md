@@ -1,5 +1,18 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-11-29 (Gate 2 1.0.21 audit coverage + post-install permission normalization — source only)
+
+- **Base:** merged `claude/ecstatic-wozniak-oemyuf` at `8ff490dc480b12b227cd5ecb81ae739ea242445a` (PR #483). The 1.0.18, 1.0.19 and 1.0.20 packages, runners, evidence and diagnostic bundles remain immutable.
+- **Observed diagnostic (redacted, not a verdict):** run `acceptance-1.0.20-post-20261129T074704Z-213480` had `acceptance_verdict=NOT_RUN`; the Nginx verifier was `REJECTED` with `fail_count=37` — 34 `AUDIT_BINDING_MISSING`, `CALIBRATION_FAILURE`, `SCM_AUDIT_BINDING_MISSING`, one `UNEXPECTED_DENIAL`. The capture envelope was valid, windows were separated, but only 7 `DENIED` records were retained. This is consistent with a capture/emission completeness gap; the root cause is not established.
+- **What 1.0.21 changes:** side-by-side package 1.0.21 keeps every matcher, calibration, SCM, hard-denial, unproven/ACK, window and cleanup rule unchanged. It adds `loss_marker_count` and a hard failure for kernel/audit record-loss markers, plus one explicit `audit-coverage` aggregate cause when denied calls outnumber retained probe-profile records. Runner 1.0.21 captures `_TRANSPORT=kernel + _TRANSPORT=audit` in one pass and maps the aggregate cause to HOLD `audit-coverage`. A code-only change does not claim to make the 1.0.20 rc=1 run pass; the missing records cannot be fabricated.
+- **Permission normalization:** new root-only stage `deploy/php-fpm-confinement/permission-normalize/1.0.21/`. It verifies the exact package/runner file and directory set, real types, root ownership, single links, content SHA-256 pins and a safe parent chain, then repairs only the Git-pinned mode bits, recomputes the Git tree and verifies every checksum. It refuses on any mismatch without chmod. Its root-only `0600` report binds both current trees; runner 1.0.21 refuses preflight/probes without it.
+- **Pins:** package tree `6a8847063001f32fb35580ac8a93fb494f8dd62a`, `SHA256SUMS` `30a04542f7047f14258a01046c5576d47551ae94f23b58326c511ea9cb0d306d`, binding `6ca9d370799fc995df9f23420e0cd477cd55394da0712304e1f88293079b9e57`, matrix `60b19c05c0e28d4ca419bf4a00b74fe38d6281b7efa02401ee82d58a96fdb06f`, verifier `09f794416be3bae548316c47a24d231b38554c69bd83045f69bdf798d356ad47`. Runner bundle tree `5156d2b38b5396ff73eee81ba330d99373b1bcd7`; permission-stage `SHA256SUMS` `4c313bce949fcc6bd585e9ac9dbcc75361e5c35eb8b4d5d7d406b724d5e7139d`.
+- **Validation:** 1.0.21 verifier 25 passed; 1.0.21 runner integrity 11 passed; permission-normalize 12 passed. Existing 1.0.20/1.0.19/1.0.18 suites rerun unchanged. No acceptance, verifier-only or diagnostic run was performed.
+- **Limit:** offline tests do not prove live kernel/journal retention or that a future 1.0.21 run passes. If `audit-coverage` fires, inspect the host journal/audit pipeline (`journalctl --disk-usage`, `auditctl -s`, `/sys/module/apparmor/parameters/audit`, whether auditd or journald consumes audit records, effective rate limits) on a separately authorized read-only basis. Gate 2 remains **HOLD** until a fresh exact-pinned four-profile run has zero hard failures, zero unproven checks and verified cleanup.
+- **Host status:** source-only. No host, VPS, B16, SSH, root, production or evidence access; no probe, acceptance, verifier, cleanup, install or policy change.
+
+See [Gate 2 audit coverage 1.0.21](PHP_FPM_CONFINEMENT_AUDIT_COVERAGE_1_0_21.md).
+
 ## Update — 2026-11-29 (Gate 2 1.0.20 live attempt — HOLD; diagnostic in progress)
 
 - **Source:** merged PR #482 at `008de5668756f140eba66b7c5640cec0e6405ac5`; 1.0.20 package/runner staged side-by-side and pins verified on `stg1.wpcaregrid.com`.
