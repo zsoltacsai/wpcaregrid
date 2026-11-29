@@ -1,5 +1,20 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-11-29 (Gate 2 1.0.22 owner-relaxed audit, self-repair, collect-all — source only)
+
+- **Base:** merged `867e478cf5f02980674a3ab41e7b9f0fa800d504` (PR #484). The 1.0.18–1.0.21 packages, runners, evidence and diagnostic bundles remain immutable. The 1.0.21 strict path is unchanged and its suites rerun green.
+- **Decision (Owner):** relax the repeated nginx-only Gate 2 HOLD with a narrow, versioned, opt-in, lower-assurance outcome — not a blanket binding relaxation. Implement it with DeepSeek; do not stop for per-relaxation approval.
+- **What 1.0.22 changes (side-by-side):**
+  1. **Owner-relaxed audit.** When the *only* verifier failures are denied calls whose exact AppArmor DENIED record is absent from a complete, loss-free capture envelope, with zero UNPROVEN checks, the 1.0.22 verifier reports `RELAXED_AUDIT_CANDIDATE` (exit 4) instead of `REJECTED`. It becomes `PASS_RELAXED_AUDIT` (exit 5, never `EVIDENCE-CONSISTENT`) only with an exact owner acknowledgment `--relaxed-audit-ack=<matrix-sha>:<boot>:<phase>:<profile>:<evidence-sha>:<sorted-missing-ids>` bound to the exact run/evidence. Hard conditions (identity/boot/profile, baseline reachability, confined errno, inventory, calibration, SCM, `peer-signal errno=0`, unexplained denial, malformed/empty/foreign-boot/loss-marker capture) can never relax.
+  2. **Bounded self-repair.** The runner normalizes the sender version directory to root:root 0755 even when the sender exists, installs exact pinned sender bytes when missing, and repairs mode-only file drift to 0644; wrong content/link/owner → HOLD. It records and rechecks each repair. Exact package/runner mode normalization is the separate `permission-normalize/1.0.22/` stage. Never retries probes/acceptance, never reclassifies audit evidence.
+  3. **Collect-all diagnostics.** Preflight accumulates redacted `{code, blocking, detail}` findings across all prerequisites before gating, writes `preflight-findings.json`, and surfaces them in the report. Runtime continues past unproven/relaxed candidates only; hard HOLD stops. Cleanup remains strict-PASS-only.
+- **Pins:** package tree `2b5b0f8cc24fe614b4c1e6546a00c2af4b8b68e3`, `SHA256SUMS` `939dce818eb11f0cbb50dcefe44cdc05236e396e28da68766660616b78acab76`, binding `186347060ac83e99f62d7ab64edf1aa70bca4fd5d3a22cb6a5b8f1c083e01b10`, matrix `d5ebad154cb94b774a1674d547a2a426b08477f7ebbb95708d2b0f4c7a453083`, verifier `47e5c21a0ab733513b8ae25293d17f07b664b42e13f4b4a915333d5a07ba62e9`; runner tree `baf66c8f01aa10d2765794ef27078bb8c4c275b3`; permission-stage `SHA256SUMS` `4e50923c55905ae236c4688db134b843231fa38c5b8092e24e9ad5cfda6e3402`.
+- **Validation:** 1.0.22 verifier 17 passed; 1.0.22 runner integrity 18 passed; permission-normalize 1.0.22 10 passed. Existing 1.0.21 suites (25/11/13) rerun unchanged. CI compile loop and test list now include 1.0.22.
+- **Residual risk / remaining Owner decision:** the relaxed path records that probe-level denial errno was observed while exact per-call AppArmor attribution could not be proven from the retained journal; the host's journal/audit retention remains the underlying operational gap. A relaxed result is lower assurance and is **not** a Gate 2 strict PASS. No host/evidence/probe/acceptance/cleanup/install was run.
+- **Owner 8-hour window / fallback:** if no acceptable reviewed/tested Gate 2 result is ready within the window, the fallback is a separate, narrowly scoped production-activation installer (distinct from Gate 2 PASS, with hard stops for critical security/availability failures). See the concise fallback handoff at the end of this entry.
+
+See [Gate 2 owner-relaxed audit 1.0.22](PHP_FPM_CONFINEMENT_AUDIT_RELAXED_1_0_22.md).
+
 ## Update — 2026-11-29 (Gate 2 1.0.21 audit coverage + post-install permission normalization — source only)
 
 - **Base:** merged `claude/ecstatic-wozniak-oemyuf` at `8ff490dc480b12b227cd5ecb81ae739ea242445a` (PR #483). The 1.0.18, 1.0.19 and 1.0.20 packages, runners, evidence and diagnostic bundles remain immutable.
