@@ -114,8 +114,9 @@ probe.
 The tool is **one-shot for activation**:
 
 * a second activation run after fixtures are gone is refused as `already-activated`;
-* `--verify-only` is a read-only recheck of the exact installed files, services, profiles,
-  inventory and application/config observation;
+* `--verify-only` is accepted only after fixture removal; with fixtures present it refuses
+  before managed files, profiles, services or fixtures are changed. It writes a separate
+  verification/refusal evidence record;
 * it never repairs post-activation pin/mode drift; content/owner/link/type drift HOLDs;
 * application bug fixes and new releases use the documented production release controller
   after Stage 7.

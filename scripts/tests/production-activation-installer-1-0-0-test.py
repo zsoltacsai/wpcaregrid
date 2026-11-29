@@ -200,7 +200,7 @@ class FakeHost(installer.RealHost):
         self.active = {'nginx.service': True,
                        'wpcaregrid-production-php8.5-fpm.service': True}
         self.enabled = {'nginx.service': True,
-                        'wpcaregrid-production-php8.5-fpm.service': True}
+                        'wpcaregrid-production-php8.5-fpm.service': False}
         self.loaded = []
         self.loaded_calls = []
         self.started = []
@@ -513,15 +513,30 @@ class SuccessShapeTests(InstallerTestCase):
         self.assertEqual(rc, 0, output)
         body = self.report_json(output)
         self.assertEqual(body['mode'], 'post')
+        self.assertEqual(body['operation'], 'verify-only')
+        self.assertEqual(body['application_observation_stage'],
+                         'post-activation-verification')
         self.assertEqual(body['status'], 'DEPLOY_ACTIVATED')
         self.assertEqual(host.fixtures_removed, 1)
         self.assertEqual(host.started.count('nginx.service'), 1)
         self.assertEqual(body['application']['installed'], False)
         self.assertIsNotNone(body['post_cleanup'])
 
+    def test_verify_only_with_fixtures_refuses_without_activation(self):
+        host = FakeHost()
+        body = self.assert_refused(host, 'verify-only-requires-post', '--verify-only')
+        self.assertEqual(body['mutations'], {'files': False, 'profiles': [],
+                                             'services': [], 'rollback': 'none'})
+        self.assertEqual(host.fixtures_removed, 0)
+        self.assertEqual(host.loaded_calls, [])
+        self.assertEqual(host.started, [])
+        self.assertFalse(host.enabled['wpcaregrid-production-php8.5-fpm.service'])
+        self.assertFalse((self.root / 'etc').exists())
+
     def post_activation_host(self, **kwargs):
         host = FakeHost(fixtures_present=False, **kwargs)
         host.states = {name: 'enforce' for name in installer.PROFILES}
+        host.enabled['wpcaregrid-production-php8.5-fpm.service'] = True
         self.root.mkdir(exist_ok=True)
         installer.install_installed_files(
             host, PKG, json.loads((PKG / 'binding.json').read_text()), self.root, [])
@@ -573,6 +588,14 @@ class SuccessShapeTests(InstallerTestCase):
 
 
 class HardStopTests(InstallerTestCase):
+    def test_unknown_current_target_is_not_classified_as_fixture(self):
+        host = FakeHost()
+        host.readlink = lambda path: '/var/www/wpcaregrid-production/releases/not-a-release-sha'
+        with self.assertRaises(installer.Hold) as caught:
+            installer.inspect_application(host, installer.APP_CURRENT,
+                                          installer.APP_ENV_FILE, 'post')
+        self.assertEqual(caught.exception.code, 'app-release-missing')
+
     def test_not_root(self):
         self.assert_refused(FakeHost(euid=1000), 'not-root')
 

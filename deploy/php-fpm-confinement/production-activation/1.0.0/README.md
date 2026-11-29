@@ -141,8 +141,9 @@ values are never read or logged.
 The tool is **one-shot for activation**:
 
 * a second activation run after fixtures are gone is refused as `already-activated`;
-* `--verify-only` is a read-only recheck and never changes files, profiles, services or
-  fixtures;
+* `--verify-only` is accepted only after fixtures are gone; with fixtures present it
+  refuses before installing files, loading profiles, restarting services or removing
+  fixtures. It writes only the new verification/refusal evidence and receipt;
 * it never repairs post-activation pin/mode drift; content, owner, link or type drift is a
   hard stop;
 * application fixes and new releases use the documented production release controller

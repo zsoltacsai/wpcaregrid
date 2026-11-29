@@ -15,9 +15,10 @@ fabricate or retry audit records. A hard failure is `REFUSED`, never a relaxed P
 
 Inputs are the commit-pinned 1.0.23 package, the preserved Gate 2 post report and its
 evidence directory, and the Owner route-closure attestation. Repairs are limited to exact
-pinned bytes/modes and are idempotent and evidence-logged; content drift is never
-overwritten. The installer may be re-run on the running system; it is repairable without
-starting another Gate version.
+pinned bytes/modes and are evidence-logged; content drift is never overwritten. Initial
+activation is one-shot. After activation, ``--verify-only`` performs a read-only check of
+the managed state; application repairs and releases use the separately authorized
+production release controller.
 """
 from __future__ import annotations
 
@@ -878,10 +879,12 @@ def inspect_application(host, current, env_file, mode, expected_sha=None) -> dic
         if not target_path.is_absolute() or '..' in target_path.parts:
             raise Hold('app-release-missing')
         name = target_path.name
-        if name == 'wpcg-fixture' or not APP_RELEASE_SHA.fullmatch(name):
+        if target_path == APP_RELEASES / 'wpcg-fixture':
             state.update({'fixture': True, 'state': 'fixture-only',
                           'release_dir': str(target_path)})
         else:
+            if target_path.parent != APP_RELEASES or not APP_RELEASE_SHA.fullmatch(name):
+                raise Hold('app-release-missing')
             if mode == 'activation':
                 raise Hold('real-production-app-before-activation')
             if expected_sha and name != expected_sha:
@@ -1234,6 +1237,7 @@ def start_services(host, services_state, repairs) -> dict:
     restarted = []
     for role, unit in SERVICE_UNITS:
         was_active = host.service_active(unit)
+        was_enabled = host.service_enabled(unit)
         services_state['attempted'].append(unit)
         if role == 'production':
             enabled = host.systemctl('enable', unit)
@@ -1243,8 +1247,9 @@ def start_services(host, services_state, repairs) -> dict:
             if not host.service_enabled(unit):
                 services_state['failed'].append(unit)
                 raise Hold('service-not-enabled')
-            repairs.append({'path': unit, 'action': 'service-enable',
-                            'from': 'disabled', 'to': 'enabled'})
+            if not was_enabled:
+                repairs.append({'path': unit, 'action': 'service-enable',
+                                'from': 'disabled', 'to': 'enabled'})
         restart = host.systemctl('restart', unit)
         if restart.returncode != 0:
             services_state['failed'].append(unit)
@@ -1276,7 +1281,7 @@ def verify_services(host, binding, matrix) -> dict:
     return {role: {'unit': unit,
                    'profile': binding['services'][role]['apparmor_profile'],
                    'state': 'active',
-                   'enabled': role != 'production' or host.service_enabled(unit)}
+                   'enabled': host.service_enabled(unit)}
             for role, unit in SERVICE_UNITS}
 
 
@@ -1315,6 +1320,7 @@ def activation_summary(pins, report, report_sha, evidence_summary, repairs,
         'not_gate2_pass': True,
         'note': ACTIVATION_ONLY_NOTE,
         'mode': mode,
+        'operation': 'activation' if mode == 'activation' else 'verify-only',
         'activation_stage': ('pre-release-confinement' if mode == 'activation'
                              else 'post-activation-verification'),
         'next_stage': ('separately authorized application release after the documented '
@@ -1326,6 +1332,9 @@ def activation_summary(pins, report, report_sha, evidence_summary, repairs,
             'application_precondition': 'not-required-for-pre-release-confinement',
         },
         'application': app_state,
+        'application_observation_stage': ('before-fixture-cleanup'
+                                          if mode == 'activation'
+                                          else 'post-activation-verification'),
         'package': {
             'version': pins['package_version'],
             'tree': pins['package_tree'],
@@ -1353,7 +1362,7 @@ def activation_summary(pins, report, report_sha, evidence_summary, repairs,
             'level': 'activation-only-lower-assurance',
             'gate2_pass': False,
             'per_call_apparmor_attribution': 'not_claimed',
-            'audit_coverage_gap_visible': True,
+            'audit_coverage_gap_visible': bool(evidence_summary['audit_coverage_gap']),
             'runtime_evidence_profiles': [r['profile'] for r in evidence_summary['profiles']],
         },
         'profiles': profiles_state,
@@ -1432,8 +1441,8 @@ def _parse(argv):
                         help='existing protected production environment file; only metadata '
                              'is checked and its contents are never read or logged')
     parser.add_argument('--verify-only', action='store_true',
-                        help='verify an already activated system without changing files, '
-                             'profiles, services or fixtures')
+                        help='verify only an already activated system; refuses while '
+                             'acceptance fixtures remain')
     return parser.parse_args(argv)
 
 
@@ -1493,6 +1502,8 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
             mode = 'post'
         else:
             raise Hold('fixtures-before')
+        if args.verify_only and mode != 'post':
+            raise Hold('verify-only-requires-post')
         if args.app_release_sha is not None and not APP_RELEASE_SHA.fullmatch(
                 args.app_release_sha):
             raise Hold('app-release-sha')
