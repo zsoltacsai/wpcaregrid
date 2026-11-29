@@ -536,6 +536,25 @@ class Gate223RunnerIntegrityTests(unittest.TestCase):
         self.assertEqual(parsed['waived_profiles'], ['wpcaregrid-nginx'])
         self.assertEqual(parsed['profile_results'][0]['status'], 'OWNER_NGINX_WAIVER')
 
+    def test_bridge_preserves_cleanup_holds_after_nginx_waiver(self):
+        results = waived_results()
+        cases = (
+            ('fixture-cleanup', 1, False),
+            ('fixture-zero-check', 0, False),
+        )
+        for failure_code, cleanup_rc, fixture_empty in cases:
+            with self.subTest(failure_code=failure_code):
+                report = acceptance_report(results, gate_result='HOLD', overall_pass=False, rc=1,
+                                           failure_code=failure_code)
+                report['fixture_cleanup_rc'] = cleanup_rc
+                report['fixture_empty'] = fixture_empty
+                parsed = bridge._parse_report(
+                    b'__WPCG_ONESHOT_REPORT__:' + json.dumps(report).encode() + b'\n')
+                self.assertIsNotNone(parsed)
+                self.assertEqual(parsed['gate_result'], 'HOLD')
+                self.assertEqual(parsed['failure_code'], failure_code)
+                self.assertEqual(parsed['waived_profiles'], ['wpcaregrid-nginx'])
+
     def test_runner_failure_report_is_bridge_valid(self):
         import io
         runner.ACTIVE_EVIDENCE = ''

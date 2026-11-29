@@ -481,8 +481,14 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
             if any(status == "UNPROVEN" for status in statuses):
                 if payload["fixture_cleanup_rc"] != -1 or payload["fixture_empty"]:
                     return None
-            if payload["fixture_cleanup_rc"] != -1 and statuses != ["PASS"] * 4:
-                return None
+            if payload["fixture_cleanup_rc"] != -1:
+                cleanup_was_eligible = (
+                    statuses == ["PASS"] * 4
+                    or (waived_names == ["wpcaregrid-nginx"] and len(strict_names) == 3
+                        and len(statuses) == 4)
+                )
+                if not cleanup_was_eligible:
+                    return None
     if payload["phase"] == "acceptance-diagnostic":
         if len(payload["evidence_path"]) > 512 or len(payload["children"]) > 64 or payload["stage_code"] not in {
             "evidence-dir-absent", "checksum-output", "fixture-status", "host-preflight", "profile-run", "unknown"

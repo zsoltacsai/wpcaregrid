@@ -137,8 +137,9 @@ the two PASS shapes. The decision is also written to
 `<evidence>/nginx-owner-waiver.json` (root-only `0600`). The bridge
 (`one_shot_bridge.py`) validates the same shape and rejects a waived status without
 rc=6/`failure_code: none`, a waiver on any other profile, an annotation that disagrees
-with the status, a plain `PASS` label carrying a waived profile, or a waived result in a
-HOLD report.
+with the status, or a plain `PASS` label carrying a waived profile. A valid waiver
+annotation is preserved in a later `HOLD` report only when `gate_result == "HOLD"` and
+`overall_pass == false`; the report retains the failing profile or cleanup reason.
 
 Cleanup is permitted only when the waived result is `wpcaregrid-nginx` and the other
 three profiles are strict verifier `PASS`. An `UNPROVEN` or
@@ -161,18 +162,18 @@ sequence immediately.
 ## Package 1.0.23 pins
 
 ```text
-package tree  42cbbde15036295de3e622b8322cab35e3b3ccec
-SHA256SUMS    a34d89b19d371365dd97814df34ea4d56993642b3c89dfcab1c930504654c9d5
+package tree  584aa19216c7506e0bf847449b4a5191c1b6bb6c
+SHA256SUMS    f0ff7589afc684838e8f6d6358937dfa45d60985d13ccf1e5ecb5a856fb48b5d
 binding       ee6686b01bca6162fc03b2f2ce42ed48f9025e1e17fee890a7ce92648b1da571
 matrix        20fd8e1bacbd665442ef28b563dc3b8fe7090b22e33002ffd72c0a1952cd9181
-verifier      490affe196fdbc31ea394f3006928a65f57dfeebe2e92c7fbe50994ffc5137d1
+verifier      77737da4b6ca4bd4052808613e5bf3adcd3740348415e442e82b836891ba917e
 ```
 
-Runner `1.0.23-post-io-v1`: tree `1e4bdb93f2e262f76ded15453ff383ab2d1e5afb`,
-`SHA256SUMS` `1db7e029ebedf4c1e804578e20fd56d098ef04d89cd00632ae9630da030d4851`.
+Runner `1.0.23-post-io-v1`: tree `578fd7fe94c996d1bcf0c5df991d3ead6984924e`,
+`SHA256SUMS` `498fca1a64253f1a9bf0373f5594c09499da6a00abd16cff0e9e49534e78edc9`.
 
 Permission stage `permission-normalize/1.0.23/`: `SHA256SUMS`
-`2f5d0bfc693f5e44d9ad28040d8d5204b9297ea2e30da487c7dd1575cc1413b2`.
+`6d5499e3cd3a46d16941aee572a47bd870d1604c9fa96356a8c13fab92588deb`.
 
 ## Exit codes (1.0.23 verifier)
 
