@@ -1,0 +1,39 @@
+{
+  "acceptance_package_tree": "792af040c25e031f533dbb3f4d40c3bea2cb5e51",
+  "acceptance_package_version": "1.0.23",
+  "artifact_kind": "commit-pinned-acceptance-orchestrator-io-v1-owner-nginx-waiver-and-permission-normalization",
+  "binding_json": "ee6686b01bca6162fc03b2f2ce42ed48f9025e1e17fee890a7ce92648b1da571",
+  "minimum_systemd_major": 249,
+  "owner_nginx_waiver": {
+    "code": "OWNER_NGINX_WAIVER",
+    "hostname": "stg1.wpcaregrid.com",
+    "loaded_state": "enforce",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "profile": "wpcaregrid-nginx",
+    "profile_source_sha256": "ca652813bb30b9a43b29e326fb868c9aad547dec40aa38309a0a0905d1731777",
+    "verifier_rc": 6
+  },
+  "package_sha256sums": "d4fcd95fc9435c0eef77595341b4069fca86b6e64da74446b7bc9947ac971009",
+  "permission_normalize": {
+    "mode_scope": "mode-bits-only",
+    "report_schema": 1,
+    "stage_version": "1.0.23"
+  },
+  "probe_output_model": "systemd-append-files-v1",
+  "probe_profile_overlay": {
+    "ptrace_policy": "unchanged; deny ptrace remains",
+    "rule": "owner @{PROC}/@{pid}/stat r,",
+    "scope": "derived probe profile only"
+  },
+  "schema": 1,
+  "tools": {
+    "collect-peers.py": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "derive-probe-profile.py": "22503809027074cce467ab8651531b1d9b5d75732af165be7f8cafcc83202a8a",
+    "fd-sender.py": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac",
+    "fixtures.py": "e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd",
+    "matrix.json": "20fd8e1bacbd665442ef28b563dc3b8fe7090b22e33002ffd72c0a1952cd9181",
+    "probe.py": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
+    "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
+    "verify-acceptance.py": "dea6bf43fbee1a44cd7e1235e470468c06960cc02b007beca21899651e417492"
+  }
+}
