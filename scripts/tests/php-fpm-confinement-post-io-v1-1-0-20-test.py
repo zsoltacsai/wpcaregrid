@@ -14,6 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 PKG = ROOT / "deploy/php-fpm-confinement/1.0.20"
 BUNDLE = ROOT / "deploy/php-fpm-confinement/orchestrators/1.0.20-post-io-v1"
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(BUNDLE))
 import one_shot_bridge
 spec = importlib.util.spec_from_file_location("gate2_1020_runner", BUNDLE / "acceptance-post.py")
@@ -168,6 +169,7 @@ class Gate220AuditCaptureTests(unittest.TestCase):
             with self.assertRaises(runner.Hold) as caught:
                 runner.capture_audit("wpcaregrid-nginx", self.evidence, BOOT, self.confined, verifier)
         self.assertEqual(caught.exception.code, "audit-capture-meta")
+        self.assertFalse((self.evidence / "wpcaregrid-nginx-audit-meta.json").exists())
 
     def test_journalctl_failure_is_a_hard_hold(self):
         with self.assertRaises(runner.Hold) as caught:
