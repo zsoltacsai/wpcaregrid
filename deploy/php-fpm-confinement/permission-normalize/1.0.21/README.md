@@ -58,6 +58,10 @@ runner{version, tree, sha256sums, files_verified, dirs_verified},
 repaired{package[{path, from, to}], runner[{path, from, to}]}
 ```
 
+Repair paths may name pinned files or directories. The `from` value records
+all four octal permission digits, including special bits; `to` must be the
+exact Git-pinned mode.
+
 `mode_scope` is `mode-bits-only`; `content_changed` and `ownership_changed` are
 `false`. The 1.0.21 runner requires this report before preflight and verifies
 that the package tree and the runner's current Git tree and `SHA256SUMS` match.

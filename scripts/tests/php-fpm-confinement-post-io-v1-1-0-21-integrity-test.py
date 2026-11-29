@@ -125,7 +125,7 @@ class Gate221RunnerIntegrityTests(unittest.TestCase):
         # The runner must accept only directory paths and modes pinned by 1.0.21.
         directory_repairs = json.loads(json.dumps(report))
         directory_repairs['repaired']['package'] = [
-            {'path': '', 'from': '0700', 'to': '0755'},
+            {'path': '', 'from': '2755', 'to': '0755'},
             {'path': 'acceptance', 'from': '0700', 'to': '0755'},
         ]
         directory_repairs['repaired']['runner'] = [
@@ -145,6 +145,11 @@ class Gate221RunnerIntegrityTests(unittest.TestCase):
             lambda r: r['repaired'].update(package=[{'path': 'acceptance/probe.py', 'from': '0600', 'to': '0644'}]),
             lambda r: r['repaired'].update(package=[{'path': 'acceptance', 'from': '0700', 'to': '0700'}]),
             lambda r: r['repaired'].update(package=[{'path': 'unlisted-dir', 'from': '0700', 'to': '0755'}]),
+            lambda r: r['repaired'].update(package=[{'path': 'acceptance', 'from': '0777', 'to': '0777'}]),
+            lambda r: r['repaired'].update(package=[
+                {'path': 'acceptance', 'from': '0700', 'to': '0755'},
+                {'path': 'acceptance', 'from': '0700', 'to': '0755'},
+            ]),
             lambda r: r['repaired'].update(runner=[{'path': '../escape', 'from': '0600', 'to': '0755'}]),
             lambda r: r.update(raw_message='sentinel'),
         ]

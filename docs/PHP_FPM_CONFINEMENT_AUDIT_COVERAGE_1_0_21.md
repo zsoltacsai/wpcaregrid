@@ -137,7 +137,7 @@ The stage is
 `deploy/php-fpm-confinement/permission-normalize/1.0.21/`
 (`normalize-permissions.py`, `pins.json`, `README.md`, `SHA256SUMS`; stage
 `SHA256SUMS` digest
-`e0c0c3f68deefaf842b37cec2086e8d5ecfaa87d82fa46f1eba8d010f9faf4ee`).
+`8798c9c968d9027677539ed591f019b51df0088705862bf9b0b682735722d01f`).
 
 It runs as root after the package and runner are installed and before
 acceptance preflight. Before any `chmod` it verifies the exact file/directory
@@ -155,7 +155,9 @@ report, so the runner holds before preflight; rerun the read-only check or stage
 after resolving the underlying filesystem issue.
 
 The report has an exact schema and can only list `{path, from, to}` mode
-repairs. It records `mode_scope: mode-bits-only`, `content_changed: false` and
+repairs for pinned files or directories. The `from` mode records all four
+octal permission digits, including special bits; each `to` mode must be the
+exact Git-pinned mode. It records `mode_scope: mode-bits-only`, `content_changed: false` and
 `ownership_changed: false`. The runner validates the report's exact fields,
 tree and `SHA256SUMS` bindings, mode targets and path set; a missing, stale,
 wrong-owner/mode/link, unexpected-field or content-claiming report is HOLD

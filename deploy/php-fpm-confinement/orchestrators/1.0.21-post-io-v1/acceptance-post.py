@@ -232,12 +232,13 @@ def _valid_repairs(repaired, expected_files, expected_dirs):
             if not isinstance(row, dict) or set(row) != PERMISSION_REPAIR_KEYS:
                 return False
             path, before, after = row.get('path'), row.get('from'), row.get('to')
-            if not isinstance(path, str) or path not in allowed and path not in allowed_dirs:
+            if (not isinstance(path, str)
+                    or (path not in allowed and path not in allowed_dirs)):
                 return False
             if path in seen:
                 return False
             seen.add(path)
-            if not (isinstance(before, str) and re.fullmatch(r'0[0-7]{3}', before)):
+            if not (isinstance(before, str) and re.fullmatch(r'[0-7]{4}', before)):
                 return False
             pinned_mode = allowed[path] if path in allowed else allowed_dirs[path]
             if after != pinned_mode or before == after:
