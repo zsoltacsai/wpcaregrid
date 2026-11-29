@@ -500,6 +500,8 @@ def _ensure_sender_parent():
             raise Hold('sender-pin')
     finally:
         os.close(fd)
+    return (oct(stat.S_IMODE(before.st_mode))[2:].zfill(4)
+            if stat.S_IMODE(before.st_mode) != 0o755 else None)
 
 
 def _repair_sender_harness(repaired, allow_nonroot=False):
@@ -512,12 +514,15 @@ def _repair_sender_harness(repaired, allow_nonroot=False):
     source = PKG / 'acceptance' / 'fd-sender.py'
     if not _safe_check(lambda: sha(source) == EXPECTED['sender']):
         raise Hold('sender-pin')  # cannot install a wrong sender
+    parent_mode_from = _ensure_sender_parent()
+    if parent_mode_from is not None:
+        repaired['sender'].append({'path': str(SENDER.parent), 'action': 'directory-mode-corrected',
+                                   'from': parent_mode_from, 'to': '0755'})
     try:
         info = os.lstat(SENDER)
     except FileNotFoundError:
         info = None
     if info is None:
-        _ensure_sender_parent()
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
         fd = os.open(SENDER, flags, 0o644)
         try:

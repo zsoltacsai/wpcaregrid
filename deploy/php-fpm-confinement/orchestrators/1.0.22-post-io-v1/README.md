@@ -11,7 +11,8 @@ Package 1.0.22 keeps every 1.0.21 strict check. It adds three source-level contr
 
 1. **Owner-relaxed audit outcome.** When the only verifier failures are denied calls
    whose exact AppArmor DENIED record is absent from a complete, loss-free capture
-   envelope and there are no UNPROVEN checks, the pinned verifier reports one explicit `RELAXED_AUDIT_CANDIDATE`
+   envelope and there are no UNPROVEN checks, the pinned verifier reports one explicit
+   `RELAXED_AUDIT_CANDIDATE`
    outcome and exits 4. This runner records the profile as
    `RELAXED_AUDIT_CANDIDATE` / `relaxed-audit-ack-required`, preserves evidence, does
    not run cleanup, and continues to the next independent profile. The Owner confirms
@@ -20,9 +21,10 @@ Package 1.0.22 keeps every 1.0.21 strict check. It adds three source-level contr
    payload printed to the profile's `-verifier.stderr`. That produces the distinct
    `PASS_RELAXED_AUDIT` line (exit 5), never `EVIDENCE-CONSISTENT`. A relaxed result is
    lower assurance and is not a standard Gate 2 PASS.
-2. **Bounded, idempotent self-repair.** Before preflight, the runner installs or verifies
-   the exact pinned sender harness (`/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.22/fd-sender.py`):
-   a missing sender is installed from the package's byte-identical pinned bytes, a
+2. **Bounded, idempotent self-repair.** Before preflight, the runner normalizes the
+   sender version directory to root:root `0755` even if the sender already exists, then
+   installs or verifies the exact pinned sender harness
+   (`/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.22/fd-sender.py`): a missing sender is installed from the package's byte-identical pinned bytes, a
    correct-bytes/wrong-mode sender is corrected to `0644`, and the repaired state is
    rechecked. Wrong content, symlink, hard link or non-root ownership is never rewritten
    and stays HOLD `sender-pin`. Exact pinned mode normalization is the separate

@@ -113,14 +113,15 @@ list).
 The 1.0.22 runner performs exactly two deterministic, pinned, idempotent preflight
 repairs, then rechecks before proceeding:
 
-1. **Sender harness.** If the separately staged sender
+1. **Sender harness.** The version directory is checked/repaired to root:root `0755`
+   even when the sender already exists. If the separately staged sender
    (`/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.22/fd-sender.py`) is missing,
    the runner installs its exact pinned bytes from the package's byte-identical
    `acceptance/fd-sender.py` (root:root `0644`, single link, under an existing,
    non-writable harness base). If it exists with the correct bytes but a wrong mode,
    the mode is corrected to `0644`. Wrong content, symlink, hard link or non-root
    ownership is never rewritten and remains HOLD `sender-pin`. The repaired state is
-   rechecked.
+   rechecked and recorded.
 2. **Exact pinned modes.** This is the separate root-only permission-normalize stage
    (`deploy/php-fpm-confinement/permission-normalize/1.0.22/`), which repairs only
    mode bits and rechecks the Git tree and `SHA256SUMS`. The runner requires its
@@ -188,7 +189,7 @@ verifier 47e5c21a0ab733513b8ae25293d17f07b664b42e13f4b4a915333d5a07ba62e9
 Permission stage: `deploy/php-fpm-confinement/permission-normalize/1.0.22/`
 (re-pinned `normalize-permissions.py`, `pins.json`, `README.md`, `SHA256SUMS`; stage
 `SHA256SUMS` digest
-`d8d4c7529f8a050fc6d7fa480d6ebe6a8d6b9f02fba72a636fbcd2aa07ddfb68`).
+`4e50923c55905ae236c4688db134b843231fa38c5b8092e24e9ad5cfda6e3402`).
 
 ## Validation boundary
 

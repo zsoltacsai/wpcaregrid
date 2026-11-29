@@ -249,6 +249,26 @@ class Gate222RunnerIntegrityTests(unittest.TestCase):
                 runner._repair_sender_harness(repaired, allow_nonroot=True)
             self.assertEqual(repaired['sender'], [])
 
+    def test_existing_sender_repairs_stale_version_directory(self):
+        with tempfile.TemporaryDirectory(prefix='wpcg-1022-stale-parent-') as temp:
+            parent = Path(temp) / 'harness' / '1.0.22'
+            parent.mkdir(parents=True, mode=0o755)
+            os.chmod(parent, 0o700)
+            runner.PKG = PKG
+            runner.SENDER = parent / 'fd-sender.py'
+            runner.SENDER.write_bytes((PKG / 'acceptance' / 'fd-sender.py').read_bytes())
+            os.chmod(runner.SENDER, 0o644)
+            def normalize_parent():
+                os.chmod(parent, 0o755)
+                return '0700'
+            with patch.object(runner, '_ensure_sender_parent', side_effect=normalize_parent):
+                repaired = {'sender': []}
+                runner._repair_sender_harness(repaired, allow_nonroot=True)
+            self.assertEqual(stat.S_IMODE(os.stat(parent).st_mode), 0o755)
+            self.assertIn({'path': str(parent), 'action': 'directory-mode-corrected',
+                           'from': '0700', 'to': '0755'}, repaired['sender'])
+            self.assertEqual(stat.S_IMODE(os.stat(runner.SENDER).st_mode), 0o644)
+
     def test_sender_parent_is_traversable_under_restrictive_umask(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory(prefix='wpcg-1022-parent-') as temp:

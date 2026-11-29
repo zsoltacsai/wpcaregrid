@@ -146,10 +146,14 @@ class Gate222VerifierTests(unittest.TestCase):
             for run_name in ("baseline", "confined"):
                 row = next(r for r in state[run_name]["results"] if r["id"] == "public-staging-next")
                 row["errno"] = 2  # Optional target is unreachable in both runs.
+            state["audit"] = "\n".join(
+                line for line in state["audit"].splitlines()
+                if "staging-next/releases/rel1/public/index.php" not in line)
 
         verdict, state, _ = verify_all(mutate=mixed)
         self.assertTrue(verdict.missing_bindings)
         self.assertTrue(verdict.unproven)
+        self.assertTrue(all(line in verdict.audit_gap_lines for line in verdict.failures), verdict.failures)
         self.assertFalse(verdict.audit_gap_only)
         rc, out, err = run_cli(state)
         self.assertEqual(rc, 1)
