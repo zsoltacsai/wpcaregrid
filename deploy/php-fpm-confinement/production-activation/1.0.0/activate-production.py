@@ -835,93 +835,129 @@ def _under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + '/')
 
 
-def app_release_problems(host, current, env_file, expected_sha=None) -> dict:
-    """Verify an already-provisioned app release without reading its contents.
+def inspect_application(host, current, env_file, mode, expected_sha=None) -> dict:
+    """Observe the application release/config state without reading env contents.
 
-    This installer never installs or copies the application. It requires the existing
-    production controller/release procedure to have produced a pinned release and a
-    protected environment file; otherwise it refuses with a missing-release/config code.
+    ``mode='activation'`` is the documented pre-release window: the fixture release and
+    no real production files are expected, and a real app release or provisioned config
+    is a Stage-4 violation. ``mode='post'`` is a read-only verification after activation,
+    where a separately authorized release/config may already exist.
     """
+    state = {
+        'installed': False,
+        'present': False,
+        'fixture': False,
+        'state': 'not-yet-provisioned',
+        'release_sha': None,
+        'release_dir': None,
+        'release_stage': 'separate-authorized-application-release-after-stage-7',
+        'required_files': list(APP_REQUIRED_FILES),
+        'content_read': False,
+    }
     try:
         info = host.lstat(current)
     except FileNotFoundError:
-        raise Hold('app-release-missing') from None
-    if stat.S_ISLNK(info.st_mode):
-        try:
-            target = host.readlink(current)
-        except OSError:
-            raise Hold('app-release-missing') from None
-        if not target.startswith('/'):
-            target = str(pathlib.PurePosixPath(current).parent / target)
-        target_path = pathlib.PurePosixPath(target)
-    elif stat.S_ISDIR(info.st_mode):
-        target_path = pathlib.PurePosixPath(current)
+        info = None
+    target_path = None
+    if info is not None:
+        if stat.S_ISLNK(info.st_mode):
+            try:
+                target = host.readlink(current)
+            except OSError:
+                raise Hold('app-release-missing') from None
+            if not target.startswith('/'):
+                target = str(pathlib.PurePosixPath(current).parent / target)
+            target_path = pathlib.PurePosixPath(target)
+        elif stat.S_ISDIR(info.st_mode):
+            target_path = pathlib.PurePosixPath(current)
+        else:
+            raise Hold('app-release-missing')
+    if target_path is None:
+        state['state'] = 'absent'
     else:
-        raise Hold('app-release-missing')
-    if not target_path.is_absolute() or '..' in target_path.parts:
-        raise Hold('app-release-missing')
-    if not str(target_path).startswith(str(APP_RELEASES) + '/'):
-        raise Hold('app-release-missing')
-    release_sha = target_path.name
-    if not APP_RELEASE_SHA.fullmatch(release_sha):
-        raise Hold('app-release-fixture')
-    if expected_sha and release_sha != expected_sha:
-        raise Hold('app-release-sha')
-    try:
-        release_info = host.lstat(target_path)
-    except OSError:
-        raise Hold('app-release-missing') from None
-    if (stat.S_ISLNK(release_info.st_mode) or not stat.S_ISDIR(release_info.st_mode)
-            or stat.S_IMODE(release_info.st_mode) & 0o022):
-        raise Hold('app-release-metadata')
-    for relative in APP_REQUIRED_FILES:
-        path = pathlib.Path(str(target_path)) / relative
-        try:
-            file_info = host.stat(path)
-        except OSError:
-            raise Hold('app-release-incomplete') from None
-        if not stat.S_ISREG(file_info.st_mode):
-            raise Hold('app-release-incomplete')
+        if not target_path.is_absolute() or '..' in target_path.parts:
+            raise Hold('app-release-missing')
+        name = target_path.name
+        if name == 'wpcg-fixture' or not APP_RELEASE_SHA.fullmatch(name):
+            state.update({'fixture': True, 'state': 'fixture-only',
+                          'release_dir': str(target_path)})
+        else:
+            if mode == 'activation':
+                raise Hold('real-production-app-before-activation')
+            if expected_sha and name != expected_sha:
+                raise Hold('app-release-sha')
+            if not str(target_path).startswith(str(APP_RELEASES) + '/'):
+                raise Hold('app-release-missing')
+            try:
+                release_info = host.lstat(target_path)
+            except OSError:
+                raise Hold('app-release-missing') from None
+            if (stat.S_ISLNK(release_info.st_mode)
+                    or not stat.S_ISDIR(release_info.st_mode)
+                    or stat.S_IMODE(release_info.st_mode) & 0o022):
+                raise Hold('app-release-metadata')
+            for relative in APP_REQUIRED_FILES:
+                path = pathlib.Path(str(target_path)) / relative
+                try:
+                    file_info = host.stat(path)
+                except OSError:
+                    raise Hold('app-release-incomplete') from None
+                if not stat.S_ISREG(file_info.st_mode):
+                    raise Hold('app-release-incomplete')
+            state.update({'present': True, 'state': 'present-not-installed',
+                          'release_sha': name, 'release_dir': str(target_path)})
     try:
         env_info = host.lstat(env_file)
+    except FileNotFoundError:
+        env_info = None
     except OSError:
-        raise Hold('app-release-config') from None
-    if (stat.S_ISLNK(env_info.st_mode) or not stat.S_ISREG(env_info.st_mode)
-            or env_info.st_nlink != 1 or stat.S_IMODE(env_info.st_mode) & 0o077
-            or env_info.st_size <= 0):
-        raise Hold('app-release-config')
-    return {
-        'installed': False,
-        'verified': True,
-        'release_sha': release_sha,
-        'release_dir': str(target_path),
-        'required_files': list(APP_REQUIRED_FILES),
-        'env_file': {
-            'path': str(env_file),
-            'mode': mode_text(stat.S_IMODE(env_info.st_mode)),
-            'owner_uid': env_info.st_uid,
-            'owner_gid': env_info.st_gid,
-            'content_read': False,
-        },
-    }
+        raise Hold('app-env-metadata') from None
+    if env_info is None:
+        state['config'] = {'state': 'not-yet-provisioned', 'path': str(env_file),
+                           'content_read': False}
+    elif mode == 'activation':
+        if (stat.S_ISLNK(env_info.st_mode) or not stat.S_ISREG(env_info.st_mode)
+                or (env_info.st_uid, env_info.st_gid) != (0, 33)
+                or stat.S_IMODE(env_info.st_mode) != 0o640
+                or env_info.st_nlink != 1):
+            raise Hold('production-config-before-stage7')
+        state['config'] = {'state': 'fixture-only', 'path': str(env_file),
+                           'content_read': False}
+    else:
+        if (stat.S_ISLNK(env_info.st_mode) or not stat.S_ISREG(env_info.st_mode)
+                or (env_info.st_uid, env_info.st_gid) != (0, 33)
+                or stat.S_IMODE(env_info.st_mode) != 0o640
+                or env_info.st_nlink != 1 or env_info.st_size <= 0):
+            raise Hold('app-env-metadata')
+        state['config'] = {'state': 'provisioned', 'path': str(env_file),
+                           'mode': '0640', 'owner_uid': 0, 'owner_gid': 33,
+                           'content_read': False}
+    return state
 
 
-def production_surface_problems(surface, app_state) -> list:
+def production_surface_problems(surface, app_state, mode) -> list:
     if not isinstance(surface, dict) or surface.get('complete') is not True:
         return ['production-surface']
     real_files = surface.get('real_files')
     if not isinstance(real_files, list):
         return ['production-surface']
+    if mode == 'activation':
+        # Stage 4: no real production release/config file may exist before fixtures are
+        # removed and production config is provisioned at Stage 7.
+        return [] if not real_files else ['production-surface']
     if not real_files:
         return []
-    allowed = (str(app_state['release_dir']) + '/',
-               '/var/www/wpcaregrid-production/current') + APP_ALLOWED_REAL_PREFIXES
+    allowed = list(APP_ALLOWED_REAL_PREFIXES)
+    if app_state.get('present') and app_state.get('release_dir'):
+        allowed.append(str(app_state['release_dir']) + '/')
+    allowed.append('/var/www/wpcaregrid-production/current')
     for path in real_files:
         if not isinstance(path, str) or not path.startswith('/'):
             return ['production-surface']
         if not any(_under(path, prefix) for prefix in allowed):
             return ['production-surface']
     return []
+
 
 
 
@@ -979,7 +1015,7 @@ def validate_fixtures_after(host, package, matrix_path, matrix) -> dict:
 # Inventory / peer identity
 # --------------------------------------------------------------------------------------
 def validate_inventory(host, matrix, matrix_text, document, phase, verifier,
-                       app_state) -> dict:
+                       app_state, mode) -> dict:
     matrix_hash = hashlib.sha256(matrix_text.encode('utf-8')).hexdigest()
     boot = host.boot_id()
     excluded = set(matrix['phases'][phase]['excluded_roles'])
@@ -990,7 +1026,7 @@ def validate_inventory(host, matrix, matrix_text, document, phase, verifier,
     if normalize_boot(document.get('boot_id')) != boot:
         raise Hold('inventory-boot')
     surface = document.get('production_surface')
-    surface_problems = production_surface_problems(surface, app_state)
+    surface_problems = production_surface_problems(surface, app_state, mode)
     if surface_problems:
         raise Hold(surface_problems[0])
     verdict = verifier.Verdict()
@@ -1268,7 +1304,7 @@ def rollback_runtime(host, profiles_state, services_state, target_root='/') -> d
 def activation_summary(pins, report, report_sha, evidence_summary, repairs,
                        services_state, profiles_state, inventory_before,
                        inventory_after, fixtures_before, fixtures_after,
-                       route, app_state, post_cleanup, package_sha, no_op=False) -> dict:
+                       route, app_state, post_cleanup, package_sha, mode) -> dict:
     return {
         'schema': SCHEMA,
         'artifact': ARTIFACT,
@@ -1278,13 +1314,18 @@ def activation_summary(pins, report, report_sha, evidence_summary, repairs,
         'activation_only': True,
         'not_gate2_pass': True,
         'note': ACTIVATION_ONLY_NOTE,
+        'mode': mode,
+        'activation_stage': ('pre-release-confinement' if mode == 'activation'
+                             else 'post-activation-verification'),
+        'next_stage': ('separately authorized application release after the documented '
+                       'Stage 7 configuration/secret provisioning'),
         'scope': {
             'installs': 'pinned confinement profiles, units and runtime files',
-            'does_not_install': 'the WPG application, database, secrets or public route',
-            'application_precondition': 'verified-existing',
+            'does_not_install': ('the WPG application, database, secrets, protected '
+                                 'configuration or public route'),
+            'application_precondition': 'not-required-for-pre-release-confinement',
         },
         'application': app_state,
-        'no_op': no_op,
         'package': {
             'version': pins['package_version'],
             'tree': pins['package_tree'],
@@ -1441,37 +1482,28 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
         verifier = load_verifier(package)
         evidence_summary = validate_gate2_evidence(HOST, report, package, matrix,
                                                    matrix_text, verifier)
-        if args.app_release_sha is not None and not APP_RELEASE_SHA.fullmatch(
-                args.app_release_sha):
-            raise Hold('app-release-sha')
-        app_state = app_release_problems(HOST, APP_CURRENT,
-                                         pathlib.Path(args.production_env_file),
-                                         args.app_release_sha)
-        preflight_installed_files(HOST, package, binding, target_root)
-
         evidence = _new_evidence(HOST, envelope)
         package_sha = git_tree_oid(package)
         repairs_path = evidence / 'activation-repairs.json'
 
-        # A clean re-run after activation is a no-op: never recreate fixtures and never
-        # replay probes. It still re-proves every installed/enforced/identity condition.
         fixtures = fixture_state(HOST, package, package / 'acceptance/matrix.json', matrix)
-        no_op = False
-        if fixtures['empty']:
-            try:
-                validate_installed_files(HOST, package, binding, target_root,
-                                         require_present=True)
-                loaded = HOST.loaded_profiles()
-                for name in PROFILES:
-                    if enforce_state(loaded, name) != 'enforce':
-                        raise Hold('profile-not-enforced')
-                verify_services(HOST, binding, matrix)
-                no_op = True
-            except Hold:
-                raise Hold('fixtures-before') from None
-        if args.verify_only and not no_op:
+        if fixtures['exact'] and fixtures['rc'] == 1:
+            mode = 'activation'
+        elif fixtures['empty'] and fixtures['rc'] == 0:
+            mode = 'post'
+        else:
             raise Hold('fixtures-before')
-        if not no_op:
+        if args.app_release_sha is not None and not APP_RELEASE_SHA.fullmatch(
+                args.app_release_sha):
+            raise Hold('app-release-sha')
+        if mode == 'activation' and args.app_release_sha is not None:
+            raise Hold('app-release-sha')
+        app_state = inspect_application(HOST, APP_CURRENT,
+                                        pathlib.Path(args.production_env_file), mode,
+                                        args.app_release_sha)
+        preflight_installed_files(HOST, package, binding, target_root)
+
+        if mode == 'activation':
             fixtures_before = validate_fixtures_before(
                 HOST, package, package / 'acceptance/matrix.json', matrix)
             before_doc = HOST.collect_inventory(package,
@@ -1479,16 +1511,25 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                 evidence, 'before')
             before_phase = 'post' if production_unit_present(before_doc, matrix) else 'pre'
             inventory_before = validate_inventory(HOST, matrix, matrix_text, before_doc,
-                                                  before_phase, verifier, app_state)
+                                                  before_phase, verifier, app_state, mode)
         else:
+            if not args.verify_only:
+                validate_installed_files(HOST, package, binding, target_root,
+                                         require_present=True)
+                loaded = HOST.loaded_profiles()
+                for name in PROFILES:
+                    if enforce_state(loaded, name) != 'enforce':
+                        raise Hold('profile-not-enforced')
+                verify_services(HOST, binding, matrix)
+                raise Hold('already-activated')
             fixtures_before = fixtures
             before_doc = HOST.collect_inventory(package,
                                                 package / 'acceptance/matrix.json',
                                                 evidence, 'verify-before')
             inventory_before = validate_inventory(HOST, matrix, matrix_text, before_doc,
-                                                  'post', verifier, app_state)
+                                                  'post', verifier, app_state, mode)
 
-        if args.verify_only or no_op:
+        if mode == 'post':
             validate_installed_files(HOST, package, binding, target_root, require_present=True)
             loaded = HOST.loaded_profiles()
             for name in PROFILES:
@@ -1499,7 +1540,7 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                package / 'acceptance/matrix.json',
                                                evidence, 'verify-after')
             inventory_after = validate_inventory(HOST, matrix, matrix_text, after_doc,
-                                                 'post', verifier, app_state)
+                                                 'post', verifier, app_state, mode)
             fixtures_after = validate_fixtures_after(
                 HOST, package, package / 'acceptance/matrix.json', matrix)
             profiles_state = {'enforced': list(PROFILES), 'newly_loaded': []}
@@ -1533,7 +1574,7 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                    package / 'acceptance/matrix.json',
                                                    evidence, 'after')
                 inventory_after = validate_inventory(HOST, matrix, matrix_text, after_doc,
-                                                     'post', verifier, app_state)
+                                                     'post', verifier, app_state, mode)
                 # Fixtures must still be the exact canary set immediately before cleanup.
                 validate_fixtures_before(HOST, package,
                                          package / 'acceptance/matrix.json', matrix)
@@ -1556,7 +1597,7 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                    package / 'acceptance/matrix.json',
                                                    evidence, 'post-cleanup')
                 final_inventory = validate_inventory(HOST, matrix, matrix_text, final_doc,
-                                                     'post', verifier, app_state)
+                                                     'post', verifier, app_state, mode)
                 final_installed = validate_installed_files(
                     HOST, package, binding, target_root, require_present=True)
                 post_cleanup = {'services': final_services,
@@ -1593,7 +1634,7 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
         receipt = activation_summary(
             pins, report, report_sha, evidence_summary, repairs, services_state,
             profiles_state, inventory_before, inventory_after, fixtures_before,
-            fixtures_after, route, app_state, post_cleanup, package_sha, no_op=no_op)
+            fixtures_after, route, app_state, post_cleanup, package_sha, mode)
         receipt['evidence_path'] = str(evidence)
         write_receipt(HOST, evidence, receipt)
         print('__WPCG_ACTIVATION_REPORT__:'

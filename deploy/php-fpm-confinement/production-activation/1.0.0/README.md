@@ -24,24 +24,29 @@ that gap stays visible and explicitly lower assurance.
 
 ## Scope
 
-This installer **does not install the WPG application**. It installs only the pinned
-confinement profiles, units and runtime files. The application release must already have
-been produced by the existing documented production release/controller procedure; that
-path has its own exact-release authorization, production profile, database/recovery gates
-and root-private control state, which this installer does not bypass or reimplement.
-Before any mutation the installer verifies:
+This installer covers the documented **pre-release activation window**: GO-13 Stage 4
+(fixture-only peer gate), Stage 5 (unrouted production FPM) and Stage 6 (fixture removal).
+In that window the intended state is:
 
-* `/var/www/wpcaregrid-production/current` is a symlink to a 40-hex release directory
-  under `releases/`, not the fixture release;
-* the release contains `artisan`, `composer.json`, `public/index.php` and
-  `vendor/autoload.php`;
-* the protected production environment file exists as a regular, non-symlink
-  `0600`-class file. Its contents are **never read**, printed or logged.
+* `/var/www/wpcaregrid-production/current` → `releases/wpcg-fixture`;
+* no real production release file and no protected production config/secret;
+* the exact 21 acceptance fixtures present.
 
-If those preconditions are missing, the run stops with `app-release-missing`,
-`app-release-fixture`, `app-release-incomplete`, `app-release-config` or
-`app-release-sha`. It never claims it installed the application and never fabricates a
-release, config or secret.
+The installer installs only the pinned confinement profiles, units and runtime files. It
+does **not** install the WPG application, provision protected configuration, open the
+route, or claim the app is present/running. The receipt records
+`application.installed: false`, `application.present: false`,
+`config.state: not-yet-provisioned`, and points to the separately authorized application
+release after Stage 7.
+
+A real application release, a real production file, or non-fixture production config
+before fixture removal is a Stage-4 hard stop. After activation, `--verify-only` may
+observe a later authorized release/config; if config exists it must match the canonical
+contract (`root:33` mode `0640`) and its contents are **never read**, printed or logged.
+If the application release/config is absent, that is the expected pre-release state, not a
+claim that the app is installed or running. The separate production controller/release
+runbook remains responsible for the exact authorized application SHA, backups/restore
+evidence and protected configuration; this installer does not bypass or fabricate them.
 
 ## What it does
 
@@ -59,17 +64,18 @@ The default run is a bounded state machine:
    malformed/empty capture, foreign-boot records and a foreign/stale boot id are hard
    stops. Only profiles present in the preserved report are re-evaluated; a profile that
    never ran is not claimed as runtime-verified.
-4. Verifies the existing application release and protected environment file metadata
-   without reading its contents, then validates the route-closure attestation and the
-   exact 21 acceptance fixtures.
+4. Confirms the Stage-4 pre-release state: fixture release, no real production release
+   file/config, valid route-closure attestation and the exact 21 acceptance fixtures.
+   A real release/file/config before fixture removal is a hard stop.
 5. Collects a stable same-UID inventory and proves every UID/GID 33 process and service
-   master maps to a permitted class. Real production paths are accepted only under the
-   verified release and the documented shared/state/log roots; anything else stops.
+   master maps to a permitted class. In the pre-release window the production surface must
+   be free of real paths; post-activation `--verify-only` may allow only the documented
+   release/shared/state/log paths.
 6. Installs only the exact pinned bytes from `binding.json` into their active paths.
    Missing files are installed; exact bytes with a drifted mode are corrected; different
-   content, links, ownership or type is never overwritten and stops the run. Repairs are
-   idempotent and written to the evidence directory. A failure mid-install rolls back the
-   files and modes created by that transaction.
+   content, links, ownership or type is never overwritten and stops the run. These repairs
+   happen only during initial activation and are written to the evidence directory. A
+   failure mid-install rolls back the files and modes created by that transaction.
 7. **Reloads every pinned profile** from the exact installed policy bytes even when the
    profile name is already enforce-loaded, then verifies all four are enforced. A partial
    load failure unloads only the profiles newly loaded by this run. It reloads systemd,
@@ -81,6 +87,11 @@ The default run is a bounded state machine:
    state, exact unit/profile attachment, all four enforce states, the same-UID inventory
    and the installed file set before writing the receipt.
 10. Writes a root-only `activation-receipt.json` and prints `DEPLOY_ACTIVATED`.
+
+After activation the tool is one-shot. A second activation run is refused
+(`already-activated`); `--verify-only` performs a read-only recheck. It never repairs pin
+or mode drift after activation, and content/owner/type drift always HOLDs. Application
+bug fixes and new releases use the documented production release controller after Stage 7.
 
 It does **not**:
 
@@ -113,35 +124,32 @@ python3 -B "$DEST/activate-production.py" \
   --package-dir '/usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.23' \
   --gate2-report "$EVIDENCE/gate2-post-report.json" \
   --evidence-envelope "$EVIDENCE" \
-  --route-closure-evidence "$PORTAL/route-closure.json" \
-  --app-release-sha '<40-hex application release SHA>' \
-  --production-env-file '/var/lib/wpcaregrid-deploy/production/shared/.env'
+  --route-closure-evidence "$PORTAL/route-closure.json"
 ```
 
 `--gate2-report` is the JSON object the pinned one-shot bridge printed after
 `__WPCG_ONESHOT_REPORT__:`. It must describe the preserved 1.0.23 post run whose
 `failure_code` is `audit-coverage`. `--route-closure-evidence` is the existing
 Owner-attested closure record, located directly inside the evidence envelope.
-`--app-release-sha` is optional but, when present, must match the current release
-directory name. `--production-env-file` defaults to the contract path and is only
-metadata-checked; its values are never read or logged.
+`--app-release-sha` is optional and applies only to a post-activation `--verify-only`
+check of an already authorized release. `--production-env-file` defaults to the contract
+path; when a real config exists post-activation it must be `root:33` mode `0640`, and its
+values are never read or logged.
 
-### Re-run / repair
+### Re-run / verification
 
-The same version can be re-run on the running system:
+The tool is **one-shot for activation**:
 
-* exact bytes and modes already present are no-ops;
-* mode drift is repaired and logged;
-* missing pinned files are installed and logged;
-* wrong content/link/owner/type is a hard stop (install a new versioned artifact instead
-  of overwriting a changed file);
-* after a successful activation the fixtures are gone, so a re-run verifies the active
-  state and returns `DEPLOY_ACTIVATED` with `no_op: true` without touching services,
-  profiles or fixtures.
+* a second activation run after fixtures are gone is refused as `already-activated`;
+* `--verify-only` is a read-only recheck and never changes files, profiles, services or
+  fixtures;
+* it never repairs post-activation pin/mode drift; content, owner, link or type drift is a
+  hard stop;
+* application fixes and new releases use the documented production release controller
+  after Stage 7, not this installer.
 
-`--verify-only` never changes files, profiles, services or fixtures. It verifies an
-already activated system and writes a fresh `DEPLOY_ACTIVATED` receipt. It requires the
-fixtures to be absent (post-cleanup state).
+Initial activation may install missing pinned files or correct mode-only drift and records
+those repairs; that is not a standing repair path.
 
 ## Hard stops
 
@@ -150,7 +158,8 @@ Any of these produces `REFUSED` and no success receipt:
 | area | examples |
 |---|---|
 | identity | not root, wrong hostname, wrong machine-id hash, wrong bundle/package pin |
-| application | missing/fixture release, non-40-hex release, missing `artisan`/`composer.json`/`public/index.php`/`vendor/autoload.php`, missing/insecure env file, SHA mismatch |
+| Stage 4/6 | real application release or real production file before fixture removal; non-fixture production config; fixture set not exact |
+| post-activation verify | non-canonical real env (must be `root:33` `0640`), incomplete authorized release, SHA mismatch, attempt to repair drift |
 | Gate 2 context | report is not `HOLD`, no `audit-coverage` profile, waiver/relaxed label, PASS-shaped report, missing evidence |
 | evidence | hard verifier failure (not an audit-gap line), capture loss marker, malformed/empty capture, foreign boot, stale boot |
 | AppArmor | profile not loaded in enforce, reload/load failure, unit/profile mismatch |
@@ -169,11 +178,13 @@ never edits or reinterprets the pinned Gate 2 artifacts.
 ## Validation boundary
 
 Offline tests prove: the activation-only receipt shape and forbidden-label absence; the
-missing/fixture/incomplete app-release and env hard stops; every pinned policy is reloaded
-even when already enforce; production FPM is enabled persistently; post-cleanup health,
-attachment, enforce and inventory are rechecked; partial file install and partial profile
-load roll back; daemon-reload/enable/restart return codes and partial service mutations are
-recorded; pin integrity; and that a success receipt cannot be shaped like a Gate PASS.
-They do not prove live kernel enforcement, journal retention, the current host fingerprint,
-a real application release, or a successful live activation. Those remain separate host-run
-facts.
+fixture-only pre-release window; Stage-4 refusal of a real app release/file before fixture
+removal; absent env pre-release and canonical `root:33 0640` metadata for an existing env;
+every pinned policy is reloaded even when already enforce; production FPM is enabled
+persistently; post-cleanup health, attachment, enforce and inventory are rechecked; partial
+file install and partial profile load roll back; daemon-reload/enable/restart return codes
+and partial service mutations are recorded; post-activation rerun is refused and
+`--verify-only` is read-only; pin integrity; and that a success receipt cannot be shaped
+like a Gate PASS. They do not prove live kernel enforcement, journal retention, the current
+host fingerprint, a real application release, or a successful live activation. Those remain
+separate host-run facts.

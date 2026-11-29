@@ -160,9 +160,9 @@ class FakeHost(installer.RealHost):
                  load_failure=None, load_fail_on=None, service_failure=None,
                  enable_failure=None, enable_persistent=True,
                  daemon_reload_failure=False,
-                 restart_failure=None, fixture_left=False, app=True,
-                 app_sha='a' * 40, app_files=None, env_present=True,
-                 env_mode=0o600, write_fail_on=None, states=None,
+                 restart_failure=None, fixture_left=False, app_kind='fixture',
+                 app_sha='a' * 40, app_files=None, env_present=False,
+                 env_mode=0o640, env_owner=(0, 33), write_fail_on=None, states=None,
                  cleanup_callback=None):
         self._euid = euid
         self._hostname = hostname
@@ -180,13 +180,19 @@ class FakeHost(installer.RealHost):
         self.daemon_reload_failure = daemon_reload_failure
         self.restart_failure = restart_failure
         self.fixture_left = fixture_left
-        self.app = app
+        self.app = app_kind
         self.app_sha = app_sha
-        self.app_dir = f'/var/www/wpcaregrid-production/releases/{app_sha}'
+        if app_kind == 'release':
+            self.app_dir = f'/var/www/wpcaregrid-production/releases/{app_sha}'
+        elif app_kind == 'fixture':
+            self.app_dir = '/var/www/wpcaregrid-production/releases/wpcg-fixture'
+        else:
+            self.app_dir = None
         self.app_files = set(app_files if app_files is not None
                              else installer.APP_REQUIRED_FILES)
         self.env_present = env_present
         self.env_mode = env_mode
+        self.env_owner = env_owner
         self.write_fail_on = write_fail_on
         self.write_calls = 0
         self.cleanup_callback = cleanup_callback
@@ -204,13 +210,13 @@ class FakeHost(installer.RealHost):
 
     def _synthetic(self, path):
         name = str(path)
-        if self.app and name == str(installer.APP_CURRENT):
+        if self.app_dir and name == str(installer.APP_CURRENT):
             return SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0,
                                    st_gid=0, st_nlink=1, st_size=0)
-        if self.app and name == self.app_dir:
+        if self.app_dir and name == self.app_dir:
             return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0,
                                    st_gid=0, st_nlink=2, st_size=0)
-        if self.app and name.startswith(self.app_dir + '/'):
+        if self.app_dir and name.startswith(self.app_dir + '/'):
             relative = name[len(self.app_dir) + 1:]
             if relative in self.app_files:
                 return SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=0,
@@ -222,8 +228,9 @@ class FakeHost(installer.RealHost):
             return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0,
                                    st_gid=0, st_nlink=1, st_size=0)
         if name == str(installer.APP_ENV_FILE) and self.env_present:
-            return SimpleNamespace(st_mode=stat.S_IFREG | self.env_mode, st_uid=0,
-                                   st_gid=0, st_nlink=1, st_size=16)
+            return SimpleNamespace(st_mode=stat.S_IFREG | self.env_mode,
+                                   st_uid=self.env_owner[0], st_gid=self.env_owner[1],
+                                   st_nlink=1, st_size=16)
         return None
 
     def lstat(self, path):
@@ -245,7 +252,7 @@ class FakeHost(installer.RealHost):
                                st_ino=info.st_ino, st_dev=info.st_dev)
 
     def readlink(self, path):
-        if self.app and str(path) == str(installer.APP_CURRENT):
+        if self.app_dir and str(path) == str(installer.APP_CURRENT):
             return self.app_dir
         return os.readlink(path)
 
@@ -440,9 +447,14 @@ class SuccessShapeTests(InstallerTestCase):
         self.assertIn('activation-receipt.json',
                       [p.name for p in Path(body['evidence_path']).iterdir()])
         self.assertEqual(body['application']['installed'], False)
-        self.assertEqual(body['application']['verified'], True)
-        self.assertEqual(body['application']['release_sha'], 'a' * 40)
-        self.assertEqual(body['application']['env_file']['content_read'], False)
+        self.assertEqual(body['application']['present'], False)
+        self.assertEqual(body['application']['fixture'], True)
+        self.assertEqual(body['application']['state'], 'fixture-only')
+        self.assertEqual(body['application']['content_read'], False)
+        self.assertEqual(body['application']['config']['state'], 'not-yet-provisioned')
+        self.assertEqual(body['application']['config']['content_read'], False)
+        self.assertEqual(body['mode'], 'activation')
+        self.assertEqual(body['activation_stage'], 'pre-release-confinement')
         self.assertIn('application', body['scope']['does_not_install'])
         self.assertTrue(body['services']['started'] or body['services']['restarted'])
         self.assertIn('service-enable', [r['action'] for r in body['repairs']])
@@ -468,20 +480,6 @@ class SuccessShapeTests(InstallerTestCase):
         self.assertTrue(host.enabled['wpcaregrid-production-php8.5-fpm.service'])
         self.assertEqual(body['post_cleanup']['services']['production']['enabled'], True)
 
-    def test_allowed_existing_app_release_real_files_are_accepted(self):
-        app_files = [
-            f'/var/www/wpcaregrid-production/releases/{"a" * 40}/artisan',
-            '/var/lib/wpcaregrid-deploy/production/shared/.env',
-            '/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php',
-            '/var/log/wpcaregrid-production/php-fpm.log',
-        ]
-        docs = {'before': inventory(True), 'after': inventory(True),
-                'post-cleanup': inventory(True)}
-        for doc in docs.values():
-            doc['production_surface']['real_files'] = list(app_files)
-        rc, output = self.run_main(FakeHost(inventory_by_label=docs))
-        self.assertEqual(rc, 0, output)
-
     def test_success_receipt_revalidates_itself(self):
         host = FakeHost()
         rc, output = self.run_main(host)
@@ -492,66 +490,131 @@ class SuccessShapeTests(InstallerTestCase):
         with self.assertRaises(installer.Hold):
             installer.assert_no_gate_pass({**body, 'status': 'PASS'})
 
-    def test_second_run_is_noop_and_does_not_recreate_fixtures(self):
+    def activate_once(self):
         host = FakeHost()
         rc, output = self.run_main(host)
         self.assertEqual(rc, 0, output)
-        first = self.report_json(output)
-        self.assertFalse(first['no_op'])
-        self.assertGreater(first['repairs'].__len__(), 0)
-        # Simulate the exact post-activation state: fixtures gone, installed files and
-        # profiles already correct, services active.
         host.fixtures_present = False
         host.states = {name: 'enforce' for name in installer.PROFILES}
         host.active = {'nginx.service': True,
                        'wpcaregrid-production-php8.5-fpm.service': True}
-        self.root.mkdir(exist_ok=True)
-        installed = installer.install_installed_files(
-            host, PKG, json.loads((PKG / 'binding.json').read_text()), self.root, [])
-        installed['transaction'].undo = []
-        rc, output = self.run_main(host)
-        self.assertEqual(rc, 0, output)
-        second = self.report_json(output)
-        self.assertTrue(second['no_op'])
-        self.assertEqual(second['repairs'], [])
-        self.assertEqual(host.fixtures_removed, 1)  # only the first run
-        self.assertEqual(host.started.count('nginx.service'), 1)  # first run restart only
+        return host
 
-    def test_verify_only_does_not_mutate_and_requires_cleanup(self):
-        host = FakeHost(fixtures_present=False)
+    def test_post_activation_rerun_is_refused_as_already_activated(self):
+        host = self.activate_once()
+        body = self.assert_refused(host, 'already-activated')
+        self.assertEqual(host.fixtures_removed, 1)
+        self.assertTrue(body['mutations'] == {'files': False, 'profiles': [],
+                                              'services': [], 'rollback': 'none'})
+
+    def test_verify_only_rechecks_without_mutating(self):
+        host = self.activate_once()
+        rc, output = self.run_main(host, '--verify-only')
+        self.assertEqual(rc, 0, output)
+        body = self.report_json(output)
+        self.assertEqual(body['mode'], 'post')
+        self.assertEqual(body['status'], 'DEPLOY_ACTIVATED')
+        self.assertEqual(host.fixtures_removed, 1)
+        self.assertEqual(host.started.count('nginx.service'), 1)
+        self.assertEqual(body['application']['installed'], False)
+        self.assertIsNotNone(body['post_cleanup'])
+
+    def post_activation_host(self, **kwargs):
+        host = FakeHost(fixtures_present=False, **kwargs)
         host.states = {name: 'enforce' for name in installer.PROFILES}
         self.root.mkdir(exist_ok=True)
         installer.install_installed_files(
             host, PKG, json.loads((PKG / 'binding.json').read_text()), self.root, [])
+        return host
+
+    def test_verify_only_accepts_absent_env_before_stage7(self):
+        host = self.post_activation_host(app_kind='fixture', env_present=False)
         rc, output = self.run_main(host, '--verify-only')
         self.assertEqual(rc, 0, output)
         body = self.report_json(output)
-        self.assertEqual(body['status'], 'DEPLOY_ACTIVATED')
-        self.assertEqual(host.fixtures_removed, 0)
-        self.assertEqual(host.started, [])
+        self.assertEqual(body['application']['config']['state'], 'not-yet-provisioned')
+
+    def test_verify_only_accepts_canonical_root33_0640_env(self):
+        host = self.post_activation_host(app_kind='release', env_present=True,
+                                         env_mode=0o640, env_owner=(0, 33))
+        rc, output = self.run_main(host, '--verify-only')
+        self.assertEqual(rc, 0, output)
+        body = self.report_json(output)
+        self.assertTrue(body['application']['present'])
+        self.assertFalse(body['application']['installed'])
+        self.assertEqual(body['application']['config']['state'], 'provisioned')
+        self.assertEqual(body['application']['config']['mode'], '0640')
+        self.assertEqual(body['application']['config']['content_read'], False)
+
+    def test_verify_only_rejects_noncanonical_env(self):
+        host = self.post_activation_host(app_kind='release', env_present=True,
+                                         env_mode=0o600, env_owner=(0, 0))
+        self.assert_refused(host, 'app-env-metadata', '--verify-only')
+
+    def test_verify_only_rejects_incomplete_release(self):
+        host = self.post_activation_host(
+            app_kind='release',
+            app_files={'artisan', 'public/index.php', 'vendor/autoload.php'})
+        self.assert_refused(host, 'app-release-incomplete', '--verify-only')
+
+    def test_post_activation_mode_drift_is_not_repaired(self):
+        host = self.activate_once()
+        target = installer.real_target(self.root, '/etc/apparmor.d/wpcaregrid-nginx')
+        os.chmod(target, 0o600)
+        self.assert_refused(host, 'installed-file-metadata', '--verify-only')
+        self.assertEqual(installer.stat.S_IMODE(os.lstat(target).st_mode), 0o600)
+
+    def test_post_activation_content_drift_is_not_overwritten(self):
+        host = self.activate_once()
+        target = installer.real_target(self.root, '/etc/apparmor.d/wpcaregrid-nginx')
+        target.write_bytes(b'operator change')
+        self.assert_refused(host, 'installed-file-content', '--verify-only')
+        self.assertEqual(target.read_bytes(), b'operator change')
 
 
 class HardStopTests(InstallerTestCase):
     def test_not_root(self):
         self.assert_refused(FakeHost(euid=1000), 'not-root')
 
-    def test_missing_application_release_is_a_clear_precondition(self):
-        self.assert_refused(FakeHost(app=False), 'app-release-missing')
+    def test_fixture_only_pre_release_window_is_the_supported_activation_state(self):
+        host = FakeHost(app_kind='fixture')
+        rc, output = self.run_main(host)
+        self.assertEqual(rc, 0, output)
+        body = self.report_json(output)
+        self.assertFalse(body['application']['present'])
+        self.assertTrue(body['application']['fixture'])
+        self.assertFalse(body['application']['installed'])
 
-    def test_fixture_only_release_is_refused(self):
-        self.assert_refused(FakeHost(app_sha='wpcg-fixture'), 'app-release-fixture')
+    def test_real_application_release_before_activation_is_stage4_violation(self):
+        self.assert_refused(FakeHost(app_kind='release'),
+                            'real-production-app-before-activation')
 
-    def test_incomplete_application_release_is_refused(self):
-        self.assert_refused(
-            FakeHost(app_files={'artisan', 'public/index.php', 'vendor/autoload.php'}),
-            'app-release-incomplete')
+    def test_real_production_file_before_fixture_removal_is_stage4_violation(self):
+        bad = inventory(False)
+        bad['production_surface']['real_files'] = [
+            '/var/www/wpcaregrid-production/releases/' + 'a' * 40 + '/artisan']
+        self.assert_refused(FakeHost(inventory_override=bad), 'production-surface')
 
-    def test_missing_or_insecure_application_env_is_refused(self):
-        self.assert_refused(FakeHost(env_present=False), 'app-release-config')
-        self.assert_refused(FakeHost(env_mode=0o644), 'app-release-config')
+    def test_fixture_env_with_wrong_contract_is_refused(self):
+        self.assert_refused(FakeHost(env_present=True, env_mode=0o600,
+                                     env_owner=(0, 0)),
+                            'production-config-before-stage7')
 
-    def test_application_release_sha_pin_must_match(self):
-        self.assert_refused(FakeHost(), 'app-release-sha',
+    def test_fixture_env_with_canonical_contract_is_fixture_only(self):
+        host = FakeHost(env_present=True, env_mode=0o640, env_owner=(0, 33))
+        rc, output = self.run_main(host)
+        self.assertEqual(rc, 0, output)
+        body = self.report_json(output)
+        self.assertEqual(body['application']['config']['state'], 'fixture-only')
+        self.assertEqual(body['application']['config']['content_read'], False)
+
+    def test_post_activation_app_sha_pin_must_match(self):
+        host = FakeHost(fixtures_present=False, app_kind='release')
+        host.states = {name: 'enforce' for name in installer.PROFILES}
+        self.root.mkdir(exist_ok=True)
+        installer.install_installed_files(
+            host, PKG, json.loads((PKG / 'binding.json').read_text()), self.root, [])
+        self.assert_refused(host, 'app-release-sha', '--verify-only',
                             '--app-release-sha', 'b' * 40)
 
     def test_daemon_reload_failure_is_recorded(self):
@@ -671,7 +734,7 @@ class HardStopTests(InstallerTestCase):
 
     def test_fixtures_must_be_exact(self):
         host = FakeHost()
-        host.fixtures_status = lambda *args: (0, [])
+        host.fixtures_status = lambda *args: (1, ['/var/lib/wpcaregrid-deploy/production/shared/.env'])
         self.assert_refused(host, 'fixtures-before')
 
     def test_route_closure_must_hold(self):
