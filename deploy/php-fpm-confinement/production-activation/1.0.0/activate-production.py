@@ -57,6 +57,16 @@ JSON_MAX_BYTES = 8 * 1024 * 1024
 REPORT_MAX_BYTES = 1024 * 1024
 APPARMOR_DIR = pathlib.Path('/etc/apparmor.d')
 PROFILES_PATH = pathlib.Path('/sys/kernel/security/apparmor/profiles')
+APP_CURRENT = pathlib.Path('/var/www/wpcaregrid-production/current')
+APP_RELEASES = pathlib.PurePosixPath('/var/www/wpcaregrid-production/releases')
+APP_ENV_FILE = pathlib.Path('/var/lib/wpcaregrid-deploy/production/shared/.env')
+APP_REQUIRED_FILES = ('artisan', 'composer.json', 'public/index.php', 'vendor/autoload.php')
+APP_RELEASE_SHA = re.compile(r'[0-9a-f]{40}\Z')
+APP_ALLOWED_REAL_PREFIXES = (
+    '/var/lib/wpcaregrid-deploy/production/shared/',
+    '/var/lib/wpcaregrid-deploy/production/state/',
+    '/var/log/wpcaregrid-production/',
+)
 
 # The only success label this installer may emit. Kept as module data so tests can prove
 # no other Gate label is reachable.
@@ -206,6 +216,12 @@ class RealHost:
     def lstat(self, path):
         return os.lstat(path)
 
+    def stat(self, path):
+        return os.stat(path)
+
+    def readlink(self, path) -> str:
+        return os.readlink(path)
+
     def read_bytes(self, path) -> bytes:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
         try:
@@ -314,7 +330,15 @@ class RealHost:
 
     def service_apparmor(self, unit) -> str:
         proc = self.systemctl('show', unit, '--property=AppArmorProfile', '--value')
-        return proc.stdout.decode('utf-8', 'replace').strip() if proc.stdout else ''
+        if proc.returncode != 0 or not proc.stdout:
+            return ''
+        return proc.stdout.decode('utf-8', 'replace').strip()
+
+    def service_enabled(self, unit) -> bool:
+        proc = self.systemctl('is-enabled', unit)
+        if proc.returncode != 0 or not proc.stdout:
+            return False
+        return proc.stdout.decode('utf-8', 'replace').strip() == 'enabled'
 
     def collect_inventory(self, package, matrix_path, evidence, label) -> dict:
         out = evidence / f'activation-{label}-inventory.json'
@@ -806,6 +830,101 @@ def validate_route_closure(host, path: pathlib.Path, envelope: pathlib.Path) -> 
             'attestation_sha256': sha256_bytes(raw)}
 
 
+def _under(path: str, prefix: str) -> bool:
+    prefix = prefix.rstrip('/')
+    return path == prefix or path.startswith(prefix + '/')
+
+
+def app_release_problems(host, current, env_file, expected_sha=None) -> dict:
+    """Verify an already-provisioned app release without reading its contents.
+
+    This installer never installs or copies the application. It requires the existing
+    production controller/release procedure to have produced a pinned release and a
+    protected environment file; otherwise it refuses with a missing-release/config code.
+    """
+    try:
+        info = host.lstat(current)
+    except FileNotFoundError:
+        raise Hold('app-release-missing') from None
+    if stat.S_ISLNK(info.st_mode):
+        try:
+            target = host.readlink(current)
+        except OSError:
+            raise Hold('app-release-missing') from None
+        if not target.startswith('/'):
+            target = str(pathlib.PurePosixPath(current).parent / target)
+        target_path = pathlib.PurePosixPath(target)
+    elif stat.S_ISDIR(info.st_mode):
+        target_path = pathlib.PurePosixPath(current)
+    else:
+        raise Hold('app-release-missing')
+    if not target_path.is_absolute() or '..' in target_path.parts:
+        raise Hold('app-release-missing')
+    if not str(target_path).startswith(str(APP_RELEASES) + '/'):
+        raise Hold('app-release-missing')
+    release_sha = target_path.name
+    if not APP_RELEASE_SHA.fullmatch(release_sha):
+        raise Hold('app-release-fixture')
+    if expected_sha and release_sha != expected_sha:
+        raise Hold('app-release-sha')
+    try:
+        release_info = host.lstat(target_path)
+    except OSError:
+        raise Hold('app-release-missing') from None
+    if (stat.S_ISLNK(release_info.st_mode) or not stat.S_ISDIR(release_info.st_mode)
+            or stat.S_IMODE(release_info.st_mode) & 0o022):
+        raise Hold('app-release-metadata')
+    for relative in APP_REQUIRED_FILES:
+        path = pathlib.Path(str(target_path)) / relative
+        try:
+            file_info = host.stat(path)
+        except OSError:
+            raise Hold('app-release-incomplete') from None
+        if not stat.S_ISREG(file_info.st_mode):
+            raise Hold('app-release-incomplete')
+    try:
+        env_info = host.lstat(env_file)
+    except OSError:
+        raise Hold('app-release-config') from None
+    if (stat.S_ISLNK(env_info.st_mode) or not stat.S_ISREG(env_info.st_mode)
+            or env_info.st_nlink != 1 or stat.S_IMODE(env_info.st_mode) & 0o077
+            or env_info.st_size <= 0):
+        raise Hold('app-release-config')
+    return {
+        'installed': False,
+        'verified': True,
+        'release_sha': release_sha,
+        'release_dir': str(target_path),
+        'required_files': list(APP_REQUIRED_FILES),
+        'env_file': {
+            'path': str(env_file),
+            'mode': mode_text(stat.S_IMODE(env_info.st_mode)),
+            'owner_uid': env_info.st_uid,
+            'owner_gid': env_info.st_gid,
+            'content_read': False,
+        },
+    }
+
+
+def production_surface_problems(surface, app_state) -> list:
+    if not isinstance(surface, dict) or surface.get('complete') is not True:
+        return ['production-surface']
+    real_files = surface.get('real_files')
+    if not isinstance(real_files, list):
+        return ['production-surface']
+    if not real_files:
+        return []
+    allowed = (str(app_state['release_dir']) + '/',
+               '/var/www/wpcaregrid-production/current') + APP_ALLOWED_REAL_PREFIXES
+    for path in real_files:
+        if not isinstance(path, str) or not path.startswith('/'):
+            return ['production-surface']
+        if not any(_under(path, prefix) for prefix in allowed):
+            return ['production-surface']
+    return []
+
+
+
 def fixture_set(matrix: dict) -> set:
     return ({x['path'] for x in matrix['fixtures']['files']}
             | {x['path'] for x in matrix['fixtures']['symlinks']})
@@ -859,7 +978,8 @@ def validate_fixtures_after(host, package, matrix_path, matrix) -> dict:
 # --------------------------------------------------------------------------------------
 # Inventory / peer identity
 # --------------------------------------------------------------------------------------
-def validate_inventory(host, matrix, matrix_text, document, phase, verifier) -> dict:
+def validate_inventory(host, matrix, matrix_text, document, phase, verifier,
+                       app_state) -> dict:
     matrix_hash = hashlib.sha256(matrix_text.encode('utf-8')).hexdigest()
     boot = host.boot_id()
     excluded = set(matrix['phases'][phase]['excluded_roles'])
@@ -870,9 +990,9 @@ def validate_inventory(host, matrix, matrix_text, document, phase, verifier) -> 
     if normalize_boot(document.get('boot_id')) != boot:
         raise Hold('inventory-boot')
     surface = document.get('production_surface')
-    if (not isinstance(surface, dict) or surface.get('complete') is not True
-            or surface.get('real_files')):
-        raise Hold('production-surface')
+    surface_problems = production_surface_problems(surface, app_state)
+    if surface_problems:
+        raise Hold(surface_problems[0])
     verdict = verifier.Verdict()
     verifier.check_inventory(verdict, matrix, document, phase, required, phase,
                              matrix_hash, boot)
@@ -981,9 +1101,19 @@ class InstallTransaction:
 
 def install_installed_files(host, package, binding, target_root, repairs) -> dict:
     transaction = InstallTransaction(host, target_root, repairs)
-    for target, source in sorted(binding['installed_files'].items()):
-        data = host.read_bytes(package / source)
-        transaction.install(real_target(target_root, target), data, 0o644)
+    try:
+        for target, source in sorted(binding['installed_files'].items()):
+            data = host.read_bytes(package / source)
+            transaction.install(real_target(target_root, target), data, 0o644)
+    except Hold:
+        transaction.rollback()
+        raise
+    except OSError:
+        transaction.rollback()
+        raise Hold('installed-file-write') from None
+    except BaseException:
+        transaction.rollback()
+        raise
     return {'transaction': transaction, 'files': len(binding['installed_files'])}
 
 
@@ -1031,35 +1161,60 @@ def enforce_state(loaded: set, name: str):
     return None
 
 
-def load_profiles(host, target_root, repairs) -> dict:
+def load_profiles(host, target_root, repairs, state) -> dict:
     loaded_before = host.loaded_profiles()
+    state['loaded_before'] = sorted(loaded_before)
+    state.setdefault('newly_loaded', [])
+    state.setdefault('reloaded', [])
+    state['previous_states'] = {name: enforce_state(loaded_before, name)
+                                for name in PROFILES}
     paths = {name: real_target(target_root, f'/etc/apparmor.d/{name}') for name in PROFILES}
-    newly_loaded = []
     for name in PROFILES:
-        state = enforce_state(loaded_before, name)
-        if state == 'enforce':
-            continue
+        previous = state['previous_states'][name]
         host.apparmor_load(paths[name])
-        newly_loaded.append(name)
+        if previous is None:
+            state['newly_loaded'].append(name)
+        else:
+            state['reloaded'].append(name)
+        repairs.append({'path': f'/etc/apparmor.d/{name}',
+                        'action': 'profile-reload' if previous else 'profile-load',
+                        'from': previous or 'not-loaded', 'to': 'enforce'})
     loaded_after = host.loaded_profiles()
     for name in PROFILES:
         if enforce_state(loaded_after, name) != 'enforce':
             raise Hold('profile-not-enforced')
-    for name in newly_loaded:
-        repairs.append({'path': f'/etc/apparmor.d/{name}', 'action': 'profile-load',
-                        'from': 'not-enforced', 'to': 'enforce'})
-    return {'loaded_before': sorted(loaded_before), 'newly_loaded': newly_loaded,
-            'enforced': list(PROFILES)}
+    state['enforced'] = list(PROFILES)
+    return state
 
 
 def start_services(host, services_state, repairs) -> dict:
-    host.systemctl('daemon-reload')
+    services_state.setdefault('attempted', [])
+    services_state.setdefault('failed', [])
+    reload = host.systemctl('daemon-reload')
+    if reload.returncode != 0:
+        services_state['failed'].append('daemon-reload')
+        raise Hold('daemon-reload')
     started = []
     restarted = []
     for role, unit in SERVICE_UNITS:
         was_active = host.service_active(unit)
-        host.systemctl('restart', unit)
+        services_state['attempted'].append(unit)
+        if role == 'production':
+            enabled = host.systemctl('enable', unit)
+            if enabled.returncode != 0:
+                services_state['failed'].append(unit)
+                raise Hold('service-enable')
+            if not host.service_enabled(unit):
+                services_state['failed'].append(unit)
+                raise Hold('service-not-enabled')
+            repairs.append({'path': unit, 'action': 'service-enable',
+                            'from': 'disabled', 'to': 'enabled'})
+        restart = host.systemctl('restart', unit)
+        if restart.returncode != 0:
+            services_state['failed'].append(unit)
+            raise Hold('service-restart')
         if not host.service_active(unit):
+            services_state['failed'].append(unit)
             raise Hold('service-not-active')
         if was_active:
             restarted.append(unit)
@@ -1080,9 +1235,12 @@ def verify_services(host, binding, matrix) -> dict:
         observed = host.service_apparmor(unit)
         if observed != profile:
             raise Hold('unit-attachment')
+        if role == 'production' and not host.service_enabled(unit):
+            raise Hold('service-not-enabled')
     return {role: {'unit': unit,
                    'profile': binding['services'][role]['apparmor_profile'],
-                   'state': 'active'}
+                   'state': 'active',
+                   'enabled': role != 'production' or host.service_enabled(unit)}
             for role, unit in SERVICE_UNITS}
 
 
@@ -1110,7 +1268,7 @@ def rollback_runtime(host, profiles_state, services_state, target_root='/') -> d
 def activation_summary(pins, report, report_sha, evidence_summary, repairs,
                        services_state, profiles_state, inventory_before,
                        inventory_after, fixtures_before, fixtures_after,
-                       route, package_sha, no_op=False) -> dict:
+                       route, app_state, post_cleanup, package_sha, no_op=False) -> dict:
     return {
         'schema': SCHEMA,
         'artifact': ARTIFACT,
@@ -1120,6 +1278,12 @@ def activation_summary(pins, report, report_sha, evidence_summary, repairs,
         'activation_only': True,
         'not_gate2_pass': True,
         'note': ACTIVATION_ONLY_NOTE,
+        'scope': {
+            'installs': 'pinned confinement profiles, units and runtime files',
+            'does_not_install': 'the WPG application, database, secrets or public route',
+            'application_precondition': 'verified-existing',
+        },
+        'application': app_state,
         'no_op': no_op,
         'package': {
             'version': pins['package_version'],
@@ -1155,6 +1319,7 @@ def activation_summary(pins, report, report_sha, evidence_summary, repairs,
         'services': services_state,
         'inventory_before': inventory_before,
         'inventory_after': inventory_after,
+        'post_cleanup': post_cleanup,
         'route': route,
         'fixtures': {'before': fixtures_before, 'after': fixtures_after},
         'repairs': repairs,
@@ -1218,6 +1383,13 @@ def _parse(argv):
     parser.add_argument('--gate2-report', required=True)
     parser.add_argument('--evidence-envelope', required=True)
     parser.add_argument('--route-closure-evidence', required=True)
+    parser.add_argument('--app-release-sha', default=None,
+                        help='optional exact 40-hex application release SHA; the current '
+                             'release target name must match it')
+    parser.add_argument('--production-env-file',
+                        default=str(APP_ENV_FILE),
+                        help='existing protected production environment file; only metadata '
+                             'is checked and its contents are never read or logged')
     parser.add_argument('--verify-only', action='store_true',
                         help='verify an already activated system without changing files, '
                              'profiles, services or fixtures')
@@ -1245,7 +1417,8 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
     repairs = []
     mutations = {'files': False, 'profiles': [], 'services': [],
                  'rollback': 'none'}
-    cleanup = {'attempted': False, 'verified': False}
+    cleanup = {'attempted': False, 'fixtures_removed': False, 'verified': False}
+    post_cleanup = None
     package = pathlib.Path(args.package_dir)
     envelope = pathlib.Path(args.evidence_envelope)
     route_path = pathlib.Path(args.route_closure_evidence)
@@ -1268,6 +1441,12 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
         verifier = load_verifier(package)
         evidence_summary = validate_gate2_evidence(HOST, report, package, matrix,
                                                    matrix_text, verifier)
+        if args.app_release_sha is not None and not APP_RELEASE_SHA.fullmatch(
+                args.app_release_sha):
+            raise Hold('app-release-sha')
+        app_state = app_release_problems(HOST, APP_CURRENT,
+                                         pathlib.Path(args.production_env_file),
+                                         args.app_release_sha)
         preflight_installed_files(HOST, package, binding, target_root)
 
         evidence = _new_evidence(HOST, envelope)
@@ -1300,14 +1479,14 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                 evidence, 'before')
             before_phase = 'post' if production_unit_present(before_doc, matrix) else 'pre'
             inventory_before = validate_inventory(HOST, matrix, matrix_text, before_doc,
-                                                  before_phase, verifier)
+                                                  before_phase, verifier, app_state)
         else:
             fixtures_before = fixtures
             before_doc = HOST.collect_inventory(package,
                                                 package / 'acceptance/matrix.json',
                                                 evidence, 'verify-before')
             inventory_before = validate_inventory(HOST, matrix, matrix_text, before_doc,
-                                                  'post', verifier)
+                                                  'post', verifier, app_state)
 
         if args.verify_only or no_op:
             validate_installed_files(HOST, package, binding, target_root, require_present=True)
@@ -1320,18 +1499,30 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                package / 'acceptance/matrix.json',
                                                evidence, 'verify-after')
             inventory_after = validate_inventory(HOST, matrix, matrix_text, after_doc,
-                                                 'post', verifier)
+                                                 'post', verifier, app_state)
             fixtures_after = validate_fixtures_after(
                 HOST, package, package / 'acceptance/matrix.json', matrix)
             profiles_state = {'enforced': list(PROFILES), 'newly_loaded': []}
+            post_cleanup = {'services': services_state,
+                            'profiles_enforced': list(PROFILES),
+                            'inventory': inventory_after,
+                            'installed_files': {'files': len(binding['installed_files']),
+                                                'exact': True}}
         else:
-            install = install_installed_files(HOST, package, binding, target_root, repairs)
-            transaction = install['transaction']
             mutations['files'] = True
+            try:
+                install = install_installed_files(HOST, package, binding, target_root,
+                                                  repairs)
+            except BaseException:
+                mutations['rollback'] = 'files'
+                raise
+            transaction = install['transaction']
             try:
                 validate_installed_files(HOST, package, binding, target_root,
                                          require_present=True)
-                profiles_state = load_profiles(HOST, target_root, repairs)
+                profiles_state = {'newly_loaded': [], 'reloaded': [],
+                                  'previous_states': {}}
+                load_profiles(HOST, target_root, repairs, profiles_state)
                 mutations['profiles'] = list(profiles_state['newly_loaded'])
                 services_state = {}
                 start_services(HOST, services_state, repairs)
@@ -1342,7 +1533,7 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                                                    package / 'acceptance/matrix.json',
                                                    evidence, 'after')
                 inventory_after = validate_inventory(HOST, matrix, matrix_text, after_doc,
-                                                     'post', verifier)
+                                                     'post', verifier, app_state)
                 # Fixtures must still be the exact canary set immediately before cleanup.
                 validate_fixtures_before(HOST, package,
                                          package / 'acceptance/matrix.json', matrix)
@@ -1353,14 +1544,39 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
                     raise Hold('fixture-cleanup')
                 fixtures_after = validate_fixtures_after(
                     HOST, package, package / 'acceptance/matrix.json', matrix)
+                cleanup['fixtures_removed'] = True
+                # B4: cleanup changes the host. Re-prove the final runtime state before
+                # any DEPLOY_ACTIVATED receipt is written.
+                final_loaded = HOST.loaded_profiles()
+                for name in PROFILES:
+                    if enforce_state(final_loaded, name) != 'enforce':
+                        raise Hold('profile-not-enforced')
+                final_services = verify_services(HOST, binding, matrix)
+                final_doc = HOST.collect_inventory(package,
+                                                   package / 'acceptance/matrix.json',
+                                                   evidence, 'post-cleanup')
+                final_inventory = validate_inventory(HOST, matrix, matrix_text, final_doc,
+                                                     'post', verifier, app_state)
+                final_installed = validate_installed_files(
+                    HOST, package, binding, target_root, require_present=True)
+                post_cleanup = {'services': final_services,
+                                'profiles_enforced': list(PROFILES),
+                                'inventory': final_inventory,
+                                'installed_files': final_installed}
                 cleanup['verified'] = True
             except BaseException:
                 state = services_state if 'services_state' in locals() else {}
-                touched = bool(state.get('started') or state.get('restarted'))
+                if 'profiles_state' in locals():
+                    mutations['profiles'] = (list(profiles_state.get('newly_loaded', []))
+                                             + list(profiles_state.get('reloaded', [])))
+                mutations['services'] = list(state.get('attempted', []))
+                mutations['services_failed'] = list(state.get('failed', []))
+                touched = bool(state.get('attempted') or state.get('started')
+                               or state.get('restarted'))
                 if touched:
-                    # Never remove files or unload profiles that a running service is
-                    # already using. The refusal records the deferred rollback for the
-                    # operator; a later verified run can repair/replace safely.
+                    # Never remove files or unload profiles that a running service may
+                    # be using. The refusal records the partial service mutation and the
+                    # deferred rollback for the operator; a later verified run can repair.
                     mutations['rollback'] = 'deferred-services-touched'
                 else:
                     rollback_runtime(HOST,
@@ -1377,7 +1593,7 @@ def main(argv=None, host=None, stream=None, target_root='/') -> int:
         receipt = activation_summary(
             pins, report, report_sha, evidence_summary, repairs, services_state,
             profiles_state, inventory_before, inventory_after, fixtures_before,
-            fixtures_after, route, package_sha, no_op=no_op)
+            fixtures_after, route, app_state, post_cleanup, package_sha, no_op=no_op)
         receipt['evidence_path'] = str(evidence)
         write_receipt(HOST, evidence, receipt)
         print('__WPCG_ACTIVATION_REPORT__:'

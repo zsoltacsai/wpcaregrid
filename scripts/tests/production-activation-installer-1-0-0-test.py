@@ -156,8 +156,14 @@ class FakeHost(installer.RealHost):
     def __init__(self, *, euid=0, hostname='stg1.wpcaregrid.com',
                  machine_id='23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310',
                  boot=BOOT, fixtures_present=True, production=True,
-                 inventory_override=None, load_failure=None, service_failure=None,
-                 fixture_left=False):
+                 inventory_override=None, inventory_by_label=None,
+                 load_failure=None, load_fail_on=None, service_failure=None,
+                 enable_failure=None, enable_persistent=True,
+                 daemon_reload_failure=False,
+                 restart_failure=None, fixture_left=False, app=True,
+                 app_sha='a' * 40, app_files=None, env_present=True,
+                 env_mode=0o600, write_fail_on=None, states=None,
+                 cleanup_callback=None):
         self._euid = euid
         self._hostname = hostname
         self._machine_id = machine_id
@@ -165,16 +171,89 @@ class FakeHost(installer.RealHost):
         self.fixtures_present = fixtures_present
         self.production = production
         self.inventory_override = inventory_override
+        self.inventory_by_label = inventory_by_label or {}
         self.load_failure = load_failure
+        self.load_fail_on = load_fail_on
         self.service_failure = service_failure
+        self.enable_failure = enable_failure
+        self.enable_persistent = enable_persistent
+        self.daemon_reload_failure = daemon_reload_failure
+        self.restart_failure = restart_failure
         self.fixture_left = fixture_left
-        self.states = {}
+        self.app = app
+        self.app_sha = app_sha
+        self.app_dir = f'/var/www/wpcaregrid-production/releases/{app_sha}'
+        self.app_files = set(app_files if app_files is not None
+                             else installer.APP_REQUIRED_FILES)
+        self.env_present = env_present
+        self.env_mode = env_mode
+        self.write_fail_on = write_fail_on
+        self.write_calls = 0
+        self.cleanup_callback = cleanup_callback
+        self.states = dict(states or {})
         self.active = {'nginx.service': True,
                        'wpcaregrid-production-php8.5-fpm.service': True}
+        self.enabled = {'nginx.service': True,
+                        'wpcaregrid-production-php8.5-fpm.service': True}
         self.loaded = []
+        self.loaded_calls = []
         self.started = []
         self.stopped = []
+        self.unloaded = []
         self.fixtures_removed = 0
+
+    def _synthetic(self, path):
+        name = str(path)
+        if self.app and name == str(installer.APP_CURRENT):
+            return SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=0,
+                                   st_gid=0, st_nlink=1, st_size=0)
+        if self.app and name == self.app_dir:
+            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0,
+                                   st_gid=0, st_nlink=2, st_size=0)
+        if self.app and name.startswith(self.app_dir + '/'):
+            relative = name[len(self.app_dir) + 1:]
+            if relative in self.app_files:
+                return SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=0,
+                                       st_gid=0, st_nlink=1, st_size=1)
+        if name == '/run/mysqld':
+            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=105,
+                                   st_gid=105, st_nlink=1, st_size=0)
+        if name == '/run/mysqld/wpcaregrid-acceptance':
+            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0,
+                                   st_gid=0, st_nlink=1, st_size=0)
+        if name == str(installer.APP_ENV_FILE) and self.env_present:
+            return SimpleNamespace(st_mode=stat.S_IFREG | self.env_mode, st_uid=0,
+                                   st_gid=0, st_nlink=1, st_size=16)
+        return None
+
+    def lstat(self, path):
+        synthetic = self._synthetic(path)
+        if synthetic is not None:
+            return synthetic
+        info = os.lstat(path)
+        return SimpleNamespace(st_mode=info.st_mode, st_uid=0, st_gid=0,
+                               st_nlink=info.st_nlink, st_size=info.st_size,
+                               st_ino=info.st_ino, st_dev=info.st_dev)
+
+    def stat(self, path):
+        synthetic = self._synthetic(path)
+        if synthetic is not None:
+            return synthetic
+        info = os.stat(path)
+        return SimpleNamespace(st_mode=info.st_mode, st_uid=0, st_gid=0,
+                               st_nlink=info.st_nlink, st_size=info.st_size,
+                               st_ino=info.st_ino, st_dev=info.st_dev)
+
+    def readlink(self, path):
+        if self.app and str(path) == str(installer.APP_CURRENT):
+            return self.app_dir
+        return os.readlink(path)
+
+    def write_new(self, path, data, mode):
+        self.write_calls += 1
+        if self.write_fail_on is not None and self.write_calls == self.write_fail_on:
+            raise OSError('injected write failure')
+        return super().write_new(path, data, mode)
 
     def euid(self):
         return self._euid
@@ -187,19 +266,6 @@ class FakeHost(installer.RealHost):
 
     def boot_id(self):
         return self._boot
-
-    def lstat(self, path):
-        name = str(path)
-        if name == '/run/mysqld':
-            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=105,
-                                   st_gid=105, st_nlink=1, st_size=0)
-        if name == '/run/mysqld/wpcaregrid-acceptance':
-            return SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0,
-                                   st_gid=0, st_nlink=1, st_size=0)
-        info = os.lstat(path)
-        return SimpleNamespace(st_mode=info.st_mode, st_uid=0, st_gid=0,
-                               st_nlink=info.st_nlink, st_size=info.st_size,
-                               st_ino=info.st_ino, st_dev=info.st_dev)
 
     def require_rootonly_dir(self, path):
         if not os.path.isdir(path):
@@ -214,18 +280,39 @@ class FakeHost(installer.RealHost):
         return {f'{name} ({state})' for name, state in self.states.items()}
 
     def apparmor_load(self, path):
+        name = Path(path).name
+        self.loaded_calls.append(name)
         if self.load_failure:
             raise installer.Hold(self.load_failure)
-        self.states[Path(path).name] = 'enforce'
+        if self.load_fail_on == name:
+            raise installer.Hold('apparmor-load')
+        self.states[name] = 'enforce'
 
     def apparmor_unload(self, path):
-        self.states.pop(Path(path).name, None)
+        name = Path(path).name
+        self.unloaded.append(name)
+        self.states.pop(name, None)
 
     def systemctl(self, *args):
+        if args[0] == 'daemon-reload':
+            return SimpleNamespace(returncode=1 if self.daemon_reload_failure else 0,
+                                   stdout=b'', stderr=b'')
         if args[0] == 'is-active':
             unit = args[-1]
             return SimpleNamespace(returncode=0 if self.active.get(unit) else 3,
                                    stdout=b'', stderr=b'')
+        if args[0] == 'is-enabled':
+            unit = args[-1]
+            state = self.enabled.get(unit) and self.enable_persistent
+            return SimpleNamespace(returncode=0 if state else 1,
+                                   stdout=b'enabled\n' if state else b'disabled\n',
+                                   stderr=b'')
+        if args[0] == 'enable':
+            unit = args[1]
+            if self.enable_failure == unit:
+                return SimpleNamespace(returncode=1, stdout=b'', stderr=b'')
+            self.enabled[unit] = True
+            return SimpleNamespace(returncode=0, stdout=b'', stderr=b'')
         if args[0] == 'show':
             unit = args[1]
             profile = ('wpcaregrid-nginx' if unit == 'nginx.service'
@@ -234,13 +321,19 @@ class FakeHost(installer.RealHost):
                                    stderr=b'')
         if args[0] == 'restart':
             self.started.append(args[1])
+            if self.restart_failure == args[1]:
+                self.active[args[1]] = False
+                return SimpleNamespace(returncode=1, stdout=b'', stderr=b'')
             self.active[args[1]] = self.service_failure != args[1]
+            return SimpleNamespace(returncode=0, stdout=b'', stderr=b'')
         if args[0] == 'stop':
             self.stopped.append(args[1])
             self.active[args[1]] = False
         return SimpleNamespace(returncode=0, stdout=b'', stderr=b'')
 
     def collect_inventory(self, package, matrix_path, evidence, label):
+        if label in self.inventory_by_label:
+            return copy.deepcopy(self.inventory_by_label[label])
         if self.inventory_override is not None:
             return copy.deepcopy(self.inventory_override)
         return inventory(self.production if label != 'before' else False)
@@ -254,6 +347,8 @@ class FakeHost(installer.RealHost):
         if self.fixture_left:
             return 1, {'removed': [], 'left': ['/var/lib/x']}
         self.fixtures_present = False
+        if self.cleanup_callback is not None:
+            self.cleanup_callback(self)
         return 0, {'removed': ['fixture'], 'left': []}
 
 
@@ -307,6 +402,17 @@ class InstallerTestCase(unittest.TestCase):
                 return json.loads(line.split(':', 1)[1])
         raise AssertionError('no activation report line')
 
+    def assert_refused(self, host, code, *extra, summary=None):
+        rc, output = self.run_main(host, *extra, summary=summary)
+        self.assertEqual(rc, 1, output)
+        body = self.report_json(output)
+        self.assertEqual(body['status'], 'REFUSED')
+        self.assertEqual(body['failure_code'], code)
+        self.assertNotIn('DEPLOY_ACTIVATED', output)
+        for label in installer.FORBIDDEN_TEXT:
+            self.assertNotIn(label, json.dumps(body))
+        return body
+
 
 class SuccessShapeTests(InstallerTestCase):
     def test_success_is_activation_only_and_never_gate_pass(self):
@@ -333,6 +439,48 @@ class SuccessShapeTests(InstallerTestCase):
         self.assertTrue(output.rstrip().endswith('DEPLOY_ACTIVATED'))
         self.assertIn('activation-receipt.json',
                       [p.name for p in Path(body['evidence_path']).iterdir()])
+        self.assertEqual(body['application']['installed'], False)
+        self.assertEqual(body['application']['verified'], True)
+        self.assertEqual(body['application']['release_sha'], 'a' * 40)
+        self.assertEqual(body['application']['env_file']['content_read'], False)
+        self.assertIn('application', body['scope']['does_not_install'])
+        self.assertTrue(body['services']['started'] or body['services']['restarted'])
+        self.assertIn('service-enable', [r['action'] for r in body['repairs']])
+        self.assertIsNotNone(body['post_cleanup'])
+        self.assertEqual(body['post_cleanup']['profiles_enforced'], list(installer.PROFILES))
+
+    def test_already_enforced_profiles_are_reloaded_from_pinned_bytes(self):
+        host = FakeHost(states={name: 'enforce' for name in installer.PROFILES})
+        rc, output = self.run_main(host)
+        self.assertEqual(rc, 0, output)
+        body = self.report_json(output)
+        self.assertEqual(host.loaded_calls, list(installer.PROFILES))
+        reloads = [r for r in body['repairs'] if r['action'] == 'profile-reload']
+        self.assertEqual({r['path'] for r in reloads},
+                         {f'/etc/apparmor.d/{name}' for name in installer.PROFILES})
+        self.assertEqual(body['profiles']['newly_loaded'], [])
+
+    def test_production_fpm_is_enabled_and_persistent(self):
+        host = FakeHost()
+        rc, output = self.run_main(host)
+        self.assertEqual(rc, 0, output)
+        body = self.report_json(output)
+        self.assertTrue(host.enabled['wpcaregrid-production-php8.5-fpm.service'])
+        self.assertEqual(body['post_cleanup']['services']['production']['enabled'], True)
+
+    def test_allowed_existing_app_release_real_files_are_accepted(self):
+        app_files = [
+            f'/var/www/wpcaregrid-production/releases/{"a" * 40}/artisan',
+            '/var/lib/wpcaregrid-deploy/production/shared/.env',
+            '/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php',
+            '/var/log/wpcaregrid-production/php-fpm.log',
+        ]
+        docs = {'before': inventory(True), 'after': inventory(True),
+                'post-cleanup': inventory(True)}
+        for doc in docs.values():
+            doc['production_surface']['real_files'] = list(app_files)
+        rc, output = self.run_main(FakeHost(inventory_by_label=docs))
+        self.assertEqual(rc, 0, output)
 
     def test_success_receipt_revalidates_itself(self):
         host = FakeHost()
@@ -384,19 +532,72 @@ class SuccessShapeTests(InstallerTestCase):
 
 
 class HardStopTests(InstallerTestCase):
-    def assert_refused(self, host, code, *extra, summary=None):
-        rc, output = self.run_main(host, *extra, summary=summary)
-        self.assertEqual(rc, 1, output)
-        body = self.report_json(output)
-        self.assertEqual(body['status'], 'REFUSED')
-        self.assertEqual(body['failure_code'], code)
-        self.assertNotIn('DEPLOY_ACTIVATED', output)
-        for label in installer.FORBIDDEN_TEXT:
-            self.assertNotIn(label, json.dumps(body))
-        return body
-
     def test_not_root(self):
         self.assert_refused(FakeHost(euid=1000), 'not-root')
+
+    def test_missing_application_release_is_a_clear_precondition(self):
+        self.assert_refused(FakeHost(app=False), 'app-release-missing')
+
+    def test_fixture_only_release_is_refused(self):
+        self.assert_refused(FakeHost(app_sha='wpcg-fixture'), 'app-release-fixture')
+
+    def test_incomplete_application_release_is_refused(self):
+        self.assert_refused(
+            FakeHost(app_files={'artisan', 'public/index.php', 'vendor/autoload.php'}),
+            'app-release-incomplete')
+
+    def test_missing_or_insecure_application_env_is_refused(self):
+        self.assert_refused(FakeHost(env_present=False), 'app-release-config')
+        self.assert_refused(FakeHost(env_mode=0o644), 'app-release-config')
+
+    def test_application_release_sha_pin_must_match(self):
+        self.assert_refused(FakeHost(), 'app-release-sha',
+                            '--app-release-sha', 'b' * 40)
+
+    def test_daemon_reload_failure_is_recorded(self):
+        body = self.assert_refused(FakeHost(daemon_reload_failure=True),
+                                   'daemon-reload')
+        self.assertIn('daemon-reload', body['mutations']['services_failed'])
+
+    def test_service_enable_failure_is_recorded(self):
+        body = self.assert_refused(
+            FakeHost(enable_failure='wpcaregrid-production-php8.5-fpm.service'),
+            'service-enable')
+        self.assertIn('wpcaregrid-production-php8.5-fpm.service',
+                      body['mutations']['services_failed'])
+
+    def test_service_enable_must_be_persistent(self):
+        self.assert_refused(FakeHost(enable_persistent=False), 'service-not-enabled')
+
+    def test_post_cleanup_inventory_is_rechecked_before_success(self):
+        bad = inventory(True)
+        bad['complete'] = False
+        host = FakeHost(inventory_by_label={'post-cleanup': bad})
+        body = self.assert_refused(host, 'inventory-incomplete')
+        self.assertTrue(body['cleanup']['attempted'])
+        self.assertFalse(body['cleanup']['verified'])
+        self.assertEqual(host.fixtures_removed, 1)
+
+    def test_partial_file_install_refuses_without_partial_files(self):
+        body = self.assert_refused(FakeHost(write_fail_on=2), 'installed-file-write')
+        self.assertEqual(body['mutations']['rollback'], 'files')
+        self.assertTrue(body['mutations']['files'])
+
+    def test_post_cleanup_service_is_rechecked_before_success(self):
+        def stop_after_cleanup(host):
+            host.active['wpcaregrid-production-php8.5-fpm.service'] = False
+        body = self.assert_refused(FakeHost(cleanup_callback=stop_after_cleanup),
+                                   'service-not-active')
+        self.assertTrue(body['cleanup']['fixtures_removed'])
+        self.assertFalse(body['cleanup']['verified'])
+
+    def test_post_cleanup_profile_enforce_state_is_rechecked(self):
+        def complain_after_cleanup(host):
+            host.states['wpcaregrid-nginx'] = 'complain'
+        body = self.assert_refused(FakeHost(cleanup_callback=complain_after_cleanup),
+                                   'profile-not-enforced')
+        self.assertTrue(body['cleanup']['fixtures_removed'])
+        self.assertFalse(body['cleanup']['verified'])
 
     def test_host_identity(self):
         self.assert_refused(FakeHost(hostname='other.example'), 'host-identity')
@@ -464,7 +665,8 @@ class HardStopTests(InstallerTestCase):
 
     def test_production_surface_must_be_empty(self):
         bad = inventory(False)
-        bad['production_surface']['real_files'] = ['/var/lib/wpcaregrid-deploy/production/shared/.env']
+        bad['production_surface']['real_files'] = [
+            '/var/lib/wpcaregrid-deploy/production/inbox/evil']
         self.assert_refused(FakeHost(inventory_override=bad), 'production-surface')
 
     def test_fixtures_must_be_exact(self):
@@ -479,7 +681,16 @@ class HardStopTests(InstallerTestCase):
     def test_profile_load_failure(self):
         self.assert_refused(FakeHost(load_failure='apparmor-load'), 'apparmor-load')
 
-    def test_service_failure(self):
+    def test_service_restart_failure_is_recorded(self):
+        body = self.assert_refused(
+            FakeHost(restart_failure='wpcaregrid-production-php8.5-fpm.service'),
+            'service-restart')
+        self.assertEqual(body['mutations']['services_failed'],
+                         ['wpcaregrid-production-php8.5-fpm.service'])
+        self.assertEqual(body['mutations']['services'],
+                         ['wpcaregrid-production-php8.5-fpm.service'])
+
+    def test_service_stays_inactive_after_restart(self):
         self.assert_refused(
             FakeHost(service_failure='wpcaregrid-production-php8.5-fpm.service'),
             'service-not-active')
@@ -569,6 +780,24 @@ class RepairAndRollbackTests(InstallerTestCase):
         with self.assertRaises(installer.Hold) as caught:
             installer.preflight_installed_files(host, PKG, binding, self.root)
         self.assertEqual(caught.exception.code, 'installed-file-metadata')
+
+    def test_partial_file_install_rolls_back_created_files(self):
+        binding = json.loads((PKG / 'binding.json').read_text())
+        host = FakeHost(write_fail_on=2)
+        with self.assertRaises(installer.Hold) as caught:
+            installer.install_installed_files(host, PKG, binding, self.root, [])
+        self.assertEqual(caught.exception.code, 'installed-file-write')
+        first = installer.real_target(
+            self.root, sorted(binding['installed_files'])[0])
+        self.assertFalse(first.exists())
+
+    def test_partial_profile_load_unloads_newly_loaded_profiles(self):
+        host = FakeHost(load_fail_on='wpcaregrid-php-fpm-production')
+        body = self.assert_refused(host, 'apparmor-load')
+        self.assertIn('apparmor-load', body['failure_code'])
+        self.assertIn('wpcaregrid-nginx', host.unloaded)
+        target = installer.real_target(self.root, '/etc/apparmor.d/wpcaregrid-nginx')
+        self.assertFalse(target.exists())
 
 
 class PinIntegrityTests(unittest.TestCase):

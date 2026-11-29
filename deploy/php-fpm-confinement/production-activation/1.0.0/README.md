@@ -22,6 +22,27 @@ modified or reused as acceptance evidence here. This installer exists so the pin
 production stack can be installed, brought up and repaired on the running system while
 that gap stays visible and explicitly lower assurance.
 
+## Scope
+
+This installer **does not install the WPG application**. It installs only the pinned
+confinement profiles, units and runtime files. The application release must already have
+been produced by the existing documented production release/controller procedure; that
+path has its own exact-release authorization, production profile, database/recovery gates
+and root-private control state, which this installer does not bypass or reimplement.
+Before any mutation the installer verifies:
+
+* `/var/www/wpcaregrid-production/current` is a symlink to a 40-hex release directory
+  under `releases/`, not the fixture release;
+* the release contains `artisan`, `composer.json`, `public/index.php` and
+  `vendor/autoload.php`;
+* the protected production environment file exists as a regular, non-symlink
+  `0600`-class file. Its contents are **never read**, printed or logged.
+
+If those preconditions are missing, the run stops with `app-release-missing`,
+`app-release-fixture`, `app-release-incomplete`, `app-release-config` or
+`app-release-sha`. It never claims it installed the application and never fabricates a
+release, config or secret.
+
 ## What it does
 
 The default run is a bounded state machine:
@@ -38,26 +59,37 @@ The default run is a bounded state machine:
    malformed/empty capture, foreign-boot records and a foreign/stale boot id are hard
    stops. Only profiles present in the preserved report are re-evaluated; a profile that
    never ran is not claimed as runtime-verified.
-4. Validates the route-closure attestation and the exact 21 acceptance fixtures.
+4. Verifies the existing application release and protected environment file metadata
+   without reading its contents, then validates the route-closure attestation and the
+   exact 21 acceptance fixtures.
 5. Collects a stable same-UID inventory and proves every UID/GID 33 process and service
-   master maps to a permitted class. Real production files must be absent.
+   master maps to a permitted class. Real production paths are accepted only under the
+   verified release and the documented shared/state/log roots; anything else stops.
 6. Installs only the exact pinned bytes from `binding.json` into their active paths.
    Missing files are installed; exact bytes with a drifted mode are corrected; different
    content, links, ownership or type is never overwritten and stops the run. Repairs are
-   idempotent and written to the evidence directory.
-7. Loads all four pinned profiles in **enforce** mode, reloads systemd, restarts the
-   production FPM and Nginx units, and re-proves active state, unit/profile attachment
-   and the same-UID peer identity.
+   idempotent and written to the evidence directory. A failure mid-install rolls back the
+   files and modes created by that transaction.
+7. **Reloads every pinned profile** from the exact installed policy bytes even when the
+   profile name is already enforce-loaded, then verifies all four are enforced. A partial
+   load failure unloads only the profiles newly loaded by this run. It reloads systemd,
+   enables the production FPM unit persistently, restarts production FPM and Nginx, and
+   honors every `daemon-reload`/enable/restart return code.
 8. Removes the acceptance fixtures with the pinned `fixtures.py`, verifies the set is
    empty, the sibling canary socket is absent and the parent directories are unchanged.
-9. Writes a root-only `activation-receipt.json` and prints `DEPLOY_ACTIVATED`.
+9. **After cleanup**, rechecks service health, the production FPM enabled/persistent
+   state, exact unit/profile attachment, all four enforce states, the same-UID inventory
+   and the installed file set before writing the receipt.
+10. Writes a root-only `activation-receipt.json` and prints `DEPLOY_ACTIVATED`.
 
 It does **not**:
 
+* install, copy or deploy the WPG application release;
+* create, read or log production secrets or environment values;
 * run or retry Gate 2 probes/acceptance;
 * fabricate, reclassify or retry audit records;
 * claim per-call AppArmor attribution for the audit-coverage gap;
-* provision production secrets, a release or a database;
+* provision a database, release or environment;
 * open the public route;
 * convert a profile result into a Gate PASS.
 
@@ -81,13 +113,18 @@ python3 -B "$DEST/activate-production.py" \
   --package-dir '/usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.23' \
   --gate2-report "$EVIDENCE/gate2-post-report.json" \
   --evidence-envelope "$EVIDENCE" \
-  --route-closure-evidence "$PORTAL/route-closure.json"
+  --route-closure-evidence "$PORTAL/route-closure.json" \
+  --app-release-sha '<40-hex application release SHA>' \
+  --production-env-file '/var/lib/wpcaregrid-deploy/production/shared/.env'
 ```
 
 `--gate2-report` is the JSON object the pinned one-shot bridge printed after
 `__WPCG_ONESHOT_REPORT__:`. It must describe the preserved 1.0.23 post run whose
 `failure_code` is `audit-coverage`. `--route-closure-evidence` is the existing
 Owner-attested closure record, located directly inside the evidence envelope.
+`--app-release-sha` is optional but, when present, must match the current release
+directory name. `--production-env-file` defaults to the contract path and is only
+metadata-checked; its values are never read or logged.
 
 ### Re-run / repair
 
@@ -113,13 +150,14 @@ Any of these produces `REFUSED` and no success receipt:
 | area | examples |
 |---|---|
 | identity | not root, wrong hostname, wrong machine-id hash, wrong bundle/package pin |
+| application | missing/fixture release, non-40-hex release, missing `artisan`/`composer.json`/`public/index.php`/`vendor/autoload.php`, missing/insecure env file, SHA mismatch |
 | Gate 2 context | report is not `HOLD`, no `audit-coverage` profile, waiver/relaxed label, PASS-shaped report, missing evidence |
 | evidence | hard verifier failure (not an audit-gap line), capture loss marker, malformed/empty capture, foreign boot, stale boot |
-| AppArmor | profile not loaded in enforce, load failure, unit/profile mismatch |
-| identity map | incomplete/unstable inventory, unmapped UID/GID 33 process, wrong unit/label, production surface not empty |
-| install | content drift, symlink/hardlink, wrong owner/type/mode on a pinned file |
+| AppArmor | profile not loaded in enforce, reload/load failure, unit/profile mismatch |
+| identity map | incomplete/unstable inventory, unmapped UID/GID 33 process, wrong unit/label, unexpected production path |
+| install | content drift, symlink/hardlink, wrong owner/type/mode on a pinned file, partial-install failure |
 | route/fixtures | invalid closure attestation, fixture set not exact, cleanup left files, canary socket present |
-| services | production FPM or Nginx not active after restart |
+| services | `daemon-reload`/enable/restart return-code failure, production FPM not enabled, production FPM or Nginx not active after restart |
 
 ## Pins and immutability
 
@@ -131,7 +169,11 @@ never edits or reinterprets the pinned Gate 2 artifacts.
 ## Validation boundary
 
 Offline tests prove: the activation-only receipt shape and forbidden-label absence; the
-hard-stop refusals above; idempotent mode-only repair and transactional rollback; pin
-integrity; and that a success receipt cannot be shaped like a Gate PASS. They do not
-prove live kernel enforcement, journal retention, the current host fingerprint or a
-successful live activation. Those remain separate host-run facts.
+missing/fixture/incomplete app-release and env hard stops; every pinned policy is reloaded
+even when already enforce; production FPM is enabled persistently; post-cleanup health,
+attachment, enforce and inventory are rechecked; partial file install and partial profile
+load roll back; daemon-reload/enable/restart return codes and partial service mutations are
+recorded; pin integrity; and that a success receipt cannot be shaped like a Gate PASS.
+They do not prove live kernel enforcement, journal retention, the current host fingerprint,
+a real application release, or a successful live activation. Those remain separate host-run
+facts.
