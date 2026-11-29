@@ -122,7 +122,7 @@ Per profile:
     "machine_id_sha256": "23d9cc…",
     "profile_source_sha256": "ca6528…",
     "loaded_state": "enforce",
-    "unproven": 0, "missing": 0, "captured": 0,
+    "unproven": 3, "missing": 0, "captured": 0,
     "ack_sha256": "<sha256 of the exact acknowledgment payload>",
     "applied": true,
     "problems": []
@@ -161,18 +161,18 @@ sequence immediately.
 ## Package 1.0.23 pins
 
 ```text
-package tree  792af040c25e031f533dbb3f4d40c3bea2cb5e51
-SHA256SUMS    d4fcd95fc9435c0eef77595341b4069fca86b6e64da74446b7bc9947ac971009
+package tree  42cbbde15036295de3e622b8322cab35e3b3ccec
+SHA256SUMS    a34d89b19d371365dd97814df34ea4d56993642b3c89dfcab1c930504654c9d5
 binding       ee6686b01bca6162fc03b2f2ce42ed48f9025e1e17fee890a7ce92648b1da571
 matrix        20fd8e1bacbd665442ef28b563dc3b8fe7090b22e33002ffd72c0a1952cd9181
-verifier      dea6bf43fbee1a44cd7e1235e470468c06960cc02b007beca21899651e417492
+verifier      490affe196fdbc31ea394f3006928a65f57dfeebe2e92c7fbe50994ffc5137d1
 ```
 
-Runner `1.0.23-post-io-v1`: tree `e298c045dd9fca0267fe72a9f186fa7785c4e2ab`,
-`SHA256SUMS` `8c0ffdd5498cfaed95ed27eaa8dd346729b934807478273f44ecb372685872b5`.
+Runner `1.0.23-post-io-v1`: tree `1e4bdb93f2e262f76ded15453ff383ab2d1e5afb`,
+`SHA256SUMS` `1db7e029ebedf4c1e804578e20fd56d098ef04d89cd00632ae9630da030d4851`.
 
 Permission stage `permission-normalize/1.0.23/`: `SHA256SUMS`
-`a26b9aefe8a83fdbde76416dd292f66201ac0ab056ff56b7a50b777efb1e12d3`.
+`2f5d0bfc693f5e44d9ad28040d8d5204b9297ea2e30da487c7dd1575cc1413b2`.
 
 ## Exit codes (1.0.23 verifier)
 

@@ -27,8 +27,8 @@ PKG = pathlib.Path('/')
 ENVELOPE = pathlib.Path('/')
 ROUTE_CLOSURE_EVIDENCE = pathlib.Path('/')
 EXPECTED = {
- 'package_tree':'792af040c25e031f533dbb3f4d40c3bea2cb5e51',
- 'sums':'d4fcd95fc9435c0eef77595341b4069fca86b6e64da74446b7bc9947ac971009',
+ 'package_tree':'42cbbde15036295de3e622b8322cab35e3b3ccec',
+ 'sums':'a34d89b19d371365dd97814df34ea4d56993642b3c89dfcab1c930504654c9d5',
  'binding':'ee6686b01bca6162fc03b2f2ce42ed48f9025e1e17fee890a7ce92648b1da571',
  'matrix':'20fd8e1bacbd665442ef28b563dc3b8fe7090b22e33002ffd72c0a1952cd9181',
  'collector':'ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7',
@@ -36,7 +36,7 @@ EXPECTED = {
  'probe':'ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb',
  'sender':'76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac',
  'listener':'88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0',
- 'verifier':'dea6bf43fbee1a44cd7e1235e470468c06960cc02b007beca21899651e417492',
+ 'verifier':'490affe196fdbc31ea394f3006928a65f57dfeebe2e92c7fbe50994ffc5137d1',
  'fixtures':'e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd',
 }
 SENDER = pathlib.Path('/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.23/fd-sender.py')

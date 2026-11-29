@@ -411,7 +411,7 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
             if result["status"] == "OWNER_NGINX_WAIVER":
                 # Only the pinned Nginx profile can be waived, and only through verifier rc=6.
                 if (result["profile"] != "wpcaregrid-nginx" or result["verifier_rc"] != 6
-                        or result["failure_code"] != "none"):
+                        or result["failure_code"] != "none" or waiver is None):
                     return None
                 waived_count += 1
             if waiver is not None:
@@ -473,7 +473,10 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
         else:
             if payload["rc"] == 0 or payload["failure_code"] == "none":
                 return None
-            if payload["gate_result"] != "HOLD" or payload["owner_nginx_waiver"] or waived_names:
+            # A later profile or cleanup can HOLD after Nginx was validly waived. Preserve
+            # that failure report and its waiver annotation; only overall PASS requires
+            # the separate PASS_WITH_OWNER_NGINX_WAIVER label above.
+            if payload["gate_result"] != "HOLD":
                 return None
             if any(status == "UNPROVEN" for status in statuses):
                 if payload["fixture_cleanup_rc"] != -1 or payload["fixture_empty"]:

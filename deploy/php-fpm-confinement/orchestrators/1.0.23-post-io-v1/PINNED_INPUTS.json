@@ -1,5 +1,5 @@
 {
-  "acceptance_package_tree": "792af040c25e031f533dbb3f4d40c3bea2cb5e51",
+  "acceptance_package_tree": "42cbbde15036295de3e622b8322cab35e3b3ccec",
   "acceptance_package_version": "1.0.23",
   "artifact_kind": "commit-pinned-acceptance-orchestrator-io-v1-owner-nginx-waiver-and-permission-normalization",
   "binding_json": "ee6686b01bca6162fc03b2f2ce42ed48f9025e1e17fee890a7ce92648b1da571",
@@ -13,7 +13,7 @@
     "profile_source_sha256": "ca652813bb30b9a43b29e326fb868c9aad547dec40aa38309a0a0905d1731777",
     "verifier_rc": 6
   },
-  "package_sha256sums": "d4fcd95fc9435c0eef77595341b4069fca86b6e64da74446b7bc9947ac971009",
+  "package_sha256sums": "a34d89b19d371365dd97814df34ea4d56993642b3c89dfcab1c930504654c9d5",
   "permission_normalize": {
     "mode_scope": "mode-bits-only",
     "report_schema": 1,
@@ -34,6 +34,6 @@
     "matrix.json": "20fd8e1bacbd665442ef28b563dc3b8fe7090b22e33002ffd72c0a1952cd9181",
     "probe.py": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
     "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
-    "verify-acceptance.py": "dea6bf43fbee1a44cd7e1235e470468c06960cc02b007beca21899651e417492"
+    "verify-acceptance.py": "490affe196fdbc31ea394f3006928a65f57dfeebe2e92c7fbe50994ffc5137d1"
   }
 }

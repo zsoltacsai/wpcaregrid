@@ -500,6 +500,8 @@ class Gate223RunnerIntegrityTests(unittest.TestCase):
             lambda r: r['profile_results'][0].update(verifier_rc=5),
             # Waived status with a failure code.
             lambda r: r['profile_results'][0].update(failure_code='relaxed-audit-ack-required'),
+            # Waived status without its mandatory nested annotation.
+            lambda r: r['profile_results'][0].update(owner_waiver=None),
             # Waiver annotation claiming applied but with problems, and vice versa.
             lambda r: r['profile_results'][0]['owner_waiver'].update(problems=['host-pin']),
             lambda r: r['profile_results'][0]['owner_waiver'].update(applied=False),
@@ -521,14 +523,18 @@ class Gate223RunnerIntegrityTests(unittest.TestCase):
             mutate(candidate)
             self.assertTrue(rejected(candidate), candidate)
 
-    def test_bridge_rejects_a_waiver_in_a_hold_report(self):
+    def test_bridge_preserves_a_later_hold_after_nginx_waiver(self):
         results = [profile_result('wpcaregrid-nginx', 'OWNER_NGINX_WAIVER', 6, 'none', waiver_record()),
                    profile_result('wpcaregrid-php-fpm-production', 'HOLD', -1, 'preflight')]
         report = acceptance_report(results, gate_result='HOLD', overall_pass=False, rc=1,
                                    failure_code='preflight')
         report['fixture_cleanup_rc'] = -1
-        self.assertIsNone(bridge._parse_report(
-            b'__WPCG_ONESHOT_REPORT__:' + json.dumps(report).encode() + b'\n'))
+        parsed = bridge._parse_report(
+            b'__WPCG_ONESHOT_REPORT__:' + json.dumps(report).encode() + b'\n')
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed['gate_result'], 'HOLD')
+        self.assertEqual(parsed['waived_profiles'], ['wpcaregrid-nginx'])
+        self.assertEqual(parsed['profile_results'][0]['status'], 'OWNER_NGINX_WAIVER')
 
     def test_runner_failure_report_is_bridge_valid(self):
         import io

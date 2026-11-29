@@ -1048,7 +1048,7 @@ def owner_nginx_waiver_candidate(profile: str, verdict: Verdict, expected: dict)
     Requirements, all fail-closed:
 
     * profile is exactly ``wpcaregrid-nginx``;
-    * there is something to waive (a missing-record gap or at least one UNPROVEN check);
+    * there is something to waive: a missing-record gap and at least one UNPROVEN check;
     * **every** failure is an audit-gap line, so no hard condition (identity, boot, phase, inventory,
       calibration, SCM, fd0, errno=0, unexplained denial, malformed/empty/foreign-boot/loss-marker
       capture, route closure, cleanup) is present;
