@@ -1,5 +1,16 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-11-29 (Gate 2 audit-capture provenance, package 1.0.20 — source only)
+
+- **Base:** 1.0.19 (`e7760c7`, follow-ups `b4601fd`, `da721b9`, `9e80b2b`, `d75b2e0`). The 1.0.18 and 1.0.19 packages, runners, evidence and diagnostic bundles are untouched and remain immutable.
+- **Why:** source review shows the 1.0.19 runner captures kernel audit with `journalctl` and checks only its exit status; the capture has no bound provenance metadata. Missing expected records already fail their checks, but unexpected records that were never captured cannot be noticed.
+- **Change:** side-by-side package 1.0.20 adds a root-only `0600` `<profile>-audit-meta.json` binding the audit file SHA-256, requested boot/window, `journalctl` return code, capture time and redacted counts. The verifier requires the exact sidecar schema, rejects inconsistent `complete`/`reason_codes`, and includes the exact sidecar bytes in the evidence digest used by any unproven acknowledgment. `complete: true` means observable sidecar checks passed; it does not prove every kernel/journal event was retained. Missing required events still fail per-check. EPS/windows, expected checks, targets, unproven/ACK rules and AppArmor policy are unchanged.
+- **Validation:** 1.0.20 verifier suite 19 passed; runner continuation/capture suite 13 passed; runner integrity suite 6 passed; 1.0.19 verifier 26 tests total (25 passed, 1 environment-gated skip; unchanged package). Package and runner pins are regenerated after review fixes.
+- **Limit:** this does not claim to explain the existing 1.0.19 HOLD. The redacted counters from that run are unavailable here; capture loss remains a hypothesis, not a diagnosis. `journalctl` cannot recover records never written or already rotated away.
+- **Host status:** source-only. No SSH, host, VPS, B16, production or evidence access; no probe, acceptance, verifier, cleanup, install or policy change. Gate 2 remains **HOLD**.
+
+See [Gate 2 audit-capture 1.0.20](PHP_FPM_CONFINEMENT_AUDIT_CAPTURE_1_0_20.md).
+
 ## Update — 2026-11-28 (Gate 2 audit-window isolation, package 1.0.19 — source only)
 
 - **Base:** 1.0.18 merged in PR #479 (`5ec8c60`). The earlier 1.0.18 post run hard-rejected the Nginx profile; later profiles did not run. The bounded diagnostic and static source review identified a same-window calibration matcher priority hazard.
