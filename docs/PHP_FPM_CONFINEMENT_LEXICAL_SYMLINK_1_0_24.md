@@ -153,3 +153,14 @@ that the host fingerprint matches at run time, or that a live 1.0.24 run passes.
 strict PASS still requires a clean exact-pinned four-profile run with zero hard failures,
 zero unproven checks and verified fixture cleanup. A lower-assurance HOLD is never reported
 as Gate 2 PASS.
+
+## Versioned runner and permission stage
+
+A fresh exact-version run uses the side-by-side
+[`1.0.24-post-io-v1` runner](PHP_FPM_CONFINEMENT_POST_IO_1_0_24.md) and its
+`permission-normalize/1.0.24` stage. The runner records the verifier's exact aggregate
+cause (`audit-coverage`, `lexical-symlink-binding` or `prior-package-version`) as a `HOLD`,
+preserves the evidence-bound acknowledgment without supplying it, and never reports the
+result as `PASS`, `PASS_RELAXED_AUDIT`, `PASS_WITH_OWNER_NGINX_WAIVER` or
+`OWNER_WAIVED_NGINX_AUDIT`. The existing 1.0.1 activation fallback is not a Gate 2 PASS and
+is not a substitute for a fresh Gate 2 evaluation.
