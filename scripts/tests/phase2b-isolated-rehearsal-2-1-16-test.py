@@ -52,6 +52,103 @@ def sha(value: str) -> str:
 
 
 class ExactRouteTests(unittest.TestCase):
+    def test_isolated_transaction_queries_use_only_the_restore_socket(self):
+        policy = SimpleNamespace(
+            credentials={"isolated": {"username": "wpcg_prod_iso", "password": "isopw"},
+                        "target": {"username": "wpcg_prod_app", "password": "targetpw"}},
+            restore_host="127.0.0.1", restore_port=3309,
+            restore_socket=CONTRACT.ISOLATED_DATABASE_SOCKET)
+        with mock.patch.object(TRANSACTION, "_mysql_socket_query", return_value=b"1\n") as socket_query, \
+                mock.patch.object(TRANSACTION, "_mysql_defaults",
+                                  side_effect=AssertionError("TCP defaults must not be used")):
+            result = TRANSACTION._mysql_query(
+                policy, isolated=True, sql="SELECT 1", database="wpcg_prod_main_rehearsal_" + "a" * 32)
+        self.assertEqual(result, b"1\n")
+        socket_query.assert_called_once_with(
+            policy.credentials["isolated"], CONTRACT.ISOLATED_DATABASE_SOCKET, "SELECT 1",
+            database="wpcg_prod_main_rehearsal_" + "a" * 32, timeout=15.0, maximum=1_000_000)
+
+    def test_isolated_restore_import_uses_only_the_pinned_socket(self):
+        policy = SimpleNamespace(
+            credentials={"isolated": {"username": "wpcg_prod_iso", "password": "isopw"}},
+            restore_socket=CONTRACT.ISOLATED_DATABASE_SOCKET,
+            restore_host="127.0.0.1", restore_port=3309)
+        class FakeProcess:
+            def __init__(self):
+                self.stdout = mock.Mock()
+            def wait(self, timeout=None):
+                return 0
+            def poll(self):
+                return 0
+            def kill(self):
+                return None
+        calls = []
+        def fake_popen(argv, **kwargs):
+            calls.append((argv, kwargs))
+            return FakeProcess()
+        with mock.patch.object(TRANSACTION, "_verify_backup_sql", return_value=("a" * 64, 10)), \
+                mock.patch.object(TRANSACTION, "_mysql_query", return_value=b"0\n") as query, \
+                mock.patch.object(TRANSACTION, "_mysql_defaults",
+                                  side_effect=AssertionError("TCP defaults must not be used")), \
+                mock.patch.object(TRANSACTION.subprocess, "Popen", side_effect=fake_popen):
+            names = TRANSACTION.restore_backup_to_isolated(
+                policy, Path("/synthetic/backup.sql.gz"), "a" * 32)
+        self.assertEqual(names, ("wpcg_prod_main_restore_" + "a" * 32,
+                                 "wpcg_prod_main_rehearsal_" + "a" * 32))
+        self.assertEqual(query.call_count, 4)
+        mysql_calls = [(argv, kwargs) for argv, kwargs in calls if argv[0] == "/usr/bin/mysql"]
+        self.assertEqual(len(mysql_calls), 2)
+        for argv, _kwargs in mysql_calls:
+            self.assertTrue(any("/proc/self/fd/" in arg for arg in argv))
+            self.assertNotIn("--protocol=tcp", argv)
+            self.assertNotIn("--host", argv)
+            self.assertNotIn("--port", argv)
+
+    def test_isolated_data_fingerprint_dump_uses_only_the_pinned_socket(self):
+        policy = SimpleNamespace(
+            credentials={"isolated": {"username": "wpcg_prod_iso", "password": "isopw"}},
+            restore_socket=CONTRACT.ISOLATED_DATABASE_SOCKET,
+            restore_host="127.0.0.1", restore_port=3309)
+        stdout_read, stdout_write = os.pipe()
+        stderr_read, stderr_write = os.pipe()
+        os.write(stdout_write, b"synthetic-dump")
+        os.close(stdout_write)
+        os.close(stderr_write)
+        class FakeProcess:
+            stdout = SimpleNamespace(fileno=lambda: stdout_read)
+            stderr = SimpleNamespace(fileno=lambda: stderr_read)
+            def wait(self, timeout=None):
+                return 0
+            def poll(self):
+                return 0
+            def kill(self):
+                return None
+        calls = []
+        def fake_popen(argv, **kwargs):
+            calls.append((argv, kwargs))
+            return FakeProcess()
+        try:
+            with mock.patch.object(TRANSACTION, "_mysql_socket_defaults",
+                                   wraps=TRANSACTION._mysql_socket_defaults) as socket_defaults, \
+                    mock.patch.object(TRANSACTION, "_mysql_defaults",
+                                      side_effect=AssertionError("TCP defaults must not be used")), \
+                    mock.patch.object(TRANSACTION.subprocess, "Popen", side_effect=fake_popen):
+                digest, size = TRANSACTION._database_data_fingerprint(
+                    policy, database="wpcg_prod_main_rehearsal_" + "a" * 32,
+                    isolated=True, table_names=["phase2b_rows"])
+        finally:
+            os.close(stdout_read)
+            os.close(stderr_read)
+        self.assertEqual(size, len(b"synthetic-dump"))
+        self.assertEqual(digest, hashlib.sha256(b"synthetic-dump").hexdigest())
+        socket_defaults.assert_called_once_with(policy.credentials["isolated"],
+                                                CONTRACT.ISOLATED_DATABASE_SOCKET)
+        argv = calls[0][0]
+        self.assertIn("--protocol=socket", argv)
+        self.assertIn("--socket=" + CONTRACT.ISOLATED_DATABASE_SOCKET, argv)
+        self.assertNotIn("--host=127.0.0.1", argv)
+        self.assertNotIn("--port=3309", argv)
+
     def test_phase2b_runner_is_isolated_only_and_target_runner_is_production_only(self):
         deploy = BACKEND._deploy_cli_commands()
         phase2b = BACKEND._phase2b_cli_commands()
@@ -409,8 +506,9 @@ class IdentityAndLifecycleTests(unittest.TestCase):
             for event in BACKEND._PHASE2B_TRIGGER_EVENTS:
                 rows.append(f"{table}_immutable_{event.lower()}\t{table}\t{event}\tBEFORE\t{DEFINER}")
         good = ("\n".join(rows) + "\n").encode()
-        with mock.patch.object(BACKEND, "_phase2b_socket_query", return_value=good):
+        with mock.patch.object(BACKEND, "_phase2b_socket_query", return_value=good) as query:
             inventory = BACKEND._verify_phase2b_rehearsal(self.policy, rehearsal)
+        self.assertEqual(query.call_args.args[1], rehearsal.credential)
         self.assertEqual(len(inventory), 6)
         mutations = [
             good.replace(DEFINER.encode(), b"wpcg_prod_app@localhost"),
@@ -710,6 +808,8 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
                 _require_phase2b_definer_distinct_from_target=lambda *_a, **_k: None,
                 _verify_phase_b_fences=lambda *_a, **_k: "fences",
                 _verify_isolated_database_socket=lambda: socket_order.append("socket-verified"),
+                _phase2b_isolated_identity=lambda _policy: socket_order.append("isolated-identity"),
+                _phase2b_execution_identity=lambda _policy, _rehearsal: socket_order.append("definer-identity"),
                 cleanup_isolated_databases=lambda *_a, **_k: socket_order.append("cleanup"),
                 restore_backup_to_isolated=lambda *_a, **_k: (restore_name, rehearsal_name),
                 database_fingerprint=fingerprint,
@@ -724,7 +824,9 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
                 artifact_sha256="c" * 64, migrations=migrations)
 
         self.assertEqual([name for name, _iso, _cred in execution], all_names)
-        self.assertEqual(socket_order[:2], ["socket-verified", "cleanup"])
+        self.assertEqual(socket_order[:3], ["socket-verified", "isolated-identity", "cleanup"])
+        self.assertEqual(socket_order[3:5], ["socket-verified", "isolated-identity"])
+        self.assertEqual(socket_order[5:7], ["socket-verified", "definer-identity"])
         self.assertTrue(all(isolated for _name, isolated, _cred in execution))
         pair_calls = [(name, cred) for name, _iso, cred in execution if name in PAIR]
         self.assertEqual([name for name, _cred in pair_calls], list(PAIR))

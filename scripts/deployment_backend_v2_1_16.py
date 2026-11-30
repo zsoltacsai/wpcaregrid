@@ -2544,6 +2544,14 @@ def _verify_isolated_database_socket() -> None:
                          prefix="isolated_database_socket")
 
 
+def _cleanup_isolated_databases_verified(profile: StagingProfile, policy, transaction_id: str) -> None:
+    """Re-prove restore socket and credential identity immediately before schema drops."""
+    if not profile.test_only:
+        _verify_isolated_database_socket()
+        _phase2b_isolated_identity(policy)
+    cleanup_isolated_databases(policy, transaction_id)
+
+
 def _run_as_php_fpm(profile: StagingProfile, argv: list[str], *, cwd: Path,
                     timeout: float, maximum: int = 4096,
                     extra_env: Mapping[str, str] | None = None,
@@ -3245,9 +3253,8 @@ def _finish_phase2b_rehearsal(profile: StagingProfile, policy, rehearsal: Phase2
 
 def _verify_phase2b_rehearsal(policy, rehearsal: Phase2BRehearsal) -> list[dict[str, str]]:
     """The following definer verifier, reachable only against the isolated rehearsal schema."""
-    admin = _phase2b_admin_credential(policy)
     raw = _phase2b_socket_query(
-        policy, admin,
+        policy, rehearsal.credential,
         "SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, EVENT_MANIPULATION, ACTION_TIMING, DEFINER "
         "FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='"
         + rehearsal.schema_name.replace("'", "") + "' ORDER BY TRIGGER_NAME;")
@@ -3381,14 +3388,13 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
             "MIGRATION_REHEARSAL_VERIFIED", "FENCES_CLOSED", "DBA_HANDOFF_REQUIRED", "MIGRATING",
             "MIGRATIONS_VERIFIED",
         }, "phase_b_transaction_state_requires_recovery")
-        # All isolated database operations below (including stale-schema cleanup,
-        # backup restore, and fingerprint queries) use the restore socket. Verify its
-        # filesystem owner, listener inode, and systemd MainPID before the first one.
-        if not profile.test_only:
-            _verify_isolated_database_socket()
         # Rebuild only the two transaction-named schemas on the pinned isolated
         # MySQL instance. This recovers process death during restore or rehearsal.
-        cleanup_isolated_databases(policy, transaction.transaction_id)
+        _cleanup_isolated_databases_verified(profile, policy, transaction.transaction_id)
+        # Revalidate immediately before mysqldump import creates schemas and data.
+        if not profile.test_only:
+            _verify_isolated_database_socket()
+            _phase2b_isolated_identity(policy)
         restore_name, rehearsal_name = restore_backup_to_isolated(
             policy, backup_path, transaction.transaction_id)
         restored = database_fingerprint(policy, database=restore_name, isolated=True)
@@ -3502,6 +3508,9 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
                     if pair_applied == len(pinned_pair):
                         # The following definer verifier runs only after the exact pair,
                         # only against the isolated rehearsal schema, before cleanup.
+                        if not profile.test_only:
+                            _verify_isolated_database_socket()
+                            _phase2b_execution_identity(policy, rehearsal)
                         _verify_phase2b_rehearsal(policy, rehearsal)
                         _finish_phase2b_rehearsal(
                             profile, policy, rehearsal, pair_applied=pair_applied, verified=True)
@@ -4945,6 +4954,8 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 _require(migration is not None, "phase_b_migration_not_in_manifest")
                 database_mutation_started = True
                 try:
+                    if not profile.test_only:
+                        _verify_database_socket(profile)
                     _execute_exact_migration(profile, final, migration=migration, database=DATABASE,
                                              isolated=False, operation="target", policy=policy)
                     return True
@@ -5009,7 +5020,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                      and final_database_state["ledger_sha256"] == final_expected["ledger_sha256"]
                      and final_database_state["data_sha256"] == final_expected["data_sha256"],
                      "phase_b_target_final_fingerprint_mismatch")
-            cleanup_isolated_databases(policy, tx.transaction_id)
+            _cleanup_isolated_databases_verified(profile, policy, tx.transaction_id)
 
         # The atomic exchange may replace the pointer successfully and then
         # fail while fsyncing its parent directory. Treat the operation as

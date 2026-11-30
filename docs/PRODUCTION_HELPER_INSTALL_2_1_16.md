@@ -5,9 +5,12 @@ bound to the side-by-side production-only confinement package **1.0.26**. Helper
 package 1.0.25 and every predecessor remain byte-identical and are never edited, read as a
 conflict, repaired or overwritten.
 
-The functional change over 2.1.15 is the **versioned Gate 2 acceptance harness** for package
-1.0.26. The Phase 2B rehearsal route, the shared `www-data` identity, the production-only
-roles and every fail-closed gate are unchanged:
+The functional changes over 2.1.15 are the **versioned Gate 2 acceptance harness** for package
+1.0.26 and the reviewed Phase 2B socket-routing corrections: every isolated SQL query, restore
+import, fingerprint and schema cleanup uses the exact restore Unix socket; the trigger inventory
+uses the temporary definer credential; and root-side endpoint checks run before destructive
+isolated operations. The shared `www-data` identity, production-only roles and fail-closed target
+boundary remain unchanged:
 
 * 1.0.26 carries the 1.0.25 runtime profiles byte-for-byte, including the isolated Phase 2B
   transient profile `wpcaregrid-php-cli-production-phase2b` and its exact restore-socket
@@ -109,13 +112,13 @@ host/socket/AppArmor rehearsal.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_16.py` | `a7f8e3ede9d45d7d98b42c43f5decae4fbb937c501a37c5edef0224022145b2e` |
-| `scripts/deployment_backend_v2_1_16.py` | `5930d472a70c7d0415ea6ae00816ca8c642b857f6c32277d808a569abb2aa426` |
-| `scripts/deployment_transaction_v2_1_16.py` | `226dfb45691ddf3d351be747363d16f7516e98e4701acc579e098885aaac4d1b` |
+| `scripts/deployment_backend_v2_1_16.py` | `cdb530e1893d6c27225a358365668ec3d44dea58e4e66e03969fdb7ad655f8da` |
+| `scripts/deployment_transaction_v2_1_16.py` | `191e849523338ec4021fd3a50320dc608ac2e759763b1dced1173486e4518ec2` |
 | `scripts/deployment_environment_contract_2_1_16.py` | `9980de21152d16b3d78cea64918167faa49dddfc7b8631b4457b20822115d7d8` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_16.py` | `46f0e92351b47b0c0596d541ff8c7f355393215e4daf9474e744be615407f180` |
-| `scripts/install_production_helper_2_1_16.py` | `e52814693a721d7894824962cd9635550afba28febca61c9ef3b74d49e4b10d1` |
-| `helper artifact digest` | `ad3ac010676b3da84a5f77a5f9e18ba4d96de15d4054a3e8c16e890020226322` |
+| `scripts/production_deploy_controller_2_1_16.py` | `ed5b9ad09b898120dde450cc84d751e5f31759a3e12620f5d911a8293768b3a9` |
+| `scripts/install_production_helper_2_1_16.py` | `615028f93b13837a35299df239f64b8981266375ee3112eae9ca79f053b77eb2` |
+| `helper artifact digest` | `1ad0bd928708737b178ad0ee5a5fd2b4d294ff02f813e815a0902bdaf0441865` |
 
 ## Confinement package 1.0.26 pin
 

@@ -414,7 +414,11 @@ def _mysql_query(policy: DatabaseExecutionPolicy, *, isolated: bool, sql: str,
     _require(isinstance(sql, str) and 1 <= len(sql) <= 64_000 and "\x00" not in sql,
              "phase_b_query_invalid")
     isolated_credentials = policy.credentials["isolated"]
-    endpoint_credentials = isolated_credentials if isolated else policy.credentials["target"]
+    if isolated:
+        return _mysql_socket_query(
+            isolated_credentials, policy.restore_socket, sql, database=database,
+            timeout=timeout, maximum=maximum)
+    endpoint_credentials = policy.credentials["target"]
     host = policy.restore_host if isolated else policy.target_host
     port = policy.restore_port if isolated else policy.target_port
     fd, defaults_path = _mysql_defaults(endpoint_credentials, host, port)
@@ -455,7 +459,8 @@ def _mysql_socket_defaults(credentials: Mapping[str, object], socket_path: str) 
         return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
     endpoint = ("user=" + quote(username) + "\npassword=" + quote(password)
                 + "\nsocket=" + quote(socket_path) + "\nprotocol=socket\n")
-    raw = ("[client]\n" + endpoint + "[mysql]\n" + endpoint).encode("utf-8")
+    raw = ("[client]\n" + endpoint + "[mysql]\n" + endpoint
+           + "[mysqldump]\n" + endpoint).encode("utf-8")
     fd = os.memfd_create("wpcg-phase2b-socket-options", flags=0)
     try:
         os.fchmod(fd, 0o600)
@@ -468,6 +473,7 @@ def _mysql_socket_defaults(credentials: Mapping[str, object], socket_path: str) 
 
 
 def _mysql_socket_query(credentials: Mapping[str, object], socket_path: str, sql: str, *,
+                        database: str | None = None,
                         timeout: float = 15.0, maximum: int = 1_000_000) -> bytes:
     """Run one root-side query over the exact isolated restore socket only (no TCP fallback)."""
     _require(isinstance(sql, str) and 1 <= len(sql) <= 64_000 and "\x00" not in sql,
@@ -475,6 +481,10 @@ def _mysql_socket_query(credentials: Mapping[str, object], socket_path: str, sql
     fd, defaults_path = _mysql_socket_defaults(credentials, socket_path)
     argv = ["/usr/bin/mysql", f"--defaults-file={defaults_path}", "--batch", "--skip-column-names",
             "--raw", "--default-character-set=utf8mb4"]
+    if database is not None:
+        _require(re.fullmatch(r"[a-z][a-z0-9_]{0,63}", database) is not None,
+                 "phase_b_database_name_invalid")
+        argv.extend(["--database", database])
     try:
         result = subprocess.run(argv, input=sql.encode("utf-8"), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=timeout, check=False,
@@ -521,10 +531,15 @@ def _database_data_fingerprint(policy: DatabaseExecutionPolicy, *, database: str
     credentials = policy.credentials["isolated" if isolated else "target"]
     host = policy.restore_host if isolated else policy.target_host
     port = policy.restore_port if isolated else policy.target_port
-    option_fd, defaults_path = _mysql_defaults(credentials, host, port)
+    if isolated:
+        option_fd, defaults_path = _mysql_socket_defaults(credentials, policy.restore_socket)
+        connection_args = ["--protocol=socket", f"--socket={policy.restore_socket}"]
+    else:
+        option_fd, defaults_path = _mysql_defaults(credentials, host, port)
+        connection_args = ["--protocol=tcp", f"--host={host}", f"--port={port}"]
     argv = [
-        "/usr/bin/mysqldump", f"--defaults-file={defaults_path}", "--protocol=tcp",
-        f"--host={host}", f"--port={port}", f"--user={credentials['username']}",
+        "/usr/bin/mysqldump", f"--defaults-file={defaults_path}", *connection_args,
+        f"--user={credentials['username']}",
         "--single-transaction", "--skip-lock-tables", "--quick", "--no-tablespaces",
         "--set-gtid-purged=OFF",
         "--hex-blob", "--skip-comments", "--default-character-set=utf8mb4", "--tz-utc",
@@ -1299,8 +1314,8 @@ def restore_backup_to_isolated(policy: DatabaseExecutionPolicy, backup: Path, tx
         _require(existing == b"0\n", "phase_b_restore_schema_already_exists")
         _mysql_query(policy, isolated=True,
                      sql=f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci")
-        defaults_fd, defaults_path = _mysql_defaults(policy.credentials["isolated"],
-                                                       policy.restore_host, policy.restore_port)
+        defaults_fd, defaults_path = _mysql_socket_defaults(policy.credentials["isolated"],
+                                                             policy.restore_socket)
         argv = ["/usr/bin/mysql", f"--defaults-file={defaults_path}", "--batch", "--database", database]
         gzip_process = None
         mysql_process = None
