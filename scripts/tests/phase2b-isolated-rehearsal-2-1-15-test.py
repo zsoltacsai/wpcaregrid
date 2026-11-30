@@ -542,6 +542,16 @@ class IsolatedSocketVerificationTests(unittest.TestCase):
     def test_exact_restore_socket_and_owner_pass(self):
         self.check()
 
+    def test_production_wrapper_keeps_the_production_contract(self):
+        profile = SimpleNamespace(expected_owner_uid=os.getuid())
+        with mock.patch.object(BACKEND, "BOUND_ENVIRONMENT",
+                               SimpleNamespace(database_socket=CONTRACT.PRODUCTION_DATABASE_SOCKET)), \
+                mock.patch.object(BACKEND, "_verify_mysql_socket") as check:
+            BACKEND._verify_database_socket(profile)
+        check.assert_called_once_with(
+            CONTRACT.PRODUCTION_DATABASE_SOCKET, unit=CONTRACT.PRODUCTION_DATABASE_UNIT,
+            executable=CONTRACT.PRODUCTION_DATABASE_EXECUTABLE, prefix="database_socket")
+
     def test_wrong_unit_or_listener_owner_is_refused(self):
         self.unit["ActiveState"] = "inactive"
         with self.assertRaisesRegex(BACKEND.DeployRefused,
