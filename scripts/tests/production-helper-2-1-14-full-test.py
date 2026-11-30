@@ -3,7 +3,7 @@
 import hashlib, importlib.util, json, re, subprocess, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-SOURCE_BASE='63aa676d6281f957c4f8ae592aa89c685a2893e5'
+SOURCE_BASE='78e94475347be50e9a4c4f3aa61e1d635f3661e4'  # exact merged base-branch commit
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,ROOT/path); mod=importlib.util.module_from_spec(spec); import sys;sys.modules[name]=mod;spec.loader.exec_module(mod);return mod
 C=load('contract2114','scripts/deployment_environment_contract_2_1_14.py')

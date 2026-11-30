@@ -1317,7 +1317,7 @@ def _dba_receipt_hash(receipt: Mapping[str, object]) -> str:
 def _validate_dba_receipt(receipt: object, *, identity, transaction_id: str,
                           source_sha256: str, expected_before: Mapping[str, object],
                           expected_after: Mapping[str, object], expected_checkpoints: list[Mapping[str, str]],
-                          expected_definer: str) -> str:
+                          expected_definer: str, expected_target_username: str) -> str:
     if not isinstance(receipt, dict):
         raise TransactionRefused("phase2b_dba_receipt_missing")
     required = {
@@ -1376,6 +1376,10 @@ def _validate_dba_receipt(receipt: object, *, identity, transaction_id: str,
         "phase2b_dba_final_migration_checkpoint_mismatch")
     _require(_phase2b_expected_definer(expected_definer),
              "phase2b_dba_definer_contract_invalid")
+    _require(isinstance(expected_target_username, str)
+             and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", expected_target_username) is not None
+             and expected_definer.split("@", 1)[0].casefold() != expected_target_username.casefold(),
+             "phase2b_definer_matches_target_account")
     expected_dba = {"approved_definer": expected_definer, "temporary_super_revoked": True,
         "elevated_sessions_terminated": True, "global_privileges_only_usage": True,
         "account_locked": True, "definer_durable": True, "schema_grants_minimized": True}
@@ -1749,18 +1753,6 @@ class DatabaseReleaseTransaction:
                  and 0 <= value["migration_cursor"] <= len(self.identity.migrations),
                  "transaction_state_invalid")
         _require(isinstance(value.get("evidence"), dict), "transaction_evidence_invalid")
-        rehearsal_definer = value["evidence"].get("PHASE2B_REHEARSAL_DEFINER")
-        if rehearsal_definer is not None:
-            expected_database = f"{DATABASE}_rehearsal_{self.transaction_id}"
-            _require(isinstance(rehearsal_definer, dict) and set(rehearsal_definer) == {
-                "transaction_id", "application_sha", "target_uuid_sha256", "database", "definer",
-            } and rehearsal_definer.get("transaction_id") == self.transaction_id
-                     and rehearsal_definer.get("application_sha") == self.identity.application_sha
-                     and rehearsal_definer.get("target_uuid_sha256") == self.identity.mysql_uuid_sha256
-                     and rehearsal_definer.get("database") == expected_database
-                     and isinstance(rehearsal_definer.get("definer"), str)
-                     and _phase2b_expected_definer(rehearsal_definer.get("definer")),
-                     "phase2b_rehearsal_definer_journal_invalid")
         if value["state"] == "DBA_HANDOFF_REQUIRED":
             cursor = value["migration_cursor"]
             handoff = value["evidence"].get("DBA_HANDOFF_REQUIRED")
@@ -1912,24 +1904,6 @@ class DatabaseReleaseTransaction:
         updated = dict(state)
         updated["state"] = target
         updated["evidence"] = {**state["evidence"], target: dict(evidence)}
-        self._persist(updated)
-
-    def record_phase2b_rehearsal_definer(self, marker: Mapping[str, object]) -> None:
-        """Durably mark an isolated temporary definer account before creating it."""
-        state = self._ensure_open()
-        _require("PHASE2B_REHEARSAL_DEFINER" not in state["evidence"],
-                 "phase2b_rehearsal_definer_marker_exists")
-        updated = json.loads(json.dumps(state))
-        updated["evidence"]["PHASE2B_REHEARSAL_DEFINER"] = dict(marker)
-        self._persist(updated)
-
-    def clear_phase2b_rehearsal_definer(self) -> None:
-        """Clear the marker only after the isolated account is removed."""
-        state = self._ensure_open()
-        if "PHASE2B_REHEARSAL_DEFINER" not in state["evidence"]:
-            return
-        updated = json.loads(json.dumps(state))
-        updated["evidence"].pop("PHASE2B_REHEARSAL_DEFINER")
         self._persist(updated)
 
     def mark_recovery_required(self, reason_code: str) -> None:
@@ -2224,7 +2198,8 @@ class DatabaseReleaseTransaction:
 
     def resume_dba_handoff(self, *, receipt: object,
                            observed: Mapping[str, object], trigger_inventory: object,
-                           source_sha256: str, expected_definer: str) -> str:
+                           source_sha256: str, expected_definer: str,
+                           expected_target_username: str) -> str:
         """Consume one root-authenticated receipt and journal the external migration pair."""
         state = self._ensure_open()
         if state["state"] != "DBA_HANDOFF_REQUIRED":
@@ -2248,6 +2223,7 @@ class DatabaseReleaseTransaction:
                             "migrations": checkpoint["ledger_before"] + [item[0] for item in PHASE2B_MIGRATIONS]},
             expected_checkpoints=checkpoint["migration_expected_after"],
             expected_definer=expected_definer,
+            expected_target_username=expected_target_username,
         )
         _require(isinstance(observed, Mapping) and _valid_fingerprint(observed)
                  and all(observed.get(key) == checkpoint["expected_after"].get(key)

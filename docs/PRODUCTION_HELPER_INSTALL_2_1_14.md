@@ -2,7 +2,7 @@
 
 Helper 2.1.14 is a side-by-side, immutable successor of production helper 2.1.12. It is bound to the merged production-only confinement package 1.0.24; the privileged model, profile-enabled default and Phase B/recovery gates are unchanged. It recognizes only production FPM and Nginx as required service roles; production build/deploy CLI processes remain short-lived transient classes. It does not require staging-next FPM, staging schedulers, supervisor, staging jobs, or demo vhosts. The generic `php8.5-fpm.service` is inventoried as a forbidden sentinel and any process there fails acceptance.
 
-The functional changes over 2.1.12 are (1) the hardened Phase B backup-SQL guard, which accepts ordinary MySQL dumps including decimals, dotted data values, stored-object bodies and `NEW.`/`OLD.` references while refusing cross-schema references and dangerous session/global statements; and (2) the **durable Phase 2B DBA handoff**. When a release carries the exact two pinned Phase 2B trigger migrations, the deployment pauses at that boundary, keeps the route-worker-scheduler fences and maintenance gate closed, journals a `DBA_HANDOFF_REQUIRED` pause, and resumes the remaining migrations as the original application/migration account after consuming a root-owned, transaction-bound, mode-`0400`, single-link DBA receipt. The helper verifies the receipt, the expected definer and the six trigger definitions; the DBA privilege-revocation and session-termination fields are operator attestations, not live queries performed by this helper.
+The functional changes over 2.1.12 are (1) the hardened Phase B backup-SQL guard, which accepts ordinary MySQL dumps including decimals, dotted data values, stored-object bodies and `NEW.`/`OLD.` references while refusing cross-schema references and dangerous session/global statements; and (2) the **durable Phase 2B DBA handoff**. When a release carries the exact two pinned Phase 2B trigger migrations, the deployment pauses at that boundary, keeps the route-worker-scheduler fences and maintenance gate closed, journals a `DBA_HANDOFF_REQUIRED` pause, and resumes the remaining migrations as the original application/migration account after consuming a root-owned, transaction-bound, mode-`0400`, single-link DBA receipt. The helper verifies the receipt, requires the configured definer to differ from the target application account (`phase2b_definer_matches_target_account` HOLD otherwise), and verifies the six trigger definitions; the DBA privilege-revocation and session-termination fields are operator attestations, not live queries performed by this helper.
 
 Package 1.0.24 keeps the shared `www-data` UID/GID 33 model and Invariant I. No production group-readable secret or route may exist before every actual UID/GID/supplementary-GID 33 peer has passed enforce-profile binding and live acceptance. Unknown, unconfined, missing, unreadable, or unstable peers fail closed. Before acceptance, the stock `php8.5-fpm.service` must be absent or stopped/masked, and there must be no unknown process with UID/GID/supplementary-GID 33. Production jobs stay fenced. PHP 8.4 denials remain defense in depth; this repository change does not install, stop, or alter PHP 8.4 or other host services.
 
@@ -14,7 +14,7 @@ The gate order is unchanged: install package/system components; bind profiles in
 
 ## Phase 2B DBA handoff (2.1.14)
 
-The MySQL 8.4.x target enables binary logging (`log_bin=ON`, `binlog_format=ROW`) with `log_bin_trust_function_creators=OFF`; the ordinary migration account therefore receives error 1419 when creating the six append-only Phase 2B triggers. The existing `docs/PHASE2B_DBA_MIGRATION_RUNBOOK.md` is staging-next-specific and is not a production procedure. Helper 2.1.14 implements the controller side of the production handoff without ever weakening target grants or binlog settings, and without running the full target migration set under the DBA account. The separate isolated-database migration rehearsal has not yet been shown to pass the Phase 2B trigger pair under these settings; it remains a release blocker until an exact, tested rehearsal procedure is added.
+The MySQL 8.4.x target enables binary logging (`log_bin=ON`, `binlog_format=ROW`) with `log_bin_trust_function_creators=OFF`; the ordinary migration account therefore receives error 1419 when creating the six append-only Phase 2B triggers. The existing `docs/PHASE2B_DBA_MIGRATION_RUNBOOK.md` is staging-next-specific and is not a production procedure. Helper 2.1.14 implements the controller side of the production handoff without ever weakening target grants or binlog settings, and without running the full target migration set under the DBA account. **The helper's own Phase B rehearsal cannot currently complete the pinned trigger pair and forward definer verifier, so it fails before the `DBA_HANDOFF_REQUIRED` pause is reachable. Activation remains blocked until that rehearsal path has an exact, tested design.**
 
 The two pinned migrations are, exactly:
 
@@ -27,7 +27,7 @@ When both are present in a release manifest and are consecutive, the transaction
 
 - the exact transaction/release/artifact/source/target identity and the two migration SHA-256 values;
 - the before/after schema, ledger and data fingerprints plus the complete Laravel migration ledger at each of the two checkpoints;
-- the approved `DB_PHASE2B_TRIGGER_DEFINER` from the protected shared Laravel environment, distinct from the application identity and from any system account;
+- the approved `DB_PHASE2B_TRIGGER_DEFINER` from the protected shared Laravel environment, distinct from the target application account and from the validator's explicit reserved-account denylist. The Owner/DBA must approve the dedicated identity; the code cannot identify every host-specific system account;
 - the `dba` attestation fields (`temporary_super_revoked`, `elevated_sessions_terminated`, `global_privileges_only_usage`, `account_locked`, `definer_durable`, `schema_grants_minimized`) and the exact six trigger definitions observed in `information_schema` agreeing with the receipt definer. The helper does not independently query MySQL grants, account lock state, or active sessions; these lifecycle claims remain DBA attestations and supporting command output must be retained through the approved evidence process.
 
 The self-hash is integrity only; receipt authority is the protected root-only state directory, the exact transaction-bound filename, root ownership, mode `0400`, and single-link check. Missing, stale, malformed, altered, wrong-SHA, wrong-target, or wrong-definer evidence keeps the durable pause intact. The DBA must attest that the locked definer keeps only the three table `SELECT` grants and schema `TRIGGER` grant, that `SUPER` was revoked, and that elevated sessions were terminated; the helper does not query these facts itself. `REVOKE`/`ACCOUNT LOCK` alone do not terminate an already-open session. After consumption the remaining pinned migrations resume as the original application/migration account through the same controller transaction. Repeating a completed resume is idempotent and never advances the cursor again. The Laravel ledger is never written by hand, the full migration set is never run as the DBA, trust creators is never enabled, and production schemas are never dropped or recreated.
@@ -58,13 +58,13 @@ This document and the 2.1.14 manifest are a source release artifact, not a relea
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_14.py` | `bb53462955aea1717ce78cab67ad34a75feb8b8e9e06d4a7d3f450a2b992b084` |
-| `scripts/deployment_backend_v2_1_14.py` | `198391118803a8bcfa1fd7eebbd8da987f1937809e0a0c613cc5b63bf26dad35` |
-| `scripts/deployment_transaction_v2_1_14.py` | `2757fff5cbbbd5df73f566bc2e3a6df7f8a6f37bee94deb53ad2a870cbcfd852` |
+| `scripts/deployment_backend_v2_1_14.py` | `9e155ebeecc9dc3be290cb639110b20817ebc367c01798d79d7ddb8bfcdf9354` |
+| `scripts/deployment_transaction_v2_1_14.py` | `4565de41b5539b9d46e84b4c43b193fe34dd3125e4095078424ad073cd22b88e` |
 | `scripts/deployment_environment_contract_2_1_14.py` | `116982af6d5a57b099b005d515389b68696498b75171b0953bd5b0c565f5e0e2` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_14.py` | `cb8616e491ecd2c20466f6c75c5bf95f601c26a04db5fc98c747e574910f430f` |
-| `scripts/install_production_helper_2_1_14.py` | `f2686a23060696604b948865f0e7c41b18104a106bed6921bf849ce8e835ccf4` |
-| `helper artifact digest` | `aa8f8f8e8d9ced175fe482084aaf5f38cea327a865d9490996c7e47a684bece5` |
+| `scripts/production_deploy_controller_2_1_14.py` | `0cfd366c4e0ac43a1f42ec24b4db751c2094f8e7e0d92843bf51d0b11dbda880` |
+| `scripts/install_production_helper_2_1_14.py` | `9e28535d467b0e8ea7c26378e7f6724b91e929bde3ea60de817cbad0110ca9ab` |
+| `helper artifact digest` | `14d6aae489254b1ea737a96c3f316f2de310a3096d8f121aa15df7c5ab917dd7` |
 
 ## Confinement package 1.0.24 pin
 

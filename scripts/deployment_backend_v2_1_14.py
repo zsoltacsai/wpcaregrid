@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Production-only fail-closed immutable release backend (Phase A/B), helper 2.1.12.
+"""Production-only fail-closed immutable release backend (Phase A/B), helper 2.1.14.
 
-Successor of backend 2.1.11 (which stays byte-identical and unedited); 2.1.12 binds the
+Successor of backend 2.1.12 (which stays byte-identical and unedited); 2.1.14 binds the
 merged confinement package 1.0.24 through
-``deployment_environment_contract_2_1_12``. Behaviour is otherwise unchanged from 2.1.11:
-the PHP 8.5 production model, the shared ``www-data`` identity and the production-only
-roles are identical. Release
+``deployment_environment_contract_2_1_14``. The pinned 2.1.13 Phase B SQL guard and 2.1.14
+DBA handoff are versioned in the paired transaction module. The PHP 8.5 production model,
+the shared ``www-data`` identity and the production-only roles are unchanged from 2.1.12.
+Release
 review admission (V3 records, exact-head report artifacts, the exact six-comment
 artifact-correction allowlist, exact latest protected-primary SHA and CI) is
 unchanged. GO-13 changes only the production privilege and isolation model:
@@ -2833,6 +2834,7 @@ def _consume_phase2b_dba_handoff(profile: StagingProfile, transaction, policy) -
         transaction.resume_dba_handoff(
             receipt=receipt, observed=observed_target, trigger_inventory=receipt_inventory,
             source_sha256=transaction.identity.previous_sha, expected_definer=expected_definer,
+            expected_target_username=policy.credentials["target"]["username"],
         )
     except TransactionRefused as error:
         raise DeployRefused(str(error)) from None

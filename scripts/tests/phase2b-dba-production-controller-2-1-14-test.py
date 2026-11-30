@@ -120,11 +120,13 @@ class ProductionPhase2BDbaControllerTests(unittest.TestCase):
                 expected_after=self.expected, observe=lambda: current,
                 apply_one=lambda _name: self.fail("trigger boundary crossed before DBA handoff"))
 
-    def resume(self, receipt, *, observed=None, inventory=None, definer=DEFINER):
+    def resume(self, receipt, *, observed=None, inventory=None, definer=DEFINER,
+               target_username="wpcg_prod_app"):
         return self.tx.resume_dba_handoff(
             receipt=receipt, observed=dict(self.after) if observed is None else observed,
             trigger_inventory=self.inventory if inventory is None else inventory,
-            source_sha256=self.identity.previous_sha, expected_definer=definer)
+            source_sha256=self.identity.previous_sha, expected_definer=definer,
+            expected_target_username=target_username)
 
     def test_pause_is_journaled_and_app_loop_cannot_cross_trigger_boundary(self):
         self.pause()
@@ -178,6 +180,12 @@ class ProductionPhase2BDbaControllerTests(unittest.TestCase):
         receipt["receipt_sha256"] = receipt_digest(receipt)
         with self.assertRaisesRegex(TX.TransactionRefused, "phase2b_dba_database_mismatch"):
             self.resume(receipt)
+
+    def test_receipt_definer_cannot_equal_target_username(self):
+        self.pause()
+        receipt = self.receipt(definer="wpcg_prod_app@localhost")
+        with self.assertRaisesRegex(TX.TransactionRefused, "phase2b_definer_matches_target_account"):
+            self.resume(receipt, definer="wpcg_prod_app@localhost", target_username="wpcg_prod_app")
 
     def test_wrong_migration_hash_rejects_resume(self):
         self.pause()
@@ -309,7 +317,7 @@ class ProductionPhase2BDbaControllerTests(unittest.TestCase):
             observed_tuple["migrations"] = tuple(observed_tuple["migrations"])
             digest = resumed.resume_dba_handoff(receipt=receipt, observed=observed_tuple,
                 trigger_inventory=self.inventory, source_sha256=self.identity.previous_sha,
-                expected_definer=DEFINER)
+                expected_definer=DEFINER, expected_target_username="wpcg_prod_app")
             self.assertEqual(digest, receipt["receipt_sha256"])
             self.assertEqual(resumed.state["migration_cursor"], 2)
 
