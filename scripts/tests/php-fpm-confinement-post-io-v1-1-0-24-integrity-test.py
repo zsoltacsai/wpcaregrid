@@ -70,6 +70,8 @@ def load(path: Path, name: str):
 
 
 runner = load(BUNDLE / 'acceptance-post.py', 'gate2_1024_runner_integrity')
+verifier_test = load(ROOT / 'scripts/tests/production-only-confinement-1-0-24-verifier-test.py',
+                     'gate2_1024_verifier_end_to_end')
 sys.path.insert(0, str(BUNDLE))
 bridge = load(BUNDLE / 'one_shot_bridge.py', 'gate2_1024_bridge_integrity')
 sys.path.remove(str(BUNDLE))
@@ -95,6 +97,8 @@ def manifest_rows(root: Path) -> dict:
 
 
 def valid_permission_report() -> dict:
+    runner_tree = runner.git_tree_oid(BUNDLE)
+    runner_sums = hashlib.sha256((BUNDLE / 'SHA256SUMS').read_bytes()).hexdigest()
     return {
         'schema': 1,
         'status': 'complete',
@@ -110,8 +114,8 @@ def valid_permission_report() -> dict:
         },
         'runner': {
             'version': PINS['runner']['version'],
-            'tree': PINS['runner']['tree'],
-            'sha256sums': PINS['runner']['sha256sums'],
+            'tree': runner_tree,
+            'sha256sums': runner_sums,
             'files_verified': len(PINS['runner']['files']),
             'dirs_verified': len(PINS['runner']['dirs']),
         },
@@ -345,6 +349,51 @@ class Gate224RunnerIntegrityTests(unittest.TestCase):
         self.assertEqual(record['evidence_version'], '1.0.24')
         self.assertTrue(record['ack_required'])
         self.assertEqual(record['ack_sha256'], hashlib.sha256(LOWER_ACK.encode()).hexdigest())
+
+    def test_real_verifier_uuid_and_peer_path_ack_parse_end_to_end(self):
+        def remove_peer_cwd_record(state):
+            verifier_test.retarget_lexical(state)
+            target = next(row for row in state['confined']['results']
+                          if row['id'] == 'peer:production:2101:cwd/')
+            rows, _ = verifier_test.verifier.parse_audit(state['audit'])
+            matches = [row for row in rows if target['t0'] <= row['_ts_ns'] <= target['t1']]
+            self.assertEqual(len(matches), 1)
+            serial = matches[0]['_serial'][2]
+            kept = []
+            removed = 0
+            for raw in state['audit'].splitlines():
+                message = json.loads(raw)['MESSAGE']
+                if f':{serial})' in message:
+                    removed += 1
+                else:
+                    kept.append(raw)
+            self.assertEqual(removed, 1)
+            state['audit'] = '\n'.join(kept)
+
+        state = verifier_test._state_for('wpcaregrid-nginx')
+        remove_peer_cwd_record(state)
+        meta = verifier_test.capture_meta('wpcaregrid-nginx', state['audit'], state['confined'])
+        rc, stdout, stderr = verifier_test.run_cli(state, meta=meta)
+        self.assertEqual(rc, 1)
+        self.assertIn('LOWER_ASSURANCE_AUDIT_COVERAGE_CANDIDATE', stdout)
+        self.assertRegex(stderr, r':0123abcd-0000-4000-8000-0000000000aa:post:')
+        self.assertIn('peer:production:2101:cwd/', stderr)
+        record = runner.lower_assurance_record(rc, stdout, stderr)
+        self.assertIsNotNone(record)
+        self.assertIn('lexical-symlink-binding', record['reasons'])
+        self.assertIn('peer:production:2101:cwd/',
+                      next(line for line in stderr.splitlines()
+                           if line.startswith(runner.LOWER_ASSURANCE_ACK_REQUIRED)))
+
+    def test_waiver_ack_accepts_raw_uuid_and_slash_identifiers(self):
+        payload = ('a' * 64 + ':0123abcd-0000-4000-8000-0000000000aa:post:wpcaregrid-nginx:'
+                   + 'c' * 64 + ':wpcaregrid-nginx:root_path/root/,public-staging-next')
+        self.assertEqual(runner.ack_payload_from_stderr(
+            'OWNER_NGINX_WAIVER_REQUIRED=--owner-nginx-waiver=' + payload + '\n'), payload)
+        for bad_boot in ('z123abcd-0000-4000-8000-0000000000aa', '0123abcd-0000-4000-8000-0000000000a'):
+            invalid = payload.replace('0123abcd-0000-4000-8000-0000000000aa', bad_boot)
+            self.assertIsNone(runner.ack_payload_from_stderr(
+                'OWNER_NGINX_WAIVER_REQUIRED=--owner-nginx-waiver=' + invalid + '\n'))
 
     def test_lower_assurance_lexical_and_prior_causes_are_parsed(self):
         lexical = ('LOWER_ASSURANCE_AUDIT_COVERAGE_CANDIDATE reasons=lexical-symlink-binding '

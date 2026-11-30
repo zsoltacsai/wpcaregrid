@@ -94,9 +94,10 @@ WAIVER_ACK_PREFIX = '--owner-nginx-waiver='
 WAIVER_ACK_REQUIRED = 'OWNER_NGINX_WAIVER_REQUIRED=' + WAIVER_ACK_PREFIX
 WAIVER_ACKNOWLEDGED = 'OWNER_NGINX_WAIVER_ACKNOWLEDGMENT='
 WAIVER_PASS_LINE = 'OWNER_WAIVED_NGINX_AUDIT '
+BOOT_ID_PATTERN = r'(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
 WAIVER_ACK_PAYLOAD = re.compile(
-    r'[0-9a-f]{64}:[0-9a-f]{32}:(?:pre|post):wpcaregrid-nginx:[0-9a-f]{64}'
-    r':[a-z0-9][a-z0-9,:-]{0,8191}\Z')
+    r'[0-9a-f]{64}:' + BOOT_ID_PATTERN + r':(?:pre|post):wpcaregrid-nginx:[0-9a-f]{64}'
+    r':[a-z0-9][a-z0-9,:_./-]{0,8191}\Z')
 WAIVER_CANDIDATE_LINE = re.compile(
     r'OWNER_NGINX_WAIVER_CANDIDATE unproven=(\d{1,6}) missing=(\d{1,6}) captured=(\d{1,6})\Z')
 # The closed refusal-code set is validated by the pinned bridge: candidate-only, host-pin,
@@ -118,8 +119,8 @@ LOWER_ASSURANCE_AGGREGATE_LINE = re.compile(
 LOWER_ASSURANCE_ACK_REQUIRED = 'AUDIT_COVERAGE_ACK_REQUIRED=--audit-coverage-ack='
 LOWER_ASSURANCE_MARKER = 'LOWER_ASSURANCE_AUDIT_COVERAGE_CANDIDATE '
 LOWER_ASSURANCE_ACK_PAYLOAD = re.compile(
-    r'[0-9a-f]{64}:[0-9a-f]{32}:(?:pre|post):[a-z0-9-]{1,64}:[0-9a-f]{64}'
-    r':[a-z0-9,:_-]{0,8191}:ptrace-(?:unproven|proven):[A-Za-z0-9_.-]{1,32}\Z')
+    r'[0-9a-f]{64}:' + BOOT_ID_PATTERN + r':(?:pre|post):[a-z0-9-]{1,64}:[0-9a-f]{64}'
+    r':[a-z0-9,:_./-]{0,8191}:ptrace-(?:unproven|proven):[A-Za-z0-9_.-]{1,32}\Z')
 LOWER_ASSURANCE_CAUSES = frozenset(
     {'audit-coverage', 'lexical-symlink-binding', 'prior-package-version'})
 LOWER_ASSURANCE_REASONS = frozenset(

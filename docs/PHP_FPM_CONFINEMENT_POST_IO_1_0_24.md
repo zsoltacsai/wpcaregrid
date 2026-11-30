@@ -106,9 +106,9 @@ package SHA256SUMS d55825ffbf16b5b5c17dc96536553bbbc1b22d58848687048c85fcc3ceb05
 binding           74329c87b894bce800caab8fab3cd3664fac1986d94ce13e82cb5d16d624ec37
 matrix            1338a107ac42abeec52bd051af80f0ab1de2c68e8fb0418a35cc4b61d1bd30ac
 verifier          eec30ff22f1745cff0675dd4108eff681d579cf459e75c0f3b57486d31e67710
-runner tree       3f27d5539db99d1493df4ff63bf9acb558ea8e24
-runner SHA256SUMS f52ed355fac74446a16c21683fabc48fa8d3cba896a61cdc701dd7e9f897d58f
-acceptance-post.py 5df9390d2a70f4b0a2877992ab8cb09b23b7334e20447e3a1e9cb3001b04d314
+runner tree       3309d954cffe3970ea125eaee8996d14edcfa094
+runner SHA256SUMS 5bb493b040caac37c0d883c671dacf4d7aaff2977d3b459ac6739ca02b479cfa
+acceptance-post.py 96d36ab90e5404520e90fc5f8ae18606de9a29a49898864b70c258e8c10441e3
 one_shot_bridge.py eba4093c0cd7281827e2dadda622d6bffe265953f104858bf6e22b346d3ebebb
 permission stage SHA256SUMS f9c06b46c1042751ca0aea9200f3ee07825c92a0764c59b16845cef35c60d7cd
 ```
@@ -127,3 +127,8 @@ and refusals. They do not prove that a live kernel emits the lexical name, that 
 journal retains the calibration record, that the host fingerprint matches at run time, or
 that a live 1.0.24 run passes. A live run remains an explicitly authorized operation
 outside this change.
+
+
+## Follow-up — verifier acknowledgment parsing regression
+
+The 1.0.24 runner parser accepts the verifier’s canonical hyphenated kernel boot UUID (as well as normalized 32-hex form) and all verifier-emitted identifier characters, including `/` in peer IDs such as `peer:production:2101:cwd/`. A regression test runs the pinned verifier over synthetic evidence with lexical binding and a missing peer `cwd/` audit record, then parses its actual stdout/stderr through the runner. The Nginx waiver parser is covered for the same UUID and slash-bearing identifiers. The runner/bridge integrity suite now has 31 tests.

@@ -116,11 +116,11 @@
       },
       "SHA256SUMS": {
         "mode": "0644",
-        "sha256": "f52ed355fac74446a16c21683fabc48fa8d3cba896a61cdc701dd7e9f897d58f"
+        "sha256": "5bb493b040caac37c0d883c671dacf4d7aaff2977d3b459ac6739ca02b479cfa"
       },
       "acceptance-post.py": {
         "mode": "0755",
-        "sha256": "5df9390d2a70f4b0a2877992ab8cb09b23b7334e20447e3a1e9cb3001b04d314"
+        "sha256": "96d36ab90e5404520e90fc5f8ae18606de9a29a49898864b70c258e8c10441e3"
       },
       "one_shot_bridge.py": {
         "mode": "0755",
@@ -131,8 +131,8 @@
         "sha256": "bf09ca097894c1b15ba63f1c1367803eb69fe41c0faed5ad872f33f07ba926f9"
       }
     },
-    "sha256sums": "f52ed355fac74446a16c21683fabc48fa8d3cba896a61cdc701dd7e9f897d58f",
-    "tree": "3f27d5539db99d1493df4ff63bf9acb558ea8e24",
+    "sha256sums": "5bb493b040caac37c0d883c671dacf4d7aaff2977d3b459ac6739ca02b479cfa",
+    "tree": "3309d954cffe3970ea125eaee8996d14edcfa094",
     "version": "1.0.24-post-io-v1"
   },
   "schema": 1
