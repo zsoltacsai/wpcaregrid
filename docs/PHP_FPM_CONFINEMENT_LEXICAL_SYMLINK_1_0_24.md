@@ -164,4 +164,3 @@ preserves the evidence-bound acknowledgment without supplying it, and never repo
 result as `PASS`, `PASS_RELAXED_AUDIT`, `PASS_WITH_OWNER_NGINX_WAIVER` or
 `OWNER_WAIVED_NGINX_AUDIT`. The existing 1.0.1 activation fallback is not a Gate 2 PASS and
 is not a substitute for a fresh Gate 2 evaluation.
-
