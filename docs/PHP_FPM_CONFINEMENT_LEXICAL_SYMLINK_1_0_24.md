@@ -10,8 +10,10 @@ acceptance, verifier, probe, permission stage or cleanup was run against real ev
 
 The change is deliberately narrow: only the package version fields, the verifier and the
 side-by-side copy are new. The AppArmor policy, units, FPM configuration, probe, fixtures
-and matrix check set are unchanged. `binding.json` differs only in `package_version`, and
-`matrix.json` only in `version`.
+and matrix check set are unchanged. `binding.json` differs only in `package_version`.
+`matrix.json` differs in `version` **and** in the added `prior_evidence` declaration
+(`1.0.23` plus its exact matrix digest); no check, layout, fixture or role declaration
+changed.
 
 ## Observed facts (redacted, from the preserved run)
 
@@ -53,6 +55,16 @@ A lexical binding is reported as `NOTE ... audit=DENIED bound by the check's dec
 lexical symlink name` and is lower assurance by itself: it never produces `PASS` or
 `EVIDENCE-CONSISTENT` on its own.
 
+### Pinned-layout / live-symlink assumption
+
+The lexical classification trusts the **pinned matrix layout declaration**, not a live
+`readlink`. The verifier has only retained evidence and the matrix; it cannot prove that
+the live filesystem resolved the path exactly as declared during the preserved run. The
+accepted name is therefore an explicit assumption that the live layout matched the pinned
+`layout.symlinks` declaration at run time. The exact PID/operation/boot/window/single-use
+and pinned-target checks still apply, so a wrong route, target or record remains a hard
+failure.
+
 ## 2. Missing calibration record
 
 The child `process_vm_readv` calibration is how a Yama/DAC-masked peer result is attributed
@@ -81,9 +93,12 @@ declares exactly one predecessor in `prior_evidence: [{package_version: "1.0.23"
 `audit-meta.package_version` names that declared predecessor is re-evaluated, but **always**
 as lower-assurance audit coverage: it can never be a strict PASS or `EVIDENCE-CONSISTENT`
 under 1.0.24. The acknowledgment also binds the evidence package version. Any other
-package version remains a hard capture failure. This is how activation fallback 1.0.1 can
-consume the already-preserved 1.0.23 evidence without rerunning probes or rewriting its
-metadata; the evidence bytes and the 1.0.23 report remain immutable.
+package version remains a hard capture failure. This is how activation fallback 1.0.1/1.0.2
+can consume the already-preserved 1.0.23 evidence without rerunning probes or rewriting its
+metadata; the evidence bytes and the 1.0.23 report remain immutable. Installer 1.0.2
+additionally accepts a multi-profile preserved 1.0.23 report whose legacy `PASS` items
+become lower-assurance `prior-package-version`, never a strict PASS. There is no 1.0.24
+Gate 2 runner, so a preserved 1.0.24 report cannot exist.
 
 ## What is never relaxed
 
@@ -102,6 +117,8 @@ The new path is a **HOLD**, never a Gate 2 PASS:
 ```text
 LOWER_ASSURANCE_AUDIT_COVERAGE_CANDIDATE reasons=<...> missing=<n> lexical=<n> ptrace=unproven captured=<n>
 AGGREGATE_CAUSE=audit-coverage missing=<n> captured=<n>        # when a record is missing
+AGGREGATE_CAUSE=lexical-symlink-binding missing=0 captured=<n> # lexical-only lower assurance
+AGGREGATE_CAUSE=prior-package-version missing=0 captured=<n>  # declared predecessor, clean otherwise
 AUDIT_COVERAGE_ACK_REQUIRED=--audit-coverage-ack=<matrix-sha>:<boot>:<phase>:<profile>:<evidence-sha>:<sorted-ids>:<ptrace-unproven|ptrace-proven>:<evidence-package-version>
 ```
 
@@ -116,20 +133,32 @@ The existing exit codes are otherwise unchanged: 0 strict PASS, 1 hard REJECTED 
 lower-assurance HOLD, 2 usage, 3 unproven-only, 4 relaxed-audit candidate, 5 relaxed-audit
 PASS, 6 owner Nginx waiver.
 
-## Activation-only fallback 1.0.1
+## Activation-only fallback 1.0.1 / 1.0.2
 
 `deploy/php-fpm-confinement/production-activation/1.0.1/` is the versioned successor to
 installer 1.0.0. It pins package 1.0.24 and the host fingerprint, requires a genuine
-`HOLD`/`audit-coverage` report, and re-evaluates the preserved evidence with the pinned
-1.0.24 verifier. When the verdict is `LOWER_ASSURANCE_AUDIT_COVERAGE`, the installer
-requires the exact `--owner-audit-coverage-ack` payload (repeatable once per profile) and
-records its SHA-256 and acknowledged ids in the receipt. A missing or mismatched payload
-refuses as `audit-coverage-ack`.
+`HOLD` report, and re-evaluates the preserved evidence with the pinned 1.0.24 verifier.
+Installer `1.0.2` is the reviewed successor that narrows the report contract to the three
+exact pinned-verifier causes (`audit-coverage`, `lexical-symlink-binding`,
+`prior-package-version`) and safely re-evaluates multi-profile preserved 1.0.23 reports
+whose legacy `PASS` items become lower-assurance `prior-package-version` — never a strict
+`PASS`. When the verdict is `LOWER_ASSURANCE_AUDIT_COVERAGE`, the installer requires the
+exact `--owner-audit-coverage-ack` payload (repeatable once per profile) and records its
+SHA-256 and acknowledged ids in the receipt. A missing or mismatched payload refuses as
+`audit-coverage-ack`.
+
+There is no 1.0.24 Gate 2 runner; a "preserved 1.0.24 report" cannot exist. The supported
+report is the preserved 1.0.23 post report (or an equivalent runner report that emits the
+exact 1.0.24 aggregate tokens). See the installer 1.0.2 README for the narrowed contract.
+The 1.0.24 matrix's predecessor pin is matrix-declared and informational: installer 1.0.2
+validates that the bundle pin and the evidence digests agree with it, but does not read or
+import the 1.0.23 package.
 
 The only success outcome remains `DEPLOY_ACTIVATED`. The receipt keeps
 `activation_only: true`, `not_gate2_pass: true`, `gate2.gate_result: HOLD`,
-`per_call_apparmor_attribution: not_claimed` and adds `ptrace_attribution: unproven` and
-the lexical-binding count when present. Installer 1.0.0 and package 1.0.23 are untouched.
+`per_call_apparmor_attribution: not_claimed` and adds `ptrace_attribution: unproven`, the
+lexical-binding count and the supported causes when present. Installers 1.0.0/1.0.1 and
+package 1.0.23 are untouched.
 
 ## Package pins
 
