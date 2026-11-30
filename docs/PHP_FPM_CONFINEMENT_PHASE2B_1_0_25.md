@@ -16,9 +16,9 @@ package.
 
 Helper 2.1.15 must run the exact two pinned Phase 2B trigger migrations and the following
 six-trigger definer verifier against the isolated restore schema. The existing deploy-CLI
-profile deliberately denies the restore socket and has no general migration grant, and the
-build profile has no network at all. 2.1.15 therefore adds a separate transient class,
-`production-phase2b-cli`, selected per command as:
+profile deliberately denies the restore socket and can run only the exact target non-pair
+migration runner on the production socket; the build profile has no network at all. 2.1.15
+therefore adds a separate transient class, `production-phase2b-cli`, selected per command as:
 
 ```text
 runuser --user www-data --group www-data -- \

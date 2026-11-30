@@ -13,8 +13,9 @@ The only functional change over 2.1.14 is the **isolated Phase 2B rehearsal rout
   unreachable and the target `DBA_HANDOFF_REQUIRED` boundary cannot be exercised.
 * 2.1.15 adds one exact transient AppArmor profile, `wpcaregrid-php-cli-production-phase2b`,
   and one exact CLI contract. That profile can run only `/usr/bin/php8.5 -r <fixed runner>`,
-  can read only the release tree/shared vendor/shared `.env`, and can connect only to the
-  isolated restore instance socket `/run/mysqld/wpcaregrid-production-restore.sock`. It
+  can read only the release tree/shared vendor/shared `.env`, can write only the approved
+  shared cache/log surfaces, and can connect only to the isolated restore instance socket
+  `/run/mysqld/wpcaregrid-production-restore.sock`. It
   explicitly denies the production instance socket, TCP/IPv4/IPv6, every other socket, the
   deploy state, credentials and backups. The runner embeds the isolated socket path
   literally and has no host/port and no TCP fallback.
@@ -38,9 +39,10 @@ The only functional change over 2.1.14 is the **isolated Phase 2B rehearsal rout
   with the dropped isolated account.
 * Before creating anything, the helper proves the existing isolated credential authenticates
   over the exact socket as exactly `<isolated-user>@localhost` (not TCP, `127.0.0.1` or a
-  wildcard identity), and proves the generated rehearsal credential authenticates as exactly
-  `DB_PHASE2B_TRIGGER_DEFINER` before the first pair migration. The fixed runner clears
-  Laravel `DB_URL` so a stale URL cannot override the explicit unix socket.
+  wildcard identity). After creating the account, and before the first pair migration, it
+  proves the generated rehearsal credential authenticates as exactly
+  `DB_PHASE2B_TRIGGER_DEFINER`. The fixed runner clears Laravel `DB_URL` so a stale URL
+  cannot override the explicit unix socket.
 * The helper root-verifies the restore socket before any admin query: exact path, socket
   type, `mysql` ownership, trusted parents, exactly one listening inode in `/proc/net/unix`,
   and the active `mysql@wpcaregrid-production-restore.service` MainPID,
