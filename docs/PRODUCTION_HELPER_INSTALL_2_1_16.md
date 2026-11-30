@@ -43,6 +43,13 @@ the transaction-scoped definer account is created and dropped per transaction, i
 is never persisted, and the target still pauses at `DBA_HANDOFF_REQUIRED`. The pinned pair is
 refused on the target before any migration argv.
 
+Before each target migration argv, the helper verifies the owning production MySQL socket.
+Root-side target backup and fingerprint operations remain on their separately policy-bound
+loopback TCP endpoint; this change does not describe them as Unix-socket operations. Before
+the temporary definer account is killed/dropped, the helper rechecks the restore socket and
+the administrator identity. Before the final isolated-schema cleanup, it rechecks the restore
+socket and isolated credential identity.
+
 **This is source only.** No VPS/SSH/DB/secret/evidence access, no live operation, no install,
 no profile load, no Gate 2 run, no acceptance and no production activation were performed by
 this change. Activation remains disabled.
@@ -112,13 +119,13 @@ host/socket/AppArmor rehearsal.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_16.py` | `a7f8e3ede9d45d7d98b42c43f5decae4fbb937c501a37c5edef0224022145b2e` |
-| `scripts/deployment_backend_v2_1_16.py` | `cdb530e1893d6c27225a358365668ec3d44dea58e4e66e03969fdb7ad655f8da` |
+| `scripts/deployment_backend_v2_1_16.py` | `aa9095e06611d77f2641676921972f7f55b7a13be413d99ed982d893435eb919` |
 | `scripts/deployment_transaction_v2_1_16.py` | `191e849523338ec4021fd3a50320dc608ac2e759763b1dced1173486e4518ec2` |
 | `scripts/deployment_environment_contract_2_1_16.py` | `9980de21152d16b3d78cea64918167faa49dddfc7b8631b4457b20822115d7d8` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_16.py` | `ed5b9ad09b898120dde450cc84d751e5f31759a3e12620f5d911a8293768b3a9` |
-| `scripts/install_production_helper_2_1_16.py` | `615028f93b13837a35299df239f64b8981266375ee3112eae9ca79f053b77eb2` |
-| `helper artifact digest` | `1ad0bd928708737b178ad0ee5a5fd2b4d294ff02f813e815a0902bdaf0441865` |
+| `scripts/production_deploy_controller_2_1_16.py` | `261cd290cd1999fe4486f73c371863a3b4af6684700d7c143f1a77517ed25fc8` |
+| `scripts/install_production_helper_2_1_16.py` | `ee58c96721f6c2c518485d1322b0762ad72614e945acf46f4accf7aabab9b223` |
+| `helper artifact digest` | `b3231b566feb83d8d60e1d6e6567bb931168130704800b138e5f4c34deb46197` |
 
 ## Confinement package 1.0.26 pin
 

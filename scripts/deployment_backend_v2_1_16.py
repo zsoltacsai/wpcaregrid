@@ -2552,6 +2552,15 @@ def _cleanup_isolated_databases_verified(profile: StagingProfile, policy, transa
     cleanup_isolated_databases(policy, transaction_id)
 
 
+def _execute_target_migration_verified(profile: StagingProfile, release_path: Path, *,
+                                       migration: Mapping[str, str], policy) -> bool:
+    """Verify the production database socket immediately before target migration DDL."""
+    if not profile.test_only:
+        _verify_database_socket(profile)
+    return _execute_exact_migration(profile, release_path, migration=migration, database=DATABASE,
+                                    isolated=False, operation="target", policy=policy)
+
+
 def _run_as_php_fpm(profile: StagingProfile, argv: list[str], *, cwd: Path,
                     timeout: float, maximum: int = 4096,
                     extra_env: Mapping[str, str] | None = None,
@@ -3111,6 +3120,9 @@ def _phase2b_cleanup_accounts(profile: StagingProfile, policy, transaction_id: s
     user, host = _phase2b_rehearsal_account(transaction_id, expected_definer)
     created = [(user, host)] if definer_created else []
     try:
+        if not profile.test_only:
+            _verify_isolated_database_socket()
+            _phase2b_socket_identity(policy)
         if created:
             # Terminate every session owned by the account this transaction created.
             wanted = "'" + user.replace("'", "") + "'"
@@ -4954,11 +4966,8 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 _require(migration is not None, "phase_b_migration_not_in_manifest")
                 database_mutation_started = True
                 try:
-                    if not profile.test_only:
-                        _verify_database_socket(profile)
-                    _execute_exact_migration(profile, final, migration=migration, database=DATABASE,
-                                             isolated=False, operation="target", policy=policy)
-                    return True
+                    return _execute_target_migration_verified(
+                        profile, final, migration=migration, policy=policy)
                 except DeployRefused as error:
                     failure_code = str(error)
                     mysql_failure = re.search(

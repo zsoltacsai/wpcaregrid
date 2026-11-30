@@ -52,6 +52,78 @@ def sha(value: str) -> str:
 
 
 class ExactRouteTests(unittest.TestCase):
+    def test_target_migration_verifies_production_socket_before_execution(self):
+        profile = SimpleNamespace(test_only=False)
+        release = Path("/synthetic/release")
+        migration = {"name": "2026_11_02_000001_example", "sha256": "a" * 64}
+        events = []
+        with mock.patch.object(BACKEND, "_verify_database_socket",
+                               side_effect=lambda _profile: events.append("socket")), \
+                mock.patch.object(BACKEND, "_execute_exact_migration",
+                                  side_effect=lambda *a, **k: events.append("migration") or True) as execute:
+            result = BACKEND._execute_target_migration_verified(
+                profile, release, migration=migration, policy=object())
+        self.assertTrue(result)
+        self.assertEqual(events, ["socket", "migration"])
+        self.assertEqual(execute.call_args.args, (profile, release))
+        self.assertEqual(execute.call_args.kwargs, {
+            "migration": migration, "database": BACKEND.DATABASE,
+            "isolated": False, "operation": "target", "policy": execute.call_args.kwargs["policy"]})
+
+    def test_test_profile_target_migration_skips_host_socket_probe(self):
+        profile = SimpleNamespace(test_only=True)
+        with mock.patch.object(BACKEND, "_verify_database_socket",
+                               side_effect=AssertionError("test profile must not inspect host")), \
+                mock.patch.object(BACKEND, "_execute_exact_migration", return_value=True) as execute:
+            self.assertTrue(BACKEND._execute_target_migration_verified(
+                profile, Path("/synthetic/release"),
+                migration={"name": "2026_11_02_000001_example", "sha256": "a" * 64}, policy=object()))
+        execute.assert_called_once()
+
+    def test_target_migration_socket_failure_prevents_migration_argv(self):
+        profile = SimpleNamespace(test_only=False)
+        with mock.patch.object(BACKEND, "_verify_database_socket",
+                               side_effect=BACKEND.DeployRefused("database_socket_identity_mismatch")), \
+                mock.patch.object(BACKEND, "_execute_exact_migration") as execute:
+            with self.assertRaisesRegex(BACKEND.DeployRefused, "database_socket_identity_mismatch"):
+                BACKEND._execute_target_migration_verified(
+                    profile, Path("/synthetic/release"),
+                    migration={"name": "2026_11_02_000001_example", "sha256": "a" * 64}, policy=object())
+        execute.assert_not_called()
+
+    def test_final_schema_cleanup_rechecks_socket_and_credential_before_drop(self):
+        profile = SimpleNamespace(test_only=False)
+        events = []
+        with mock.patch.object(BACKEND, "_verify_isolated_database_socket",
+                               side_effect=lambda: events.append("socket")), \
+                mock.patch.object(BACKEND, "_phase2b_isolated_identity",
+                                  side_effect=lambda _policy: events.append("isolated-identity")), \
+                mock.patch.object(BACKEND, "cleanup_isolated_databases",
+                                  side_effect=lambda *_a, **_k: events.append("drop-schemas")):
+            BACKEND._cleanup_isolated_databases_verified(profile, object(), "a" * 32)
+        self.assertEqual(events, ["socket", "isolated-identity", "drop-schemas"])
+
+    def test_account_cleanup_rechecks_restore_socket_and_admin_identity(self):
+        profile = SimpleNamespace(test_only=False)
+        events = []
+        with mock.patch.object(BACKEND, "_verify_isolated_database_socket",
+                               side_effect=lambda: events.append("socket")), \
+                mock.patch.object(BACKEND, "_phase2b_socket_identity",
+                                  side_effect=lambda _policy: events.append("admin-identity")), \
+                mock.patch.object(BACKEND, "_phase2b_admin_credential",
+                                  return_value={"username": "admin", "password": "pw"}), \
+                mock.patch.object(BACKEND, "_phase2b_account_present", return_value=False), \
+                mock.patch.object(BACKEND, "_write_phase2b_journal",
+                                  side_effect=lambda *a, **k: events.append("journal")), \
+                mock.patch.object(BACKEND, "_phase2b_socket_query",
+                                  side_effect=lambda _policy, _credential, sql, **_kw:
+                                  events.append("drop" if sql.startswith("DROP USER") else "query") or b""):
+            BACKEND._phase2b_cleanup_accounts(
+                profile, object(), "a" * 32, schema_name="wpcg_prod_main_rehearsal_" + "a" * 32,
+                expected_definer="phase2b_definer@localhost", pair_applied=2, definer_created=True)
+        self.assertEqual(events[:2], ["socket", "admin-identity"])
+        self.assertLess(events.index("admin-identity"), events.index("drop"))
+
     def test_isolated_transaction_queries_use_only_the_restore_socket(self):
         policy = SimpleNamespace(
             credentials={"isolated": {"username": "wpcg_prod_iso", "password": "isopw"},
