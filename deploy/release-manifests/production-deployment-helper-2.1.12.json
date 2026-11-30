@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "profile": "production",
+  "helper_version": "2.1.12",
+  "compatibility_contract": "wpcaregrid-deployment-profile-v2.2",
+  "supersedes_helper_version": "2.1.11",
+  "release_review_policy": "V3.1",
+  "privileged_invocation": "root-console-direct",
+  "transfer_identity": "deploy",
+  "production_sudoers": null,
+  "entrypoint": "scripts/wpcaregrid-deploy-production-priv-2_1_12.py",
+  "backend": "scripts/deployment_backend_v2_1_12.py",
+  "transaction_module": "scripts/deployment_transaction_v2.py",
+  "release_review_policy_module": "scripts/release_review_policy_v3_1.py",
+  "environment_contract": "scripts/deployment_environment_contract_2_1_12.py",
+  "controller": "scripts/production_deploy_controller_2_1_12.py",
+  "root_installer": "scripts/install_production_helper_2_1_12.py",
+  "entrypoint_sha256": "4ccba301dd33f9e6f57c19bf122bc8b27487a1b83182650c42c71d67de91244d",
+  "backend_sha256": "3e0c639b2e8cc1be87e94946eae5ff7c09ae9f20e5ff9062361859700d1d9573",
+  "transaction_module_sha256": "ba4c9fd3ea821cb8a1aa5581a74da8c1477b5e30484fc2e09546a26fe60f2d00",
+  "environment_contract_sha256": "cfcb7252fc72e83ed02da7e6a8022cd2864efeda2214cf9ac57af53756fee4d4",
+  "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
+  "controller_sha256": "8008d3a3511e5a8f1934ebc7a5fe7717a2171479c137e57e750c5280e9556f1c",
+  "root_installer_sha256": "8d9607b853fafa04cef45d6569fc95591bb16c8ac449c6389a0ace2ce692dfea",
+  "helper_artifact_sha256": "1cb0ea705df873f61efdb76fbdd305ba1b199abba54d5cf215cb16e6f5ab7990",
+  "policy_schema": 2,
+  "php_fpm_confinement_pin": {
+    "schema": 3,
+    "package_version": "1.0.24",
+    "sha256sums_sha256": "d55825ffbf16b5b5c17dc96536553bbbc1b22d58848687048c85fcc3ceb059ab",
+    "package_tree": "ba9968b3b545a4fe8893d675bb771b8400d3cf70",
+    "files": 9,
+    "services": [
+      "production",
+      "nginx"
+    ],
+    "transients": [
+      "production-deploy-cli",
+      "production-build-cli"
+    ],
+    "binding_sha256": "4c4d084f1b62499eece673da22b48b7b04b4afff06e69898759e2a2dec35e246"
+  },
+  "phase_b_default": "DISABLED",
+  "production_activation": "BLOCKED_UNTIL_CONFINEMENT_PIN_APPROVED_POLICY_AND_RECOVERY_EVIDENCE",
+  "php_runtime": {
+    "production": "8.5",
+    "production_unit": "wpcaregrid-production-php8.5-fpm.service",
+    "production_socket": "/run/php/wpcaregrid-production-php8.5-fpm.sock"
+  },
+  "coexists_with_helper_versions": [
+    "2.1.4",
+    "2.1.5",
+    "2.1.6",
+    "2.1.11"
+  ]
+}
