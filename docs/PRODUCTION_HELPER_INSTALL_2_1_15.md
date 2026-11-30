@@ -112,13 +112,13 @@ The helper requires the exact six check contexts currently produced by
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_15.py` | `c73b1829678187ac5c91406354c83a1c794089a08fc89ab7f15711d69f92de46` |
-| `scripts/deployment_backend_v2_1_15.py` | `a2da550a91c33c72b9cecab5e83fc9eb84d7db4ec03a18a6b7027b3c80516b6e` |
+| `scripts/deployment_backend_v2_1_15.py` | `2af0d137e6c13d185b2ba0d46488dbec3d959e229467c2aaf816b35f4662720f` |
 | `scripts/deployment_transaction_v2_1_15.py` | `f2c5468d0ebfcbbefdf13c6a17362aeb6533cd926b49e312d1b70ec76733bfb9` |
 | `scripts/deployment_environment_contract_2_1_15.py` | `34d8509dc04465cd0d279edf2740594d4dd66e746ce3079f96d72d9fa460cc89` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_15.py` | `da0c105b2542a3995be4cac532da8166b8d9cc7ae2eb16d0d39fd8b2e8b59413` |
-| `scripts/install_production_helper_2_1_15.py` | `0bd83c116ad6932cc89982a40830c2ccdb4b240964727547c80a339093aedbba` |
-| `helper artifact digest` | `ac37f9c2b720eb33e2a8993931068e4a02a13a3506f7f7d3c99e56bbd7bc5115` |
+| `scripts/production_deploy_controller_2_1_15.py` | `b53354ad6d5f63d93de08c7c751d9c41b1ba028a28f7ffedd546f90ba075efcd` |
+| `scripts/install_production_helper_2_1_15.py` | `f5895f20ae4757cb8bd5b5e7bebdfe488b9cf7f58dd870d0879b9dd91e14924d` |
+| `helper artifact digest` | `ce02bb6dd75eb44a983b2e487b74e5c9143c77baa9ab6b291d822241dec1ac72` |
 
 ## Confinement package 1.0.25 pin
 

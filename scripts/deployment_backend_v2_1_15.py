@@ -3125,6 +3125,7 @@ def _begin_phase2b_rehearsal(profile: StagingProfile, policy, *,
             expected_definer=expected_definer, pair_applied=pair_applied,
             temporary_created=bool(validated["temporary_created"]),
             definer_created=bool(validated["definer_created"]))
+        pair_applied = 0  # the regenerated rehearsal schema starts from the restored base
     _require(not _phase2b_account_present(policy, temporary, "localhost"),
              "phase2b_rehearsal_account_preexisting")
     _require(not _phase2b_account_present(policy, user, host),
