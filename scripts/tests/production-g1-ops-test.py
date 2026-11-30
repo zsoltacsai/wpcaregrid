@@ -725,21 +725,25 @@ class RuntimeAcceptanceTest(unittest.TestCase):
             (d / "comm").write_text(comm + "\n")
             (d / "attr" / "current").write_text((label or "unconfined") + "\n")
             (d / "cmdline").write_bytes(f"/usr/sbin/mysqld\0--defaults-group-suffix=@{name}\0".encode())
-        rows = ["  sl  local_address rem_address   st"]
         ports = [("0100007F", 3306), ("0100007F", 3308), ("0100007F", 3309), *extra_listeners]
         if x_port:
             ports.append((x_address, 33060))
-        rows += [f"   0: {a}:{p:04X} 00000000:0000 0A 00000000" for a, p in ports]
-        rows = ["  sl  local_address rem_address   st tx_queue:rx_queue tr:tm->when retrnsmt uid timeout inode"]
+        (root / "proc" / "net").mkdir(parents=True)
+        by_table = {"tcp": [], "tcp6": []}
         for index, (address, port) in enumerate(ports, start=1):
             inode = str(9000 + index)
-            rows.append(f"   0: {address}:{port:04X} 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 {inode}")
+            table = "tcp6" if len(address) == 32 else "tcp"
+            by_table[table].append(
+                f"   0: {address}:{port:04X} 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 {inode}"
+            )
             if port == 33060 and x_owner_pid:
                 fd_dir = root / "proc" / x_owner_pid / "fd"
                 fd_dir.mkdir(parents=True, exist_ok=True)
                 (fd_dir / "21").symlink_to(f"socket:[{inode}]")
-        (root / "proc" / "net").mkdir(parents=True)
-        (root / "proc" / "net" / "tcp").write_text("\n".join(rows) + "\n")
+        header = "  sl  local_address rem_address   st tx_queue:rx_queue tr:tm->when retrnsmt uid timeout inode"
+        for table, rows in by_table.items():
+            if rows:
+                (root / "proc" / "net" / table).write_text("\n".join([header, *rows]) + "\n")
         return root
 
     def check(self, root, *, mysql_pid=100, active=True):
@@ -768,6 +772,10 @@ class RuntimeAcceptanceTest(unittest.TestCase):
 
     def test_x_listener_outside_loopback_is_refused(self):
         self.assertEqual(self.check(self.tree(x_port=True, x_address="00000000")),
+                         (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=x_protocol_listener_not_loopback"))
+
+    def test_ipv6_loopback_x_listener_is_refused(self):
+        self.assertEqual(self.check(self.tree(x_port=True, x_address="00000000000000000000000001000000")),
                          (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=x_protocol_listener_not_loopback"))
 
     def test_unowned_x_listener_is_refused(self):

@@ -554,10 +554,11 @@ chmod 0700 /root/go5-runtime-acceptance-go54b.py
 Run that read-only acceptance only after the separately authorized GO-5 start
 sequence, using the original GO-1 `mysql.service` MainPID.
 The unchanged legacy `mysql.service` may expose its X Protocol listener on
-`127.0.0.1:33060`. The acceptance allows that socket only when it is loopback-
-bound and `/proc/<GO-1 MainPID>/fd` proves the same unchanged legacy process owns
-the socket inode. Any G1-owned, unowned, or non-loopback X listener still stops
-acceptance; the G1 instances themselves must not expose X Protocol.
+`127.0.0.1:33060`. The acceptance allows that socket only when it is bound
+exactly to `127.0.0.1` and `/proc/<GO-1 MainPID>/fd` proves the same unchanged
+legacy process owns the socket inode. IPv6, G1-owned, unowned, or any other
+address-bound X listener stops acceptance; the G1 instances themselves must
+not expose X Protocol.
 
 ## GO-5 — runtime preparation (each step is its own Owner gate)
 
