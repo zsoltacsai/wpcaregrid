@@ -114,23 +114,23 @@ The helper requires the exact six check contexts currently produced by
 | `scripts/wpcaregrid-deploy-production-priv-2_1_15.py` | `c73b1829678187ac5c91406354c83a1c794089a08fc89ab7f15711d69f92de46` |
 | `scripts/deployment_backend_v2_1_15.py` | `2af0d137e6c13d185b2ba0d46488dbec3d959e229467c2aaf816b35f4662720f` |
 | `scripts/deployment_transaction_v2_1_15.py` | `f2c5468d0ebfcbbefdf13c6a17362aeb6533cd926b49e312d1b70ec76733bfb9` |
-| `scripts/deployment_environment_contract_2_1_15.py` | `34d8509dc04465cd0d279edf2740594d4dd66e746ce3079f96d72d9fa460cc89` |
+| `scripts/deployment_environment_contract_2_1_15.py` | `1e03b4b4eb2dadb61acf693aa30047b9849c7a8118f0667571ce2e022f0d7bed` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_15.py` | `b53354ad6d5f63d93de08c7c751d9c41b1ba028a28f7ffedd546f90ba075efcd` |
-| `scripts/install_production_helper_2_1_15.py` | `f5895f20ae4757cb8bd5b5e7bebdfe488b9cf7f58dd870d0879b9dd91e14924d` |
-| `helper artifact digest` | `ce02bb6dd75eb44a983b2e487b74e5c9143c77baa9ab6b291d822241dec1ac72` |
+| `scripts/production_deploy_controller_2_1_15.py` | `bcc4dbb9ffadc03305de6645c1cfdb64582bbfdee213e12c1715393dc7f12f3d` |
+| `scripts/install_production_helper_2_1_15.py` | `38d1d71f23079c5bd14ba710bb1174c1d17a444a74e8f986d77042fea0a94452` |
+| `helper artifact digest` | `9f17ee40560be918fcabb115fe2d8035072e7577a0f9dbf25e54b5e933db0c08` |
 
 ## Confinement package 1.0.25 pin
 
 | Value | Pinned |
 | --- | --- |
 | package version | `1.0.25` |
-| package tree | `d10747e5e3a7a588734d350da017af2ea540bc00` |
-| `SHA256SUMS` SHA-256 | `8aa5c43b91bf7108719f2173c93f3c790fc618ec5afa3eb7c8c8e1d9552ec7b3` |
+| package tree | `aef128b3238e29c1f5693e22f1e789d815e1758f` |
+| `SHA256SUMS` SHA-256 | `f7fbd85c7f73f9ee40325a26683b44f33a2afa3440a7431c1c7bfd335ff83015` |
 | installed files | 10 |
 | service roles | `production`, `nginx` |
 | transient roles | `production-deploy-cli`, `production-build-cli`, `production-phase2b-cli` |
-| binding SHA-256 | `c3c466afa72fd3ca795e0fc82aa0530b52ef4b66ca24a58686b41007e1254d1f` |
+| binding SHA-256 | `c385fc9923e8f5a750b540d8b5655a91752496083f85a318b74423184e9732cf` |
 
 See [Confinement package 1.0.25](PHP_FPM_CONFINEMENT_PHASE2B_1_0_25.md) for the profile
 and its limits.

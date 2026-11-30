@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.15/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "ce02bb6dd75eb44a983b2e487b74e5c9143c77baa9ab6b291d822241dec1ac72"
+HELPER_ARTIFACT_SHA256 = "9f17ee40560be918fcabb115fe2d8035072e7577a0f9dbf25e54b5e933db0c08"
 HELPER_VERSION = "2.1.15"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side Workstream B package 1.0.25 binding, as compiled by the helper's
@@ -55,12 +55,12 @@ HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # service/transient role binding. This controller never loads or edits the package.
 CONFINEMENT_SCHEMA = 3
 CONFINEMENT_PACKAGE_VERSION = "1.0.25"
-CONFINEMENT_SHA256SUMS_SHA256 = "8aa5c43b91bf7108719f2173c93f3c790fc618ec5afa3eb7c8c8e1d9552ec7b3"
-CONFINEMENT_PACKAGE_TREE = "d10747e5e3a7a588734d350da017af2ea540bc00"
+CONFINEMENT_SHA256SUMS_SHA256 = "f7fbd85c7f73f9ee40325a26683b44f33a2afa3440a7431c1c7bfd335ff83015"
+CONFINEMENT_PACKAGE_TREE = "aef128b3238e29c1f5693e22f1e789d815e1758f"
 CONFINEMENT_FILE_COUNT = 10
 CONFINEMENT_SERVICE_ROLES = ("production", "nginx")
 CONFINEMENT_TRANSIENT_ROLES = ("production-deploy-cli", "production-build-cli", "production-phase2b-cli")
-CONFINEMENT_BINDING_SHA256 = "c3c466afa72fd3ca795e0fc82aa0530b52ef4b66ca24a58686b41007e1254d1f"
+CONFINEMENT_BINDING_SHA256 = "c385fc9923e8f5a750b540d8b5655a91752496083f85a318b74423184e9732cf"
 DELEGATION_VARIABLES = frozenset({
     "SUDO_UID", "SUDO_GID", "SUDO_USER", "SUDO_COMMAND", "SUDO_HOME", "PKEXEC_UID", "DOAS_USER",
 })

@@ -124,8 +124,8 @@ class ConfinementPin:
 # hashes are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.25",
-    sha256sums_sha256="8aa5c43b91bf7108719f2173c93f3c790fc618ec5afa3eb7c8c8e1d9552ec7b3",
-    package_tree="d10747e5e3a7a588734d350da017af2ea540bc00",
+    sha256sums_sha256="f7fbd85c7f73f9ee40325a26683b44f33a2afa3440a7431c1c7bfd335ff83015",
+    package_tree="aef128b3238e29c1f5693e22f1e789d815e1758f",
     file_sha256=MappingProxyType({
         '/etc/apparmor.d/abstractions/wpcaregrid-php-fpm-common':
             'bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6',

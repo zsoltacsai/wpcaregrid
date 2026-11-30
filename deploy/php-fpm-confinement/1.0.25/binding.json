@@ -81,8 +81,8 @@
       "cgroup_regex": "^0::/user\\.slice/user-0\\.slice/session-[0-9]+\\.scope$",
       "commands_disabled": [
         {
-          "id": "phase-b-migration-runner",
-          "reason": "Phase B stays disabled and is not authorized: it needs database DDL, AppArmor cannot tell DDL from a query on the allowed unix socket, and its current runner uses TCP host/port, which this profile never allows. It needs its own conversion and review before it could ever be enabled."
+          "id": "phase-b-target-trigger-pair",
+          "reason": "The exact pinned Phase 2B trigger pair must pause at DBA_HANDOFF_REQUIRED and is never executed on the target by the helper; this profile cannot be used for the pair."
         }
       ],
       "commands_supported": [
@@ -95,6 +95,16 @@
           "id": "runtime-identity-probe",
           "network": "unix stream connect to /run/mysqld/wpcaregrid-production.sock only",
           "note": "connects with unix_socket set to exactly that path; no host/port, no TCP fallback; the helper must verify the observed mysqld socket and keep the exact server-UUID check"
+        },
+        {
+          "argv": [
+            "/usr/bin/php8.5",
+            "-r",
+            "<fixed target migration runner>"
+          ],
+          "id": "target-migration-runner",
+          "network": "unix stream connect to /run/mysqld/wpcaregrid-production.sock only",
+          "note": "runs one hash-pinned migration on the exact production schema as the ordinary application/migration account; the runner embeds the production socket path literally and has no host/port or TCP fallback; the helper refuses the pinned Phase 2B trigger pair on the target before any argv is built and keeps the DBA_HANDOFF_REQUIRED pause"
         }
       ],
       "exe": "/usr/bin/php8.5",
@@ -125,7 +135,7 @@
       },
       "network": "unix-stream connect to the exact MySQL socket only; no TCP; read-only application tree",
       "peer_label": "wpcaregrid-php-cli-production-deploy (enforce)",
-      "phase_b_interpreter": "Phase B stays disabled and is not authorized: the profile cannot distinguish DDL from a query on the allowed socket, so keeping Phase B off is helper policy",
+      "phase_b_interpreter": "Target non-pair migrations only, by exact helper argv on the production socket. The pinned trigger pair is refused on the target; the isolated pair and verifier use the separate production-phase2b-cli profile.",
       "profile_path": "/etc/apparmor.d/wpcaregrid-php-cli-production-deploy",
       "reads": [
         "production releases tree",

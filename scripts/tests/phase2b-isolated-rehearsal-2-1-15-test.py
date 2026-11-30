@@ -140,7 +140,7 @@ class ExactRouteTests(unittest.TestCase):
                          list(CONTRACT.TRANSIENT_ROLES))
         self.assertEqual(set(binding["installed_files"]), set(CONTRACT.CONFINEMENT_FILES))
         self.assertEqual(CONTRACT.confinement_binding_sha256(),
-                         "c3c466afa72fd3ca795e0fc82aa0530b52ef4b66ca24a58686b41007e1254d1f")
+                         "c385fc9923e8f5a750b540d8b5655a91752496083f85a318b74423184e9732cf")
         sums = {line.split("  ", 1)[1]: line.split("  ", 1)[0]
                 for line in (PKG / "SHA256SUMS").read_text().splitlines()}
         self.assertEqual(hashlib.sha256((PKG / "SHA256SUMS").read_bytes()).hexdigest(),
