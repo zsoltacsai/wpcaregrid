@@ -713,7 +713,8 @@ class RuntimeAcceptanceTest(unittest.TestCase):
     def setUpClass(cls):
         cls.mod = load(OPS / "go5-runtime-acceptance.py", "go5_runtime_acceptance")
 
-    def tree(self, *, production_label="wpcaregrid-mysql-production (enforce)", extra_listeners=(), x_port=False):
+    def tree(self, *, production_label="wpcaregrid-mysql-production (enforce)", extra_listeners=(), x_port=False,
+             x_address="0100007F", x_owner_pid="100"):
         root = Path(tempfile.mkdtemp(prefix="g1-go5-"))
         self.addCleanup(shutil.rmtree, root, True)
         procs = {"100": ("mysqld", "legacy", None), "200": ("mysqld", "wpcaregrid-production", production_label),
@@ -724,13 +725,25 @@ class RuntimeAcceptanceTest(unittest.TestCase):
             (d / "comm").write_text(comm + "\n")
             (d / "attr" / "current").write_text((label or "unconfined") + "\n")
             (d / "cmdline").write_bytes(f"/usr/sbin/mysqld\0--defaults-group-suffix=@{name}\0".encode())
-        rows = ["  sl  local_address rem_address   st"]
         ports = [("0100007F", 3306), ("0100007F", 3308), ("0100007F", 3309), *extra_listeners]
         if x_port:
-            ports.append(("0100007F", 33060))
-        rows += [f"   0: {a}:{p:04X} 00000000:0000 0A 00000000" for a, p in ports]
+            ports.append((x_address, 33060))
         (root / "proc" / "net").mkdir(parents=True)
-        (root / "proc" / "net" / "tcp").write_text("\n".join(rows) + "\n")
+        by_table = {"tcp": [], "tcp6": []}
+        for index, (address, port) in enumerate(ports, start=1):
+            inode = str(9000 + index)
+            table = "tcp6" if len(address) == 32 else "tcp"
+            by_table[table].append(
+                f"   0: {address}:{port:04X} 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 {inode}"
+            )
+            if port == 33060 and x_owner_pid:
+                fd_dir = root / "proc" / x_owner_pid / "fd"
+                fd_dir.mkdir(parents=True, exist_ok=True)
+                (fd_dir / "21").symlink_to(f"socket:[{inode}]")
+        header = "  sl  local_address rem_address   st tx_queue:rx_queue tr:tm->when retrnsmt uid timeout inode"
+        for table, rows in by_table.items():
+            if rows:
+                (root / "proc" / "net" / table).write_text("\n".join([header, *rows]) + "\n")
         return root
 
     def check(self, root, *, mysql_pid=100, active=True):
@@ -749,6 +762,29 @@ class RuntimeAcceptanceTest(unittest.TestCase):
 
     def test_pass(self):
         self.assertEqual(self.check(self.tree()), (0, "G1_GO5_RUNTIME_ACCEPTANCE=PASS"))
+
+    def test_loopback_x_listener_owned_by_unchanged_legacy_service_is_accepted(self):
+        self.assertEqual(self.check(self.tree(x_port=True)), (0, "G1_GO5_RUNTIME_ACCEPTANCE=PASS"))
+
+    def test_x_listener_owned_by_g1_instance_is_refused(self):
+        self.assertEqual(self.check(self.tree(x_port=True, x_owner_pid="200")),
+                         (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=x_protocol_listener_not_legacy_mysql"))
+
+    def test_x_listener_outside_loopback_is_refused(self):
+        self.assertEqual(self.check(self.tree(x_port=True, x_address="00000000")),
+                         (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=x_protocol_listener_not_loopback"))
+
+    def test_ipv6_loopback_x_listener_is_refused(self):
+        self.assertEqual(self.check(self.tree(x_port=True, x_address="00000000000000000000000001000000")),
+                         (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=x_protocol_listener_not_loopback"))
+
+    def test_unowned_x_listener_is_refused(self):
+        self.assertEqual(self.check(self.tree(x_port=True, x_owner_pid=None)),
+                         (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=x_protocol_listener_not_legacy_mysql"))
+
+    def test_x_listener_requires_the_original_legacy_main_pid(self):
+        self.assertEqual(self.check(self.tree(x_port=True), mysql_pid=999),
+                         (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=mysql_service_main_pid_changed"))
 
     def test_both_instances_accept_only_the_exact_direct_or_intersection_label(self):
         self.assertEqual(self.check(self.tree(
@@ -776,7 +812,7 @@ class RuntimeAcceptanceTest(unittest.TestCase):
         cases = {
             "apparmor_label_not_enforced": self.tree(production_label="unconfined"),
             "instance_port_listening_beyond_loopback": self.tree(extra_listeners=[("00000000", 3308)]),
-            "x_protocol_port_listening": self.tree(x_port=True),
+            "x_protocol_listener_not_legacy_mysql": self.tree(x_port=True, x_owner_pid="200"),
         }
         for code, root in cases.items():
             with self.subTest(code=code):

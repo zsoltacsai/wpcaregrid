@@ -538,21 +538,27 @@ python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpc
 
 The immutable GO-0 toolkit contains the older direct-label-only acceptance
 script. Acquire the reviewed stacked-label-aware copy from source commit
-`ca2536b2574eca6fb0260b819e074b383b003304` and verify its pin before later use:
+`510cf3b056572746c9768310eb9436568f15b22b` and verify its pin before later use:
 
 ```bash
-M=ca2536b2574eca6fb0260b819e074b383b003304
+M=510cf3b056572746c9768310eb9436568f15b22b
 B="https://raw.githubusercontent.com/zsoltacsai/wpcaregrid/$M/scripts/production-g1-ops"
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
   --tlsv1.2 --max-time 60 -o /root/go5-runtime-acceptance-go54b.py \
   "$B/go5-runtime-acceptance.py"
-echo '6f585292a68ced7a860e05d8e39432be7b5f3deae8deda3d4c157c4c814752a0  /root/go5-runtime-acceptance-go54b.py' \
+echo '20f352bdfbf2209f5c36f6b1f3ef18ac0465dc70262d243c95f5cb48d2d4cfb5  /root/go5-runtime-acceptance-go54b.py' \
   | sha256sum -c --strict -
 chmod 0700 /root/go5-runtime-acceptance-go54b.py
 ```
 
 Run that read-only acceptance only after the separately authorized GO-5 start
 sequence, using the original GO-1 `mysql.service` MainPID.
+The unchanged legacy `mysql.service` may expose its X Protocol listener on
+`127.0.0.1:33060`. The acceptance allows that socket only when it is bound
+exactly to `127.0.0.1` and `/proc/<GO-1 MainPID>/fd` proves the same unchanged
+legacy process owns the socket inode. IPv6, G1-owned, unowned, or any other
+address-bound X listener stops acceptance; the G1 instances themselves must
+not expose X Protocol.
 
 ## GO-5 — runtime preparation (each step is its own Owner gate)
 
@@ -567,7 +573,7 @@ directories/files created by it.
 | 5.2 | `python3 -I /usr/local/libexec/wpcaregrid-g1-mysql.py verify-install` and `preflight --instance <each>` | first run of `mysqld --validate-config` and `--verbose --help` (they need the tmpdirs); first attempt stopped with `managed_file_type_invalid` (symlinked `/etc/mysql/my.cnf`) -> GO-5.2 hotfix above, then repeat; GO-5.2c probe before 5.3 |
 | 5.3 | `… initialize --instance wpcaregrid-production`, then `… wpcaregrid-production-restore` | one-time, never retried, never cleaned automatically |
 | 5.4 | `… start --instance <each>` then `… verify-running --instance <each>` | one `systemctl start` per instance, no retry; failed postcheck stops only that instance and keeps datadir/log |
-| 5.5 | `python3 -I -B /root/go5-runtime-acceptance-go54b.py --mysql-main-pid <GO-1 MainPID>` | read-only: run only after acquiring the updated script and verifying its pinned SHA-256 above; checks exact direct/stacked AppArmor `enforce` labels, instance group in process arguments, loopback-only 3308/3309, no 33060, `mysql.service` PID unchanged, three distinct processes |
+| 5.5 | `python3 -I -B /root/go5-runtime-acceptance-go54b.py --mysql-main-pid <GO-1 MainPID>` | read-only: run only after acquiring the updated script and verifying its pinned SHA-256 above; checks exact direct/stacked AppArmor `enforce` labels, instance group in process arguments, loopback-only 3308/3309, no G1 X listener, legacy 33060 only if bound exactly to `127.0.0.1` and owned by the unchanged `mysql.service` MainPID, and three distinct processes |
 
 Every `G1_MYSQL=STOP` or non-zero result stops the sequence. No gate starts the next
 automatically; no gate enables a unit at boot; application schemas, DB users, Laravel
