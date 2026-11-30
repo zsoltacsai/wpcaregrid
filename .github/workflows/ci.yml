@@ -528,6 +528,13 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Phase 2B implicit trigger definer integration (MySQL 8.4.11, log_bin ON, trust creators OFF)
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/phase2b-mysql-trigger-definer-integration-2-1-15-test.py
+
       - name: Gated interrupted staging migration recovery rehearsal (isolated MySQL 8.4.11)
         env:
           WPCG_RECOVERY_MYSQL_HOST: 127.0.0.1

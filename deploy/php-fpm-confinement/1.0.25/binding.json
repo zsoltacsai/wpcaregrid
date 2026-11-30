@@ -7,7 +7,7 @@
       "commands_disabled": [
         {
           "id": "phase-b-migration-runner",
-          "reason": "Phase B stays disabled and is not authorized: it needs database DDL, AppArmor cannot tell DDL from a query on the allowed unix socket, and its current runner uses TCP host/port, which this profile never allows. It needs its own conversion and review before it could ever be enabled."
+          "reason": "Phase B stays disabled by default and is not authorized here: it needs database DDL, AppArmor cannot tell DDL from a query on the allowed unix socket, and this build profile has no network at all. Target non-pair migrations use the exact production-socket deploy profile; the pinned pair remains refused on the target."
         }
       ],
       "commands_supported": [
@@ -82,7 +82,7 @@
       "commands_disabled": [
         {
           "id": "phase-b-target-trigger-pair",
-          "reason": "The exact pinned Phase 2B trigger pair must pause at DBA_HANDOFF_REQUIRED and is never executed on the target by the helper; this profile cannot be used for the pair."
+          "reason": "The exact pinned Phase 2B trigger pair must pause at DBA_HANDOFF_REQUIRED and is never executed on the target by the helper; this profile's target migration runner refuses the pair before any argv."
         }
       ],
       "commands_supported": [
@@ -182,7 +182,7 @@
           ],
           "id": "phase2b-rehearsal-runner",
           "network": "unix stream connect to /run/mysqld/wpcaregrid-production-restore.sock only",
-          "note": "the runner embeds the isolated socket path literally; no host/port and no TCP fallback; it reads the temporary rehearsal account only from the helper-provided environment, which the shared FPM abstraction denies to every FPM process"
+          "note": "the runner embeds the isolated socket path literally; no host/port and no TCP fallback; it reads the transaction-scoped definer account only from the helper-provided environment, which the shared FPM abstraction denies to every FPM process"
         }
       ],
       "exe": "/usr/bin/php8.5",
@@ -211,7 +211,7 @@
         "source": "scripts/production_g1_mysql_contract.py restore instance socket",
         "type": "socket"
       },
-      "network": "unix-stream connect to the exact isolated restore MySQL socket only; no TCP; no production instance socket; read-only application tree",
+      "network": "unix-stream connect to the exact isolated restore MySQL socket only; no TCP; no production instance socket; writes only the approved shared storage logs/framework cache/views and release bootstrap/cache",
       "peer_label": "wpcaregrid-php-cli-production-phase2b (enforce)",
       "phase_b_interpreter": "Isolated rehearsal only by exact helper argv and exact socket. The helper refuses the pinned trigger pair on the target and never crosses DBA_HANDOFF_REQUIRED.",
       "profile_path": "/etc/apparmor.d/wpcaregrid-php-cli-production-phase2b",
@@ -221,8 +221,8 @@
         "production shared vendor"
       ],
       "residuals": [
-        "the transient CLI receives the temporary isolated rehearsal account in its environment; every FPM process includes the shared abstraction that denies /proc/*/environ and ptrace, so PHP-FPM cannot read it, and the password is never persisted",
-        "the allowed restore socket is a data channel: the isolated rehearsal account is transaction-scoped and SUPER is granted only for the exact pinned pair, then revoked; no target grant or binlog setting is changed",
+        "the transient CLI receives the transaction-scoped isolated definer account in its environment; every FPM process includes the shared abstraction that denies /proc/*/environ and ptrace, so PHP-FPM cannot read it, and the password is never persisted",
+        "the allowed restore socket is a data channel: the isolated definer account is transaction-scoped, receives schema ALL plus SUPER only for the exact pinned pair, and is dropped afterwards; no target grant or binlog setting is changed",
         "child stdout/stderr go to the helper and are not confinable: the helper keeps bounded, fixed-code output only"
       ],
       "runtime_probe_constraint": "uses unix socket only at the fixed production MySQL path; no host/port and no TCP fallback; helper verifies observed mysqld socket and exact server UUID",
@@ -235,7 +235,11 @@
       ],
       "unit": null,
       "unit_attachment": null,
-      "writes": []
+      "writes": [
+        "production releases/*/bootstrap/cache",
+        "production shared storage/logs",
+        "production shared storage/framework/cache and views"
+      ]
     }
   },
   "installed_files": {

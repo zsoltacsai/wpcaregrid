@@ -121,6 +121,10 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(hasattr(BACKEND, "_begin_phase2b_rehearsal"))
         self.assertTrue(hasattr(BACKEND, "_verify_phase2b_rehearsal"))
         self.assertTrue(hasattr(BACKEND, "_finish_phase2b_rehearsal"))
+        self.assertTrue(hasattr(BACKEND, "_verify_isolated_database_socket"))
+        self.assertTrue(hasattr(BACKEND, "_phase2b_isolated_identity"))
+        self.assertEqual(CONTRACT.ISOLATED_DATABASE_UNIT,
+                         "mysql@wpcaregrid-production-restore.service")
         self.assertIn("phase2b_trigger_pair_target_refused",
                       (ROOT / "scripts/deployment_backend_v2_1_15.py").read_text())
 

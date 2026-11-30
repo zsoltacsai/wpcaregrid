@@ -71,6 +71,14 @@ class ExactRouteTests(unittest.TestCase):
         self.assertEqual({len(BACKEND.deploy_cli_cmdline_sha256()),
                           len(BACKEND.phase2b_cli_cmdline_sha256())}, {2, 1})
 
+    def test_fixed_socket_runner_clears_db_url(self):
+        for script in (BACKEND._phase2b_cli_commands()[0][2],
+                       BACKEND._deploy_cli_commands()[1][2]):
+            self.assertIn('database.connections.mysql.url",null', script)
+            self.assertIn('database.connections.mysql.host","localhost', script)
+            self.assertNotIn("WPCG_MYSQL_HOST", script)
+            self.assertNotIn("WPCG_MYSQL_PORT", script)
+
     def test_profile_selection_uses_the_exact_new_transient_profile(self):
         command = BACKEND._phase2b_cli_commands()[0]
         profile = SimpleNamespace(name="production", php_fpm_uid=33, php_fpm_gid=33,
@@ -140,7 +148,7 @@ class ExactRouteTests(unittest.TestCase):
                          list(CONTRACT.TRANSIENT_ROLES))
         self.assertEqual(set(binding["installed_files"]), set(CONTRACT.CONFINEMENT_FILES))
         self.assertEqual(CONTRACT.confinement_binding_sha256(),
-                         "c385fc9923e8f5a750b540d8b5655a91752496083f85a318b74423184e9732cf")
+                         "9fecee332c58b3157ab4170f62c6824a4f0133522abe17378a90e1a6f16770c1")
         sums = {line.split("  ", 1)[1]: line.split("  ", 1)[0]
                 for line in (PKG / "SHA256SUMS").read_text().splitlines()}
         self.assertEqual(hashlib.sha256((PKG / "SHA256SUMS").read_bytes()).hexdigest(),
@@ -218,11 +226,10 @@ class IdentityAndLifecycleTests(unittest.TestCase):
                                 restore_socket="/run/mysqld/wpcaregrid-production.sock"))
 
     def _journal(self, **overrides):
-        temporary, user, host = BACKEND._phase2b_rehearsal_accounts(self.tx_id, DEFINER)
-        value = {"schema": 1, "transaction_id": self.tx_id, "state": "PAIR_APPLIED",
+        user, host = BACKEND._phase2b_rehearsal_account(self.tx_id, DEFINER)
+        value = {"schema": 2, "transaction_id": self.tx_id, "state": "PAIR_APPLIED",
                  "schema_name": self.schema, "definer": DEFINER, "definer_user": user,
-                 "definer_host": host, "temporary_account": temporary,
-                 "temporary_host": "localhost", "temporary_created": True, "definer_created": True,
+                 "definer_host": host, "definer_created": True,
                  "pair_applied": 2, "cleanup_verified": False,
                  "updated_at": "2026-11-30T00:00:00+00:00"}
         value.update(overrides)
@@ -231,16 +238,17 @@ class IdentityAndLifecycleTests(unittest.TestCase):
     def test_stale_journal_is_cleaned_before_recreation_and_never_persists_password(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp)
-            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state)
+            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state, test_only=True)
             path = state / f"phase2b-rehearsal-{self.tx_id}.json"
             path.write_text(json.dumps(self._journal()))
             os.chmod(path, 0o600)
             calls = []
-            def query(_policy, _credential, sql, **_kwargs):
+            def query(_policy, credential, sql, **_kwargs):
                 calls.append(sql)
                 if sql.startswith("SELECT @@server_uuid"):
+                    name = credential["username"]
                     return ("isolated-uuid\t" + CONTRACT.ISOLATED_DATABASE_SOCKET
-                            + "\twpcg_p2b_admin@localhost\n").encode()
+                            + f"\t{name}@localhost\n").encode()
                 if sql.startswith("SELECT COUNT(*) FROM mysql.user"):
                     return b"0\n"
                 if sql.startswith("SELECT ID FROM information_schema.PROCESSLIST"):
@@ -256,17 +264,21 @@ class IdentityAndLifecycleTests(unittest.TestCase):
             self.assertIn("CREATE USER", joined)
             self.assertIn("GRANT SUPER ON *.*", joined)
             self.assertTrue(rehearsal.password)
+            self.assertEqual(rehearsal.definer_user, "wpcg_prod_trigger")
+            self.assertEqual(rehearsal.credential,
+                             {"username": "wpcg_prod_trigger", "password": rehearsal.password})
             journal = json.loads(path.read_text())
             self.assertNotIn("password", journal)
             self.assertNotIn(rehearsal.password, path.read_text())
 
     def test_preexisting_account_refuses_rehearsal(self):
         with tempfile.TemporaryDirectory() as temp:
-            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path(temp))
-            def query(_policy, _credential, sql, **_kwargs):
+            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path(temp), test_only=True)
+            def query(_policy, credential, sql, **_kwargs):
                 if sql.startswith("SELECT @@server_uuid"):
+                    name = credential["username"]
                     return ("isolated-uuid\t" + CONTRACT.ISOLATED_DATABASE_SOCKET
-                            + "\twpcg_p2b_admin@localhost\n").encode()
+                            + f"\t{name}@localhost\n").encode()
                 if sql.startswith("SELECT COUNT(*) FROM mysql.user"):
                     return b"1\n"
                 return b""
@@ -280,11 +292,9 @@ class IdentityAndLifecycleTests(unittest.TestCase):
     def test_cleanup_failure_is_fail_closed_and_journal_is_failed(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp)
-            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state)
+            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state, test_only=True)
             rehearsal = BACKEND.Phase2BRehearsal(
-                transaction_id=self.tx_id, schema_name=self.schema,
-                temporary_account=BACKEND._phase2b_rehearsal_accounts(self.tx_id, DEFINER)[0],
-                temporary_host="localhost", definer=DEFINER,
+                transaction_id=self.tx_id, schema_name=self.schema, definer=DEFINER,
                 definer_user="wpcg_prod_trigger", definer_host="localhost", password="temppw")
             def query(_policy, _credential, sql, **_kwargs):
                 if sql.startswith("SELECT ID FROM information_schema.PROCESSLIST"):
@@ -304,14 +314,12 @@ class IdentityAndLifecycleTests(unittest.TestCase):
             self.assertFalse(journal["cleanup_verified"])
             self.assertNotIn("temppw", json.dumps(journal))
 
-    def test_cleanup_terminates_sessions_drops_exact_accounts_and_writes_cleaned(self):
+    def test_cleanup_terminates_sessions_drops_exact_account_and_writes_cleaned(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp)
-            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state)
+            profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state, test_only=True)
             rehearsal = BACKEND.Phase2BRehearsal(
-                transaction_id=self.tx_id, schema_name=self.schema,
-                temporary_account=BACKEND._phase2b_rehearsal_accounts(self.tx_id, DEFINER)[0],
-                temporary_host="localhost", definer=DEFINER,
+                transaction_id=self.tx_id, schema_name=self.schema, definer=DEFINER,
                 definer_user="wpcg_prod_trigger", definer_host="localhost", password="temppw")
             calls = []
             def query(_policy, _credential, sql, **_kwargs):
@@ -327,8 +335,8 @@ class IdentityAndLifecycleTests(unittest.TestCase):
             joined = "\n".join(calls)
             self.assertIn("KILL 11;", joined)
             self.assertIn("KILL 12;", joined)
-            self.assertIn("DROP USER IF EXISTS 'wpcg_p2b_", joined)
             self.assertIn("DROP USER IF EXISTS 'wpcg_prod_trigger'@'localhost'", joined)
+            self.assertNotIn("wpcg_p2b_", joined)
             journal = json.loads((state / f"phase2b-rehearsal-{self.tx_id}.json").read_text())
             self.assertEqual(journal["state"], "CLEANED")
             self.assertTrue(journal["cleanup_verified"])
@@ -347,20 +355,20 @@ class IdentityAndLifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(BACKEND.DeployRefused,
                                         "phase2b_rehearsal_cleanup_unverified"):
                 BACKEND._phase2b_cleanup_accounts(
-                    SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path(temp)),
+                    SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path(temp), test_only=True),
                     self.policy, self.tx_id, schema_name=self.schema,
-                    expected_definer=DEFINER, pair_applied=0,
-                    temporary_created=False, definer_created=False)
+                    expected_definer=DEFINER, pair_applied=0, definer_created=False)
         self.assertFalse(any(sql.startswith("DROP USER") for sql in calls))
 
     def test_begin_journals_prepared_before_creating_anything(self):
         events = []
         def writer(_profile, _transaction_id, *, state, **_kwargs):
             events.append(("journal", state))
-        def query(_policy, _credential, sql, **_kwargs):
+        def query(_policy, credential, sql, **_kwargs):
             if sql.startswith("SELECT @@server_uuid"):
+                name = credential["username"]
                 return ("isolated-uuid\t" + CONTRACT.ISOLATED_DATABASE_SOCKET
-                        + "\twpcg_p2b_admin@localhost\n").encode()
+                        + f"\t{name}@localhost\n").encode()
             if sql.startswith("SELECT COUNT(*)"):
                 return b"0\n"
             events.append(("sql", sql.split()[0]))
@@ -369,7 +377,7 @@ class IdentityAndLifecycleTests(unittest.TestCase):
                 mock.patch.object(BACKEND, "_phase2b_socket_query", side_effect=query), \
                 mock.patch.object(BACKEND, "_write_phase2b_journal", side_effect=writer):
             BACKEND._begin_phase2b_rehearsal(
-                SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path(temp)),
+                SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path(temp), test_only=True),
                 self.policy, transaction_id=self.tx_id, schema_name=self.schema,
                 expected_definer=DEFINER)
         first = next(index for index, event in enumerate(events)
@@ -383,7 +391,7 @@ class IdentityAndLifecycleTests(unittest.TestCase):
             self._journal(transaction_id="b" * 32),
             self._journal(schema_name="wpcg_prod_main_rehearsal_" + "b" * 32),
             self._journal(definer="wpcg_prod_trigger@127.0.0.1"),
-            self._journal(temporary_account="wpcg_p2b_other"),
+            self._journal(definer_user="wpcg_p2b_other"),
             self._journal(password="plaintext"),
         ]
         for journal in bad:
@@ -394,10 +402,8 @@ class IdentityAndLifecycleTests(unittest.TestCase):
 
     def test_verifier_accepts_only_exactly_six_before_rows_with_the_approved_definer(self):
         rehearsal = BACKEND.Phase2BRehearsal(
-            transaction_id=self.tx_id, schema_name=self.schema,
-            temporary_account="wpcg_p2b_0123456789abcdef", temporary_host="localhost",
-            definer=DEFINER, definer_user="wpcg_prod_trigger", definer_host="localhost",
-            password="temppw")
+            transaction_id=self.tx_id, schema_name=self.schema, definer=DEFINER,
+            definer_user="wpcg_prod_trigger", definer_host="localhost", password="temppw")
         rows = []
         for table in BACKEND._PHASE2B_TRIGGER_TABLES:
             for event in BACKEND._PHASE2B_TRIGGER_EVENTS:
@@ -418,6 +424,149 @@ class IdentityAndLifecycleTests(unittest.TestCase):
                     mock.patch.object(BACKEND, "_phase2b_socket_query", return_value=mutated), \
                     self.assertRaises(BACKEND.DeployRefused):
                 BACKEND._verify_phase2b_rehearsal(self.policy, rehearsal)
+
+
+    def test_isolated_credential_and_pair_credential_identities_are_exact(self):
+        def query(_policy, credential, sql, **_kwargs):
+            self.assertIn("CURRENT_USER", sql)
+            return ("isolated-uuid\t" + CONTRACT.ISOLATED_DATABASE_SOCKET
+                    + f"\t{credential['username']}@localhost\n").encode()
+        with mock.patch.object(BACKEND, "_phase2b_socket_query", side_effect=query):
+            BACKEND._phase2b_isolated_identity(self.policy)
+            rehearsal = BACKEND.Phase2BRehearsal(
+                transaction_id=self.tx_id, schema_name=self.schema, definer=DEFINER,
+                definer_user="wpcg_prod_trigger", definer_host="localhost", password="generated")
+            BACKEND._phase2b_execution_identity(self.policy, rehearsal)
+        for value, code in ((f"wpcg_prod_iso@127.0.0.1", "phase2b_isolated_identity_mismatch"),
+                            ("wpcg_prod_iso@%", "phase2b_isolated_identity_mismatch"),
+                            ("other@localhost", "phase2b_isolated_identity_mismatch")):
+            with self.subTest(value=value), \
+                    mock.patch.object(BACKEND, "_phase2b_socket_query",
+                                      return_value=("isolated-uuid\t"
+                                                    + CONTRACT.ISOLATED_DATABASE_SOCKET
+                                                    + f"\t{value}\n").encode()), \
+                    self.assertRaisesRegex(BACKEND.DeployRefused, f"^{code}$"):
+                BACKEND._phase2b_isolated_identity(self.policy)
+        rehearsal = BACKEND.Phase2BRehearsal(
+            transaction_id=self.tx_id, schema_name=self.schema, definer=DEFINER,
+            definer_user="wpcg_prod_trigger", definer_host="localhost", password="generated")
+        with mock.patch.object(BACKEND, "_phase2b_socket_query",
+                               return_value=("isolated-uuid\t" + CONTRACT.ISOLATED_DATABASE_SOCKET
+                                             + "\twpcg_prod_app@localhost\n").encode()), \
+                self.assertRaisesRegex(BACKEND.DeployRefused,
+                                       "phase2b_rehearsal_definer_identity_mismatch"):
+            BACKEND._phase2b_execution_identity(self.policy, rehearsal)
+
+    def test_restore_socket_is_verified_before_any_admin_query(self):
+        profile = SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=Path("/synthetic"),
+                                  test_only=False)
+        def denied():
+            raise BACKEND.DeployRefused("isolated_database_socket_invalid")
+        with mock.patch.object(BACKEND, "_verify_isolated_database_socket", side_effect=denied), \
+                mock.patch.object(BACKEND, "_phase2b_socket_query") as query:
+            with self.assertRaisesRegex(BACKEND.DeployRefused,
+                                        "isolated_database_socket_invalid"):
+                BACKEND._begin_phase2b_rehearsal(
+                    profile, self.policy, transaction_id=self.tx_id,
+                    schema_name=self.schema, expected_definer=DEFINER)
+        query.assert_not_called()
+
+    def test_prepared_crash_window_never_drops_an_unrecorded_account(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp)
+            path = state / f"phase2b-rehearsal-{self.tx_id}.json"
+            path.write_text(json.dumps(self._journal(
+                state="PREPARED", definer_created=False, pair_applied=0)))
+            os.chmod(path, 0o600)
+            calls = []
+            def query(_policy, credential, sql, **_kwargs):
+                calls.append(sql)
+                if sql.startswith("SELECT @@server_uuid"):
+                    return ("isolated-uuid\t" + CONTRACT.ISOLATED_DATABASE_SOCKET
+                            + f"\t{credential['username']}@localhost\n").encode()
+                if sql.startswith("SELECT COUNT(*) FROM mysql.user"):
+                    return b"1\n"
+                return b""
+            with mock.patch.object(BACKEND, "_phase2b_socket_query", side_effect=query):
+                with self.assertRaisesRegex(BACKEND.DeployRefused,
+                                            "phase2b_rehearsal_cleanup_unverified"):
+                    BACKEND._begin_phase2b_rehearsal(
+                        SimpleNamespace(expected_owner_uid=os.getuid(), state_dir=state,
+                                        test_only=True),
+                        self.policy, transaction_id=self.tx_id, schema_name=self.schema,
+                        expected_definer=DEFINER)
+            self.assertFalse(any(sql.startswith("DROP USER") for sql in calls))
+            journal = json.loads(path.read_text())
+            self.assertEqual(journal["state"], "FAILED")
+            self.assertFalse(journal["definer_created"])
+
+
+class IsolatedSocketVerificationTests(unittest.TestCase):
+    """The restore socket itself is proven root-side before any admin query."""
+
+    def setUp(self):
+        import socket as socket_module
+        import shutil
+        self.socket_module = socket_module
+        self.shutil = shutil
+        self.tmp = Path(tempfile.mkdtemp())
+        self.proc = self.tmp / "proc"
+        (self.proc / "net").mkdir(parents=True)
+        self.path = self.tmp / CONTRACT.ISOLATED_DATABASE_SOCKET.lstrip("/")
+        self.path.parent.mkdir(parents=True)
+        self.listener = socket_module.socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
+        self.listener.bind(str(self.path))
+        self.proc_pid = self.proc / "4100"
+        (self.proc_pid / "fd").mkdir(parents=True)
+        os.symlink("/usr/sbin/mysqld", self.proc_pid / "exe")
+        os.symlink("socket:[4242]", self.proc_pid / "fd/0")
+        self.unit = {"Id": CONTRACT.ISOLATED_DATABASE_UNIT, "LoadState": "loaded",
+                     "ActiveState": "active", "MainPID": "4100"}
+
+    def tearDown(self):
+        self.listener.close()
+        self.shutil.rmtree(self.tmp)
+
+    def check(self):
+        table = ("Num       RefCount Protocol Flags    Type St Inode Path\n"
+                 f"0000000000000000: 00000002 00000000 00010000 0001 01 4242 "
+                 f"{CONTRACT.ISOLATED_DATABASE_SOCKET}\n")
+        with mock.patch.object(BACKEND, "DATABASE_SOCKET_ROOT", self.tmp), \
+                mock.patch.object(BACKEND, "CONFINEMENT_PROC_ROOT", self.proc), \
+                mock.patch.object(BACKEND, "_read_host_text", return_value=table), \
+                mock.patch.object(BACKEND.pwd, "getpwnam",
+                                  return_value=SimpleNamespace(pw_uid=os.getuid())), \
+                mock.patch.object(BACKEND, "_systemd_properties", return_value=self.unit):
+            BACKEND._verify_isolated_database_socket()
+
+    def test_exact_restore_socket_and_owner_pass(self):
+        self.check()
+
+    def test_wrong_unit_or_listener_owner_is_refused(self):
+        self.unit["ActiveState"] = "inactive"
+        with self.assertRaisesRegex(BACKEND.DeployRefused,
+                                    "isolated_database_socket_owner_mismatch"):
+            self.check()
+        self.unit["ActiveState"] = "active"
+        os.unlink(self.proc_pid / "fd/0")
+        os.symlink("socket:[5353]", self.proc_pid / "fd/0")
+        with self.assertRaisesRegex(BACKEND.DeployRefused,
+                                    "isolated_database_socket_owner_mismatch"):
+            self.check()
+
+    def test_wrong_socket_path_is_refused(self):
+        table = ("Num       RefCount Protocol Flags    Type St Inode Path\n"
+                 f"0000000000000000: 00000002 00000000 00010000 0001 01 4242 "
+                 f"{CONTRACT.PRODUCTION_DATABASE_SOCKET}\n")
+        with mock.patch.object(BACKEND, "DATABASE_SOCKET_ROOT", self.tmp), \
+                mock.patch.object(BACKEND, "CONFINEMENT_PROC_ROOT", self.proc), \
+                mock.patch.object(BACKEND, "_read_host_text", return_value=table), \
+                mock.patch.object(BACKEND.pwd, "getpwnam",
+                                  return_value=SimpleNamespace(pw_uid=os.getuid())), \
+                mock.patch.object(BACKEND, "_systemd_properties", return_value=self.unit):
+            with self.assertRaisesRegex(BACKEND.DeployRefused,
+                                        "isolated_database_socket_listener_invalid"):
+                BACKEND._verify_isolated_database_socket()
 
 
 class TargetBoundaryTests(unittest.TestCase):
@@ -530,7 +679,6 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
         def begin(*_args, **_kwargs):
             return BACKEND.Phase2BRehearsal(
                 transaction_id=transaction_id, schema_name=rehearsal_name,
-                temporary_account="wpcg_p2b_0123456789abcdef", temporary_host="localhost",
                 definer=DEFINER, definer_user="wpcg_prod_trigger", definer_host="localhost",
                 password="generated")
 
@@ -567,7 +715,7 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
         self.assertTrue(all(isolated for _name, isolated, _cred in execution))
         pair_calls = [(name, cred) for name, _iso, cred in execution if name in PAIR]
         self.assertEqual([name for name, _cred in pair_calls], list(PAIR))
-        self.assertTrue(all(cred == {"username": "wpcg_p2b_0123456789abcdef", "password": "generated"}
+        self.assertTrue(all(cred == {"username": "wpcg_prod_trigger", "password": "generated"}
                             for _name, cred in pair_calls))
         self.assertTrue(all(cred is None for name, _iso, cred in execution if name not in PAIR))
         self.assertEqual(rejection[0][0], "verify")

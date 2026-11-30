@@ -80,6 +80,11 @@ PRODUCTION_DATABASE_SOCKET = "/run/mysqld/wpcaregrid-production.sock"
 ISOLATED_DATABASE_SOCKET = "/run/mysqld/wpcaregrid-production-restore.sock"
 PRODUCTION_DATABASE_UNIT = "mysql@wpcaregrid-production.service"
 PRODUCTION_DATABASE_EXECUTABLE = "/usr/sbin/mysqld"
+# The isolated restore instance is the same pinned G1 mysqld binary under its own unit.
+# The helper verifies the restore socket (type, mysql ownership, single listening inode)
+# and this unit's active MainPID/executable/fd before any admin query through it.
+ISOLATED_DATABASE_UNIT = "mysql@wpcaregrid-production-restore.service"
+ISOLATED_DATABASE_EXECUTABLE = "/usr/sbin/mysqld"
 # Other instances' sockets on the same host (shared distribution instance, restore instance).
 FOREIGN_DATABASE_SOCKETS = frozenset({"/run/mysqld/mysqld.sock", "/run/mysqld/wpcaregrid-production-restore.sock"})
 # Identities that already exist on the shared host and must never be reused as
@@ -124,8 +129,8 @@ class ConfinementPin:
 # hashes are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.25",
-    sha256sums_sha256="f7fbd85c7f73f9ee40325a26683b44f33a2afa3440a7431c1c7bfd335ff83015",
-    package_tree="aef128b3238e29c1f5693e22f1e789d815e1758f",
+    sha256sums_sha256="5d1500b05bf4d7cc69de68fcdf7f5cbb5d308f0c3265213219ca4f0b137d7e02",
+    package_tree="20c48131464b2b283ae734a8c6d17317b21190de",
     file_sha256=MappingProxyType({
         '/etc/apparmor.d/abstractions/wpcaregrid-php-fpm-common':
             'bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6',
@@ -134,7 +139,7 @@ CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
         '/etc/apparmor.d/wpcaregrid-php-cli-production-build':
             '005f32e54f3f42accfba5e8a52e68992105dee321e255b7977bdc94d61ca02fb',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-deploy':
-            'f03c6c49b5733d5619eed1525d678d9996d01ca2a564f14f461dbee2bcce7e1c',
+            'f5ecb2e02c025d5d33544494e808c15bfef0adb98a71a8c448abd03a084de2ca',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-phase2b':
             'a85b7ca74de6ee372f3e12f96c459fd70c864ec6f32af2e1b737b2b83121949c',
         '/etc/apparmor.d/wpcaregrid-php-fpm-production':

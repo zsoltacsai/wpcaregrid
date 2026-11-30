@@ -1,4 +1,4 @@
-# wpcaregrid-php-fpm-confinement 1.0.12 -- production DB identity probe (PHP 8.5 runtime probe, www-data)
+# wpcaregrid-php-fpm-confinement 1.0.25 -- production DB probe and target migration CLI (PHP 8.5, www-data)
 # Install as /etc/apparmor.d/wpcaregrid-php-cli-production-deploy. Selected ONLY by the production
 # root-console helper, per command, as
 #   runuser --user www-data --group www-data -- /usr/bin/aa-exec -p wpcaregrid-php-cli-production-deploy -- /usr/bin/php8.5 ...
@@ -12,8 +12,11 @@
 #   * no application-tree writes;
 #   * network: only a unix STREAM connect to the exact production MySQL socket; no TCP, no IPv6, no other family;
 #   * deny every staging tree, the control plane, deploy state, backups, every other credential and every other socket.
-# This profile is used only for the runtime identity probe. Artisan cache generation uses the separate
-# no-network wpcaregrid-php-cli-production-build profile. Phase B remains disabled and unauthorized.
+# This profile is used for the read-only runtime identity probe and the exact target
+# migration runner for non-pair migrations. Artisan cache generation uses the separate
+# no-network wpcaregrid-php-cli-production-build profile. Phase B remains DISABLED by
+# default; the helper refuses the pinned Phase 2B trigger pair on the target before any
+# argv is built and keeps the DBA_HANDOFF_REQUIRED pause.
 # The exact paths are assumptions confirmed in complain mode; anything unlisted fails closed.
 # Source artifact: not installed or loaded by the repository.
 #include <tunables/global>
@@ -48,8 +51,10 @@ profile wpcaregrid-php-cli-production-deploy flags=(attach_disconnected) {
   # when a journal shipper is present. Residual (documented, not enforceable here): an inherited stream descriptor from
   # the root console is not tied to the MySQL peer (this parser rejects a pathname peer address), so the helper must
   # start the CLI with no inherited sockets.
-  # Phase B stays disabled: this profile does not authorize migrations (see the runbook: AppArmor cannot tell a
-  # query from DDL on an allowed socket, so that is helper policy, not something this profile enforces).
+  # Phase B stays DISABLED by default. This profile can carry the exact target
+  # non-pair migration runner; the helper refuses the pinned trigger pair on the
+  # target before any argv (AppArmor cannot tell a query from DDL on an allowed
+  # socket, so helper policy, not this profile alone, enforces the boundary).
   network (create, connect, shutdown, send, receive, getattr, getopt, setopt) unix stream,
   /run/mysqld/wpcaregrid-production.sock rw,
   audit deny network (bind, listen, accept) unix stream,

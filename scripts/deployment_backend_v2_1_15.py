@@ -2259,6 +2259,9 @@ $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class);
 $kernel->bootstrap();
 $config=$app["config"];
 $config->set("database.default","mysql");
+// A stale DB_URL would override the explicit socket connection and could silently
+// reintroduce TCP or a different endpoint. The fixed socket is the only allowed path.
+$config->set("database.connections.mysql.url",null);
 $config->set("database.connections.mysql.unix_socket","__WPCG_SOCKET__");
 $config->set("database.connections.mysql.host","localhost");
 $config->set("database.connections.mysql.port",null);
@@ -2486,25 +2489,23 @@ def phase2b_cli_cmdline_sha256() -> list[str]:
     return _cmdline_sha256(_phase2b_cli_commands())
 
 
-def _verify_database_socket(profile: StagingProfile) -> None:
-    """Root-side proof that the policy socket is the one listening socket of the production mysqld."""
-    module = _ENVIRONMENT_MODULE
-    socket_path = _policy_database_socket()
+def _verify_mysql_socket(socket_path: str, *, unit: str, executable: str, prefix: str) -> None:
+    """Root-side proof that ``socket_path`` is the one listening socket of ``unit``'s mysqld."""
     try:
         mysql_uid = pwd.getpwnam("mysql").pw_uid
     except KeyError:
-        raise DeployRefused("database_socket_owner_unavailable") from None
+        raise DeployRefused(f"{prefix}_owner_unavailable") from None
     cursor = DATABASE_SOCKET_ROOT
     for component in PurePosixPath(socket_path).parts[1:-1]:
         cursor = cursor / component
-        info = _lstat(cursor, "database_socket_unavailable")
+        info = _lstat(cursor, f"{prefix}_unavailable")
         _require(stat.S_ISDIR(info.st_mode) and info.st_uid in {0, mysql_uid}
-                 and not stat.S_IMODE(info.st_mode) & 0o022, "database_socket_parent_untrusted")
-    info = _lstat(DATABASE_SOCKET_ROOT / socket_path.lstrip("/"), "database_socket_unavailable")
-    _require(stat.S_ISSOCK(info.st_mode) and info.st_uid == mysql_uid, "database_socket_invalid")
+                 and not stat.S_IMODE(info.st_mode) & 0o022, f"{prefix}_parent_untrusted")
+    info = _lstat(DATABASE_SOCKET_ROOT / socket_path.lstrip("/"), f"{prefix}_unavailable")
+    _require(stat.S_ISSOCK(info.st_mode) and info.st_uid == mysql_uid, f"{prefix}_invalid")
     listening = []
     table = _read_host_text(CONFINEMENT_PROC_ROOT / "net" / "unix", maximum=16_000_000,
-                            reason="database_socket_listener_unavailable")
+                            reason=f"{prefix}_listener_unavailable")
     for line in table.splitlines()[1:]:
         fields = line.split()
         if len(fields) < 8 or fields[7] != socket_path:
@@ -2512,20 +2513,35 @@ def _verify_database_socket(profile: StagingProfile) -> None:
         try:
             flags, state, inode = int(fields[3], 16), fields[5], int(fields[6])
         except ValueError:
-            raise DeployRefused("database_socket_listener_unavailable") from None
+            raise DeployRefused(f"{prefix}_listener_unavailable") from None
         if flags & 0x10000 and state == "01":  # __SO_ACCEPTCON, unconnected: a listener
             listening.append(inode)
-    _require(len(listening) == 1, "database_socket_listener_invalid")
-    properties = _systemd_properties(module.PRODUCTION_DATABASE_UNIT)
+    _require(len(listening) == 1, f"{prefix}_listener_invalid")
+    properties = _systemd_properties(unit)
     _require(properties["ActiveState"] == "active" and properties["MainPID"].isdigit()
-             and int(properties["MainPID"]) > 1, "database_socket_owner_mismatch")
+             and int(properties["MainPID"]) > 1, f"{prefix}_owner_mismatch")
     base = CONFINEMENT_PROC_ROOT / properties["MainPID"]
     try:
-        _require(os.readlink(base / "exe") == module.PRODUCTION_DATABASE_EXECUTABLE, "database_socket_owner_mismatch")
+        _require(os.readlink(base / "exe") == executable, f"{prefix}_owner_mismatch")
         targets = {os.readlink(base / "fd" / name) for name in os.listdir(base / "fd")}
     except OSError:
-        raise DeployRefused("database_socket_owner_mismatch") from None
-    _require(f"socket:[{listening[0]}]" in targets, "database_socket_owner_mismatch")
+        raise DeployRefused(f"{prefix}_owner_mismatch") from None
+    _require(f"socket:[{listening[0]}]" in targets, f"{prefix}_owner_mismatch")
+
+
+def _verify_database_socket(profile: StagingProfile) -> None:
+    """Root-side proof that the policy socket is the one listening socket of the production mysqld."""
+    module = _ENVIRONMENT_MODULE
+    _verify_mysql_socket(_policy_database_socket(), unit=module.PRODUCTION_DATABASE_UNIT,
+                         executable=module.PRODUCTION_DATABASE_EXECUTABLE, prefix="database_socket")
+
+
+def _verify_isolated_database_socket() -> None:
+    """Root-side proof of the restore instance socket before any admin/rehearsal query."""
+    module = _ENVIRONMENT_MODULE
+    _verify_mysql_socket(module.ISOLATED_DATABASE_SOCKET, unit=module.ISOLATED_DATABASE_UNIT,
+                         executable=module.ISOLATED_DATABASE_EXECUTABLE,
+                         prefix="isolated_database_socket")
 
 
 def _run_as_php_fpm(profile: StagingProfile, argv: list[str], *, cwd: Path,
@@ -2852,15 +2868,16 @@ def _require_phase2b_definer_distinct_from_target(expected_definer: str, target_
     _require(definer_user != target_username.casefold(), "phase2b_definer_matches_target_account")
 
 
-_PHASE2B_JOURNAL_SCHEMA = 1
+_PHASE2B_JOURNAL_SCHEMA = 2
 _PHASE2B_JOURNAL_STATES = ("PREPARED", "ACCOUNT_CREATED", "DEFINER_CREATED", "PAIR_APPLIED",
                            "VERIFIED", "CLEANED", "FAILED")
+# Schema 2 records the single transaction-scoped account that is also the trigger definer.
+# The old separate temporary-executor/definer pair was wrong: an implicit MySQL trigger
+# definer is the account executing CREATE TRIGGER, so both must be one exact identity.
 _PHASE2B_JOURNAL_KEYS = {
     "schema", "transaction_id", "state", "schema_name", "definer", "definer_user", "definer_host",
-    "temporary_account", "temporary_host", "temporary_created", "definer_created",
-    "pair_applied", "cleanup_verified", "updated_at",
+    "definer_created", "pair_applied", "cleanup_verified", "updated_at",
 }
-_PHASE2B_REHEARSAL_PREFIX = "wpcg_p2b_"
 _PHASE2B_DEFINER_TABLES = ("deployment_transition_fences", "transition_v2_requests",
                            "transition_history_events")
 _PHASE2B_TRIGGER_TABLES = ("transition_v2_requests", "transition_history_events")
@@ -2872,8 +2889,6 @@ class Phase2BRehearsal:
     """The transaction-bound isolated rehearsal identity; the password is never persisted."""
     transaction_id: str
     schema_name: str
-    temporary_account: str
-    temporary_host: str
     definer: str
     definer_user: str
     definer_host: str
@@ -2881,7 +2896,7 @@ class Phase2BRehearsal:
 
     @property
     def credential(self) -> dict[str, str]:
-        return {"username": self.temporary_account, "password": self.password}
+        return {"username": self.definer_user, "password": self.password}
 
 
 def _phase2b_journal_path(profile: StagingProfile, transaction_id: str) -> Path:
@@ -2889,14 +2904,15 @@ def _phase2b_journal_path(profile: StagingProfile, transaction_id: str) -> Path:
     return profile.state_dir / f"phase2b-rehearsal-{transaction_id}.json"
 
 
-def _phase2b_rehearsal_accounts(transaction_id: str, expected_definer: str) -> tuple[str, str, str]:
+def _phase2b_rehearsal_account(transaction_id: str, expected_definer: str) -> tuple[str, str]:
+    """The one exact account the helper creates and then runs the pair as."""
+    _require(re.fullmatch(r"[0-9a-f]{32}", transaction_id) is not None, "transaction_id_invalid")
     user, host = expected_definer.split("@", 1)
-    suffix = hashlib.sha256(f"{transaction_id}:{expected_definer}".encode("utf-8")).hexdigest()[:16]
-    temporary = _PHASE2B_REHEARSAL_PREFIX + suffix
-    _require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", temporary) is not None,
+    _require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", user) is not None,
              "phase2b_rehearsal_account_invalid")
-    _require(temporary.casefold() != user.casefold(), "phase2b_rehearsal_account_invalid")
-    return temporary, user, host
+    _require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}", host) is not None,
+             "phase2b_rehearsal_account_invalid")
+    return user, host
 
 
 def _phase2b_admin_credential(policy) -> Mapping[str, str]:
@@ -2905,6 +2921,17 @@ def _phase2b_admin_credential(policy) -> Mapping[str, str]:
     _require(isinstance(credential, Mapping) and set(credential) == {"username", "password"}
              and all(isinstance(credential.get(key), str) and credential[key] for key in credential),
              "phase2b_rehearsal_admin_unavailable")
+    _require(policy.restore_socket == _TRANSACTION_MODULE.PHASE2B_RESTORE_SOCKET,
+             "phase2b_rehearsal_socket_unavailable")
+    return credential
+
+
+def _phase2b_isolated_credential(policy) -> Mapping[str, str]:
+    """The existing isolated instance credential; it must authenticate over the socket."""
+    credential = policy.credentials.get("isolated")
+    _require(isinstance(credential, Mapping) and set(credential) == {"username", "password"}
+             and all(isinstance(credential.get(key), str) and credential[key] for key in credential),
+             "phase2b_isolated_credential_unavailable")
     _require(policy.restore_socket == _TRANSACTION_MODULE.PHASE2B_RESTORE_SOCKET,
              "phase2b_rehearsal_socket_unavailable")
     return credential
@@ -2927,24 +2954,49 @@ def _phase2b_socket_query(policy, credential: Mapping[str, str], sql: str, *,
         raise DeployRefused(str(error)) from None
 
 
-def _phase2b_socket_identity(policy) -> None:
-    """Prove the exact socket, server UUID and ``user@localhost`` identity before any account."""
-    admin = _phase2b_admin_credential(policy)
+def _phase2b_observed_identity(policy, credential: Mapping[str, str], *,
+                               invalid: str) -> tuple[str, str, str]:
     raw = _phase2b_socket_query(
-        policy, admin,
-        "SELECT @@server_uuid, @@socket, CURRENT_USER();", maximum=4096)
+        policy, credential, "SELECT @@server_uuid, @@socket, CURRENT_USER();", maximum=4096)
     try:
         fields = raw.decode("utf-8", "strict").strip().split("\t")
     except UnicodeError:
-        raise DeployRefused("phase2b_rehearsal_identity_invalid") from None
-    _require(len(fields) == 3, "phase2b_rehearsal_identity_invalid")
-    server_uuid, socket_path, current_user = fields
+        raise DeployRefused(invalid) from None
+    _require(len(fields) == 3, invalid)
+    return fields[0], fields[1], fields[2]
+
+
+def _phase2b_check_identity(policy, credential: Mapping[str, str], *, expected_identity: str,
+                            invalid: str, uuid_mismatch: str, socket_mismatch: str,
+                            identity_mismatch: str) -> None:
+    server_uuid, socket_path, current_user = _phase2b_observed_identity(
+        policy, credential, invalid=invalid)
     _require(hashlib.sha256(server_uuid.encode("utf-8")).hexdigest() == policy.isolated_uuid_sha256,
-             "phase2b_rehearsal_uuid_mismatch")
-    _require(socket_path == policy.restore_socket, "phase2b_rehearsal_socket_mismatch")
-    expected_identity = f"{admin['username']}@localhost"
-    _require(current_user.casefold() == expected_identity.casefold(),
-             "phase2b_rehearsal_identity_mismatch")
+             uuid_mismatch)
+    _require(socket_path == policy.restore_socket, socket_mismatch)
+    _require(current_user.casefold() == expected_identity.casefold(), identity_mismatch)
+
+
+def _phase2b_socket_identity(policy) -> None:
+    """Prove the exact socket, server UUID and admin ``user@localhost`` identity before any account."""
+    admin = _phase2b_admin_credential(policy)
+    _phase2b_check_identity(
+        policy, admin, expected_identity=f"{admin['username']}@localhost",
+        invalid="phase2b_rehearsal_identity_invalid",
+        uuid_mismatch="phase2b_rehearsal_uuid_mismatch",
+        socket_mismatch="phase2b_rehearsal_socket_mismatch",
+        identity_mismatch="phase2b_rehearsal_identity_mismatch")
+
+
+def _phase2b_isolated_identity(policy) -> None:
+    """Prove the existing isolated credential is socket-authenticated as ``username@localhost``."""
+    credential = _phase2b_isolated_credential(policy)
+    _phase2b_check_identity(
+        policy, credential, expected_identity=f"{credential['username']}@localhost",
+        invalid="phase2b_isolated_identity_invalid",
+        uuid_mismatch="phase2b_isolated_uuid_mismatch",
+        socket_mismatch="phase2b_isolated_socket_mismatch",
+        identity_mismatch="phase2b_isolated_identity_mismatch")
 
 
 def _phase2b_journal_validate(journal: object, *, transaction_id: str, schema_name: str,
@@ -2958,18 +3010,12 @@ def _phase2b_journal_validate(journal: object, *, transaction_id: str, schema_na
              and journal.get("definer") == expected_definer
              and isinstance(journal.get("pair_applied"), int) and 0 <= journal["pair_applied"] <= 2
              and isinstance(journal.get("cleanup_verified"), bool)
-             and isinstance(journal.get("temporary_created"), bool)
              and isinstance(journal.get("definer_created"), bool)
-             and isinstance(journal.get("temporary_account"), str)
-             and isinstance(journal.get("temporary_host"), str)
              and isinstance(journal.get("definer_user"), str)
              and isinstance(journal.get("definer_host"), str),
              "phase2b_rehearsal_journal_invalid")
-    expected_temp, expected_user, expected_host = _phase2b_rehearsal_accounts(
-        transaction_id, expected_definer)
-    _require(journal["temporary_account"] == expected_temp
-             and journal["temporary_host"] == "localhost"
-             and journal["definer_user"] == expected_user
+    expected_user, expected_host = _phase2b_rehearsal_account(transaction_id, expected_definer)
+    _require(journal["definer_user"] == expected_user
              and journal["definer_host"] == expected_host,
              "phase2b_rehearsal_journal_identity_mismatch")
     return journal
@@ -2999,13 +3045,12 @@ def _read_phase2b_journal(profile: StagingProfile, transaction_id: str) -> Mappi
 def _write_phase2b_journal(profile: StagingProfile, transaction_id: str, *,
                            state: str, schema_name: str, expected_definer: str,
                            pair_applied: int, cleanup_verified: bool,
-                           temporary_created: bool, definer_created: bool) -> None:
-    temporary, user, host = _phase2b_rehearsal_accounts(transaction_id, expected_definer)
+                           definer_created: bool) -> None:
+    user, host = _phase2b_rehearsal_account(transaction_id, expected_definer)
     payload = {
         "schema": _PHASE2B_JOURNAL_SCHEMA, "transaction_id": transaction_id, "state": state,
         "schema_name": schema_name, "definer": expected_definer, "definer_user": user,
-        "definer_host": host, "temporary_account": temporary, "temporary_host": "localhost",
-        "temporary_created": temporary_created, "definer_created": definer_created,
+        "definer_host": host, "definer_created": definer_created,
         "pair_applied": pair_applied, "cleanup_verified": cleanup_verified,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
@@ -3035,6 +3080,7 @@ def _write_phase2b_journal(profile: StagingProfile, transaction_id: str, *,
 
 
 def _phase2b_account_present(policy, user: str, host: str) -> bool:
+    """Existence proof. The rehearsal_admin grant contract includes SELECT on mysql.user."""
     _require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", user) is not None,
              "phase2b_rehearsal_account_invalid")
     _require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}", host) is not None,
@@ -3051,47 +3097,38 @@ def _phase2b_account_present(policy, user: str, host: str) -> bool:
 
 def _phase2b_cleanup_accounts(profile: StagingProfile, policy, transaction_id: str, *,
                               schema_name: str, expected_definer: str, pair_applied: int,
-                              temporary_created: bool, definer_created: bool) -> None:
-    """Drop only accounts this transaction created, prove absence and journal CLEANED."""
+                              definer_created: bool) -> None:
+    """Drop only the account this transaction created, prove absence and journal CLEANED."""
     admin = _phase2b_admin_credential(policy)
-    temporary, user, host = _phase2b_rehearsal_accounts(transaction_id, expected_definer)
-    created = []
-    if temporary_created:
-        created.append((temporary, "localhost"))
-    if definer_created:
-        created.append((user, host))
+    user, host = _phase2b_rehearsal_account(transaction_id, expected_definer)
+    created = [(user, host)] if definer_created else []
     try:
         if created:
-            # Terminate every session owned by an account this transaction created.
-            wanted = ",".join("'" + name.replace("'", "") + "'" for name, _account_host in created)
+            # Terminate every session owned by the account this transaction created.
+            wanted = "'" + user.replace("'", "") + "'"
             raw = _phase2b_socket_query(
                 policy, admin,
-                "SELECT ID FROM information_schema.PROCESSLIST WHERE USER IN (" + wanted
-                + ") AND ID <> CONNECTION_ID();")
+                "SELECT ID FROM information_schema.PROCESSLIST WHERE USER = " + wanted
+                + " AND ID <> CONNECTION_ID();")
             for line in raw.decode("utf-8", "strict").splitlines():
                 _require(re.fullmatch(r"[1-9][0-9]{0,9}", line) is not None,
                          "phase2b_rehearsal_session_invalid")
                 _phase2b_socket_query(policy, admin, f"KILL {line};", maximum=4096)
-            for name, account_host in created:
-                _phase2b_socket_query(
-                    policy, admin,
-                    "DROP USER IF EXISTS " + _phase2b_sql_account(name, account_host) + ";",
-                    maximum=4096)
-                _require(not _phase2b_account_present(policy, name, account_host),
-                         "phase2b_rehearsal_cleanup_unverified")
+            _phase2b_socket_query(
+                policy, admin,
+                "DROP USER IF EXISTS " + _phase2b_sql_account(user, host) + ";",
+                maximum=4096)
+            _require(not _phase2b_account_present(policy, user, host),
+                     "phase2b_rehearsal_cleanup_unverified")
         # An account this transaction did not create must never have appeared; it is never dropped.
-        if not temporary_created:
-            _require(not _phase2b_account_present(policy, temporary, "localhost"),
-                     "phase2b_rehearsal_account_preexisting")
-        if not definer_created:
+        else:
             _require(not _phase2b_account_present(policy, user, host),
                      "phase2b_rehearsal_account_preexisting")
     except (DeployRefused, UnicodeError) as error:
         try:
             _write_phase2b_journal(profile, transaction_id, state="FAILED", schema_name=schema_name,
                                    expected_definer=expected_definer, pair_applied=pair_applied,
-                                   cleanup_verified=False, temporary_created=temporary_created,
-                                   definer_created=definer_created)
+                                   cleanup_verified=False, definer_created=definer_created)
         except DeployRefused:
             pass
         if str(error) == "phase2b_rehearsal_cleanup_unverified":
@@ -3099,17 +3136,29 @@ def _phase2b_cleanup_accounts(profile: StagingProfile, policy, transaction_id: s
         raise DeployRefused("phase2b_rehearsal_cleanup_unverified") from None
     _write_phase2b_journal(profile, transaction_id, state="CLEANED", schema_name=schema_name,
                            expected_definer=expected_definer, pair_applied=pair_applied,
-                           cleanup_verified=True, temporary_created=temporary_created,
-                           definer_created=definer_created)
+                           cleanup_verified=True, definer_created=definer_created)
+
+
+def _phase2b_execution_identity(policy, rehearsal: Phase2BRehearsal) -> None:
+    """Prove the generated credential authenticates as exactly the approved definer account."""
+    _phase2b_check_identity(
+        policy, rehearsal.credential, expected_identity=rehearsal.definer,
+        invalid="phase2b_rehearsal_identity_invalid",
+        uuid_mismatch="phase2b_rehearsal_uuid_mismatch",
+        socket_mismatch="phase2b_rehearsal_socket_mismatch",
+        identity_mismatch="phase2b_rehearsal_definer_identity_mismatch")
 
 
 def _begin_phase2b_rehearsal(profile: StagingProfile, policy, *,
                              transaction_id: str, schema_name: str,
                              expected_definer: str) -> Phase2BRehearsal:
-    """Create the exact transaction-scoped rehearsal accounts or recover/clean a stale run."""
+    """Create the one transaction-scoped definer account or recover/clean a stale run."""
     admin = _phase2b_admin_credential(policy)
+    if not getattr(profile, "test_only", False):
+        _verify_isolated_database_socket()
     _phase2b_socket_identity(policy)
-    temporary, user, host = _phase2b_rehearsal_accounts(transaction_id, expected_definer)
+    _phase2b_isolated_identity(policy)
+    user, host = _phase2b_rehearsal_account(transaction_id, expected_definer)
     journal = _read_phase2b_journal(profile, transaction_id)
     pair_applied = 0
     if journal is not None:
@@ -3118,94 +3167,80 @@ def _begin_phase2b_rehearsal(profile: StagingProfile, policy, *,
             expected_definer=expected_definer)
         pair_applied = int(validated["pair_applied"])
         # Fail-closed recovery: a stale journal is never resumed in place. Prove cleanup
-        # of exactly the accounts the dead run recorded as created; a failed cleanup leaves
+        # of exactly the account the dead run recorded as created; a failed cleanup leaves
         # the durable journal and refuses the release.
         _phase2b_cleanup_accounts(
             profile, policy, transaction_id, schema_name=schema_name,
             expected_definer=expected_definer, pair_applied=pair_applied,
-            temporary_created=bool(validated["temporary_created"]),
             definer_created=bool(validated["definer_created"]))
         pair_applied = 0  # the regenerated rehearsal schema starts from the restored base
-    _require(not _phase2b_account_present(policy, temporary, "localhost"),
-             "phase2b_rehearsal_account_preexisting")
     _require(not _phase2b_account_present(policy, user, host),
              "phase2b_rehearsal_account_preexisting")
     password = secrets.token_hex(24)
-    definer_password = secrets.token_hex(24)
     schema_identifier = "`" + schema_name.replace("`", "") + "`"
     _require(re.fullmatch(re.escape(DATABASE) + r"_(?:restore|rehearsal)_[0-9a-f]{32}", schema_name)
              is not None, "phase2b_rehearsal_schema_invalid")
-    # Journal intent before creating anything: process death between CREATE USER and the
-    # next journal write is then recoverable by the exact recorded flags.
+    # Journal intent before creating anything. A crash between this write and the
+    # ACCOUNT_CREATED write leaves definer_created=false; if the account exists then,
+    # recovery refuses it (`phase2b_rehearsal_account_preexisting`) instead of dropping
+    # an account it cannot prove it created. That window is fail-closed manual recovery.
     _write_phase2b_journal(profile, transaction_id, state="PREPARED", schema_name=schema_name,
                            expected_definer=expected_definer, pair_applied=pair_applied,
-                           cleanup_verified=False, temporary_created=False, definer_created=False)
-    definer_created = False
+                           cleanup_verified=False, definer_created=False)
     _phase2b_socket_query(
         policy, admin,
-        "CREATE USER " + _phase2b_sql_account(temporary, "localhost")
+        "CREATE USER " + _phase2b_sql_account(user, host)
         + " IDENTIFIED BY '" + password + "';", maximum=4096)
     _write_phase2b_journal(profile, transaction_id, state="ACCOUNT_CREATED", schema_name=schema_name,
                            expected_definer=expected_definer, pair_applied=pair_applied,
-                           cleanup_verified=False, temporary_created=True, definer_created=False)
+                           cleanup_verified=False, definer_created=True)
     try:
         _phase2b_socket_query(
             policy, admin,
             "GRANT ALL PRIVILEGES ON " + schema_identifier + ".* TO "
-            + _phase2b_sql_account(temporary, "localhost") + ";", maximum=4096)
+            + _phase2b_sql_account(user, host) + ";", maximum=4096)
         # MySQL 8.4 with log_bin=ON and log_bin_trust_function_creators=OFF still returns
         # error 1419 for CREATE TRIGGER without SUPER. SUPER is granted on the dedicated
-        # isolated instance only, for exactly this pair, and the account is dropped before
+        # isolated instance only, for exactly this pair, then the account is dropped before
         # the next non-pair migration runs.
         _phase2b_socket_query(
             policy, admin,
-            "GRANT SUPER ON *.* TO " + _phase2b_sql_account(temporary, "localhost") + ";",
+            "GRANT SUPER ON *.* TO " + _phase2b_sql_account(user, host) + ";",
             maximum=4096)
-        _phase2b_socket_query(
-            policy, admin,
-            "CREATE USER " + _phase2b_sql_account(user, host)
-            + " IDENTIFIED BY '" + definer_password + "';", maximum=4096)
-        definer_created = True
         _write_phase2b_journal(profile, transaction_id, state="DEFINER_CREATED",
                                schema_name=schema_name, expected_definer=expected_definer,
                                pair_applied=pair_applied, cleanup_verified=False,
-                               temporary_created=True, definer_created=True)
-        for table in _PHASE2B_DEFINER_TABLES:
-            _phase2b_socket_query(
-                policy, admin,
-                "GRANT SELECT ON " + schema_identifier + ".`" + table + "` TO "
-                + _phase2b_sql_account(user, host) + ";", maximum=4096)
-        _phase2b_socket_query(
-            policy, admin,
-            "GRANT TRIGGER ON " + schema_identifier + ".* TO "
-            + _phase2b_sql_account(user, host) + ";", maximum=4096)
+                               definer_created=True)
+        rehearsal = Phase2BRehearsal(
+            transaction_id=transaction_id, schema_name=schema_name, definer=expected_definer,
+            definer_user=user, definer_host=host, password=password)
+        # The pair must run as exactly this account; verify the generated credential
+        # authenticates as DB_PHASE2B_TRIGGER_DEFINER before any migration starts.
+        _phase2b_execution_identity(policy, rehearsal)
     except DeployRefused:
         try:
             _phase2b_cleanup_accounts(
                 profile, policy, transaction_id, schema_name=schema_name,
                 expected_definer=expected_definer, pair_applied=pair_applied,
-                temporary_created=True, definer_created=definer_created)
+                definer_created=True)
         except DeployRefused:
             pass
         raise
-    return Phase2BRehearsal(
-        transaction_id=transaction_id, schema_name=schema_name, temporary_account=temporary,
-        temporary_host="localhost", definer=expected_definer, definer_user=user,
-        definer_host=host, password=password)
+    return rehearsal
 
 
 def _finish_phase2b_rehearsal(profile: StagingProfile, policy, rehearsal: Phase2BRehearsal, *,
                               pair_applied: int, verified: bool) -> None:
-    """Revoke the elevated identity and prove both created accounts are gone."""
+    """Revoke the elevated identity and prove the created account is gone."""
     if verified:
         _write_phase2b_journal(profile, rehearsal.transaction_id, state="VERIFIED",
                                schema_name=rehearsal.schema_name, expected_definer=rehearsal.definer,
                                pair_applied=pair_applied, cleanup_verified=False,
-                               temporary_created=True, definer_created=True)
+                               definer_created=True)
     _phase2b_cleanup_accounts(
         profile, policy, rehearsal.transaction_id, schema_name=rehearsal.schema_name,
         expected_definer=rehearsal.definer, pair_applied=pair_applied,
-        temporary_created=True, definer_created=True)
+        definer_created=True)
 
 
 def _verify_phase2b_rehearsal(policy, rehearsal: Phase2BRehearsal) -> list[dict[str, str]]:
@@ -3458,7 +3493,7 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
                         profile, transaction.transaction_id, state="PAIR_APPLIED",
                         schema_name=rehearsal_name, expected_definer=rehearsal.definer,
                         pair_applied=pair_applied, cleanup_verified=False,
-                        temporary_created=True, definer_created=True)
+                        definer_created=True)
                     if pair_applied == len(pinned_pair):
                         # The following definer verifier runs only after the exact pair,
                         # only against the isolated rehearsal schema, before cleanup.
