@@ -41,7 +41,11 @@ def default_run(args):
 
 
 def listeners(root):
-    found = set()  # (address_hex, port)
+    return {(address, port) for address, port, _ in listener_details(root)}
+
+
+def listener_details(root):
+    found = set()  # (address_hex, port, socket_inode)
     for table in ("/proc/net/tcp", "/proc/net/tcp6"):
         path = root + table
         if not os.path.exists(path):
@@ -52,8 +56,25 @@ def listeners(root):
                 fields = line.split()
                 if len(fields) > 3 and fields[3] == "0A":
                     address, port = fields[1].rsplit(":", 1)
-                    found.add((address, int(port, 16)))
+                    inode = fields[9] if len(fields) > 9 and fields[9].isdigit() else ""
+                    found.add((address, int(port, 16), inode))
     return found
+
+
+def pid_owns_socket(root, pid, inode):
+    fd_dir = root + f"/proc/{pid}/fd"
+    try:
+        entries = os.scandir(fd_dir)
+    except OSError:
+        return False
+    with entries:
+        for entry in entries:
+            try:
+                if os.readlink(entry.path) == f"socket:[{inode}]":
+                    return True
+            except OSError:
+                continue
+    return False
 
 
 def label_is_enforced(label, profile):
@@ -110,8 +131,16 @@ def main(mysql_pid, root="", run=default_run):
             raise Fail("instance_port_listening_beyond_loopback", str(port))
 
     def no_x_protocol():
-        if any(p == 33060 for _, p in listeners(root)):
-            raise Fail("x_protocol_port_listening")
+        x_listeners = [(address, inode) for address, port, inode in listener_details(root) if port == 33060]
+        if not x_listeners:
+            return
+        if unit_pid("mysql.service") != str(mysql_pid):
+            raise Fail("mysql_service_main_pid_changed")
+        for address, inode in x_listeners:
+            if address != LOOPBACK_HEX:
+                raise Fail("x_protocol_listener_not_loopback")
+            if not inode or not pid_owns_socket(root, str(mysql_pid), inode):
+                raise Fail("x_protocol_listener_not_legacy_mysql")
 
     def legacy_untouched():
         rc, out = run(["/usr/bin/systemctl", "is-active", "mysql.service"])
@@ -129,7 +158,7 @@ def main(mysql_pid, root="", run=default_run):
 
     for name, (port, profile) in INSTANCES.items():
         check(f"instance {name}", lambda n=name, p=port, f=profile: instance_checks(n, p, f))
-    check("no X Protocol listener (33060)", no_x_protocol)
+    check("no G1 X listener; legacy X is loopback-only and legacy-owned", no_x_protocol)
     check("legacy mysql.service and 3306 unchanged", legacy_untouched)
     check("three distinct server processes", distinct_pids)
     failures = [r for r in results if r is not None]
