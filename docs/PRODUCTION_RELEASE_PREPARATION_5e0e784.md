@@ -72,8 +72,10 @@ the policy, then verify the published #174 comments.
 
 ## Staging acceptance procedure — planning only
 
-Run only after the applicable Owner authorization and all backup/restore and
-migration prerequisites are independently satisfied. Bind every observation to the
+Run only after the applicable Owner authorization and migration prerequisites are
+independently satisfied. For the explicitly waived initial bootstrap on a new,
+confirmed-empty dedicated production DB, a current backup/restore receipt is not a
+precondition; this exception does not cover an unknown or existing database. Bind every observation to the
 deployed SHA `5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8`; preserve sanitized output and
 do not export secrets, customer information, or raw environment files.
 
@@ -86,7 +88,8 @@ do not export secrets, customer information, or raw environment files.
    values during this acceptance run.
 3. **Database compatibility:** record server version, target migration inventory,
    migration status, and the approved privilege route. Run no migrations until the
-   isolated rehearsal, backup, restore, and separate deployment gates pass.
+   isolated rehearsal, approved trigger/DEFINER procedure, and separate deployment
+   gates pass. The bootstrap receipt waiver is not migration approval.
 4. **Public HU/EN pages:** in a real browser, check both language landing pages,
    navigation/language switching, text and assets, canonical links, redirects,
    informational pricing, responsive desktop/mobile layout, console errors, and
@@ -127,12 +130,19 @@ production DB settings or privileges.
 
 ### Required procedure before any migration-bearing release
 
-1. On an isolated MySQL 8.4 clone, restore a fresh verified backup associated with
-   the application/configuration and the exact release SHA. Prove the restore before
-   using it for migration rehearsal.
+1. For a data-bearing release, restore a fresh verified backup associated with the
+   application/configuration and exact release SHA to an isolated MySQL 8.4 clone,
+   and prove the restore before migration rehearsal. For the Owner-accepted initial
+   bootstrap only, use a disposable isolated clone initialized with the same
+   supported MySQL version/configuration and a confirmed-empty application schema;
+   rehearse the migrations there without inventing a source backup. The actual
+   production target must still be a newly provisioned, confirmed-empty dedicated
+   G1 production database, never the unidentified general `wpcaregrid` schema.
 2. Inventory all 75 migrations from the exact candidate tree, identify trigger DDL,
-   and rehearse the full sequence on a separate restored clone with binary logging ON
-   and trust-function-creators OFF. Capture partial-DDL state and recovery behavior.
+   and rehearse the full sequence on the isolated clone prepared in step 1, with
+   binary logging ON and trust-function-creators OFF. For empty bootstrap that clone
+   starts with an empty application schema; for a data-bearing release it is restored
+   from the verified backup. Capture partial-DDL state and recovery behavior.
 3. Do not grant global SUPER to the application account and do not turn on
    `log_bin_trust_function_creators` as a workaround. No least-privilege trigger
    route is yet verified. A DBA-assisted operation must be designed and independently
@@ -143,9 +153,10 @@ production DB settings or privileges.
    state, changed global MySQL setting, unrecognized trigger definer, or cleanup
    discrepancy. Preserve the failed database state for recovery analysis; do not run
    destructive `down()` migrations as rollback.
-5. Recover data only by restoring the verified backup into the isolated target using
-   the approved restore procedure. Re-deploying old application code does not reverse
-   schema changes.
+5. For a data-bearing release, recover only by restoring the verified backup into
+   the isolated target using the approved restore procedure. Initial empty bootstrap
+   has no pre-existing application data to restore; re-deploying old application
+   code still does not reverse schema changes.
 
 The exact grants, definer lifecycle, and production applicability remain **UNKNOWN**
 until approved evidence exists. No production database or privilege change is
@@ -165,18 +176,32 @@ configuration was changed by this preparation.
 
 ### Recovery objectives and rollback
 
-Required evidence includes a fresh, integrity-verified application/config/database
-backup bound to the exact SHA and timestamp; protected recovery for `.env` and
-`APP_KEY`; a successful isolated restore; structural/data checks; and completed
-release migrations on a separate restored clone. Keep all secret values out of
-reports and artifacts.
+For initial bootstrap only, the Owner accepts the existing-backup receipt prerequisite
+as **PASS BY OWNER ACCEPTANCE**, on the condition that installation uses a newly
+provisioned, confirmed-empty dedicated production DB. A pre-existing backup is not
+expected for an empty DB. This is a policy acceptance, not evidence that recovery
+targets have been achieved. It does not authorize changing the unidentified general
+`wpcaregrid` schema, and does not waive a selected exact SHA, migration rehearsal,
+trigger/DEFINER approval, runtime fences, or release authorization. Before customer
+data or public traffic, required evidence includes at least one verified weekly
+backup no older than 7 days, a configured recurring weekly schedule, integrity checks,
+protected recovery for `.env`/`APP_KEY`, and a successful isolated restore measured
+within the 8-hour RTO, plus structural/data checks. Daily database backups may remain
+post-launch. Keep secret values out of reports and artifacts.
+
+The weekly release-management automation does not currently implement a bootstrap
+waiver input. This Owner acceptance does not create an automatic bypass in that
+workflow; a tooling change requires a separately reviewed, narrowly scoped
+implementation.
 
 The application rollback is an exact-SHA code/configuration rollback through the
 approved controller, with the public HTTP gate held closed on error. Database schema
 recovery is the verified isolated backup restore path, not a code rollback. The
-Owner has not set the maximum acceptable recovery point (RPO/data loss) or recovery
-time (RTO); both are **UNKNOWN** and must be decided before activation. Backup
-retention and availability are also not established by repository CI.
+Owner has set the maximum acceptable recovery point (RPO/data loss) to **7 days**
+and recovery time (RTO) to **8 hours**. These are target objectives only; weekly
+backup freshness/integrity and restore performance have not been demonstrated on
+the production recovery path. Backup retention and availability are not established
+by repository CI.
 
 ## GO-6.4 diagnostic helper is separate
 
@@ -191,11 +216,17 @@ database, backup, or restore gates above.
 
 Keep production **NO-GO** if any of the following is missing, failed, stale, or
 unverifiable: exact candidate CI; exact-SHA QA/AppSec; exact-SHA staging acceptance;
-complete migration rehearsal; accepted trigger/DEFINER procedure; fresh backup and
-actual isolated restore proof; rollback decision and RPO/RTO; current feature/payment
-isolation; monitoring and error-response plan; or the final Owner release GO.
+complete migration rehearsal; accepted trigger/DEFINER procedure; a confirmed new,
+dedicated and empty production database for the explicitly waived initial bootstrap;
+rollback decision; current feature/payment isolation; monitoring and error-response
+plan; or the final Owner release GO. Before customer data or public traffic, verified
+weekly backup and isolated restore evidence meeting the Owner-set 7-day RPO / 8-hour
+RTO is also mandatory.
 
 The final Owner GO must identify the exact application SHA, target host, authorized
-window, backup/restore evidence IDs, migration and DBA procedure, smoke-test evidence,
-stop/rollback triggers, RPO/RTO, and the marketing-only scope with all excluded
-customer/payment features disabled. This document grants no such authorization.
+window, migration and DBA procedure, smoke-test evidence, stop/rollback triggers,
+the Owner-set RPO/RTO targets, and the marketing-only scope with all excluded
+customer/payment features disabled. It must also identify backup/restore evidence
+when that evidence is required; the 2026-11-30 bootstrap waiver is limited to initial
+installation on a new dedicated empty production DB and supplies no release SHA or
+migration authorization. This document grants no such authorization.

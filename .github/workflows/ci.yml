@@ -177,6 +177,8 @@ jobs:
 
       - name: GO-5.4a AppArmor upgrade transaction tests
         run: sudo -n python3 -B -m unittest scripts/tests/test_go54a_upgrade_transaction.py
+      - name: GO-5.4b helper label upgrade transaction tests
+        run: sudo -n python3 -B -m unittest scripts/tests/test_go54b_upgrade_transaction.py
 
       - name: GO-20.8 read-only G1 diagnostics tests
         run: python3 -B -m unittest scripts/tests/go54a-readiness-test.py scripts/tests/g1-notify-evidence-test.py

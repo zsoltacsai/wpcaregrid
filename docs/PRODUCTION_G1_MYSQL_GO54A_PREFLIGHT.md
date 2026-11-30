@@ -1,13 +1,10 @@
 # Production G1 MySQL — GO-5.4a preflight and installation readiness
 
-Status: **preparation only.** This document prepares and records the preflight
-for the GO-5.4a AppArmor socket-lock and notify transaction. It authorizes
-nothing. No
-host execution, AppArmor load or reload, MySQL start or initialization, or
-GO-5.4a transaction may be performed from this document. A separate, exact-scope
-Owner GO is required, and per GO-20.8 the GO-5.4a installation itself remains
-**HOLD** until the preflight passes, independent Integration QA and AppSec pass,
-and the Owner explicitly decides.
+Status: **historical GO-5.4a preparation record.** This document records the
+preflight contract for the GO-5.4a AppArmor socket-lock and notify transaction.
+It is not a current post-GO-5.4b toolkit check and authorizes no host execution,
+AppArmor load/reload, or MySQL start/initialization. Any later operation requires
+its own exact-scope Owner GO and review.
 
 Related: [GO-5.4a hotfix](PRODUCTION_G1_MYSQL_GO54A_APPARMOR_HOTFIX.md)
 (transaction scope, OLD/NEW pins, rollback semantics) and
@@ -23,16 +20,18 @@ Related: [GO-5.4a hotfix](PRODUCTION_G1_MYSQL_GO54A_APPARMOR_HOTFIX.md)
   `0951d9e829364296796a1d4acd303feef698cbc7`); only the GO-5.4a NEW pins, the
   `g1-effective-config-check.py` contract pin and the digests in this section
   were refreshed.
-- Payloads pinned by `scripts/SHA256SUMS` (digest
+- At the GO-5.4a reviewed snapshot, payloads pinned by `scripts/SHA256SUMS` (digest
   `c507e07575f845307c9c354ed830d34ce20c13f471644d9e4357fd070ee24bfd`) equal the
   NEW `/usr/local/libexec` targets in the hotfix document.
+- The GO-5.4a diagnostics snapshot pinned the ops manifest at digest
+  `df03747b8bc75567b74573fd5aa965e3df653f8561bb10a5a825470303e74c03` (23 entries).
+  These are historical companion pins, not the current expanded toolkit manifest.
 - Read-only diagnostics (correction rounds v1.1.0 through v1.10.0 after the
   independent reviews) live in their own toolkit directory
   `scripts/production-g1-diagnostics/` with its own `SHA256SUMS` (the
   `production-g1-inventory` precedent). The `scripts/production-g1-ops/`
-  transaction toolkit keeps its reviewed GO-0 logic; its `SHA256SUMS`
-  (digest `df03747b8bc75567b74573fd5aa965e3df653f8561bb10a5a825470303e74c03`,
-  23 entries) is regenerated for the refreshed GO-5.4a pins:
+  transaction toolkit kept its reviewed GO-0 logic at that snapshot; its
+  `SHA256SUMS` was regenerated for the GO-5.4a pins:
   - `scripts/production-g1-diagnostics/go54a-readiness.py`
     (SHA-256 `faf11f564e1cd950b6d1916d71527fae6499708e1b962a577d2df18a79bb3300`)
   - `scripts/production-g1-diagnostics/g1-notify-evidence.py`
@@ -229,7 +228,7 @@ by the transaction tool itself at execution time, and the readiness notes say so
    OLD-state denial baseline, and no further profile widening may happen
    without new proof.
 4. **Stage the package.** On the host, from the root console:
-   `bash go54a-fetch-package.sh 0951d9e829364296796a1d4acd303feef698cbc7`
+   `bash go54a-fetch-package.sh 92a8f55ee7c37276fa8914859ca9abbaec6f2370`
    (or the exact reviewed commit recorded for this release). The script
    refuses existing targets, downloads the three payloads plus `scripts/SHA256SUMS`
    from the immutable commit, enforces root:root 0600 0700 metadata, verifies the
@@ -247,7 +246,8 @@ by the transaction tool itself at execution time, and the readiness notes say so
    again, and on failure performs a hash-checked rollback and reports whether
    the rollback was verified. An interrupted journal is recovered and the run
    then stops for manual review.
-8. **Post-transaction verification.** Re-run `go54a-readiness.py`; the expected
+8. **Historical GO-5.4a post-transaction verification.** At the GO-5.4a snapshot,
+   re-run `go54a-readiness.py`; the expected
    result is `installed_baseline HOLD already_upgraded_baseline=new` with every
    other check PASS, the five NEW hashes on disk, both profiles enforced, the
    the vendor MySQL `vendor_mysql_revalidation` result reporting

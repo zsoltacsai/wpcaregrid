@@ -49,6 +49,12 @@ def load(path, name):
 CONTRACT = load(SCRIPTS / "production_g1_mysql_contract.py", "production_g1_mysql_contract")
 ENGINE = load(OPS / "g1-state-check.py", "g1_state_check")
 sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
+GO54A_SOURCE_BASE = "92a8f55ee7c37276fa8914859ca9abbaec6f2370"
+
+
+def git_file(commit, relative_path):
+    return subprocess.run(["git", "show", f"{commit}:{relative_path}"], stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, check=True).stdout
 OLD_HELPER = "5bddfcc886c8f94653f1aa9c55c63da7dca259042156db3e7e8a5378639e215a"    # #328 bb7e20e as installed by GO-4
 OLD_MANIFEST = "87f7aa3a8acee74fbf0bb697ec5e93b540fe9484927bab4212b24df71e2d22e9"
 # GO-4b log-directory hotfix (installed on the VPS, historical from the base-config hotfix on)
@@ -86,9 +92,9 @@ class ToolkitStaticTest(unittest.TestCase):
         upgrade = load(OPS / "go54a-upgrade-apparmor.py", "go54a_upgrade_apparmor_static")
         self.assertEqual(upgrade.OLD[upgrade.HELPER], "27c7e1e6ba8536f7f64e9a4bd53ed31fe846678ff05b0a051ca2ca7abe705e1b")
         self.assertEqual(upgrade.OLD[upgrade.MANIFEST], "0af365c9515e2eff34d552c185c8d46fff3a5d5f7cade6d1ab3c0de1809ef911")
-        self.assertEqual(upgrade.NEW[upgrade.HELPER], sha((SCRIPTS / "production-g1-mysql.py").read_bytes()))
-        self.assertEqual(upgrade.NEW[upgrade.CONTRACT], sha((SCRIPTS / "production_g1_mysql_contract.py").read_bytes()))
-        self.assertEqual(upgrade.NEW[upgrade.MANIFEST], sha((SCRIPTS / "production-g1-mysql-manifest.json").read_bytes()))
+        self.assertEqual(upgrade.NEW[upgrade.HELPER], sha(git_file(GO54A_SOURCE_BASE, "scripts/production-g1-mysql.py")))
+        self.assertEqual(upgrade.NEW[upgrade.CONTRACT], sha(git_file(GO54A_SOURCE_BASE, "scripts/production_g1_mysql_contract.py")))
+        self.assertEqual(upgrade.NEW[upgrade.MANIFEST], sha(git_file(GO54A_SOURCE_BASE, "scripts/production-g1-mysql-manifest.json")))
         artifacts = CONTRACT.artifact_files()
         self.assertEqual(upgrade.NEW[upgrade.PROFILE_P], sha(artifacts[upgrade.PROFILE_P]))
         self.assertEqual(upgrade.NEW[upgrade.PROFILE_R], sha(artifacts[upgrade.PROFILE_R]))
@@ -109,13 +115,38 @@ class ToolkitStaticTest(unittest.TestCase):
         for forbidden in ("systemctl start", "mysqld --initialize", "aa-complain", "aa-disable"):
             self.assertNotIn(forbidden, fetch)
 
+    def test_go54b_upgrade_is_pinned_from_the_installed_helper_to_the_exact_label_matcher(self):
+        upgrade = load(OPS / "go54b-upgrade-label-helper.py", "go54b_upgrade_label_helper_static")
+        self.assertEqual(upgrade.OLD[upgrade.HELPER], "9ff1b969fa2371d3967c15ff9f6fcf4553ecf5fcda2b039b46e924d885bbf274")
+        self.assertEqual(upgrade.OLD[upgrade.MANIFEST], "25d8446724740a0f8390b13d6e380b5d75425221a87b6438e25f588ecdf71b35")
+        self.assertEqual(upgrade.NEW[upgrade.HELPER], sha((SCRIPTS / "production-g1-mysql.py").read_bytes()))
+        self.assertEqual(upgrade.NEW[upgrade.MANIFEST], sha((SCRIPTS / "production-g1-mysql-manifest.json").read_bytes()))
+        self.assertEqual(upgrade.PINS[upgrade.CONTRACT], sha((SCRIPTS / "production_g1_mysql_contract.py").read_bytes()))
+        self.assertEqual(upgrade.PINS[upgrade.PROFILE_P], sha(CONTRACT.artifact_files()[upgrade.PROFILE_P]))
+        self.assertEqual(upgrade.PINS[upgrade.PROFILE_R], sha(CONTRACT.artifact_files()[upgrade.PROFILE_R]))
+        source = (OPS / "go54b-upgrade-label-helper.py").read_text(encoding="utf-8")
+        fetch = (OPS / "go54b-fetch-label-helper.sh").read_text(encoding="utf-8")
+        for guard in ("mysql_mainpid_changed", "datadir_changed", "mysql_logs_changed", "g1_unit_not_inactive",
+                      "installed_baseline_mismatch", "post_write_hash_mismatch", "ROLLED_BACK="):
+            self.assertIn(guard, source)
+        for digest, name in ((upgrade.NEW[upgrade.HELPER], "production-g1-mysql.py"),
+                             (upgrade.PINS[upgrade.CONTRACT], "production_g1_mysql_contract.py"),
+                             (upgrade.NEW[upgrade.MANIFEST], "production-g1-mysql-manifest.json")):
+            self.assertIn(f"{digest} {name}", fetch)
+        for forbidden in ("systemctl start", "mysqld --initialize", "aa-complain", "aa-disable"):
+            self.assertNotIn(forbidden, source + fetch)
+        doc = (OPS / "GO54B-HELPER-LABEL-UPGRADE.md").read_text(encoding="utf-8")
+        self.assertIn(sha((OPS / "go54b-fetch-label-helper.sh").read_bytes()), doc)
+        self.assertIn(sha((OPS / "go54b-upgrade-label-helper.py").read_bytes()), doc)
+        self.assertIn("sha256sum -c --strict", doc)
+
     def test_go54a_package_accepts_only_the_exact_three_hash_pinned_payloads(self):
         upgrade = load(OPS / "go54a-upgrade-apparmor.py", "go54a_upgrade_package_policy")
-        payloads = {path: (SCRIPTS / "production-g1-mysql.py").read_bytes()
+        payloads = {path: git_file(GO54A_SOURCE_BASE, "scripts/production-g1-mysql.py")
                     if name == "production-g1-mysql.py" else
-                    (SCRIPTS / "production_g1_mysql_contract.py").read_bytes()
+                    git_file(GO54A_SOURCE_BASE, "scripts/production_g1_mysql_contract.py")
                     if name == "production_g1_mysql_contract.py" else
-                    (SCRIPTS / "production-g1-mysql-manifest.json").read_bytes()
+                    git_file(GO54A_SOURCE_BASE, "scripts/production-g1-mysql-manifest.json")
                     for path, name in upgrade.PACKAGE.items()}
         sums = "".join(f"{sha(payloads[path])}  {name}\n" for path, name in upgrade.PACKAGE.items()).encode("ascii")
         original_lstat = os.lstat
@@ -168,12 +199,22 @@ class ToolkitStaticTest(unittest.TestCase):
             self.assertEqual(observed, [contents[upgrade.PROFILE_P], contents[upgrade.PROFILE_R]])
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
+    def test_go54b_runtime_acceptance_matches_both_g1_exact_enforce_label_forms(self):
+        source = (OPS / "go5-runtime-acceptance.py").read_text(encoding="utf-8")
+        self.assertIn("def label_is_enforced(label, profile):", source)
+        self.assertIn('label in {f"{profile} (enforce)", f"unconfined//&{profile} (enforce)"}', source)
+        self.assertIn("if not label_is_enforced(label, profile):", source)
+
     def test_go0_pinned_manifest_accepts_uppercase_names_and_rejects_partial_downloads(self):
         toolkit_commit = "0951d9e829364296796a1d4acd303feef698cbc7"
-        manifest_pin = "df03747b8bc75567b74573fd5aa965e3df653f8561bb10a5a825470303e74c03"
-        # Read the exact toolkit manifest shipped with this source snapshot.
-        # The pinned digest below anchors its full byte content and filename list.
-        manifest = (OPS / "SHA256SUMS").read_bytes()
+        manifest_pin = "70f92e3a2aba84ca13f5d6c81f732be605c50a09531308878991f7b671c48a9e"
+        # GO-0 installs an immutable historical toolkit commit. Read that
+        # commit's own manifest so later side-by-side ops additions do not
+        # rewrite the release record the runbook verifies.
+        manifest = subprocess.run(
+            ["git", "show", f"{toolkit_commit}:scripts/production-g1-ops/SHA256SUMS"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+        ).stdout
         self.assertEqual(sha(manifest), manifest_pin)
         entries = [line.split("  ", 1) for line in manifest.decode("ascii").splitlines()]
         self.assertEqual(len(entries), 23)
@@ -676,7 +717,7 @@ class RuntimeAcceptanceTest(unittest.TestCase):
         root = Path(tempfile.mkdtemp(prefix="g1-go5-"))
         self.addCleanup(shutil.rmtree, root, True)
         procs = {"100": ("mysqld", "legacy", None), "200": ("mysqld", "wpcaregrid-production", production_label),
-                 "300": ("mysqld", "wpcaregrid-production-restore", "wpcaregrid-mysql-production-restore (enforce)")}
+                 "300": ("mysqld", "wpcaregrid-production-restore", "unconfined//&wpcaregrid-mysql-production-restore (enforce)")}
         for pid, (comm, name, label) in procs.items():
             d = root / "proc" / pid
             (d / "attr").mkdir(parents=True)
@@ -708,6 +749,28 @@ class RuntimeAcceptanceTest(unittest.TestCase):
 
     def test_pass(self):
         self.assertEqual(self.check(self.tree()), (0, "G1_GO5_RUNTIME_ACCEPTANCE=PASS"))
+
+    def test_both_instances_accept_only_the_exact_direct_or_intersection_label(self):
+        self.assertEqual(self.check(self.tree(
+            production_label="unconfined//&wpcaregrid-mysql-production (enforce)")),
+            (0, "G1_GO5_RUNTIME_ACCEPTANCE=PASS"))
+        for label in (
+            "unconfined",
+            "unconfined//wpcaregrid-mysql-production (enforce)",
+            "other//&wpcaregrid-mysql-production (enforce)",
+            "unconfined//&wpcaregrid-mysql-production-probe (enforce)",
+            "unconfined//&wpcaregrid-mysql-production (complain)",
+            "unconfined//&wpcaregrid-mysql-production (enforce) extra",
+            "unconfined//&wpcaregrid-mysql-production-restore//&extra (enforce)",
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(self.check(self.tree(production_label=label)),
+                                 (3, "G1_GO5_RUNTIME_ACCEPTANCE=STOP;CODE=apparmor_label_not_enforced"))
+
+    def test_acceptance_source_uses_the_shared_exact_label_matcher(self):
+        source = (OPS / "go5-runtime-acceptance.py").read_text(encoding="utf-8")
+        self.assertIn("if not label_is_enforced(label, profile):", source)
+        self.assertIn('label in {f"{profile} (enforce)", f"unconfined//&{profile} (enforce)"}', source)
 
     def test_stops(self):
         cases = {

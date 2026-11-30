@@ -56,6 +56,11 @@ def listeners(root):
     return found
 
 
+def label_is_enforced(label, profile):
+    """Accept only the direct label or the exact unconfined-intersection stack."""
+    return label in {f"{profile} (enforce)", f"unconfined//&{profile} (enforce)"}
+
+
 def main(mysql_pid, root="", run=default_run):
     results = []
 
@@ -92,8 +97,8 @@ def main(mysql_pid, root="", run=default_run):
         pid = unit_pid(unit)
         if read(f"/proc/{pid}/comm").strip() != b"mysqld":
             raise Fail("main_pid_not_mysqld", name)
-        label = read(f"/proc/{pid}/attr/current").decode("ascii", "replace").strip()
-        if label != f"{profile} (enforce)":
+        label = read(f"/proc/{pid}/attr/current").decode("ascii", "replace").strip("\0\n ")
+        if not label_is_enforced(label, profile):
             raise Fail("apparmor_label_not_enforced", name)
         cmdline = read(f"/proc/{pid}/cmdline").split(b"\0")
         if f"--defaults-group-suffix=@{name}".encode() not in cmdline:

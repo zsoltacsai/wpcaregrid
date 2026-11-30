@@ -4,6 +4,14 @@ Gates before the controlled pilot and before production use. Each item is **READ
 
 How to check most items: `php artisan system:check` (OK / WARNING / ERROR / NOT CONFIGURED, never prints secrets) and the owner System page. Deployment steps: [DEPLOYMENT.md](DEPLOYMENT.md); pilot: [PILOT.md](PILOT.md).
 
+## Current Owner recovery decision — 2026-11-30
+
+- **Initial bootstrap backup-receipt gate: PASS BY OWNER ACCEPTANCE**, solely for this installation cycle when the target is a newly provisioned, confirmed-empty dedicated production database. A pre-existing backup is not expected for an empty database. This accepts the policy prerequisite; it does not claim a backup or restore receipt exists or prove that the 7-day RPO / 8-hour RTO has been achieved.
+- Provision the database through the documented G1 production-instance contract. This acceptance does not authorize creating a schema on general MySQL/3306, using or deleting the unidentified `wpcaregrid` schema, or treating an unknown/non-empty database as empty.
+- The acceptance waives only the existing-backup receipt for initial bootstrap. Exact application SHA selection, independent review, migration rehearsal, trigger/DEFINER approval, runtime work fences, secrets/configuration, monitoring, staging acceptance, and final release GO remain separate gates. The overall deployment is not thereby PASS.
+- Before customer data is stored or public traffic is enabled, require at least one integrity-verified application/configuration/database backup no older than 7 days, a configured recurring weekly schedule, protected `.env`/`APP_KEY` recovery, and an isolated restore whose measured duration fits the 8-hour RTO. Daily database backups may remain post-launch. One verified backup plus a configured weekly schedule is sufficient for this gate; multiple weeks of cadence are not required before launch.
+- The weekly release-management automation currently has no bootstrap-waiver input. This Owner decision does not bypass that automation; any automation change requires a separately reviewed, narrowly scoped implementation.
+
 > **Historical snapshot notice — 2026-11-14:** The release-evidence rows below
 > were prepared for proposed candidate `5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8`.
 > At the first GO-8 note, primary was `198e32d127c782bf80ff7ca837f06df82d50655a`
@@ -29,13 +37,13 @@ bytes only, not reviewer identity or provenance.
 | Protected primary at snapshot time | `claude/ecstatic-wozniak-oemyuf` at [`5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8`](https://github.com/zsoltacsai/wpcaregrid/commit/5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8) | Verified source baseline on 2026-11-13; proposed candidate only, not a release tag or approval. After #384, primary was `28f9061f59c65be8958b67ea54642245a7456a57` on 2026-11-14; this is a historical snapshot. See issue #174 for newer state. |
 | Exact-SHA CI | [Workflow 43386058267](https://github.com/zsoltacsai/wpcaregrid/actions/runs/43386058267), event `push`, exact `head_sha=5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8`, `completed/success`; 38/38 check runs `completed/success` | PASS for repository CI only. It does not prove staging behavior or production readiness. |
 | Candidate source review | Exact-SHA reports are preserved at [`QA`](release-evidence/qa-5e0e784.md) (PASS for static route isolation; report SHA-256 `82d6b3ebef14fdde464fa173fbf5a91e11c496577647f4977ac8d3272a17dca4`) and [`AppSec`](release-evidence/appsec-5e0e784.md) (BLOCKED for production acceptance pending runtime worker/scheduler fence evidence; report SHA-256 `c58201104e2170cbc7f73db9da80f02ff596d515ce614eba8bb2e7a4357f6409`). Both reviewed `5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8`. | HOLD. The AppSec result is not PASS. V3 ledger records are not published: policy V3 requires an exact PR number/head pair, while `5e0e784…` is the protected-primary merge baseline and is not the head of an open release PR. Do not associate the reports with a different PR/head to force a record. |
-| Staging acceptance | No fresh runtime or browser evidence for this exact SHA is recorded in this snapshot | UNKNOWN / HOLD. Run the staging checklist only after its backup, restore, migration, and deployment gates are separately satisfied. |
+| Staging acceptance | No fresh runtime or browser evidence for this exact SHA is recorded in this historical 2026-11-13 snapshot. | UNKNOWN / HOLD at snapshot time. Current bootstrap policy is recorded above; migration, runtime, and exact-release gates remain separate. |
 | Database migrations | [PR #380](https://github.com/zsoltacsai/wpcaregrid/pull/380), head `eae459a79bc335a032e68d645f961963704d8eac`, has a successful synthetic MySQL 8.4.11 qualification run ([43321682559](https://github.com/zsoltacsai/wpcaregrid/actions/runs/43321682559)). Its measured result is `least_privilege_path=UNRESOLVED_SUPER_ONLY`; the app account fails trigger creation with MySQL error 1419 under binlog ON/trust OFF. | HOLD. This is not production privilege evidence or an accepted production migration procedure. No application/global privilege or MySQL setting change is authorized by this record. |
-| Backup and restore | No current application/config/database backup bound to this candidate and no independently verified isolated restore receipt is recorded here. The earlier restore investigation is paused. | HOLD. A metadata inventory, CI, or synthetic migration test is not restore proof. |
+| Backup and restore | No current application/config/database backup bound to this candidate or independently verified isolated restore receipt was recorded in this 2026-11-13 snapshot. | HOLD at snapshot time. See the current, narrowly scoped bootstrap acceptance above; it does not waive the pre-customer-data weekly backup and restore gate. |
 | Production runtime and scope isolation | No fresh evidence that current runtime settings, payment/order paths, provisioning, workers, or customer features match the marketing-only policy | UNKNOWN / HOLD. Verify on the exact deployed SHA before any release decision. |
 | Production deployment path | [`PRODUCTION_MARKETING_RELEASE_RUNBOOK.md`](PRODUCTION_MARKETING_RELEASE_RUNBOOK.md) still identifies source baseline `cf2a944c27a2a24dbdf1097bf0ba766e6edd48fe` and production helper 2.0.0; the V3 policy says that helper does not yet enforce V3. | HOLD. Reconcile the controller/helper manifest and review-evidence contract with the proposed candidate before any production authorization. Do not infer current compatibility from the historical pin. |
 | GO-6.4 inventory helper | The diagnostic package is handled by the separate [GO-6.2 installation runbook](PRODUCTION_G1_INVENTORY_GO62_INSTALL.md). The helper reports restore proof as `NOT_PROVEN` and database privilege/trigger evidence as `UNKNOWN`. | Separate diagnostic workstream, not a prerequisite to application release. Its install remains HOLD until the root-console gate; helper execution needs its own exact Owner GO. It cannot replace any release gate above. |
-| Production activation | No release authorization for this candidate is recorded | NO-GO until the exact candidate, independent reviews, staging acceptance, migration/restore evidence, rollback, scope isolation, monitoring, and applicable Owner authorization all pass. |
+| Production activation | No release authorization for this candidate is recorded | NO-GO at snapshot time. The current bootstrap acceptance above does not waive exact candidate, independent reviews, staging, migration/DEFINER, runtime, monitoring, or final Owner authorization. |
 
 ### Proposed release scope and staging acceptance
 
@@ -56,8 +64,14 @@ feature fence or CI result alone is not staging PASS.
 
 ### Migration, restore, and rollback qualification
 
-The current protected controller runs migrations. Before it is used, qualify the
-complete target migration set on an isolated copy restored from a verified backup.
+The current protected controller runs migrations. For a data-bearing release,
+qualify the complete target migration set on a separate isolated clone restored
+from a fresh verified backup. For the Owner-accepted initial bootstrap only, the
+new dedicated production database must be confirmed empty; rehearse the complete
+target migration set on a disposable isolated MySQL clone initialized with the
+same supported version/configuration and an empty application schema. The bootstrap
+path does not require a source-data restore because there is no source application
+data to preserve. Do not use the unidentified general `wpcaregrid` schema.
 MySQL 8.4 trigger creation remains an unresolved privilege issue: the synthetic
 qualification observed only a SUPER-assisted path with binlog enabled and
 `log_bin_trust_function_creators=OFF`. The app account must not receive global SUPER;
@@ -67,15 +81,20 @@ trigger DEFINER identity and its durable least-privilege permissions, partial-DD
 recovery, and post-migration verification. This plan is not yet approved or validated
 for production.
 
-The backup gate requires a fresh, mutually associated application/configuration/
-database backup bound to the exact release SHA and timestamp, integrity verification,
-protected recovery of `.env`/`APP_KEY` without exposing either value, and an actual
-isolated restore with application/config/key pairing and structural/data checks.
-Run release migrations on a separate restored clone. Code rollback does not reverse
-schema changes. Until the Owner sets acceptable maximum data loss (RPO) and recovery
-duration (RTO), both remain `UNKNOWN`; no value is assumed here. Keep the HTTP gate
-closed on any migration, startup, smoke-test, or recovery failure and preserve the
-database state for deliberate recovery rather than running destructive down-migrations.
+For the empty-database initial bootstrap, the existing-backup receipt prerequisite
+is **PASS BY OWNER ACCEPTANCE**. For any data-bearing release, the backup gate
+requires a fresh, mutually associated application/configuration/database backup
+bound to the exact release SHA and timestamp, integrity verification, protected
+recovery of `.env`/`APP_KEY` without exposing either value, and an actual isolated
+restore with application/config/key pairing and structural/data checks. Code rollback
+does not reverse schema changes. The Owner-set targets are a maximum 7-day data loss
+(RPO) and an 8-hour recovery duration (RTO); they remain objectives, not demonstrated
+performance. Before customer data or public traffic, require at least one verified
+weekly backup no older than 7 days, a configured recurring weekly schedule, protected
+configuration/key recovery, and an isolated restore measured within the 8-hour RTO
+budget. Daily database backups may remain post-launch. Keep the HTTP gate closed on
+any migration, startup, smoke-test, or recovery failure and preserve database state
+for deliberate recovery rather than running destructive down-migrations.
 
 ### GO-6.4 diagnostic workstream boundary
 
@@ -153,14 +172,16 @@ Production remains a separate decision after the enabled package and operational
 
 ### Minimum infrastructure backup and recovery requirements
 
-These remain mandatory before any state-changing staging or production release, independently of M15 product completion:
+The 2026-11-30 Owner decision makes the existing-backup receipt prerequisite **PASS BY OWNER ACCEPTANCE** for initial bootstrap only on a newly provisioned, confirmed-empty dedicated production database. For this case, rehearse migrations on a disposable isolated MySQL clone with the same supported version/configuration and an empty application schema; do not invent a source backup or use the unidentified general `wpcaregrid` schema. For any data-bearing release, the ordinary fresh-backup and restored-clone requirements below still apply. Before customer data or public traffic, the weekly recovery objective below is mandatory regardless of the bootstrap acceptance.
 
-1. Fresh verified application, configuration and database backup bound to the exact source SHA and timestamp.
-2. `.env` and original `APP_KEY` preserved using the approved secret-management/recovery route; never print, commit or attach secret values.
-3. Actual restore proof in a disposable isolated MySQL 8.4.11 environment, with networking disabled or otherwise proven inaccessible to shared/live services.
-4. Structural/data-integrity checks and target release migrations tested on a separate restored clone; no `migrate:rollback` used as restore proof.
-5. Exact application/config rollback plan and database recovery decision, with the HTTP gate kept closed if migration or health checks fail.
-6. Verified cleanup of only the disposable restore artifacts and environment.
+1. For data-bearing releases, create a fresh verified application, configuration and database backup bound to the exact source SHA and timestamp.
+2. `.env` and original `APP_KEY` must be available through the approved secret-management/recovery route; never print, commit or attach secret values.
+3. Before customer data/public traffic, verify at least one weekly backup no older than 7 days, a configured recurring weekly schedule, and an actual isolated restore in a disposable MySQL 8.4.11 environment; networking must be disabled or otherwise proven inaccessible to shared/live services. Measure the restore within the 8-hour RTO budget.
+4. Check structural/data integrity and test target migrations on a separate restored clone for data-bearing releases, or an empty-schema clone for the accepted initial bootstrap; no `migrate:rollback` counts as restore proof.
+5. Keep an exact application/config rollback plan and database recovery decision, with the HTTP gate closed if migration or health checks fail.
+6. Verify cleanup of only the disposable restore artifacts and environment.
+
+The weekly release-management automation does not have a bootstrap-waiver input. The Owner policy does not automatically bypass that workflow, and no software PASS override is implied by this checklist.
 
 ## Application
 

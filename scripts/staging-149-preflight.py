@@ -55,7 +55,7 @@ G1_ARTIFACTS = {
     "/etc/systemd/system/mysql@wpcaregrid-production-restore.service.d/90-wpcaregrid-g1.conf": "d5df1ab7132248defe4c529afedb7517d002da73295b98ad87aa50a6ffc9e8ad",
     "/etc/systemd/system/mysql@wpcaregrid-production.service.d/90-wpcaregrid-g1.conf": "644e98059d68462b66a575034b5fdfbb4dbc037569f2970ab7dfa7bdccecc017",
     "/usr/local/libexec/production_g1_mysql_contract.py": "c81af789c99876cd9cf60ed26681eb8501c6bfe7cacfd46b120f748e43d8b4d8",
-    "/usr/local/libexec/wpcaregrid-g1-mysql.py": "9ff1b969fa2371d3967c15ff9f6fcf4553ecf5fcda2b039b46e924d885bbf274",
+    "/usr/local/libexec/wpcaregrid-g1-mysql.py": "08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb",
 }
 SUDOERS_LINE = re.compile(
     r"deploy-staging-next ALL=\(root\) NOPASSWD: NOSETENV: "

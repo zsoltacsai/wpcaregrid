@@ -11,12 +11,14 @@ import errno
 import importlib.util
 import io
 import posixpath
+import subprocess
 import stat
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 OPS = Path(__file__).parents[1] / "production-g1-diagnostics"
+OPS_MANIFEST_BASE = "92a8f55ee7c37276fa8914859ca9abbaec6f2370"
 SPEC = importlib.util.spec_from_file_location("go54a_readiness", OPS / "go54a-readiness.py")
 rd = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rd)
@@ -733,7 +735,14 @@ class ReadinessTestCase(unittest.TestCase):
                          rd.sha256((ops / "go54a-upgrade-apparmor.py").read_bytes()))
         self.assertEqual(rd.EXPECTED_FETCH_SHA,
                          rd.sha256((ops / "go54a-fetch-package.sh").read_bytes()))
-        self.assertEqual(rd.EXPECTED_OPS_SUMS_SHA, rd.sha256((ops / "SHA256SUMS").read_bytes()))
+        # The read-only GO-5.4a diagnostic trusts the toolkit snapshot that was
+        # reviewed with it. Later versioned additions extend the live manifest
+        # without rewriting that historical companion pin.
+        frozen = subprocess.run(
+            ["git", "show", f"{OPS_MANIFEST_BASE}:scripts/production-g1-ops/SHA256SUMS"],
+            check=True, capture_output=True,
+        ).stdout
+        self.assertEqual(rd.EXPECTED_OPS_SUMS_SHA, rd.sha256(frozen))
 
     def test_companions_verified_when_run_from_own_directory_with_own_sums(self):
         # QA B2 regression: the diagnostics directory legitimately contains its

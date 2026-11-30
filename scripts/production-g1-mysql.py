@@ -93,6 +93,23 @@ def refuse(code: str) -> None:
     raise Refused(code)
 
 
+def validate_process_apparmor_label(instance: Instance, label: str) -> None:
+    """Require this instance's exact enforced label, direct or stacked on unconfined.
+
+    AppArmor may report a process launched from an unconfined systemd service
+    under ``aa-exec -p`` as ``unconfined//&<profile> (enforce)``. The stacked
+    label remains confined by the named profile. No other stack, profile,
+    suffix, or mode is accepted.
+    """
+    label = label.strip("\0\n ")
+    accepted = {
+        f"{instance.apparmor_profile} (enforce)",
+        f"unconfined//&{instance.apparmor_profile} (enforce)",
+    }
+    if label not in accepted:
+        refuse("instance_process_apparmor_mismatch")
+
+
 def run(args: list[str], *, timeout: int = 20, input_text: str | None = None) -> str:
     """Run a fixed local tool. Output remains in memory and is never echoed."""
     try:
@@ -773,15 +790,14 @@ def verify_running(instance: Instance) -> None:
         refuse("instance_pid_invalid")
     try:
         cmdline = Path(f"/proc/{main_pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("ascii")
-        apparmor = Path(f"/proc/{main_pid}/attr/current").read_text(encoding="ascii").strip()
+        apparmor = Path(f"/proc/{main_pid}/attr/current").read_text(encoding="ascii").strip("\0\n ")
     except (OSError, UnicodeError):
         refuse("instance_process_identity_unavailable")
     try:
         validate_process_arguments(instance, cmdline)
     except Refused as exc:
         refuse(str(exc))
-    if not apparmor.startswith(instance.apparmor_profile + " (enforce)"):
-        refuse("instance_process_apparmor_mismatch")
+    validate_process_apparmor_label(instance, apparmor)
     _verify_server_uuid_identity(instance)
     import socket
 
