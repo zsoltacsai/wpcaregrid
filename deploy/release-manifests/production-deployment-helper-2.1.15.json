@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "profile": "production",
+  "helper_version": "2.1.15",
+  "compatibility_contract": "wpcaregrid-deployment-profile-v2.2",
+  "supersedes_helper_version": "2.1.14",
+  "release_review_policy": "V3.1",
+  "privileged_invocation": "root-console-direct",
+  "transfer_identity": "deploy",
+  "production_sudoers": null,
+  "entrypoint": "scripts/wpcaregrid-deploy-production-priv-2_1_15.py",
+  "backend": "scripts/deployment_backend_v2_1_15.py",
+  "transaction_module": "scripts/deployment_transaction_v2_1_15.py",
+  "release_review_policy_module": "scripts/release_review_policy_v3_1.py",
+  "environment_contract": "scripts/deployment_environment_contract_2_1_15.py",
+  "controller": "scripts/production_deploy_controller_2_1_15.py",
+  "root_installer": "scripts/install_production_helper_2_1_15.py",
+  "entrypoint_sha256": "c73b1829678187ac5c91406354c83a1c794089a08fc89ab7f15711d69f92de46",
+  "backend_sha256": "3c39b6b0ea8ac60de1722083559546385e6dcee877d1e7e974f2bb0e0f1dc73a",
+  "transaction_module_sha256": "f2c5468d0ebfcbbefdf13c6a17362aeb6533cd926b49e312d1b70ec76733bfb9",
+  "environment_contract_sha256": "627198d7f030df060362cd09752735bf1456e2174bcc5a75dd64cf2d2e062198",
+  "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
+  "controller_sha256": "2a743aba9334315fdbcd9196f4dfd1e2920d7d6511ce3d7c9e81123ff2af587f",
+  "root_installer_sha256": "823e0a134dc16bc2018def1863fa198c83788745afa96fb4e5a82e501e761794",
+  "helper_artifact_sha256": "fe8e0946a96a2f115326c2a051edbeaa1bd26d9513246084dec3e0de4fb811b4",
+  "policy_schema": 2,
+  "php_fpm_confinement_pin": {
+    "schema": 3,
+    "package_version": "1.0.25",
+    "sha256sums_sha256": "5d1500b05bf4d7cc69de68fcdf7f5cbb5d308f0c3265213219ca4f0b137d7e02",
+    "package_tree": "20c48131464b2b283ae734a8c6d17317b21190de",
+    "files": 10,
+    "services": [
+      "production",
+      "nginx"
+    ],
+    "transients": [
+      "production-deploy-cli",
+      "production-build-cli",
+      "production-phase2b-cli"
+    ],
+    "binding_sha256": "9fecee332c58b3157ab4170f62c6824a4f0133522abe17378a90e1a6f16770c1"
+  },
+  "phase_b_default": "DISABLED",
+  "phase2b_rehearsal": {
+    "trigger_pair": [
+      "2026_11_02_000002_create_transition_v2_requests_table",
+      "2026_11_02_000003_create_transition_history_events_table"
+    ],
+    "scope": "ISOLATED_RESTORE_SCHEMA_ONLY",
+    "profile": "wpcaregrid-php-cli-production-phase2b",
+    "socket": "/run/mysqld/wpcaregrid-production-restore.sock",
+    "credential_path": "root-owned production DB credentials file with optional rehearsal_admin entry plus the existing isolated credential; the transaction-scoped definer account password is generated per transaction and never persisted",
+    "target_boundary": "DBA_HANDOFF_REQUIRED unchanged; the pair is refused on the target before any migration argv"
+  },
+  "production_activation": "BLOCKED_UNTIL_CONFINEMENT_PIN_APPROVED_POLICY_AND_RECOVERY_EVIDENCE",
+  "php_runtime": {
+    "production": "8.5",
+    "production_unit": "wpcaregrid-production-php8.5-fpm.service",
+    "production_socket": "/run/php/wpcaregrid-production-php8.5-fpm.sock"
+  },
+  "coexists_with_helper_versions": [
+    "2.1.4",
+    "2.1.5",
+    "2.1.6",
+    "2.1.11",
+    "2.1.12",
+    "2.1.14"
+  ]
+}

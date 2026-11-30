@@ -1,0 +1,102 @@
+# PHP-FPM confinement 1.0.26 — five-profile Gate 2 acceptance
+
+Package **1.0.26** is the source-only successor of the immutable 1.0.25 runtime package.
+It keeps the 1.0.25 production FPM, Nginx, shared abstraction, build/deploy profiles and the
+isolated Phase 2B `wpcaregrid-php-cli-production-phase2b` profile byte-for-byte, changes only
+the package version in `binding.json`, and adds a versioned Gate 2 acceptance harness.
+
+Nothing in this change installs, loads, enables, probes or accepts anything on a host. Gate 2
+1.0.26 acceptance evidence has **not** been produced. Package 1.0.25 and helper 2.1.15 remain
+immutable predecessors, and 2.1.16 pins this package without claiming a live PASS.
+
+## Five exact profiles
+
+The runner and bridge pin exactly this probe order:
+
+1. `wpcaregrid-nginx`
+2. `wpcaregrid-php-fpm-production`
+3. `wpcaregrid-php-cli-production-build`
+4. `wpcaregrid-php-cli-production-deploy`
+5. `wpcaregrid-php-cli-production-phase2b`
+
+A strict Gate 2 PASS still needs five clean profiles, zero hard failures, zero unproven
+checks and verified fixture cleanup. One result may be the existing host-pinned owner Nginx
+waiver; the other four must be strict verifier PASS. A four-profile, reordered, duplicate or
+mislabelled report is rejected by the bridge, and a four-profile PASS-shaped report is
+impossible.
+
+## What the acceptance harness adds
+
+* **22 fixture status objects with views.** The fixture manifest now includes the shared
+  `storage/framework/views` directory and a canary view file. The status set is exactly 22
+  objects (16 files + 6 symlinks); every object must be present before the probes and removed
+  before real production secrets are provisioned. The Phase 2B matrix checks the
+  `storage/framework/views` write grant.
+* **Digit-safe probe derivation.** The derived `<profile>-probe` profile now accepts digit
+  characters in a profile name, so `wpcaregrid-php-cli-production-phase2b` derives
+  `wpcaregrid-php-cli-production-phase2b-probe`. Every file, ptrace, signal, socket and
+  capability rule is still copied unchanged; only the python/stdlib/self-stat probe rules are
+  added.
+* **Phase 2B inventory/descriptor support.** The verifier permits a `production-phase2b-cli`
+  transient process to hold exactly `/run/mysqld/wpcaregrid-production-restore.sock`. The
+  production instance socket, the distribution socket, the sibling canary, every other
+  `/run/mysqld` path and every other control-plane descriptor still fail closed.
+* **Secret-bearing rollback label.** The rollback state machine treats
+  `wpcaregrid-php-cli-production-phase2b (enforce)` like the deploy/build CLI labels: no
+  same-UID peer is returned to unconfined while a Phase 2B CLI (which receives the
+  transaction-scoped definer credential) is still running.
+* **Phase 2B matrix profile.** It allows the exact restore socket and the approved Laravel
+  cache/log/views surfaces, and denies the production socket, every other socket, TCP/IPv4/
+  IPv6, netlink, the deploy state, credentials and backups.
+
+## Paired artifacts
+
+| Artifact | Location |
+| --- | --- |
+| Package | `deploy/php-fpm-confinement/1.0.26/` |
+| Runner/bridge | `deploy/php-fpm-confinement/orchestrators/1.0.26-post-io-v1/` |
+| Permission stage | `deploy/php-fpm-confinement/permission-normalize/1.0.26/` |
+| Helper pin | production helper 2.1.16 |
+
+The runner requires the `permission-normalize/1.0.26` report before preflight. The report
+binds the exact 22-file package (8 directories plus the root) and the six-file runner bundle.
+
+## Pins
+
+| Value | Pinned |
+| --- | --- |
+| package tree | `beacb5736738a8af33d1903ef913695f737456f7` |
+| package `SHA256SUMS` SHA-256 | `b3d91bb034c29eed2130dcc86105ce3fb3d6df588466c5d9d455f2bafe2923d4` |
+| package `binding.json` SHA-256 | `86dc1ab3d455bae03746e2bbf7aa2a85ade698844e1c6c1a3339e51f38e53d3d` |
+| matrix SHA-256 | `4d29e17d2670a9ce6f2a5e729dd274eae01f4478e7b5a1cf2a5920c4e789a29b` |
+| verifier SHA-256 | `d579618d3802e97baa60157fece37ab845b28d6046719a8c4f0de4c85973143d` |
+| derive SHA-256 | `595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396` |
+| rollback SHA-256 | `2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8` |
+| fixtures SHA-256 | `e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd` |
+| runner tree | `badb8c919a674990d77400c7895f475ae42c442e` |
+| runner `SHA256SUMS` SHA-256 | `6facff106a0dbc12f0891cd8a3796f7854b0f884b9b2e61c02ab053e8228482a` |
+| runner `acceptance-post.py` SHA-256 | `16b66d483e68e48433948a008f3724700f5a4e41f2797e8a4402973595bf03b1` |
+| runner `one_shot_bridge.py` SHA-256 | `015442b0d671405449214b5f87b039685bc529a6c9fd8f6a94ab7b48a49e4076` |
+| permission stage `SHA256SUMS` SHA-256 | `f72ca64a39072f3959f842512ea42247e6420d025bcf56a5418cf67d421c540d` |
+| helper 2.1.16 confinement binding SHA-256 | `ca1dee638d1d0e370e2b5b05066be0d51c09d182ca71bebe9f28b020747179a4` |
+
+The runner's source-commit identity, not these digests, is the outer immutable pin. When
+staging on a host, verify the exact full commit SHA from the approved merge record first.
+
+## Limits
+
+* This change is source-only and not a live acceptance. It does not prove live kernel
+  enforcement, journal retention, the host fingerprint, the restore socket, or that a live
+  1.0.26 run passes.
+* A live five-profile run needs the isolated restore instance actually listening on
+  `/run/mysqld/wpcaregrid-production-restore.sock`; otherwise the Phase 2B `mysql-restore`
+  allow check is UNPROVEN (a stale or refused socket is a hard failure, not a PASS).
+* The host must have `nginx.service` and `wpcaregrid-production-php8.5-fpm.service` active and
+  enforce-attached, `php8.5-fpm.service` inactive, and all five installed AppArmor sources
+  byte-identical to the package.
+* AppArmor cannot tell a query from DDL on the allowed restore socket. The helper's exact
+  argv, exact schema guard, target pair refusal and unchanged `DBA_HANDOFF_REQUIRED` pause
+  remain part of the enforcement.
+* Activation remains disabled; `SECURITY_REMEDIATION_ENABLED=false`,
+  `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false`, Phase B `DISABLED` and the production policy
+  `enabled=false` are unchanged.
