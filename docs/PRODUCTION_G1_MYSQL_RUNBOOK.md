@@ -9,65 +9,17 @@ provision, initialize and start the two isolated MySQL 8.4 instances
 Companion documents: `docs/PRODUCTION_G1_MYSQL_PROVISIONING.md` (package contract,
 why `zz-`), `scripts/production-g1-ops/` (the tools below, pinned by SHA-256).
 
-## GO-5.4b — exact AppArmor label matcher update
+## Current host status — GO-5.4b is the next G1 artifact gate
 
-The GO-5.4a helper can report a stacked label when systemd starts MySQL beneath
-the enforced G1 profile. The exact accepted values are
-`wpcaregrid-mysql-production (enforce)` or
-`unconfined//&wpcaregrid-mysql-production (enforce)`, and the corresponding
-restore profile values. All other profiles, stacks, suffixes, and modes remain
-refused. Before another G1 start, use the reviewed GO-5.4b source commit and
-run `GO54B-HELPER-LABEL-UPGRADE.md`: it atomically updates only the helper and
-manifest from the installed 9ff1/25d8 pair to helper
-`08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb` and
-manifest `80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de`.
-The updater requires both dedicated G1 units inactive and proves that the
-general `mysql.service` PID, both initialized datadirs, both logs, contract,
-and AppArmor profiles stay unchanged. It does not start either instance.
-
-After the updater prints `G1_GO54B_LABEL_HELPER_UPGRADE=PASS`, verify the two
-installed artifacts directly: helper SHA-256
-`08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb` and manifest
-SHA-256 `80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de`.
-Require root:root ownership and modes 0755 (helper) / 0644 (manifest), then run
-the installed helper's `verify-install` and `preflight --instance` for both
-instances. `g1-state-check.py 328h` is a historical GO-4b check and is not valid
-for the provisioned post-GO-5.4a host state.
-
-```bash
-printf '%s  %s\n' \
-  08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb /usr/local/libexec/wpcaregrid-g1-mysql.py \
-  80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de /usr/local/libexec/production_g1_mysql_manifest.json \
-  | sha256sum -c --strict -
-[ "$(stat -c '%u:%g:%a' /usr/local/libexec/wpcaregrid-g1-mysql.py)" = '0:0:755' ]
-[ "$(stat -c '%u:%g:%a' /usr/local/libexec/production_g1_mysql_manifest.json)" = '0:0:644' ]
-python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py verify-install
-python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpcaregrid-production
-python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpcaregrid-production-restore
-```
-
-The GO-5.4b-aware read-only runtime acceptance script is not part of the immutable
-GO-0 toolkit. Acquire it from the same exact reviewed source commit used for the
-GO-5.4b payload, verify its SHA-256 before execution, and run it against the
-original `mysql.service` MainPID:
-
-```bash
-M=<exact-reviewed-40-hex-source-commit>
-B="https://raw.githubusercontent.com/zsoltacsai/wpcaregrid/$M/scripts/production-g1-ops"
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-  --tlsv1.2 --max-time 60 -o /root/go5-runtime-acceptance-go54b.py \
-  "$B/go5-runtime-acceptance.py"
-echo '6f585292a68ced7a860e05d8e39432be7b5f3deae8deda3d4c157c4c814752a0  /root/go5-runtime-acceptance-go54b.py' \
-  | sha256sum -c --strict -
-chmod 0700 /root/go5-runtime-acceptance-go54b.py
-python3 -I -B /root/go5-runtime-acceptance-go54b.py --mysql-main-pid <GO-1-MainPID>
-```
-
-Only after the separate GO-5.4 Owner authorization, start production once and
-restore once in sequence, running `verify-running` after each start, then run the
-verified runtime acceptance. Do not retry a failed start; preserve both
-datadirs. This G1 runtime acceptance does not select an application release SHA,
-configure `.env`, run migrations, or authorize public traffic.
+As recorded on 2026-11-30, GO-5.1 through GO-5.3 provisioning and initialization
+and GO-5.4a profile update have already been performed on this host. Do not repeat
+them. The prior single production start stopped in postcheck and was not retried.
+GO-5.4b updates only the helper/manifest matcher; it does not start MySQL. The
+initial-provisioning state labels such as `328hp`, `328h2p`, and `328ap` below are historical
+and are not valid after GO-5.4b. Follow the dedicated GO-5.4b procedure below,
+then obtain a separate Owner GO before any new MySQL start. The application
+release SHA, application database setup, migrations and public traffic remain
+separate gates.
 
 ## Rules that apply to every gate
 
@@ -547,7 +499,7 @@ gate with its own authorization and evidence.
 
 ## GO-5.4b — exact AppArmor-label matcher helper update
 
-The earlier GO-5.4a diagnostics remain pinned to their reviewed historical toolkit
+The GO-5.4a diagnostics remain pinned to their reviewed historical toolkit
 snapshot. After GO-5.4b, do not use `go54a-readiness.py` as a current companion-manifest
 check; use the exact GO-5.4b transaction, direct installed-file hash/owner/mode
 verification, both helper preflights, and the separately pinned read-only runtime
@@ -556,12 +508,51 @@ journal and incoming package and investigate read-only; do not retry or start My
 
 Acquire both GO-5.4b scripts from the exact reviewed 40-hex source commit using the
 HTTPS and SHA-256 procedure in [`GO54B-HELPER-LABEL-UPGRADE.md`](../scripts/production-g1-ops/GO54B-HELPER-LABEL-UPGRADE.md).
-The expected script digests are fetcher `e985efac2dba6a4f543e19d32a520512216a1ff0a6eab53943d9eb6ef4918df4`
+Use source commit `ca2536b2574eca6fb0260b819e074b383b003304`, which contains the
+reviewed GO-5.4b payload and scripts. The expected script digests are fetcher `e985efac2dba6a4f543e19d32a520512216a1ff0a6eab53943d9eb6ef4918df4`
 and updater `ad563cd9dab7fdde6ade4966087c20ca71d855f9694c03d8bafd5c9109304366`.
 Run the fetcher only after the staged scripts both verify, then run the updater on
-its root-owned package. Require `G1_GO54B_LABEL_HELPER_UPGRADE=PASS` and independently
-verify the new helper/manifest hashes and unchanged data, logs, units, profiles and
+its root-owned package. If it finds a valid interrupted journal, the updater
+recovers the known transaction to the prior pair and then performs a fresh update
+in the same invocation; a plain `PASS` means the new pair and all invariants were
+verified after that update. A fully committed journal with the new pair returns
+`PASS;NOTE=already_upgraded` after re-verification. Require
+`G1_GO54B_LABEL_HELPER_UPGRADE=PASS` and independently verify the new helper/manifest hashes and unchanged data, logs, units, profiles and
 vendor MySQL identity before a separate start/acceptance gate.
+
+Verify the installed helper and manifest directly, then run static verification
+and both instance preflights. Do not use the historical `328h` state for this
+provisioned post-GO-5.4a state:
+
+```bash
+printf '%s  %s\n' \
+  08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb /usr/local/libexec/wpcaregrid-g1-mysql.py \
+  80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de /usr/local/libexec/production_g1_mysql_manifest.json \
+  | sha256sum -c --strict -
+[ "$(stat -c '%u:%g:%a' /usr/local/libexec/wpcaregrid-g1-mysql.py)" = '0:0:755' ]
+[ "$(stat -c '%u:%g:%a' /usr/local/libexec/production_g1_mysql_manifest.json)" = '0:0:644' ]
+python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py verify-install
+python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpcaregrid-production
+python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpcaregrid-production-restore
+```
+
+The immutable GO-0 toolkit contains the older direct-label-only acceptance
+script. Acquire the reviewed stacked-label-aware copy from source commit
+`ca2536b2574eca6fb0260b819e074b383b003304` and verify its pin before later use:
+
+```bash
+M=ca2536b2574eca6fb0260b819e074b383b003304
+B="https://raw.githubusercontent.com/zsoltacsai/wpcaregrid/$M/scripts/production-g1-ops"
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --tlsv1.2 --max-time 60 -o /root/go5-runtime-acceptance-go54b.py \
+  "$B/go5-runtime-acceptance.py"
+echo '6f585292a68ced7a860e05d8e39432be7b5f3deae8deda3d4c157c4c814752a0  /root/go5-runtime-acceptance-go54b.py' \
+  | sha256sum -c --strict -
+chmod 0700 /root/go5-runtime-acceptance-go54b.py
+```
+
+Run that read-only acceptance only after the separately authorized GO-5 start
+sequence, using the original GO-1 `mysql.service` MainPID.
 
 ## GO-5 — runtime preparation (each step is its own Owner gate)
 

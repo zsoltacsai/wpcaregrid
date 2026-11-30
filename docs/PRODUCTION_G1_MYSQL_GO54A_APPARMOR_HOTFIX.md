@@ -1,6 +1,6 @@
 # Production G1 MySQL — GO-5.4a AppArmor socket-lock and notify hotfix
 
-Status: source preparation only. This document and the accompanying transaction tool do not authorize host changes, AppArmor reloads, or a MySQL start. A separate, exact-scope Owner GO is required after the change is merged and reviewed.
+Status: **historical; GO-5.4a was applied on the inspected host.** The source and transaction record below document that earlier reviewed operation; they do not authorize a new host change, AppArmor reload, or MySQL start. Any subsequent operation requires its own exact-scope Owner GO.
 
 ## Cause and scope
 
