@@ -3381,6 +3381,11 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
             "MIGRATION_REHEARSAL_VERIFIED", "FENCES_CLOSED", "DBA_HANDOFF_REQUIRED", "MIGRATING",
             "MIGRATIONS_VERIFIED",
         }, "phase_b_transaction_state_requires_recovery")
+        # All isolated database operations below (including stale-schema cleanup,
+        # backup restore, and fingerprint queries) use the restore socket. Verify its
+        # filesystem owner, listener inode, and systemd MainPID before the first one.
+        if not profile.test_only:
+            _verify_isolated_database_socket()
         # Rebuild only the two transaction-named schemas on the pinned isolated
         # MySQL instance. This recovers process death during restore or rehearsal.
         cleanup_isolated_databases(policy, transaction.transaction_id)

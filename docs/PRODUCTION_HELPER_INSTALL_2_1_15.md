@@ -148,13 +148,13 @@ live host/socket/AppArmor rehearsal.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_15.py` | `c73b1829678187ac5c91406354c83a1c794089a08fc89ab7f15711d69f92de46` |
-| `scripts/deployment_backend_v2_1_15.py` | `b08a3d1bbabf2c7b33e3bf56f285074234186679236d2b3b0ff18f4ed3c3512b` |
+| `scripts/deployment_backend_v2_1_15.py` | `3c39b6b0ea8ac60de1722083559546385e6dcee877d1e7e974f2bb0e0f1dc73a` |
 | `scripts/deployment_transaction_v2_1_15.py` | `f2c5468d0ebfcbbefdf13c6a17362aeb6533cd926b49e312d1b70ec76733bfb9` |
 | `scripts/deployment_environment_contract_2_1_15.py` | `627198d7f030df060362cd09752735bf1456e2174bcc5a75dd64cf2d2e062198` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_15.py` | `54bff65c6151b0c579d2c81b7e40b4410ce4192ff507dac152deb2ce29c33444` |
-| `scripts/install_production_helper_2_1_15.py` | `93d6e15907cc39bd01985507a0bd44b83ef5c588d969e5773978b1ed3e7d9b47` |
-| `helper artifact digest` | `0014a977395701b8afa1bfdc9c4145414fd9a27407d13bd1be9786dcfe1110b5` |
+| `scripts/production_deploy_controller_2_1_15.py` | `2a743aba9334315fdbcd9196f4dfd1e2920d7d6511ce3d7c9e81123ff2af587f` |
+| `scripts/install_production_helper_2_1_15.py` | `823e0a134dc16bc2018def1863fa198c83788745afa96fb4e5a82e501e761794` |
+| `helper artifact digest` | `fe8e0946a96a2f115326c2a051edbeaa1bd26d9513246084dec3e0de4fb811b4` |
 
 ## Confinement package 1.0.25 pin
 

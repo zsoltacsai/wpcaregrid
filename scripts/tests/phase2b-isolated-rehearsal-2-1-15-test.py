@@ -619,7 +619,7 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
         transaction_id = "a" * 32
         state_dir = Path("/synthetic-state")
         profile = SimpleNamespace(
-            state_dir=state_dir, test_only=True, mysql_server_uuid_sha256="e" * 64,
+            state_dir=state_dir, test_only=False, mysql_server_uuid_sha256="e" * 64,
             phase_b_policy_file=Path("/synthetic/policy.json"), phase_b_policy_sha256="f" * 64,
             shared_storage_dir=Path("/synthetic-shared"), expected_owner_uid=os.getuid())
         policy = SimpleNamespace(
@@ -680,6 +680,7 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
             return dict(rehearsal_fps[min(index, len(rehearsal_fps) - 1)])
 
         execution = []
+        socket_order = []
         def execute(_profile, _release, *, migration, database, isolated, operation, policy,
                     credential=None):
             execution.append((migration["name"], isolated, credential))
@@ -708,7 +709,8 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
                 _phase2b_expected_definer=lambda _profile: DEFINER,
                 _require_phase2b_definer_distinct_from_target=lambda *_a, **_k: None,
                 _verify_phase_b_fences=lambda *_a, **_k: "fences",
-                cleanup_isolated_databases=lambda *_a, **_k: None,
+                _verify_isolated_database_socket=lambda: socket_order.append("socket-verified"),
+                cleanup_isolated_databases=lambda *_a, **_k: socket_order.append("cleanup"),
                 restore_backup_to_isolated=lambda *_a, **_k: (restore_name, rehearsal_name),
                 database_fingerprint=fingerprint,
                 _begin_phase2b_rehearsal=begin,
@@ -722,6 +724,7 @@ class BackendRehearsalIntegrationTests(unittest.TestCase):
                 artifact_sha256="c" * 64, migrations=migrations)
 
         self.assertEqual([name for name, _iso, _cred in execution], all_names)
+        self.assertEqual(socket_order[:2], ["socket-verified", "cleanup"])
         self.assertTrue(all(isolated for _name, isolated, _cred in execution))
         pair_calls = [(name, cred) for name, _iso, cred in execution if name in PAIR]
         self.assertEqual([name for name, _cred in pair_calls], list(PAIR))

@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.15/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "0014a977395701b8afa1bfdc9c4145414fd9a27407d13bd1be9786dcfe1110b5"
+HELPER_ARTIFACT_SHA256 = "fe8e0946a96a2f115326c2a051edbeaa1bd26d9513246084dec3e0de4fb811b4"
 HELPER_VERSION = "2.1.15"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side Workstream B package 1.0.25 binding, as compiled by the helper's
