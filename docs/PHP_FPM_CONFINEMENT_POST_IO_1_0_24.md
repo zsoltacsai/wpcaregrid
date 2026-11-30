@@ -110,7 +110,7 @@ runner tree       3309d954cffe3970ea125eaee8996d14edcfa094
 runner SHA256SUMS 5bb493b040caac37c0d883c671dacf4d7aaff2977d3b459ac6739ca02b479cfa
 acceptance-post.py 96d36ab90e5404520e90fc5f8ae18606de9a29a49898864b70c258e8c10441e3
 one_shot_bridge.py eba4093c0cd7281827e2dadda622d6bffe265953f104858bf6e22b346d3ebebb
-permission stage SHA256SUMS f9c06b46c1042751ca0aea9200f3ee07825c92a0764c59b16845cef35c60d7cd
+permission stage SHA256SUMS 2e9e20517fc069b01ccd5fce963a8da1de9b927d481ed0a2e59bf26b03973d57
 ```
 
 The runner bundle is commit-pinned; record the exact commit SHA, artifact tree,
