@@ -171,8 +171,10 @@ python3 -B /usr/local/libexec/wpcg-gate2-permissions/1.0.24/normalize-permission
 
 This is the primary, bounded, idempotent "normalize exact pinned modes" repair; it
 repairs only mode bits, rechecks the Git tree and `SHA256SUMS`, and writes a root-only
-`0600` report. The runner requires that report before preflight and rejects a
-missing/stale/claiming report with HOLD `permission-normalize`.
+`0600` report inside the root:root `0700` evidence envelope. The runner opens that file
+relative to the verified envelope directory descriptor with `O_NOFOLLOW`, then reads the
+opened descriptor. A report outside that envelope is refused. The runner requires that report
+before preflight and rejects a missing/stale/claiming report with HOLD `permission-normalize`.
 
 ## Inputs
 

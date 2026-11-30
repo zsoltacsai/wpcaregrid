@@ -378,6 +378,8 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
             return None
         profile_names = {"wpcaregrid-nginx", "wpcaregrid-php-fpm-production",
                          "wpcaregrid-php-cli-production-build", "wpcaregrid-php-cli-production-deploy"}
+        expected_profiles = ["wpcaregrid-nginx", "wpcaregrid-php-fpm-production",
+                             "wpcaregrid-php-cli-production-build", "wpcaregrid-php-cli-production-deploy"]
         keys = {"profile", "status", "inventory_before_rc", "baseline_rc", "confined_rc",
                 "inventory_after_rc", "verifier_rc", "sibling_required", "sibling_cleanup_ok",
                 "probe_unloaded", "original_exec_check", "failure_code", "owner_waiver",
@@ -508,6 +510,11 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
                 # like a lower-assurance record and must not carry a candidate-style return code.
                 if result["verifier_rc"] in (0, 3, 4, 5, 6):
                     return None
+        result_names = [result["profile"] for result in payload["profile_results"]]
+        # The runner collects profiles in pinned matrix order and stops only at a hard
+        # failure. Reject duplicate, omitted-middle, and reordered rows in the bridge too.
+        if result_names != expected_profiles[:len(result_names)]:
+            return None
         statuses = [result["status"] for result in payload["profile_results"]]
         if waived_count > 1:
             return None
@@ -538,6 +545,24 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
         if (audit_coverage["status"] == "hold") != bool(lower_names):
             return None
         if payload["overall_pass"]:
+            if not all(payload[key] is True for key in (
+                    "package_pin_ok", "fixture_pre_match", "host_preflight_ok",
+                    "permission_report_ok", "fixture_empty", "sibling_socket_absent")):
+                return None
+            if len(result_names) != len(expected_profiles):
+                return None
+            if any(result["status"] not in ("PASS", "OWNER_NGINX_WAIVER")
+                   or result["sibling_cleanup_ok"] is not True
+                   or result["probe_unloaded"] is not True
+                   or result["original_exec_check"] is not True
+                   or any(result[key] != 0 for key in (
+                       "inventory_before_rc", "baseline_rc", "confined_rc", "inventory_after_rc"))
+                   for result in payload["profile_results"]):
+                return None
+            if any(result["status"] == "PASS" and result["verifier_rc"] != 0
+                   or result["status"] == "OWNER_NGINX_WAIVER" and result["verifier_rc"] != 6
+                   for result in payload["profile_results"]):
+                return None
             if lower_names:
                 return None
             if (payload["rc"] != 0 or payload["failure_code"] != "none"

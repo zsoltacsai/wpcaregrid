@@ -324,11 +324,47 @@ class Gate224RunnerIntegrityTests(unittest.TestCase):
     def test_runner_requires_permission_report_before_preflight_repair(self):
         source = (BUNDLE / 'acceptance-post.py').read_text()
         main_source = source[source.index('def main(argv=None):'):]
-        self.assertLess(main_source.index('verify_permission_report(args.permission_report)'),
+        self.assertLess(main_source.index('verify_permission_report(args.permission_report, ENVELOPE)'),
                         main_source.index('repair_preflight(evidence)'))
         self.assertLess(main_source.index('repair_preflight(evidence)'),
                         main_source.index('service_preflight(matrix,evidence)'))
         self.assertIn("if GATE_STATE.get('permission_report_ok') is not True:", source)
+
+    def test_permission_report_must_be_in_the_root_only_envelope_and_is_fd_read(self):
+        runner.PKG = PKG
+        runner.GATE_STATE['permission_report_ok'] = False
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            envelope = root / 'envelope'
+            envelope.mkdir(mode=0o700)
+            os.chmod(envelope, 0o700)
+            report_path = envelope / 'permission-normalize.json'
+            report_path.write_text(json.dumps(valid_permission_report()), encoding='utf-8')
+            os.chmod(report_path, 0o600)
+            real_fstat = os.fstat
+            def root_fstat(fd):
+                value = real_fstat(fd)
+                return SimpleNamespace(st_mode=value.st_mode, st_uid=0, st_gid=0,
+                                       st_dev=value.st_dev, st_ino=value.st_ino,
+                                       st_nlink=value.st_nlink, st_size=value.st_size)
+            with patch.object(runner.os, 'fstat', side_effect=root_fstat):
+                self.assertTrue(runner.verify_permission_report(report_path, envelope))
+            self.assertTrue(runner.GATE_STATE['permission_report_ok'])
+
+            outside = root / 'outside'
+            outside.mkdir(mode=0o755)
+            os.chmod(outside, 0o755)
+            outside_report = outside / 'permission-normalize.json'
+            outside_report.write_text(json.dumps(valid_permission_report()), encoding='utf-8')
+            os.chmod(outside_report, 0o600)
+            runner.GATE_STATE['permission_report_ok'] = False
+            with patch.object(runner.os, 'fstat', side_effect=root_fstat):
+                with self.assertRaises(runner.Hold):
+                    runner.verify_permission_report(outside_report, envelope)
+            self.assertFalse(runner.GATE_STATE['permission_report_ok'])
+        source = (BUNDLE / 'acceptance-post.py').read_text()
+        self.assertIn('os.open(report_path.name', source)
+        self.assertNotIn('pathlib.Path(path).read_text(encoding=\'utf-8\')', source)
 
     # ---- 1.0.24 lower-assurance audit coverage --------------------------------------------
     def _lower_output(self, line, aggregate='AGGREGATE_CAUSE=audit-coverage missing=1 captured=7'):
@@ -661,6 +697,8 @@ class Gate224RunnerIntegrityTests(unittest.TestCase):
     def test_gate_and_cleanup_reject_everything_else(self):
         strict = strict_results()
         self.assertFalse(runner.gate_passes(strict[:3]))
+        duplicate = [dict(strict[0]) for _ in runner.PROFILES]
+        self.assertFalse(runner.gate_passes(duplicate))
         wrong = strict_results()
         wrong[1] = profile_result('wpcaregrid-php-fpm-production', 'OWNER_NGINX_WAIVER', 6, 'none',
                                   waiver_record())
@@ -714,6 +752,34 @@ class Gate224RunnerIntegrityTests(unittest.TestCase):
                                             failure_code='audit-coverage'))
         self.assertIsNotNone(all_lower)
         self.assertEqual(all_lower['audit_coverage']['profiles'], runner.PROFILES)
+
+    def test_bridge_rejects_false_pass_preconditions_and_duplicate_profiles(self):
+        def rejected(report):
+            captured = b'__WPCG_ONESHOT_REPORT__:' + json.dumps(report).encode() + b'\n'
+            return bridge._parse_report(captured) is None
+
+        base = acceptance_report(strict_results())
+        self.assertFalse(rejected(base))
+        for field in ('package_pin_ok', 'fixture_pre_match', 'host_preflight_ok',
+                      'permission_report_ok', 'fixture_empty', 'sibling_socket_absent'):
+            candidate = json.loads(json.dumps(base))
+            candidate[field] = False
+            self.assertTrue(rejected(candidate), field)
+        for field in ('sibling_cleanup_ok', 'probe_unloaded', 'original_exec_check'):
+            candidate = json.loads(json.dumps(base))
+            candidate['profile_results'][0][field] = False
+            self.assertTrue(rejected(candidate), field)
+        bad_rc = json.loads(json.dumps(base))
+        bad_rc['profile_results'][0]['baseline_rc'] = 1
+        self.assertTrue(rejected(bad_rc), 'baseline rc')
+        duplicate = json.loads(json.dumps(base))
+        duplicate['profile_results'] = [dict(duplicate['profile_results'][0]) for _ in runner.PROFILES]
+        duplicate['strict_pass_profiles'] = [runner.PROFILES[0]] * 4
+        self.assertTrue(rejected(duplicate), 'duplicate profiles')
+        waived_duplicate = acceptance_report(waived_results(),
+                                             gate_result='PASS_WITH_OWNER_NGINX_WAIVER')
+        waived_duplicate['profile_results'][1] = dict(waived_duplicate['profile_results'][0])
+        self.assertTrue(rejected(waived_duplicate), 'waiver with duplicate profile')
 
     def test_bridge_rejects_mislabelled_lower_assurance(self):
         def rejected(report):

@@ -14,7 +14,7 @@ acceptance, verifier-only or cleanup run was performed. No push or PR was made.
 ## Why a new runner
 
 The preserved 1.0.23 evidence exercised two 1.0.24 lower-assurance shapes: a
-`calibration:child-process_vm_readv` record missing from `missing_bindings` with baseline
+missing `calibration:child-process_vm_readv` record (its check id appears in `missing_bindings`) with baseline
 `errno=0` and a confined denial, and a single `unexplained-denial` whose audit `name` was
 the matrix-declared `public-staging-next` lexical symlink resolving to the exact staging
 release `public/index.php`. The 1.0.24 verifier accepts those only as
@@ -106,11 +106,11 @@ package SHA256SUMS d55825ffbf16b5b5c17dc96536553bbbc1b22d58848687048c85fcc3ceb05
 binding           74329c87b894bce800caab8fab3cd3664fac1986d94ce13e82cb5d16d624ec37
 matrix            1338a107ac42abeec52bd051af80f0ab1de2c68e8fb0418a35cc4b61d1bd30ac
 verifier          eec30ff22f1745cff0675dd4108eff681d579cf459e75c0f3b57486d31e67710
-runner tree       3309d954cffe3970ea125eaee8996d14edcfa094
-runner SHA256SUMS 5bb493b040caac37c0d883c671dacf4d7aaff2977d3b459ac6739ca02b479cfa
-acceptance-post.py 96d36ab90e5404520e90fc5f8ae18606de9a29a49898864b70c258e8c10441e3
-one_shot_bridge.py eba4093c0cd7281827e2dadda622d6bffe265953f104858bf6e22b346d3ebebb
-permission stage SHA256SUMS 2e9e20517fc069b01ccd5fce963a8da1de9b927d481ed0a2e59bf26b03973d57
+runner tree       6e375d4b79c4d7f145d2460005ad721db4314af6
+runner SHA256SUMS ba91f61079e7b2973062b022ce5c0590c3902c5d30f931fd3a57591a6ac289c5
+acceptance-post.py af16318ac05067e646a668fe672ae724aa5b62fcd94fa9fb84eeb3d1798aa735
+one_shot_bridge.py 48cd2cdc3b816738648757bd59b52c7693038d8aa37f1b7a68835132099c9efc
+permission stage SHA256SUMS ff8481800afc26072f75f7d9376f900f32c6aea82e3aabedef0a7b06f1773e14
 ```
 
 The runner bundle is commit-pinned; record the exact commit SHA, artifact tree,
@@ -131,4 +131,4 @@ outside this change.
 
 ## Follow-up — verifier acknowledgment parsing regression
 
-The 1.0.24 runner parser accepts the verifier’s canonical hyphenated kernel boot UUID (as well as normalized 32-hex form) and all verifier-emitted identifier characters, including `/` in peer IDs such as `peer:production:2101:cwd/`. A regression test runs the pinned verifier over synthetic evidence with lexical binding and a missing peer `cwd/` audit record, then parses its actual stdout/stderr through the runner. The Nginx waiver parser is covered for the same UUID and slash-bearing identifiers. The runner/bridge integrity suite now has 31 tests.
+The 1.0.24 runner parser accepts the verifier’s canonical hyphenated kernel boot UUID (as well as normalized 32-hex form) and all verifier-emitted identifier characters, including `/` in peer IDs such as `peer:production:2101:cwd/`. A regression test runs the pinned verifier over synthetic evidence with lexical binding and a missing peer `cwd/` audit record, then parses its actual stdout/stderr through the runner. The Nginx waiver parser is covered for the same UUID and slash-bearing identifiers. The runner/bridge integrity suite now has 33 tests.

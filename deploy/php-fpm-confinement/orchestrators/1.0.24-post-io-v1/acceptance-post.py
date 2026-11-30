@@ -361,23 +361,58 @@ def permission_report_problems(report, runner_tree, runner_sums, package_files):
     return problems
 
 
-def verify_permission_report(path):
+def verify_permission_report(path, envelope):
     """Require the external post-install mode-normalization report before any preflight.
 
     The report can only describe mode-bit repairs for the exact pinned package and runner
     file sets. It never authorizes ownership, type, link-count or content changes.
     """
     root = pathlib.Path(__file__).resolve().parent
+    envelope = pathlib.Path(envelope)
+    report_path = pathlib.Path(path)
+    if report_path.name != 'permission-normalize.json':
+        raise Hold('permission-normalize')
+    dir_fd = report_fd = None
     try:
-        info = os.lstat(path)
+        # Open the documented root-only envelope first, then open the report relative
+        # to that directory fd. This avoids a lstat/read_text pathname race and prevents
+        # accepting a report from an attacker-writable parent directory.
+        if not hasattr(os, 'O_DIRECTORY') or not hasattr(os, 'O_NOFOLLOW'):
+            raise Hold('permission-normalize')
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        dir_fd = os.open(envelope, dir_flags | getattr(os, 'O_CLOEXEC', 0))
+        dir_info = os.fstat(dir_fd)
+        if (not stat.S_ISDIR(dir_info.st_mode) or (dir_info.st_uid, dir_info.st_gid) != (0, 0)
+                or stat.S_IMODE(dir_info.st_mode) != 0o700):
+            raise Hold('permission-normalize')
+        path_parent = os.lstat(report_path.parent)
+        if ((path_parent.st_dev, path_parent.st_ino) != (dir_info.st_dev, dir_info.st_ino)
+                or not stat.S_ISDIR(path_parent.st_mode) or stat.S_ISLNK(path_parent.st_mode)):
+            raise Hold('permission-normalize')
+        report_fd = os.open(report_path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                            | getattr(os, 'O_CLOEXEC', 0), dir_fd=dir_fd)
+        info = os.fstat(report_fd)
         if (not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)
                 or (info.st_uid, info.st_gid) != (0, 0)
                 or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
                 or info.st_size <= 0 or info.st_size > 1024 * 1024):
             raise Hold('permission-normalize')
-        report = json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
+        data = bytearray()
+        while len(data) <= 1024 * 1024:
+            chunk = os.read(report_fd, min(65536, 1024 * 1024 + 1 - len(data)))
+            if not chunk:
+                break
+            data.extend(chunk)
+        if len(data) != info.st_size or len(data) > 1024 * 1024:
+            raise Hold('permission-normalize')
+        report = json.loads(data.decode('utf-8'))
     except (OSError, ValueError, UnicodeDecodeError):
         raise Hold('permission-normalize') from None
+    finally:
+        if report_fd is not None:
+            os.close(report_fd)
+        if dir_fd is not None:
+            os.close(dir_fd)
     try:
         runner_tree = git_tree_oid(root)
         runner_sums = sha(root / 'SHA256SUMS')
@@ -1794,6 +1829,8 @@ def gate_passes(results):
     """
     if len(results)!=4:
         return False
+    if [item.get('profile') for item in results] != PROFILES:
+        return False
     if any(item.get('lower_assurance') for item in results):
         return False
     waived=[item for item in results if item['status']=='OWNER_NGINX_WAIVER']
@@ -1828,7 +1865,7 @@ def main(argv=None):
     ROUTE_CLOSURE_EVIDENCE=pathlib.Path(args.route_closure_evidence)
     # The external post-install mode-normalization report must bind the exact package and
     # runner trees before any preflight, listener, derived profile or probe.
-    verify_permission_report(args.permission_report)
+    verify_permission_report(args.permission_report, ENVELOPE)
     STALE_PARTIAL_PROFILE=ENVELOPE/'acceptance-1.0.16-post-20261127T001334Z-795c9f'/'wpcaregrid-nginx-probe.profile'
     set_phase('startup.identity')
     if os.geteuid()!=0: raise Hold('not-root')
