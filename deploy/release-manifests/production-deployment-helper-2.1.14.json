@@ -3,7 +3,7 @@
   "profile": "production",
   "helper_version": "2.1.14",
   "compatibility_contract": "wpcaregrid-deployment-profile-v2.2",
-  "supersedes_helper_version": "2.1.13",
+  "supersedes_helper_version": "2.1.12",
   "release_review_policy": "V3.1",
   "privileged_invocation": "root-console-direct",
   "transfer_identity": "deploy",
@@ -16,13 +16,13 @@
   "controller": "scripts/production_deploy_controller_2_1_14.py",
   "root_installer": "scripts/install_production_helper_2_1_14.py",
   "entrypoint_sha256": "bb53462955aea1717ce78cab67ad34a75feb8b8e9e06d4a7d3f450a2b992b084",
-  "backend_sha256": "1fadc465f2b5dd9bcfb161c24744c3e6eff06a91f139e17e1db1da7032cb22b0",
-  "transaction_module_sha256": "dcbfc395cfd6fdb4c63e079b640093f510161423e8c56dda6dfe89484d4531c2",
+  "backend_sha256": "198391118803a8bcfa1fd7eebbd8da987f1937809e0a0c613cc5b63bf26dad35",
+  "transaction_module_sha256": "2757fff5cbbbd5df73f566bc2e3a6df7f8a6f37bee94deb53ad2a870cbcfd852",
   "environment_contract_sha256": "116982af6d5a57b099b005d515389b68696498b75171b0953bd5b0c565f5e0e2",
   "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
-  "controller_sha256": "12f6b87835d8e93baf83e73656e0cf903b073c22795a6b5867b410c04f147f6d",
-  "root_installer_sha256": "1c21013e84f156e9cbcebf1277b822bf0a8d649080f413c8f5f553b609468434",
-  "helper_artifact_sha256": "5ca690d978e54b84d37d458a9575b7f16a9c688c65aa3f1f79596f5328c4dcbb",
+  "controller_sha256": "cb8616e491ecd2c20466f6c75c5bf95f601c26a04db5fc98c747e574910f430f",
+  "root_installer_sha256": "f2686a23060696604b948865f0e7c41b18104a106bed6921bf849ce8e835ccf4",
+  "helper_artifact_sha256": "aa8f8f8e8d9ced175fe482084aaf5f38cea327a865d9490996c7e47a684bece5",
   "policy_schema": 2,
   "php_fpm_confinement_pin": {
     "schema": 3,
@@ -52,7 +52,6 @@
     "2.1.5",
     "2.1.6",
     "2.1.11",
-    "2.1.12",
-    "2.1.13"
+    "2.1.12"
   ]
 }

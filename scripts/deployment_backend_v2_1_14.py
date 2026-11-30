@@ -2788,6 +2788,15 @@ def _phase2b_expected_definer(profile: StagingProfile) -> str:
     return values[0]
 
 
+def _require_phase2b_definer_distinct_from_target(expected_definer: str, target_username: object) -> None:
+    """Prevent the runtime/migration account from being its own privileged trigger definer."""
+    _require(isinstance(target_username, str) and target_username
+             and "@" not in target_username and "\x00" not in target_username,
+             "phase2b_target_identity_invalid")
+    definer_user = expected_definer.split("@", 1)[0].casefold()
+    _require(definer_user != target_username.casefold(), "phase2b_definer_matches_target_account")
+
+
 def _consume_phase2b_dba_handoff(profile: StagingProfile, transaction, policy) -> bool:
     """Read and consume the transaction-bound, root-owned DBA receipt if paused."""
     if transaction.state.get("state") != "DBA_HANDOFF_REQUIRED":
@@ -2818,6 +2827,8 @@ def _consume_phase2b_dba_handoff(profile: StagingProfile, transaction, policy) -
     _require(observed_triggers == normalized_receipt_inventory,
              "phase2b_dba_trigger_inventory_observation_mismatch")
     expected_definer = _phase2b_expected_definer(profile)
+    _require_phase2b_definer_distinct_from_target(
+        expected_definer, policy.credentials["target"].get("username"))
     try:
         transaction.resume_dba_handoff(
             receipt=receipt, observed=observed_target, trigger_inventory=receipt_inventory,
@@ -2847,6 +2858,9 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
         # Resolve the locked definer before any target migration can begin.
         _phase2b_expected_definer(profile)
     policy = _load_phase_b_policy(profile)
+    if present:
+        _require_phase2b_definer_distinct_from_target(
+            _phase2b_expected_definer(profile), policy.credentials["target"].get("username"))
     _verify_phase_b_fences(profile, policy)
     transaction = None
     try:

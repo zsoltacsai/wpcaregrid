@@ -341,7 +341,8 @@ class ProductionPhase2BDbaBackendReceiptTests(unittest.TestCase):
               mock.patch.object(BACKEND, "database_fingerprint", return_value=snapshot),
               mock.patch.object(BACKEND._TRANSACTION_MODULE, "database_trigger_inventory", return_value=triggers),
               mock.patch.object(BACKEND, "_phase2b_expected_definer", return_value=DEFINER)):
-            self.assertTrue(BACKEND._consume_phase2b_dba_handoff(self.profile, self.transaction, object()))
+            policy = SimpleNamespace(credentials={"target": {"username": "wpcg_prod_app"}})
+            self.assertTrue(BACKEND._consume_phase2b_dba_handoff(self.profile, self.transaction, policy))
         read_receipt.assert_called_once_with(
             Path("/protected/state/phase2b-dba-receipt-" + "a" * 32 + ".json"),
             max_bytes=64_000, expected_uid=0, expected_mode=0o400)
@@ -397,6 +398,14 @@ class ProductionPhase2BDbaBackendReceiptTests(unittest.TestCase):
                                return_value=b"DB_PHASE2B_TRIGGER_DEFINER=root@localhost\n"):
             with self.assertRaisesRegex(BACKEND.DeployRefused, "phase2b_dba_definer_configuration_missing"):
                 BACKEND._phase2b_expected_definer(profile)
+
+    def test_phase2b_definer_must_be_distinct_from_target_account(self):
+        BACKEND._require_phase2b_definer_distinct_from_target(DEFINER, "wpcg_prod_app")
+        with self.assertRaisesRegex(BACKEND.DeployRefused, "phase2b_definer_matches_target_account"):
+            BACKEND._require_phase2b_definer_distinct_from_target(
+                "wpcg_prod_app@localhost", "wpcg_prod_app")
+        with self.assertRaisesRegex(BACKEND.DeployRefused, "phase2b_target_identity_invalid"):
+            BACKEND._require_phase2b_definer_distinct_from_target(DEFINER, "wpcg_prod_app@localhost")
 
 
 if __name__ == "__main__":

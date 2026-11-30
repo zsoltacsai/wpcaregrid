@@ -6,6 +6,9 @@ create backups, open a maintenance gate, or select a database. Callers must pass
 independently verified receipts and schema/ledger fingerprints. An interrupted
 migration can be resumed only when observed ledger and schema evidence proves
 either completion or that no database change occurred.
+
+Version 2.1.14 includes the Phase B backup-SQL guard required for ordinary
+MySQL dumps and a durable Phase 2B DBA handoff for the pinned trigger pair.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import secrets
 import stat
 import subprocess
 import time
+from bisect import bisect_left
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -666,16 +670,394 @@ def database_trigger_inventory(policy: DatabaseExecutionPolicy, *, database: str
         raise TransactionRefused("phase_b_trigger_inventory_invalid") from None
 
 
+_BACKUP_SQL_IDENTIFIER = rb"(?:`[^`]*`|[A-Za-z0-9_$]+)"
+_BACKUP_SQL_CHAIN = re.compile(
+    _BACKUP_SQL_IDENTIFIER + rb"[ \t]*\.[ \t]*" + _BACKUP_SQL_IDENTIFIER
+    + rb"(?:[ \t]*\.[ \t]*" + _BACKUP_SQL_IDENTIFIER + rb")*"
+)
+_BACKUP_SQL_TOKEN = re.compile(rb"`[^`]*`|[A-Za-z0-9_$]+|[,();]")
+_BACKUP_SQL_SYSTEM_SCHEMAS = frozenset(
+    {b"mysql", b"information_schema", b"performance_schema", b"sys"})
+_BACKUP_SQL_MANAGED_SCHEMA = re.compile(rb"wpcg_[a-z0-9_]{1,64}")
+_BACKUP_SQL_TABLE_INTRODUCERS = frozenset({
+    b"from", b"join", b"straight_join", b"into", b"insert", b"update", b"replace", b"table",
+    b"tables", b"references", b"truncate", b"to", b"view", b"trigger", b"delete",
+    b"procedure", b"function", b"event", b"index",
+})
+_BACKUP_SQL_TABLE_MODIFIERS = frozenset({
+    b"if", b"not", b"exists", b"ignore", b"low_priority", b"high_priority", b"delayed", b"quick",
+    b"temporary",
+})
+_BACKUP_SQL_TABLE_LIST_CLAUSES = frozenset({
+    b"from", b"join", b"straight_join", b"into", b"update", b"table", b"tables",
+    b"references", b"truncate", b"delete",
+})
+_BACKUP_SQL_CLAUSE_WORDS = frozenset({
+    b"select", b"from", b"where", b"group", b"having", b"order", b"limit", b"offset",
+    b"set", b"values", b"value", b"on", b"using", b"union", b"into", b"update", b"delete",
+    b"insert", b"replace", b"create", b"alter", b"drop", b"lock", b"unlock", b"truncate",
+    b"table", b"tables", b"join", b"straight_join", b"references", b"returning",
+    b"begin", b"end", b"declare", b"if", b"then", b"else", b"elseif", b"while", b"do",
+    b"case", b"when", b"by",
+})
+_BACKUP_SQL_CREATE_TABLE = re.compile(
+    rb"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(`[^`]*`|[A-Za-z0-9_$]+)")
+_BACKUP_SQL_CARRY_BYTES = 4096
+_BACKUP_SQL_FORBIDDEN = re.compile(
+    rb"(?is)(?:^|;)\s*(?:CREATE\s+DATABASE\b|DROP\s+DATABASE\b|USE\b|"
+    rb"SET\s+(?:@@(?:GLOBAL|PERSIST(?:_ONLY)?|LOCAL|SESSION)\b|"
+    rb"GLOBAL\b|PERSIST(?:_ONLY)?\b|LOCAL\b|SESSION\b)|"
+    rb"SET\s+(?:(?:@@(?:SESSION\.|LOCAL\.)?)|SESSION\s+|LOCAL\s+)?"
+    rb"(?:SQL_LOG_BIN|GTID_PURGED)\b)"
+)
+_BACKUP_SQL_UNSUPPORTED_MODE = re.compile(
+    rb"(?is)\bSQL_MODE\b(?:(?!;).){0,4096}\b(?:ANSI_QUOTES|NO_BACKSLASH_ESCAPES|"
+    rb"ANSI|DB2|MAXDB|MSSQL|ORACLE|POSTGRESQL)\b"
+)
+_BACKUP_SQL_MODE_ASSIGNMENT = re.compile(
+    rb"(?is)(?<![A-Za-z0-9_$@])SQL_MODE\s*=\s*(?:'([^']*(?:''[^']*)*)'|\"([^\"]*(?:\"\"[^\"]*)*)\"|"
+    rb"(@[A-Za-z0-9_$]+)|([^,;]+))"
+)
+_BACKUP_SQL_MODE_SAVE = re.compile(
+    rb"(?is)(@[A-Za-z0-9_$]+)\s*=\s*@@(?:SESSION\.)?SQL_MODE\b"
+)
+_BACKUP_SQL_MODE_RESTORE = re.compile(
+    rb"(?is)(?:^|;)\s*SET\s+(?:@@(?:SESSION\.)?)?SQL_MODE\s*=\s*(@[A-Za-z0-9_$]+)\b"
+)
+_BACKUP_SQL_MAX_LINE_BYTES = 64 * 1024 * 1024
+
+
+class _BackupSQLMasker:
+    """Strip string literals and comments, keeping executable backticked names.
+
+    ``mysqldump`` wraps executable DDL/DML bodies in ``/*!NNNNN ... */`` version
+    comments, so those markers are dropped while their inner text keeps being
+    scanned as SQL. Masking state persists across lines: stored trigger and
+    routine bodies may contain literal newlines inside string literals.
+    """
+
+    __slots__ = ("_quote", "_escaped", "_comment")
+
+    def __init__(self) -> None:
+        self._quote = b""
+        self._escaped = False
+        self._comment = False
+
+    def feed(self, line: bytes) -> bytes:
+        out = bytearray()
+        index, length = 0, len(line)
+        while index < length:
+            byte = line[index]
+            if self._quote:
+                if self._escaped:
+                    self._escaped = False
+                    index += 1
+                    continue
+                if byte == 0x5C:  # backslash escape
+                    self._escaped = True
+                    index += 1
+                    continue
+                if byte == self._quote[0]:
+                    if index + 1 < length and line[index + 1] == byte:
+                        index += 2  # doubled quote
+                        continue
+                    self._quote = b""
+                    index += 1
+                    continue
+                index += 1
+                continue
+            if self._comment:
+                end = line.find(b"*/", index)
+                if end < 0:
+                    break
+                self._comment = False
+                index = end + 2
+                continue
+            if byte in (0x27, 0x22):  # ' or "
+                self._quote = bytes((byte,))
+                self._escaped = False
+                out.append(0x20)
+                index += 1
+                continue
+            if byte == 0x60:  # backticked identifier, dots included, kept verbatim
+                cursor = index + 1
+                out.append(byte)
+                while cursor < length:
+                    if line[cursor] == 0x60:
+                        if cursor + 1 < length and line[cursor + 1] == 0x60:
+                            out.extend(b"``")
+                            cursor += 2
+                            continue
+                        out.append(byte)
+                        cursor += 1
+                        break
+                    out.append(line[cursor])
+                    cursor += 1
+                index = cursor
+                continue
+            if (byte == 0x2D and index + 1 < length and line[index + 1] == 0x2D
+                    and (index + 2 >= length or line[index + 2] in b" \t\r\n")):
+                break  # "-- " comment
+            if byte == 0x23:  # "#" comment
+                break
+            if byte == 0x2F and index + 1 < length and line[index + 1] == 0x2A:  # /*
+                if index + 2 < length and line[index + 2] == 0x21:  # /*! version comment
+                    cursor = index + 3
+                    while cursor < length and 0x30 <= line[cursor] <= 0x39:
+                        cursor += 1
+                    out.append(0x20)
+                    index = cursor
+                    continue
+                self._comment = True
+                out.append(0x20)
+                index += 2
+                continue
+            if byte == 0x2A and index + 1 < length and line[index + 1] == 0x2F:  # stray */
+                out.append(0x20)
+                index += 2
+                continue
+            out.append(byte)
+            index += 1
+        return bytes(out)
+
+
+class _BackupSQLGuard:
+    """Refuse only genuinely schema-qualified references in a Phase B backup.
+
+    A single-database ``mysqldump`` legitimately contains numeric decimals
+    (``1.5``, ``1.2.3.4``), fractional timestamps and domain-like values inside
+    string literals, and ``NEW.``/``OLD.`` field references in trigger bodies.
+    Dotted identifier chains are therefore classified instead of blanket-refused:
+
+    * numeric, ``NEW``/``OLD`` and ``@``-variable chains are accepted;
+    * a chain of three or more parts is refused unless its first part is one of
+      those (``schema.table.column`` is cross-database);
+    * a backticked pair is refused in a table position (``FROM``, ``JOIN``,
+      ``INTO``, ``UPDATE``, ``TABLE``, ``REFERENCES``, ...), when it is a
+      system/managed schema name or the bound database, when its right part is
+      a table created by the same dump, or when it is called as a function;
+      elsewhere it is treated as ``alias.column``;
+    * an unquoted non-numeric pair is always refused.
+
+    Masking state and the previous line's tail persist, so multi-line trigger
+    and routine bodies and a dot continued on the next line are classified with
+    the correct context. ``mysqldump`` emits all ``CREATE TABLE`` statements
+    before views and routines, so the collected table-name set also catches a
+    two-part ``schema.table`` in a select list when the table belongs to the
+    dumped database. A two-part quoted pair whose right part is neither a table
+    nor otherwise identifiable remains indistinguishable from ``alias.column``
+    without a SQL parser; that residual ambiguity is accepted and documented,
+    not a whitelist of dots.
+    """
+
+    __slots__ = ("_masker", "_tail", "_raw_tail", "_clause", "_last", "_database", "_tables",
+                 "_sql_mode_saved_vars", "_sql_mode_safe", "_statement_verb", "_statement_index",
+                 "_statement_trigger_header", "_statement_create_table")
+
+    def __init__(self) -> None:
+        self._masker = _BackupSQLMasker()
+        self._tail = b""
+        self._raw_tail = b""
+        self._clause = b""
+        self._last = b""
+        self._database = DATABASE.lower().encode("ascii")
+        self._tables: set[bytes] = set()
+        self._sql_mode_saved_vars: set[bytes] = set()
+        self._sql_mode_safe = False
+        self._statement_verb = b""
+        self._statement_index = False
+        self._statement_trigger_header = False
+        self._statement_create_table = False
+
+    @staticmethod
+    def _parts(chain: bytes) -> list[bytes]:
+        return [part.strip() for part in re.split(rb"[ \t]*\.[ \t]*", chain)]
+
+    @staticmethod
+    def _identifier(token: bytes) -> tuple[bytes, bool]:
+        if len(token) >= 2 and token[:1] == b"`" and token[-1:] == b"`":
+            return token[1:-1], True
+        return token, False
+
+    def _unsafe(self, parts: list[bytes], *, table_position: bool, call: bool) -> bool:
+        name, quoted = self._identifier(parts[0])
+        lowered = name.lower()
+        right, _right_quoted = self._identifier(parts[1])
+        if not quoted and re.fullmatch(rb"[0-9]+", name) is not None:
+            return False
+        if not quoted and name.upper() in (b"NEW", b"OLD"):
+            return False
+        if quoted:
+            if (lowered in _BACKUP_SQL_SYSTEM_SCHEMAS or lowered == self._database
+                    or _BACKUP_SQL_MANAGED_SCHEMA.fullmatch(lowered) is not None):
+                return True
+        if len(parts) >= 3:
+            return True
+        if quoted:
+            return table_position or call or right.lower() in self._tables
+        return True
+
+    def _table_position(self, tokens: list[re.Match[bytes]], starts: list[int],
+                        previous_significant: list[int], position: int) -> bool:
+        token_index = bisect_left(starts, position) - 1
+        if token_index < 0:
+            return True
+        last = tokens[token_index].group(0)
+        if last[:1] == b"`":
+            return False
+        lowered = last.lower()
+        while lowered in _BACKUP_SQL_TABLE_MODIFIERS:
+            token_index -= 1
+            if token_index < 0:
+                return True
+            last = tokens[token_index].group(0)
+            if last[:1] == b"`":
+                return False
+            lowered = last.lower()
+        if lowered in _BACKUP_SQL_TABLE_INTRODUCERS:
+            if lowered == b"update" and token_index > 0 and tokens[token_index - 1].group(0).lower() == b"key":
+                return False  # ON DUPLICATE KEY UPDATE <column refs>
+            return True
+        if lowered == b"on":
+            # ON is a target-table introducer only in CREATE/DROP INDEX or
+            # the header of CREATE TRIGGER. JOIN predicates stay alias.column.
+            return self._statement_index or self._statement_trigger_header
+        if lowered == b"like":
+            return self._statement_create_table
+        if lowered in (b"(", b","):
+            previous_index = previous_significant[token_index]
+            previous = tokens[previous_index].group(0).lower() if previous_index >= 0 else b""
+            if previous in _BACKUP_SQL_TABLE_INTRODUCERS:
+                return True
+            return self._clause in _BACKUP_SQL_TABLE_LIST_CLAUSES
+        return False
+
+    def _advance(self, masked: bytes, start: int, end: int) -> None:
+        for token in _BACKUP_SQL_TOKEN.finditer(masked, start, end):
+            raw = token.group(0)
+            if raw == b";":
+                self._statement_verb = b""
+                self._statement_index = False
+                self._statement_trigger_header = False
+                self._statement_create_table = False
+                self._last = b";"
+                continue
+            if raw[:1] == b"`":
+                continue
+            lowered = raw.lower()
+            if lowered in (b"create", b"drop") and not self._statement_verb:
+                self._statement_verb = lowered
+            elif lowered == b"table" and self._statement_verb == b"create":
+                self._statement_create_table = True
+            elif lowered == b"index" and self._statement_verb in (b"create", b"drop"):
+                self._statement_index = True
+            elif lowered == b"trigger" and self._statement_verb == b"create":
+                self._statement_trigger_header = True
+            elif lowered == b"for" and self._statement_trigger_header:
+                self._statement_trigger_header = False
+            elif lowered in (b"as", b"select") and self._statement_create_table:
+                self._statement_create_table = False
+            elif raw == b"(" and self._statement_create_table:
+                self._statement_create_table = False
+            if lowered in _BACKUP_SQL_CLAUSE_WORDS:
+                self._clause = b"set" if lowered == b"update" and self._last == b"key" else lowered
+            self._last = lowered
+
+    def unsafe(self, line: bytes) -> bool:
+        raw_base = len(self._raw_tail)
+        raw_combined = self._raw_tail + line
+        if _BACKUP_SQL_UNSUPPORTED_MODE.search(raw_combined):
+            return True  # quote semantics differ; fail closed before the mode can desynchronize masking
+        masked = self._masker.feed(line)
+        forbidden_window = self._tail + b" " + masked if self._tail else masked
+        if _BACKUP_SQL_FORBIDDEN.search(forbidden_window):
+            return True
+        restore_match = _BACKUP_SQL_MODE_RESTORE.search(masked)
+        for saved in self._sql_mode_saved_vars:
+            clobber = re.compile(re.escape(saved) + rb"\s*(?::=|=)\s*(?!\s*@@(?:SESSION\.)?SQL_MODE\b)",
+                                 re.IGNORECASE)
+            into_user_var = re.compile(rb"(?i)\bINTO\b[^;]*" + re.escape(saved) + rb"\b")
+            current_sql = raw_combined[raw_base:]
+            if clobber.search(current_sql) or into_user_var.search(forbidden_window):
+                return True
+        for assignment in _BACKUP_SQL_MODE_ASSIGNMENT.finditer(raw_combined):
+            if assignment.end() <= raw_base:
+                continue
+            groups = assignment.groups()
+            if groups[0] is not None or groups[1] is not None:
+                continue  # direct quoted value; unsafe flags/aliases were checked above
+            self._sql_mode_safe = False
+            value = next((group for group in groups[2:] if group is not None), b"").strip()
+            if value.startswith(b"@"):
+                if value.lower() not in self._sql_mode_saved_vars or not restore_match:
+                    return True
+                self._sql_mode_safe = True
+            else:
+                return True
+        else:
+            # A direct quoted SQL_MODE value is safe unless the pre-scan above
+            # found an unsupported mode flag/alias.
+            if _BACKUP_SQL_MODE_ASSIGNMENT.search(raw_combined[raw_base:]):
+                assignment = _BACKUP_SQL_MODE_ASSIGNMENT.search(raw_combined[raw_base:])
+                if assignment and (assignment.group(1) is not None or assignment.group(2) is not None):
+                    self._sql_mode_safe = True
+        for save in _BACKUP_SQL_MODE_SAVE.finditer(raw_combined):
+            if save.end() > raw_base and self._sql_mode_safe:
+                self._sql_mode_saved_vars.add(save.group(1).lower())
+        if restore_match:
+            if restore_match.group(1).lower() not in self._sql_mode_saved_vars or not self._sql_mode_safe:
+                return True
+        self._raw_tail = raw_combined[-_BACKUP_SQL_CARRY_BYTES:]
+        if not masked.strip():
+            return False
+        for created in _BACKUP_SQL_CREATE_TABLE.finditer(masked):
+            name, _quoted = self._identifier(created.group(1))
+            self._tables.add(name.lower())
+        boundary = len(self._tail) + 1
+        combined = (self._tail + b" " + masked) if self._tail else masked
+        base = boundary if self._tail else 0
+        context_tokens = list(_BACKUP_SQL_TOKEN.finditer(combined))
+        context_starts = [token.start() for token in context_tokens]
+        previous_significant = []
+        last_significant = -1
+        for index, token in enumerate(context_tokens):
+            previous_significant.append(last_significant)
+            if token.group(0) not in (b"(", b")", b",", b";"):
+                last_significant = index
+        cursor = 0
+        unsafe = False
+        for chain in _BACKUP_SQL_CHAIN.finditer(combined):
+            start, end = chain.span()
+            if start > 0 and combined[start - 1:start] == b"@":
+                continue  # @@SESSION.x / @@GLOBAL.x / @user.var
+            if end <= base:
+                continue  # wholly inside the carried previous-line tail
+            if start < base:
+                cursor = max(cursor, end - base)
+            else:
+                self._advance(masked, cursor, start - base)
+                cursor = end - base
+            follows = combined[end:end + 8].lstrip(b" \t")
+            parts = self._parts(chain.group(0))
+            first, quoted = self._identifier(parts[0])
+            simple_value = (not quoted and
+                            (re.fullmatch(rb"[0-9]+", first) is not None
+                             or first.upper() in (b"NEW", b"OLD")))
+            if self._unsafe(parts,
+                            table_position=(False if simple_value else self._table_position(
+                                context_tokens, context_starts, previous_significant, start)),
+                            call=follows[:1] == b"("):
+                unsafe = True
+        self._advance(masked, cursor, len(masked))
+        self._tail = combined[-_BACKUP_SQL_CARRY_BYTES:].rstrip(b"\r\n")
+        return unsafe
+
+
 def _verify_backup_sql(path: Path, *, expected_uid: int | None = None,
                        expected_mode: int | None = None) -> tuple[str, int]:
     digest = hashlib.sha256()
     compressed_size = 0
-    forbidden = re.compile(
-        rb"(?i)^\s*(?:CREATE\s+DATABASE|DROP\s+DATABASE|USE\s+|SET\s+(?:@@GLOBAL|GLOBAL|PERSIST)|"
-        rb"SET\s+@@SESSION\.SQL_LOG_BIN|SET\s+@@SESSION\.GTID_PURGED|SET\s+@@GLOBAL\.GTID_PURGED)"
-    )
-    qualified_schema = re.compile(
-        rb"(?i)(?:`[a-z0-9_$]+`|[a-z0-9_$]+)\s*\.\s*(?:`[a-z0-9_$]+`|[a-z0-9_$]+)")
+    guard = _BackupSQLGuard()
     try:
         before = os.lstat(path)
         _require(stat.S_ISREG(before.st_mode) and not stat.S_ISLNK(before.st_mode)
@@ -700,12 +1082,12 @@ def _verify_backup_sql(path: Path, *, expected_uid: int | None = None,
                 raw.seek(0)
                 with gzip.GzipFile(fileobj=raw, mode="rb") as stream:
                     while True:
-                        line = stream.readline(1_048_577)
+                        line = stream.readline(_BACKUP_SQL_MAX_LINE_BYTES + 1)
                         if not line:
                             break
-                        _require(len(line) <= 1_048_576, "phase_b_backup_line_too_large")
-                        _require(not forbidden.search(line) and not qualified_schema.search(line),
-                                 "phase_b_backup_sql_unsafe")
+                        _require(len(line) <= _BACKUP_SQL_MAX_LINE_BYTES,
+                                 "phase_b_backup_line_too_large")
+                        _require(not guard.unsafe(line), "phase_b_backup_sql_unsafe")
         finally:
             os.close(fd)
     except TransactionRefused:
@@ -714,7 +1096,6 @@ def _verify_backup_sql(path: Path, *, expected_uid: int | None = None,
         raise TransactionRefused("phase_b_backup_integrity_failed") from None
     _require(compressed_size > 0, "phase_b_backup_empty")
     return digest.hexdigest(), compressed_size
-
 
 def _backup_failure_code(stderr_sample: bytes) -> str:
     """Map bounded, transient mysqldump stderr to a fixed public code."""
@@ -1368,6 +1749,18 @@ class DatabaseReleaseTransaction:
                  and 0 <= value["migration_cursor"] <= len(self.identity.migrations),
                  "transaction_state_invalid")
         _require(isinstance(value.get("evidence"), dict), "transaction_evidence_invalid")
+        rehearsal_definer = value["evidence"].get("PHASE2B_REHEARSAL_DEFINER")
+        if rehearsal_definer is not None:
+            expected_database = f"{DATABASE}_rehearsal_{self.transaction_id}"
+            _require(isinstance(rehearsal_definer, dict) and set(rehearsal_definer) == {
+                "transaction_id", "application_sha", "target_uuid_sha256", "database", "definer",
+            } and rehearsal_definer.get("transaction_id") == self.transaction_id
+                     and rehearsal_definer.get("application_sha") == self.identity.application_sha
+                     and rehearsal_definer.get("target_uuid_sha256") == self.identity.mysql_uuid_sha256
+                     and rehearsal_definer.get("database") == expected_database
+                     and isinstance(rehearsal_definer.get("definer"), str)
+                     and _phase2b_expected_definer(rehearsal_definer.get("definer")),
+                     "phase2b_rehearsal_definer_journal_invalid")
         if value["state"] == "DBA_HANDOFF_REQUIRED":
             cursor = value["migration_cursor"]
             handoff = value["evidence"].get("DBA_HANDOFF_REQUIRED")
@@ -1519,6 +1912,24 @@ class DatabaseReleaseTransaction:
         updated = dict(state)
         updated["state"] = target
         updated["evidence"] = {**state["evidence"], target: dict(evidence)}
+        self._persist(updated)
+
+    def record_phase2b_rehearsal_definer(self, marker: Mapping[str, object]) -> None:
+        """Durably mark an isolated temporary definer account before creating it."""
+        state = self._ensure_open()
+        _require("PHASE2B_REHEARSAL_DEFINER" not in state["evidence"],
+                 "phase2b_rehearsal_definer_marker_exists")
+        updated = json.loads(json.dumps(state))
+        updated["evidence"]["PHASE2B_REHEARSAL_DEFINER"] = dict(marker)
+        self._persist(updated)
+
+    def clear_phase2b_rehearsal_definer(self) -> None:
+        """Clear the marker only after the isolated account is removed."""
+        state = self._ensure_open()
+        if "PHASE2B_REHEARSAL_DEFINER" not in state["evidence"]:
+            return
+        updated = json.loads(json.dumps(state))
+        updated["evidence"].pop("PHASE2B_REHEARSAL_DEFINER")
         self._persist(updated)
 
     def mark_recovery_required(self, reason_code: str) -> None:

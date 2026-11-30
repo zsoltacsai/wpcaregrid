@@ -3,6 +3,7 @@
 import hashlib, importlib.util, json, re, subprocess, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
+SOURCE_BASE='63aa676d6281f957c4f8ae592aa89c685a2893e5'
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,ROOT/path); mod=importlib.util.module_from_spec(spec); import sys;sys.modules[name]=mod;spec.loader.exec_module(mod);return mod
 C=load('contract2114','scripts/deployment_environment_contract_2_1_14.py')
@@ -27,7 +28,7 @@ class ConfinementContract(unittest.TestCase):
   self.assertEqual(list(binding['rules']['transient_classes']),list(C.TRANSIENT_CLASSES))
  def test_manifest_identity_and_inert_defaults(self):
   m=json.loads((ROOT/'deploy/release-manifests/production-deployment-helper-2.1.14.json').read_text())
-  self.assertEqual((m['helper_version'],m['supersedes_helper_version']),('2.1.14','2.1.13'))
+  self.assertEqual((m['helper_version'],m['supersedes_helper_version']),('2.1.14','2.1.12'))
   self.assertEqual(m['php_fpm_confinement_pin']['package_version'],'1.0.24')
   self.assertEqual(m['php_fpm_confinement_pin']['package_tree'],C.confinement_pin().package_tree)
   self.assertEqual(m['php_fpm_confinement_pin']['services'],list(C.REQUIRED_ROLES))
@@ -128,7 +129,7 @@ class ConfinementContract(unittest.TestCase):
   self.assertIn('php8.5-fpm.service',C.INVENTORY_SERVICE_UNITS)
   self.assertIn('service_members',src)
  def test_published_predecessors_match_base_branch(self):
-  changed=subprocess.run(['git','diff','--name-only','origin/claude/ecstatic-wozniak-oemyuf','HEAD','--','deploy/php-fpm-confinement/1.0.7','scripts/deployment_backend_v2_1_6.py','scripts/deployment_environment_contract_2_1_6.py','scripts/install_production_helper_2_1_6.py','scripts/production_deploy_controller_2_1_6.py','scripts/wpcaregrid-deploy-production-priv-2_1_6.py','deploy/release-manifests/production-deployment-helper-2.1.6.json','deploy/php-fpm-confinement/1.0.12','scripts/wpcaregrid-deploy-production-priv-2_1_11.py','scripts/deployment_backend_v2_1_11.py','scripts/deployment_environment_contract_2_1_11.py','scripts/production_deploy_controller_2_1_11.py','scripts/install_production_helper_2_1_11.py','deploy/release-manifests/production-deployment-helper-2.1.11.json','docs/PRODUCTION_HELPER_INSTALL_2_1_11.md','scripts/wpcaregrid-deploy-production-priv-2_1_12.py','scripts/deployment_backend_v2_1_12.py','scripts/deployment_environment_contract_2_1_12.py','scripts/production_deploy_controller_2_1_12.py','scripts/install_production_helper_2_1_12.py','scripts/deployment_transaction_v2.py','deploy/release-manifests/production-deployment-helper-2.1.12.json','docs/PRODUCTION_HELPER_INSTALL_2_1_12.md'],cwd=ROOT,text=True,capture_output=True,check=True).stdout
+  changed=subprocess.run(['git','diff','--name-only',SOURCE_BASE,'HEAD','--','deploy/php-fpm-confinement/1.0.7','scripts/deployment_backend_v2_1_6.py','scripts/deployment_environment_contract_2_1_6.py','scripts/install_production_helper_2_1_6.py','scripts/production_deploy_controller_2_1_6.py','scripts/wpcaregrid-deploy-production-priv-2_1_6.py','deploy/release-manifests/production-deployment-helper-2.1.6.json','deploy/php-fpm-confinement/1.0.12','scripts/wpcaregrid-deploy-production-priv-2_1_11.py','scripts/deployment_backend_v2_1_11.py','scripts/deployment_environment_contract_2_1_11.py','scripts/production_deploy_controller_2_1_11.py','scripts/install_production_helper_2_1_11.py','deploy/release-manifests/production-deployment-helper-2.1.11.json','docs/PRODUCTION_HELPER_INSTALL_2_1_11.md','scripts/wpcaregrid-deploy-production-priv-2_1_12.py','scripts/deployment_backend_v2_1_12.py','scripts/deployment_environment_contract_2_1_12.py','scripts/production_deploy_controller_2_1_12.py','scripts/install_production_helper_2_1_12.py','scripts/deployment_transaction_v2.py','deploy/release-manifests/production-deployment-helper-2.1.12.json','docs/PRODUCTION_HELPER_INSTALL_2_1_12.md'],cwd=ROOT,text=True,capture_output=True,check=True).stdout
   self.assertEqual(changed,'')
  def test_helper_sources_and_manifest_hashes(self):
   m=json.loads((ROOT/'deploy/release-manifests/production-deployment-helper-2.1.14.json').read_text())
