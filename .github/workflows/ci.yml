@@ -119,6 +119,7 @@ jobs:
           python3 -B scripts/tests/php-fpm-confinement-permission-normalize-1-0-23-test.py
           python3 -B scripts/tests/production-activation-installer-1-0-0-test.py
           python3 -B scripts/tests/production-activation-installer-1-0-1-test.py
+          python3 -B scripts/tests/production-activation-installer-1-0-2-test.py
   quality:
     name: Quality (lint, style, dependencies, build, secrets)
     runs-on: ubuntu-24.04

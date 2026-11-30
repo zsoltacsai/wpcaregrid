@@ -1,4 +1,40 @@
-# Production activation fallback — installer 1.0.0 and 1.0.1
+# Production activation fallback — installer 1.0.0, 1.0.1 and 1.0.2
+
+## Versioned successor 1.0.2
+
+Installer `1.0.2` is the reviewed successor to `1.0.1`. It keeps the same 1.0.24 package
+pins, host fingerprint, ack payload and activation-only receipt shape, and narrows the
+report contract:
+
+* the only supported aggregate causes are the exact pinned-verifier causes
+  `audit-coverage`, `lexical-symlink-binding` and `prior-package-version`;
+* the report must be a `HOLD` whose top-level cause matches at least one `HOLD` profile,
+  and every `HOLD` profile cause must be one of those three; relaxed/waiver/unknown/PASS
+  shapes are refused rather than reinterpreted;
+* a multi-profile preserved 1.0.23 report may contain legacy `PASS`/`none` items. The
+  installer accepts them only after the 1.0.24 verifier re-evaluates that predecessor
+  evidence as lower-assurance `prior-package-version` (alone or with `audit-coverage` /
+  `lexical-symlink-binding`). The legacy status is never copied into the receipt and never
+  treated as a strict PASS;
+* the declared 1.0.23 matrix digest in `PINS.json` is validated against the 1.0.24
+  matrix's `prior_evidence` declaration and against the evidence documents. It is
+  explicitly a matrix-declared, informational pin because the installer does not read or
+  import the 1.0.23 package;
+* there is no 1.0.24 Gate 2 runner, so a "preserved 1.0.24 report" cannot exist. Only the
+  preserved 1.0.23 report (or an equivalent runner report with the exact 1.0.24 aggregate
+  tokens) is supported;
+* the lexical-symlink classification assumes the live layout matched the pinned matrix
+  `layout.symlinks` declaration at run time; the verifier and installer do not call
+  `readlink` on the live host.
+
+The immutable 1.0.1 artifact README still contains the earlier phrase "preserved 1.0.24 post
+run". That wording is superseded by this contract; 1.0.1 is intentionally not edited. Use
+installer 1.0.2 for the corrected report contract.
+
+The only success outcome remains `DEPLOY_ACTIVATED`; the receipt keeps
+`activation_only: true`, `not_gate2_pass: true` and `gate2.gate_result: HOLD`. Details:
+[Gate 2 lexical symlink 1.0.24](PHP_FPM_CONFINEMENT_LEXICAL_SYMLINK_1_0_24.md) and
+`deploy/php-fpm-confinement/production-activation/1.0.2/README.md`.
 
 ## Versioned successor 1.0.1
 

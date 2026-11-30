@@ -1,5 +1,17 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-11-30 (Activation fallback installer 1.0.2 — reviewed report contract — source only)
+
+- **Base:** `6ebf3b2` (merge of PR #488, tree identical to PR head `9562483`). Installers 1.0.0/1.0.1, packages 1.0.23/1.0.24, runners, permission stages and evidence are byte-unchanged. No host/VPS/B16/SSH/evidence/DB/production access and no probe, acceptance, verifier, cleanup or install ran against real evidence.
+- **Artifact:** `deploy/php-fpm-confinement/production-activation/1.0.2/` (`activate-production.py`, `PINS.json`, `README.md`, `SHA256SUMS`), side-by-side with 1.0.0/1.0.1. It pins the same 1.0.24 package/host bytes and adds only the report/evidence contract fix.
+- **Report/evidence cause fix:** the supported aggregate causes are exactly the pinned-verifier causes `audit-coverage`, `lexical-symlink-binding` and `prior-package-version`. The report must be `HOLD` with a top-level cause matching at least one `HOLD` profile; every `HOLD` cause must be one of the three. Relaxed/waiver/unknown-cause/PASS-shaped items are refused, not reinterpreted.
+- **Preserved 1.0.23 multi-profile reports:** legacy `PASS`/`none` items are re-evaluated only as lower-assurance `prior-package-version` (alone or with `audit-coverage`/`lexical-symlink-binding`). The installer never copies the legacy `PASS` into the receipt and refuses any prior evidence classified as strict. Every lower-assurance profile still requires its exact evidence-bound ack.
+- **Prior pin:** `PINS.json` repeats the matrix-declared `1.0.23` matrix digest; the installer validates bundle-matrix agreement and the evidence digest. It is explicitly informational (the installer does not read/import the 1.0.23 package).
+- **Docs:** the 1.0.24 doc now states that the matrix differs by `version` **and** `prior_evidence` (not "only version"), documents the pinned-layout/live-symlink assumption, and records that no 1.0.24 runner exists, so a "preserved 1.0.24 report" cannot exist. `docs/PRODUCTION_ACTIVATION_FALLBACK.md` documents 1.0.2 and marks the immutable 1.0.1 README wording as superseded.
+- **Preserved:** every fail-closed hard-failure check (hard verifier failures, capture loss/malformed/empty/foreign-boot, unexplained denials, required-deny `errno=0`, waiver/relaxed suppression) and the activation-only/never-Gate-2-PASS labels.
+- **Validation:** new installer 1.0.2 suite 19 passed; installer 1.0.1 7 passed; installer 1.0.0 75 passed; 1.0.24 verifier 23 passed; 1.0.23 verifier 16 passed; 1.0.22 verifier 17 passed; 1.0.23 runner/bridge integrity 23 passed; permission-normalize 1.0.23 10 passed. Package and bundle `SHA256SUMS` verify. These are offline tests; they do not prove live kernel enforcement, journal retention, the live host fingerprint, the live symlink layout, or a successful live activation.
+- **Limit / next:** activation fallback 1.0.2 is source-only, committed locally only. No push, PR, issue comment, deploy or live run was performed. A live activation still needs the separately authorized host window and the preserved evidence/report.
+
 ## Update — 2026-11-30 (Gate 2 1.0.24 lexical symlink + lower-assurance audit coverage — source only)
 
 - **Base:** `0b3a8e2` (`t3/gate2-staging-waiver`). The 1.0.18–1.0.23 packages, runners, permission stages, evidence and the existing Nginx waiver remain byte-unchanged; installer 1.0.0 is also unchanged. No host/VPS/B16/SSH/production/staging/route/evidence access and no probe, acceptance, verifier, cleanup or install ran against real evidence.
