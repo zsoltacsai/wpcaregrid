@@ -9,6 +9,18 @@ provision, initialize and start the two isolated MySQL 8.4 instances
 Companion documents: `docs/PRODUCTION_G1_MYSQL_PROVISIONING.md` (package contract,
 why `zz-`), `scripts/production-g1-ops/` (the tools below, pinned by SHA-256).
 
+## Current host status — GO-5.4b is the next G1 artifact gate
+
+As recorded on 2026-11-30, GO-5.1 through GO-5.3 provisioning and initialization
+and GO-5.4a profile update have already been performed on this host. Do not repeat
+them. The prior single production start stopped in postcheck and was not retried.
+GO-5.4b updates only the helper/manifest matcher; it does not start MySQL. The
+initial-provisioning state labels such as `328hp`, `328h2p`, and `328ap` below are historical
+and are not valid after GO-5.4b. Follow the dedicated GO-5.4b procedure below,
+then obtain a separate Owner GO before any new MySQL start. The application
+release SHA, application database setup, migrations and public traffic remain
+separate gates.
+
 ## Rules that apply to every gate
 
 * Each gate is a separate Owner approval. A gate ends with exactly one result line
@@ -37,7 +49,7 @@ directory in place for read-only investigation; reruns get a new path.
 ```bash
 ( set -euo pipefail; umask 077
   OPS_SHA=0951d9e829364296796a1d4acd303feef698cbc7
-  SUMS_SHA256=df03747b8bc75567b74573fd5aa965e3df653f8561bb10a5a825470303e74c03
+  SUMS_SHA256=70f92e3a2aba84ca13f5d6c81f732be605c50a09531308878991f7b671c48a9e
   [[ $OPS_SHA =~ ^[0-9a-f]{40}$ && $SUMS_SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: pins malformed"; exit 1; }
   RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d '[:space:]')"
   [[ $RUN_ID =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$ ]] || { echo "STOP: run id malformed"; exit 1; }
@@ -443,7 +455,9 @@ Before execution, require and record all of the following:
 
 1. The GO-0 toolkit source is the exact reviewed PR #377 merge commit
    `0951d9e829364296796a1d4acd303feef698cbc7` in protected primary, and GO-0
-   installed the toolkit fetched from that commit. This runbook may be a later
+   installed the toolkit fetched from that commit. The GO-5.4a payload itself
+   was reviewed at `92a8f55ee7c37276fa8914859ca9abbaec6f2370`; this is distinct
+   from the immutable GO-0 toolkit commit. This runbook may be a later
    docs-only primary commit; verify that its pin still names the reviewed toolkit source.
 2. The exact-head required CI, AppArmor parser validation, independent Integration QA,
    and AppSec reviews are PASS.
@@ -456,27 +470,17 @@ Before execution, require and record all of the following:
    A unit state of `failed` is not `inactive`: STOP. Do not run `reset-failed`,
    start, reload, or retry as part of this gate.
 4. No transaction, lock, unknown journal, or unrecognized temporary file is present.
-   A verified recoverable backup or provider snapshot must exist for the applicable host
-   data and files; record its location/metadata and integrity plus restore evidence without
-   reading secret payloads. Missing or unverified recovery evidence is HOLD.
-   **Narrow Owner exception (GO-5.4a preparation scope, 2026-11-17):** the Owner has
-   waived the restore-test requirement for this GO-5.4a preparation only, recorded in
-   [RACKFOREST_BACKUP_VERIFICATION_CHECKLIST.md](RACKFOREST_BACKUP_VERIFICATION_CHECKLIST.md)
-   (existence OWNER-CONFIRMED, restore tested NO, requirement OWNER-WAIVED, residual
-   risks documented, contents and recoverability NOT INDEPENDENTLY VERIFIED). That
-   waiver records an accepted risk; it does not verify recoverability and does not
-   produce `BACKUP_VERIFIED=PASS`. Every other use of this runbook — including any
-   GO-5.4 MySQL start, initialization or restore activity — still requires the
-   verified recoverable backup above, and this exception does not transfer to any
-   other gate.
+   GO-5.4a changes only pinned helper/profile artifacts; the initial-database
+   backup-receipt acceptance below is scoped to GO-5.3 initialization, not this
+   artifact-only transaction.
 5. The fetch package and the updater validate their exact hashes, package ownership/modes,
    regenerated profile hashes, and parser compile before the updater writes anything.
 
 Run from the approved root console only, after the separate GO:
 
 ```bash
-bash "$OPS/go54a-fetch-package.sh" 0951d9e829364296796a1d4acd303feef698cbc7
-python3 -I -B "$OPS/go54a-upgrade-apparmor.py" /root/wpcg-go54a-0951d9e
+bash "$OPS/go54a-fetch-package.sh" 92a8f55ee7c37276fa8914859ca9abbaec6f2370
+python3 -I -B "$OPS/go54a-upgrade-apparmor.py" /root/wpcg-go54a-92a8f55
 ```
 
 The first command must report `G1_GO54A_DOWNLOAD=PASS`; the second must report
@@ -486,12 +490,69 @@ gate. Do not retry in the same invocation. On a transaction failure, accept only
 tool's verified `ROLLED_BACK=yes`; `ROLLED_BACK=NO` means STOP for manual recovery.
 A recognized interrupted journal is recovered and then the invocation stops for
 manual review; do not chain recovery into a new update.
-If the updater reports `G1_GO54A_APPARMOR=PASS;NOTE=already_upgraded`, it did not perform a fresh transaction. Treat that as an unchanged-state report only: verify all five NEW hashes and every post-PASS invariant independently before recording the gate result. If the fetch leaves `/root/wpcg-go54a-0951d9e.incoming-UNVERIFIED`, preserve it and STOP; do not delete it or retry until a read-only inspection and a separate exact-scope Owner decision address that path.
+If the updater reports `G1_GO54A_APPARMOR=PASS;NOTE=already_upgraded`, it did not perform a fresh transaction. Treat that as an unchanged-state report only: verify all five NEW hashes and every post-PASS invariant independently before recording the gate result. If the fetch leaves `/root/wpcg-go54a-92a8f55.incoming-UNVERIFIED`, preserve it and STOP; do not delete it or retry until a read-only inspection and a separate exact-scope Owner decision address that path. This GO-5.4a transaction has already completed on the inspected host; do not rerun it as part of GO-5.4b.
 
 After PASS, independently record all five NEW hashes, exact modes/owners, both profile
 enforce states, unchanged `mysql.service` MainPID and vendor profile, and unchanged
 datadir/log fingerprints. GO-5.4 (one controlled start attempt) remains a separate
 gate with its own authorization and evidence.
+
+## GO-5.4b — exact AppArmor-label matcher helper update
+
+The GO-5.4a diagnostics remain pinned to their reviewed historical toolkit
+snapshot. After GO-5.4b, do not use `go54a-readiness.py` as a current companion-manifest
+check; use the exact GO-5.4b transaction, direct installed-file hash/owner/mode
+verification, both helper preflights, and the separately pinned read-only runtime
+acceptance described above. For any GO-5.4b STOP, preserve the transaction
+journal and incoming package and investigate read-only; do not retry or start MySQL.
+
+Acquire both GO-5.4b scripts from the exact reviewed 40-hex source commit using the
+HTTPS and SHA-256 procedure in [`GO54B-HELPER-LABEL-UPGRADE.md`](../scripts/production-g1-ops/GO54B-HELPER-LABEL-UPGRADE.md).
+Use source commit `ca2536b2574eca6fb0260b819e074b383b003304`, which contains the
+reviewed GO-5.4b payload and scripts. The expected script digests are fetcher `e985efac2dba6a4f543e19d32a520512216a1ff0a6eab53943d9eb6ef4918df4`
+and updater `ad563cd9dab7fdde6ade4966087c20ca71d855f9694c03d8bafd5c9109304366`.
+Run the fetcher only after the staged scripts both verify, then run the updater on
+its root-owned package. If it finds a valid interrupted journal, the updater
+recovers the known transaction to the prior pair and then performs a fresh update
+in the same invocation; a plain `PASS` means the new pair and all invariants were
+verified after that update. A fully committed journal with the new pair returns
+`PASS;NOTE=already_upgraded` after re-verification. Require
+`G1_GO54B_LABEL_HELPER_UPGRADE=PASS` and independently verify the new helper/manifest hashes and unchanged data, logs, units, profiles and
+vendor MySQL identity before a separate start/acceptance gate.
+
+Verify the installed helper and manifest directly, then run static verification
+and both instance preflights. Do not use the historical `328h` state for this
+provisioned post-GO-5.4a state:
+
+```bash
+printf '%s  %s\n' \
+  08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb /usr/local/libexec/wpcaregrid-g1-mysql.py \
+  80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de /usr/local/libexec/production_g1_mysql_manifest.json \
+  | sha256sum -c --strict -
+[ "$(stat -c '%u:%g:%a' /usr/local/libexec/wpcaregrid-g1-mysql.py)" = '0:0:755' ]
+[ "$(stat -c '%u:%g:%a' /usr/local/libexec/production_g1_mysql_manifest.json)" = '0:0:644' ]
+python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py verify-install
+python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpcaregrid-production
+python3 -I -B /usr/local/libexec/wpcaregrid-g1-mysql.py preflight --instance wpcaregrid-production-restore
+```
+
+The immutable GO-0 toolkit contains the older direct-label-only acceptance
+script. Acquire the reviewed stacked-label-aware copy from source commit
+`ca2536b2574eca6fb0260b819e074b383b003304` and verify its pin before later use:
+
+```bash
+M=ca2536b2574eca6fb0260b819e074b383b003304
+B="https://raw.githubusercontent.com/zsoltacsai/wpcaregrid/$M/scripts/production-g1-ops"
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --tlsv1.2 --max-time 60 -o /root/go5-runtime-acceptance-go54b.py \
+  "$B/go5-runtime-acceptance.py"
+echo '6f585292a68ced7a860e05d8e39432be7b5f3deae8deda3d4c157c4c814752a0  /root/go5-runtime-acceptance-go54b.py' \
+  | sha256sum -c --strict -
+chmod 0700 /root/go5-runtime-acceptance-go54b.py
+```
+
+Run that read-only acceptance only after the separately authorized GO-5 start
+sequence, using the original GO-1 `mysql.service` MainPID.
 
 ## GO-5 — runtime preparation (each step is its own Owner gate)
 
@@ -506,11 +567,27 @@ directories/files created by it.
 | 5.2 | `python3 -I /usr/local/libexec/wpcaregrid-g1-mysql.py verify-install` and `preflight --instance <each>` | first run of `mysqld --validate-config` and `--verbose --help` (they need the tmpdirs); first attempt stopped with `managed_file_type_invalid` (symlinked `/etc/mysql/my.cnf`) -> GO-5.2 hotfix above, then repeat; GO-5.2c probe before 5.3 |
 | 5.3 | `… initialize --instance wpcaregrid-production`, then `… wpcaregrid-production-restore` | one-time, never retried, never cleaned automatically |
 | 5.4 | `… start --instance <each>` then `… verify-running --instance <each>` | one `systemctl start` per instance, no retry; failed postcheck stops only that instance and keeps datadir/log |
-| 5.5 | `python3 -I -B "$OPS/go5-runtime-acceptance.py" --mysql-main-pid <GO-1 MainPID>` | read-only: AppArmor `enforce` label, instance group in the process arguments, loopback-only 3308/3309, no 33060, `mysql.service` PID unchanged, three distinct processes |
+| 5.5 | `python3 -I -B /root/go5-runtime-acceptance-go54b.py --mysql-main-pid <GO-1 MainPID>` | read-only: run only after acquiring the updated script and verifying its pinned SHA-256 above; checks exact direct/stacked AppArmor `enforce` labels, instance group in process arguments, loopback-only 3308/3309, no 33060, `mysql.service` PID unchanged, three distinct processes |
 
 Every `G1_MYSQL=STOP` or non-zero result stops the sequence. No gate starts the next
 automatically; no gate enables a unit at boot; application schemas, DB users, Laravel
 deployment and routing are out of scope.
+
+**GO-5.3 initial empty-database bootstrap — Owner decision
+`DEC-2026-11-30-BOOTSTRAP-001`:** for this initial cycle only, when each target is a
+newly provisioned, confirmed-empty dedicated G1 instance, the pre-existing backup /
+restore-receipt prerequisite is `PASS BY OWNER ACCEPTANCE`; no pre-existing backup
+is expected. This is a policy acceptance, not backup evidence or proof that the
+7-day RPO / 8-hour RTO is met. “Confirmed-empty” means the pinned one-time
+initializer created the instance for this release cycle and no dump, application
+schema, application account, or customer data has been imported; standard MySQL
+system schemas are expected. If an instance is already running, verify schema names
+only through its pinned local socket. Do not inspect or mutate the unidentified
+`wpcaregrid` schema on `mysql.service` / port 3306. This acceptance does not apply to
+data-bearing targets or waive exact application SHA, migration/DEFINER, runtime,
+QA, release approval, or the weekly backup plus isolated-restore gate before
+customer data or public traffic. For data-bearing operations, require a verified
+recoverable backup and isolated restore evidence before migration.
 
 ## STOP conditions (global)
 

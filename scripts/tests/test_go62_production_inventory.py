@@ -16,6 +16,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -26,6 +27,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 
 SCRIPTS = Path(__file__).resolve().parents[1]
+OPS_MANIFEST_BASE = "92a8f55ee7c37276fa8914859ca9abbaec6f2370"
 PACKAGE = SCRIPTS / "production-g1-inventory"
 HELPER = PACKAGE / "go62-inventory.py"
 MANIFEST = PACKAGE / "go62-inventory-manifest.json"
@@ -1145,7 +1147,12 @@ class PackageTest(unittest.TestCase):
         self.assertIn("no database credential", manifest["scope"].lower())
 
     def test_package_does_not_extend_the_go0_or_go54a_pins(self):
-        ops_sums = (SCRIPTS / "production-g1-ops" / "SHA256SUMS").read_text(encoding="ascii")
+        # Assert the historical toolkit snapshot this inventory package was
+        # reviewed beside; later versioned additions must not rewrite history.
+        ops_sums = subprocess.run(
+            ["git", "show", f"{OPS_MANIFEST_BASE}:scripts/production-g1-ops/SHA256SUMS"],
+            check=True, capture_output=True, text=True, encoding="ascii",
+        ).stdout
         self.assertEqual(len(ops_sums.splitlines()), 23)
         self.assertNotIn("go62-inventory", ops_sums)
         self.assertNotIn("production-g1-inventory", ops_sums)

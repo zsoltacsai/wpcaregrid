@@ -78,6 +78,36 @@ def real_help(instance, **overrides):
 
 
 class ProductionG1MySQLContractTests(unittest.TestCase):
+    def test_process_apparmor_label_accepts_only_exact_direct_or_unconfined_stack(self):
+        for instance in CONTRACT.INSTANCES.values():
+            accepted = (
+                f"{instance.apparmor_profile} (enforce)",
+                f"unconfined//&{instance.apparmor_profile} (enforce)",
+            )
+            rejected = (
+                f"unconfined//{instance.apparmor_profile} (enforce)",
+                f"unconfined//&{instance.apparmor_profile}-probe (enforce)",
+                f"other//&{instance.apparmor_profile} (enforce)",
+                f"{instance.apparmor_profile} (complain)",
+                f"unconfined//&{instance.apparmor_profile} (complain)",
+                f"unconfined//&{instance.apparmor_profile} (enforce) extra",
+                f"unconfined//&{instance.apparmor_profile}//&extra (enforce)",
+                "unconfined",
+            )
+            for label in accepted:
+                with self.subTest(instance=instance.name, label=label):
+                    HELPER.validate_process_apparmor_label(instance, label)
+            with self.subTest(instance=instance.name, label="NUL-terminated procattr"):
+                HELPER.validate_process_apparmor_label(instance, accepted[1] + "\0")
+            for label in rejected:
+                with self.subTest(instance=instance.name, label=label), self.assertRaises(HELPER.Refused):
+                    HELPER.validate_process_apparmor_label(instance, label)
+
+    def test_running_verification_calls_the_exact_process_label_matcher(self):
+        source = (ROOT / "production-g1-mysql.py").read_text(encoding="utf-8")
+        verify = source.split("def verify_running", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("validate_process_apparmor_label(instance, apparmor)", verify)
+
     def test_initializer_proof_metadata_policy_rejects_foreign_groups_broad_modes_and_symlinks(self):
         uid, gid = 1000, 1000
         def entry(kind, mode, *, owner=uid, group=gid):
@@ -1042,14 +1072,14 @@ class ProductionG1MySQLContractTests(unittest.TestCase):
                 self.assertFalse(payload.startswith(b"_"))
 
         expected = {
-            "production-g1-mysql.py": "9ff1b969fa2371d3967c15ff9f6fcf4553ecf5fcda2b039b46e924d885bbf274",
+            "production-g1-mysql.py": "08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb",
             "production_g1_mysql_contract.py": "c81af789c99876cd9cf60ed26681eb8501c6bfe7cacfd46b120f748e43d8b4d8",
-            "production-g1-mysql-manifest.json": "25d8446724740a0f8390b13d6e380b5d75425221a87b6438e25f588ecdf71b35",
+            "production-g1-mysql-manifest.json": "80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de",
         }
         sums_path = ROOT / "SHA256SUMS"
         sums_bytes = sums_path.read_bytes()
         self.assertEqual(hashlib.sha256(sums_bytes).hexdigest(),
-                         "c507e07575f845307c9c354ed830d34ce20c13f471644d9e4357fd070ee24bfd")
+                         "407d6e26f84472a00c0f4f1a2e11cc5eedae95362c99289cb7674ab9e92947d4")
         self.assertTrue(sums_bytes.endswith(bytes([10])))
         sums = {}
         for line in sums_bytes.splitlines(keepends=True):

@@ -1,6 +1,8 @@
 # Production G1 — MySQL 8.4 instance provisioning package
 
-Status: **root-console package prepared; not executed on the VPS**.
+Status: **installed on the VPS; both G1 datadirs initialized. A production start
+was attempted once and stopped by the postcheck, preserving both datadirs. The
+exact-label helper update and fresh runtime acceptance are pending.**
 
 This package is fixed to the Owner-approved resource map. It does not accept
 arbitrary hostnames, paths, databases, ports, services, profiles, or instance
@@ -49,13 +51,12 @@ files before copying):
 
 | Source artifact | SHA-256 |
 | --- | --- |
-| `production-g1-mysql.py` | `9ff1b969fa2371d3967c15ff9f6fcf4553ecf5fcda2b039b46e924d885bbf274` |
+| `production-g1-mysql.py` | `08f82f001949ca760088c41bcf2f54bb0165bc68540d3e6b5e268e0aeba2d1bb` |
 | `production_g1_mysql_contract.py` | `c81af789c99876cd9cf60ed26681eb8501c6bfe7cacfd46b120f748e43d8b4d8` |
-| `production-g1-mysql-manifest.json` | `25d8446724740a0f8390b13d6e380b5d75425221a87b6438e25f588ecdf71b35` |
+| `production-g1-mysql-manifest.json` | `80e6b4da51e2f3f132b67e49d41247bd0d3256d1a4357362b70af8b452ddf5de` |
 
-These are source-file hashes, not a protected-primary commit identity or a
-VPS installation receipt. The code is not merged and the installation has not
-been run.
+These are source-file hashes, not a protected-primary commit identity or a VPS
+installation receipt. The code is not merged and GO-5.4b has not been run.
 
 The script source is required to be `root:root 0600` inside a `root:root 0700`
 directory before it is executed. The installed files are `root:root 0755` for
