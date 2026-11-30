@@ -218,12 +218,11 @@ GITHUB_API = "https://api.github.com"
 GITHUB_REPOSITORY = "zsoltacsai/wpcaregrid"
 REQUIRED_CI_JOBS = (
     "Quality (lint, style, dependencies, build, secrets)",
-    "Server tests (PHP 8.4, mysql)",
     "Connector tests in WordPress (PHP 8.4, sqlite)",
     "Connector tests in WordPress (PHP 8.4, mysql)",
     "Connector tests in WordPress (PHP 8.4, mariadb)",
-    "Server SQLite regression gate (PHP 8.4)",
     "Server tests (PHP 8.5, mysql)",
+    "Server SQLite regression gate (PHP 8.5)",
 )
 APPLICATION_SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")

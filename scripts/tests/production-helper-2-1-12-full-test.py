@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[2]
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,ROOT/path); mod=importlib.util.module_from_spec(spec); import sys;sys.modules[name]=mod;spec.loader.exec_module(mod);return mod
 C=load('contract2112','scripts/deployment_environment_contract_2_1_12.py')
+B=load('backend2112','scripts/deployment_backend_v2_1_12.py')
 PKG=ROOT/'deploy/php-fpm-confinement/1.0.24'
 class ConfinementContract(unittest.TestCase):
  def test_package_pin_is_exact_and_immutable(self):
@@ -53,6 +54,74 @@ class ConfinementContract(unittest.TestCase):
   self.assertIn('database_application_gate_pass',m['route_opening_requires'])
   self.assertIn('separate_owner_route_go',m['route_opening_requires'])
   self.assertEqual(m['production_jobs'],'fenced_until_separate_approved_plan')
+ def _service_observation(self,role,label):
+  binding=C.CONFINEMENT_SERVICES[role]
+  return {'unit':binding.unit,'load_state':'loaded','active_state':'active',
+          'main_pid':4200+list(C.REQUIRED_ROLES).index(role),
+          'main_label':label,'apparmor_profile_property':binding.apparmor_profile,
+          'loaded_profile_mode':'enforce'}
+ def _services_observation(self,labels=None):
+  labels=labels or {}
+  return {role:self._service_observation(role,labels.get(role,f'{C.CONFINEMENT_SERVICES[role].apparmor_profile} (enforce)')) for role in C.REQUIRED_ROLES}
+ def _peer_observation(self,role,label,pid=5100):
+  binding=C.CONFINEMENT_SERVICES[role];exe=sorted(C.CLASS_EXECUTABLES[role])[0]
+  return {'pid':pid,'starttime':70,'uids':[33,33,33,33],'gids':[33,33,33,33],'groups':[33],
+          'ppid':1,'state':'S','comm':'php-fpm','exe':exe,'argv0':exe,
+          'cmdline_sha256':hashlib.sha256(b'php-fpm').hexdigest(),
+          'cgroup':f'/system.slice/{binding.unit}','unit':binding.unit,'label':label,'fds':[]}
+ def _service_member_observation(self,services):
+  return {'complete':True,'incomplete_reasons':[],
+          'processes':[self._peer_observation(role,services[role]['main_label'],services[role]['main_pid']) for role in C.REQUIRED_ROLES]}
+ def test_contract_accepts_only_exact_direct_or_unconfined_stack_enforce_labels(self):
+  accepted=(lambda profile:f'{profile} (enforce)',lambda profile:f'unconfined//&{profile} (enforce)')
+  rejected=(lambda profile:f'{profile} (complain)',lambda profile:f'unconfined//&{profile} (complain)',
+            lambda profile:f'other//&{profile} (enforce)',lambda profile:f'unconfined//&{profile}//&extra (enforce)',
+            lambda profile:f'{profile}-probe (enforce)',lambda profile:'unconfined',lambda profile:profile)
+  for role in C.REQUIRED_ROLES:
+   profile=C.CONFINEMENT_SERVICES[role].apparmor_profile
+   for form in accepted:
+    label=form(profile)
+    with self.subTest(role=role,label=label):
+     C._verify_services(self._services_observation({role:label}))
+     self.assertEqual(C._classify_peer(self._peer_observation(role,label),{}),role)
+   for form in rejected:
+    label=form(profile)
+    with self.subTest(role=role,label=label):
+     with self.assertRaises(C.EnvironmentRefused):C._verify_services(self._services_observation({role:label}))
+     with self.assertRaises(C.EnvironmentRefused):C._classify_peer(self._peer_observation(role,label),{})
+ def test_service_members_accept_the_same_two_labels_and_refuse_other_stacks(self):
+  services=self._services_observation({role:f'unconfined//&{C.CONFINEMENT_SERVICES[role].apparmor_profile} (enforce)' for role in C.REQUIRED_ROLES})
+  members=self._service_member_observation(services)
+  C._verify_service_members(members,services,members)
+  for role in C.REQUIRED_ROLES:
+   profile=C.CONFINEMENT_SERVICES[role].apparmor_profile
+   for label in (f'other//&{profile} (enforce)',f'unconfined//&{profile}//&extra (enforce)',f'{profile}-probe (enforce)',f'{profile} (complain)'):
+    altered=json.loads(json.dumps(members))
+    altered['processes'][list(C.REQUIRED_ROLES).index(role)]['label']=label
+    with self.subTest(role=role,label=label),self.assertRaises(C.EnvironmentRefused):
+     C._verify_service_members(altered,services,altered)
+ def test_required_ci_jobs_match_release_admission_and_workflow(self):
+  import ast
+  admission=ast.parse((ROOT/'scripts/release_admission_v3.py').read_text())
+  expected=next(tuple(ast.literal_eval(node.value)) for node in admission.body if isinstance(node,ast.Assign)
+                and any(getattr(target,'id',None)=='REQUIRED_CI_JOBS' for target in node.targets))
+  self.assertEqual(B.REQUIRED_CI_JOBS,expected)
+  self.assertEqual(expected,('Quality (lint, style, dependencies, build, secrets)',
+                             'Connector tests in WordPress (PHP 8.4, sqlite)',
+                             'Connector tests in WordPress (PHP 8.4, mysql)',
+                             'Connector tests in WordPress (PHP 8.4, mariadb)',
+                             'Server tests (PHP 8.5, mysql)','Server SQLite regression gate (PHP 8.5)'))
+  workflow=(ROOT/'.github/workflows/ci.yml').read_text()
+  literal={match.group(1).strip().strip('\'"') for match in re.finditer(r'^    name:\s*(.+)$',workflow,re.M)
+           if '${{' not in match.group(1)}
+  legacy=set(re.findall(r"legacy_check_name:\s*'([^']+)'",workflow))
+  server=workflow.split('\n  server:\n',1)[1].split('\n  sqlite_regressions:\n',1)[0]
+  self.assertIn('name: Server tests (PHP ${{ matrix.php }}, mysql)',server)
+  self.assertIn("php: ['8.5']",server)
+  resolved=literal|legacy|{'Server tests (PHP 8.5, mysql)'}
+  self.assertTrue(set(expected)<=resolved,sorted(set(expected)-resolved))
+  self.assertNotIn('Server tests (PHP 8.4, mysql)',B.REQUIRED_CI_JOBS)
+  self.assertNotIn('Server SQLite regression gate (PHP 8.4)',B.REQUIRED_CI_JOBS)
  def test_collector_scans_unknown_default_fpm_cgroup(self):
   src=(ROOT/'scripts/deployment_backend_v2_1_12.py').read_text()
   self.assertIn('INVENTORY_SERVICE_UNITS',src)

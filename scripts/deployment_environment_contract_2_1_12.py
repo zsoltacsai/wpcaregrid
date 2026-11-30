@@ -645,6 +645,20 @@ def _enforce(profile: str) -> str:
     return f"{profile} (enforce)"
 
 
+def _enforced_labels(profile: str) -> tuple[str, str]:
+    """Return the only enforce labels confinement package 1.0.24 pins.
+
+    The package accepts the direct profile label and the single observed
+    ``unconfined//&<profile>`` stack. Any other stack, wildcard, probe suffix or
+    profile is not equivalent and must be refused by the helper as well.
+    """
+    return (_enforce(profile), f"unconfined//&{profile} (enforce)")
+
+
+def _label_enforced(profile: str, label: object) -> bool:
+    return label in _enforced_labels(profile)
+
+
 def _verify_files(pin: ConfinementPin, files: object) -> None:
     if not isinstance(files, Mapping):
         raise EnvironmentRefused("confinement_observation_invalid")
@@ -703,7 +717,7 @@ def _verify_services(services: object) -> None:
             # The (often root) master/main process is attached too, not only its www-data workers.
             if not _pid(entry["main_pid"]):
                 raise EnvironmentRefused("confinement_service_not_active")
-            if entry["main_label"] != _enforce(binding.apparmor_profile):
+            if not _label_enforced(binding.apparmor_profile, entry["main_label"]):
                 raise EnvironmentRefused("confinement_master_not_confined")
         elif entry["main_label"] != "":
             # Not active: no main label is read; its www-data processes are still in the peer inventory.
@@ -789,7 +803,7 @@ def _classify_peer(peer: Mapping, helper: Mapping) -> str:
     if not label.endswith(" (enforce)"):
         raise EnvironmentRefused("confinement_process_not_confined")  # complain, kill, unknown modes
     transient = next((item for item in TRANSIENT_CLASSES.values()
-                      if label == _enforce(item.apparmor_profile)), None)
+                      if _label_enforced(item.apparmor_profile, label)), None)
     if transient is not None:
         # Transient application PHP started by this root helper console, nowhere else.
         # Since 1.0.5 the package splits the read-only runtime probe (deploy) from the offline cache
@@ -811,11 +825,11 @@ def _classify_peer(peer: Mapping, helper: Mapping) -> str:
         return transient.name
     candidates = [role for role in REQUIRED_ROLES if CONFINEMENT_SERVICES[role].unit == unit]
     if not candidates:
-        if any(label == _enforce(b.apparmor_profile) for b in CONFINEMENT_SERVICES.values()):
+        if any(_label_enforced(b.apparmor_profile, label) for b in CONFINEMENT_SERVICES.values()):
             raise EnvironmentRefused("confinement_peer_label_outside_unit")
         raise EnvironmentRefused("confinement_same_uid_peer_unknown")
     role = candidates[0]
-    if label != _enforce(CONFINEMENT_SERVICES[role].apparmor_profile):
+    if not _label_enforced(CONFINEMENT_SERVICES[role].apparmor_profile, label):
         raise EnvironmentRefused("confinement_peer_label_outside_unit")
     if exe not in CLASS_EXECUTABLES[role]:
         raise EnvironmentRefused("confinement_peer_executable_unexpected")
@@ -880,7 +894,7 @@ def _verify_service_members(members: object, services: Mapping, peers: object) -
         expected_cgroup = f"/system.slice/{process['unit']}"
         if process["cgroup"] != expected_cgroup and not process["cgroup"].startswith(expected_cgroup + "/"):
             raise EnvironmentRefused("confinement_peer_cgroup_unexpected")
-        if process["label"] != _enforce(CONFINEMENT_SERVICES[role].apparmor_profile):
+        if not _label_enforced(CONFINEMENT_SERVICES[role].apparmor_profile, process["label"]):
             raise EnvironmentRefused("confinement_master_not_confined")
         _forbidden_descriptor(process, production_side=role == "production", role=role)
         by_pid[process["pid"]] = process
@@ -1002,10 +1016,12 @@ def verify_confinement_observation(contract: EnvironmentContract, observation: o
     filesystem UID or GID, or any supplementary group, is www-data, independent
     of its command name. Each
     must map to exactly one class: its systemd unit (from the kernel cgroup),
-    the exact ``<profile> (enforce)`` label bound to that unit, an executable
-    allowed for that class and no descriptor into the other environment's
-    private trees. There is no unconfined class. The production deploy-CLI
-    class (``wpcaregrid-php-cli-production-deploy``) is only ``/usr/bin/php8.5``
+    one of the two exact 1.0.24 enforce labels bound to that unit
+    (``<profile> (enforce)`` or ``unconfined//&<profile> (enforce)``), an
+    executable allowed for that class and no descriptor into the other
+    environment's private trees. There is no unconfined class. The production
+    deploy-CLI class (``wpcaregrid-php-cli-production-deploy``) is only
+    ``/usr/bin/php8.5``
     (exe and argv0) as 33/33 with no other supplementary group, started after the
     current helper process, running one of the helper's exact command lines inside
     the helper's own root console session cgroup, never a service unit. The
