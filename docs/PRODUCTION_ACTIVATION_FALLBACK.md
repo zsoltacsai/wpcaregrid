@@ -1,4 +1,21 @@
-# Production activation fallback — installer 1.0.0
+# Production activation fallback — installer 1.0.0 and 1.0.1
+
+## Versioned successor 1.0.1
+
+Installer `1.0.1` is a source-only successor to `1.0.0`. It pins package **1.0.24**
+instead of 1.0.23 and additionally consumes the 1.0.24
+`LOWER_ASSURANCE_AUDIT_COVERAGE` HOLD. For that shape it requires the exact
+`--owner-audit-coverage-ack=<matrix>:<boot>:<phase>:<profile>:<evidence>:<sorted-ids>:<ptrace-state>:<evidence-version>`
+payload printed by the pinned 1.0.24 verifier and records its SHA-256 and acknowledged ids
+in the receipt. A missing or mismatched payload refuses as `audit-coverage-ack`. The
+receipt still says `activation_only: true`, `not_gate2_pass: true`,
+`gate2.gate_result: HOLD`, and never a Gate 2 PASS; it additionally records
+`ptrace_attribution: unproven` and the lexical-symlink binding count when applicable.
+Installer 1.0.0 and package 1.0.23 remain immutable. Details:
+[Gate 2 lexical symlink 1.0.24](PHP_FPM_CONFINEMENT_LEXICAL_SYMLINK_1_0_24.md).
+
+The rest of this document describes installer 1.0.0 and remains accurate for its own
+pinned artifacts.
 
 ## Purpose and boundary
 
