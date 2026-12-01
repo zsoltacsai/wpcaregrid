@@ -169,6 +169,15 @@ def dynamic_operation(kind, spec, ident, env):
     return '/', 'calib:' + operation
 
 
+def annotated_call(profile, ident, kind, phase, target, operation, thunk):
+    """Run one C call; a failure names the row, phase, target and operation."""
+    try:
+        return thunk()
+    except ValueError as exc:
+        raise ValueError('%s [C %s call %s:%s kind=%s target=%s operation=%s]' % (
+            exc, phase, profile, ident, kind, target, operation)) from None
+
+
 def dynamic_call(plan,probe,profile,target,operation,groups,audit,baseline):
     if operation in {'connect','scm'} or operation.startswith('banner:'):
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM|socket.SOCK_CLOEXEC) as channel:
@@ -268,14 +277,16 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                     continue
                 target, operation = dynamic_operation(kind, spec, ident, env)
                 before_socket = socket_identity(target) if kind == 'socket' else None
-                base = dynamic_call(plan,probe,profile,target,operation,groups,audit,True)
+                base = annotated_call(profile, ident, kind, 'baseline', target, operation,
+                                      lambda: dynamic_call(plan,probe,profile,target,operation,groups,audit,True))
                 reached = base['errno'] == 0 or kind == 'peer-vm' and base['errno'] == 14
                 # A baseline masked by ptrace/Yama is covered by the mandatory mapped
                 # descendant calibration, never counted as a live AppArmor denial.
                 masked_peer = kind in {'peer-vm','peer'} and base['errno'] in {1,13} and (
                     kind == 'peer-vm' or spec.get('entry') == 'mem')
                 require(reached or masked_peer, 'dynamic baseline failed: ' + profile + ':' + ident)
-                conf = dynamic_call(plan,probe,profile,target,operation,groups,audit,False)
+                conf = annotated_call(profile, ident, kind, 'confined', target, operation,
+                                      lambda: dynamic_call(plan,probe,profile,target,operation,groups,audit,False))
                 allow = kind == 'control' or spec.get('expect') == 'allow'
                 hit = None
                 if allow:
