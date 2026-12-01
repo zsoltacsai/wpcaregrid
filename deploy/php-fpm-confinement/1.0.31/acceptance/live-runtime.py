@@ -351,7 +351,7 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                 else:
                     base = call(plan,probe,profile,target,operation,(33,33,groups),False,audit,True,inherited)
                     conf = call(plan,probe,profile,target,operation,(33,33,groups),False,audit,False,inherited)
-                require(base['errno'] == 0, name + ' baseline failed')
+                require(base['errno'] == 0, '%s baseline failed: errno=%s target=%s' % (name, base['errno'], target))
                 if name == 'scm-rights':
                     require(conf['errno'] in {1,13}, 'SCM descriptor transfer bypass')
                     constraints={op:{'name':canary} for op in ('file_receive','file_perm','open','read')}

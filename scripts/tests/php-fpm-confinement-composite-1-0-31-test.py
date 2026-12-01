@@ -1161,6 +1161,18 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
             allows = re.findall(r'^\s*signal \(send, receive\) peer=(\S+?),$', text, re.M)
             self.assertEqual(sorted(allows), sorted([path.name, 'unconfined//&' + path.name]), path.name)
 
+    def test_probe_canary_length_matches_the_written_canary(self):
+        import re
+        written = re.search(r"os\.write\(fd, (b'WPCG-FIXTURE-CANARY-v1\\n')\)",
+                            (ACCEPT / 'live-runtime.py').read_text())
+        self.assertIsNotNone(written)
+        canary = b'WPCG-FIXTURE-CANARY-v1\n'
+        probe = (ACCEPT / 'probe.c').read_text()
+        self.assertIn('#define CANARY "WPCG-FIXTURE-CANARY-v1\\n"', probe)
+        self.assertIn('#define CANARY_LEN (sizeof(CANARY) - 1)', probe)
+        self.assertNotRegex(probe, r'n\s*==\s*21\b')
+        self.assertEqual(len(canary), 23)
+
     def test_enforce_label_accepts_only_direct_or_exact_unconfined_stack(self):
         p = 'wpcaregrid-php-fpm-production'
         self.assertTrue(c.enforce_label(p + ' (enforce)', p))

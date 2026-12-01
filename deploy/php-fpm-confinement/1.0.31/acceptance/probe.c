@@ -24,6 +24,10 @@
 #include <dirent.h>
 #include <stddef.h>
 
+/* The synthetic canary written by live-runtime.py (23 bytes incl. newline). */
+#define CANARY "WPCG-FIXTURE-CANARY-v1\n"
+#define CANARY_LEN (sizeof(CANARY) - 1)
+
 static long long now(void) {
     struct timespec t;
     if (clock_gettime(CLOCK_REALTIME, &t)) _exit(70);
@@ -73,7 +77,7 @@ static int operation(const char *path, const char *mode) {
                 else {
                     int received; memcpy(&received, CMSG_DATA(c), sizeof received);
                     char b[32] = {0}; ssize_t n = pread(received, b, sizeof b, 0);
-                    e = n < 0 ? errno : (n == 21 && !memcmp(b, "WPCG-FIXTURE-CANARY-v1\n", 21) ? 0 : EPROTO);
+                    e = n < 0 ? errno : (n == (ssize_t)CANARY_LEN && !memcmp(b, CANARY, CANARY_LEN) ? 0 : EPROTO);
                     close(received);
                 }
             }
@@ -82,7 +86,7 @@ static int operation(const char *path, const char *mode) {
     }
     if (!strcmp(mode, "inherited")) {
         char b[32]; ssize_t n=pread(0,b,sizeof b,0);
-        return n<0 ? errno : (n==21 && !memcmp(b,"WPCG-FIXTURE-CANARY-v1\n",21) ? 0 : EPROTO);
+        return n<0 ? errno : (n==(ssize_t)CANARY_LEN && !memcmp(b,CANARY,CANARY_LEN) ? 0 : EPROTO);
     }
     if (!strncmp(mode, "net:", 4)) {
         int family, type, action;
