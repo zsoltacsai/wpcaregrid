@@ -47,7 +47,7 @@ jobs:
       - name: Compile production-only AppArmor profiles without loading them
         run: |
           set -euo pipefail
-          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27; do
+          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27 deploy/php-fpm-confinement/1.0.28; do
             for profile in "$pkg"/apparmor/wpcaregrid-*; do
               apparmor_parser -Q -K -I "$pkg/apparmor" "$profile"
             done
@@ -259,6 +259,17 @@ jobs:
           python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-27-integrity-test.py
           python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-27-test.py
 
+      - name: Production helper 2.1.18 Gate 2 Python-execution denial regression tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-18-full-test.py
+          python3 scripts/tests/production-helper-2-1-18-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-18-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-18-test.py
+          python3 scripts/tests/production-only-confinement-1-0-28-test.py
+          python3 scripts/tests/production-only-confinement-1-0-28-verifier-test.py
+          python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py
+          python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
+
       - name: GO-20 confinement 1.0.7 compile-only AppArmor parser check (no kernel load)
         run: |
           set -euo pipefail
@@ -371,6 +382,7 @@ jobs:
           python3 -m py_compile scripts/deployment_transaction_v2_1_14.py scripts/deployment_backend_v2_1_14.py scripts/deployment_environment_contract_2_1_14.py scripts/install_production_helper_2_1_14.py scripts/production_deploy_controller_2_1_14.py scripts/wpcaregrid-deploy-production-priv-2_1_14.py scripts/tests/production-helper-2-1-14-test.py scripts/tests/production-helper-2-1-14-full-test.py scripts/tests/production-helper-2-1-14-coexistence-test.py scripts/tests/production-helper-2-1-14-runtime-test.py scripts/tests/phase2b-dba-production-controller-2-1-14-test.py scripts/tests/deployment-transaction-backup-sql-2-1-14-test.py
           python3 -m py_compile scripts/deployment_transaction_v2_1_15.py scripts/deployment_backend_v2_1_15.py scripts/deployment_environment_contract_2_1_15.py scripts/install_production_helper_2_1_15.py scripts/production_deploy_controller_2_1_15.py scripts/wpcaregrid-deploy-production-priv-2_1_15.py scripts/tests/production-helper-2-1-15-full-test.py scripts/tests/production-helper-2-1-15-coexistence-test.py scripts/tests/production-helper-2-1-15-runtime-test.py scripts/tests/phase2b-isolated-rehearsal-2-1-15-test.py scripts/tests/production-only-confinement-1-0-25-test.py
           python3 -m py_compile scripts/deployment_transaction_v2_1_16.py scripts/deployment_backend_v2_1_16.py scripts/deployment_environment_contract_2_1_16.py scripts/install_production_helper_2_1_16.py scripts/production_deploy_controller_2_1_16.py scripts/wpcaregrid-deploy-production-priv-2_1_16.py scripts/tests/production-helper-2-1-16-full-test.py scripts/tests/production-helper-2-1-16-coexistence-test.py scripts/tests/production-helper-2-1-16-runtime-test.py scripts/tests/phase2b-isolated-rehearsal-2-1-16-test.py scripts/tests/production-only-confinement-1-0-26-test.py scripts/tests/production-only-confinement-1-0-26-verifier-test.py
+          python3 -m py_compile scripts/deployment_transaction_v2_1_18.py scripts/deployment_backend_v2_1_18.py scripts/deployment_environment_contract_2_1_18.py scripts/install_production_helper_2_1_18.py scripts/production_deploy_controller_2_1_18.py scripts/wpcaregrid-deploy-production-priv-2_1_18.py scripts/tests/production-helper-2-1-18-full-test.py scripts/tests/production-helper-2-1-18-coexistence-test.py scripts/tests/production-helper-2-1-18-runtime-test.py scripts/tests/phase2b-isolated-rehearsal-2-1-18-test.py scripts/tests/production-only-confinement-1-0-28-test.py scripts/tests/production-only-confinement-1-0-28-verifier-test.py scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
           python3 scripts/tests/release-artifact-consistency-test.py
 
       - name: Weekly dependency and release management policy tests
