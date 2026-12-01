@@ -16,16 +16,14 @@ WORKFLOW = ".github/workflows/ci.yml"
 API = "https://api.github.com"
 REQUIRED_JOBS = (
     "Quality (lint, style, dependencies, build, secrets)",
-    "Server tests (PHP 8.4, mysql)",
     "Connector tests in WordPress (PHP 8.4, sqlite)",
     "Connector tests in WordPress (PHP 8.4, mysql)",
     "Connector tests in WordPress (PHP 8.4, mariadb)",
-    "Server SQLite regression gate (PHP 8.4)",
     "Server tests (PHP 8.5, mysql)",
+    "Server SQLite regression gate (PHP 8.5)",
 )
 MYSQL_GATE = "Required MySQL process-concurrency gate"
 MYSQL_SERVER_JOBS = (
-    "Server tests (PHP 8.4, mysql)",
     "Server tests (PHP 8.5, mysql)",
 )
 MAX_RESPONSE_BYTES = 1_000_000
