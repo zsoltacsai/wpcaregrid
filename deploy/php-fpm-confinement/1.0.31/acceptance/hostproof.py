@@ -180,7 +180,13 @@ def policy_snapshot():
                                '--stdout', '-I', str(HERE.parent / 'apparmor'), str(source)],
                               check=True, capture_output=True, timeout=30)
         require(not proc.stderr, 'parser diagnostics')
-        require(proc.stdout == raw, 'loaded/source compiled policy differs: ' + name)
+        if proc.stdout != raw:
+            a, b = proc.stdout, raw
+            at = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
+            require(False, 'loaded/source compiled policy differs: %s (source %d B sha256 %s, '
+                    'kernel %d B sha256 %s, first difference at byte %d: source %s kernel %s)' % (
+                        name, len(a), hashlib.sha256(a).hexdigest(), len(b), hashlib.sha256(b).hexdigest(),
+                        at, a[max(0, at - 16):at + 48].hex(), b[max(0, at - 16):at + 48].hex()))
         exported[name] = {'source': sha(source), 'compiled': hashlib.sha256(raw).hexdigest(),
                           'raw_sha256': sha(directory / 'raw_data'),
                           'revision': (directory / 'raw_abi').read_text().strip()}
