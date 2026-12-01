@@ -154,6 +154,14 @@ def line(fd, audit, timeout=15):
                 return data.decode('ascii')
 
 
+def protocol_json(text):
+    """Parse one probe protocol line; a non-JSON line (e.g. SETUP_FAILED) is a named failure."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise ValueError('probe protocol line is not JSON: ' + text.strip()[:400]) from None
+
+
 def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, baseline=False, inherited_fd=None, layout=None, network_socket=None):
     ns = namespace_module()
     r_in, w_in = os.pipe2(os.O_CLOEXEC)
@@ -210,7 +218,7 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
     pid, go, out = spawn(plan, probe, profile, target, access, *credentials, synthetic, baseline, inherited_fd, layout, network_socket)
     reaped = False
     try:
-        ready = json.loads(line(out, audit))
+        ready = protocol_json(line(out, audit))
         require(ready.get('ready') is True and ready['pid'] == pid, 'probe readiness failed')
         observed = identity(pid)
         expected_ns = observed['mnt_ns']
@@ -286,7 +294,7 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
                     'calibration child descriptors')
             os.write(go, b'G')
             raw = line(out, audit)
-        result = {'pid': pid, 'errno': 0} if raw == 'EXECUTED\n' and access == 'x' else json.loads(raw)
+        result = {'pid': pid, 'errno': 0} if raw == 'EXECUTED\n' and access == 'x' else protocol_json(raw)
         require(result['pid'] == pid, 'result PID substitution')
         deadline = time.monotonic() + 10
         while True:
