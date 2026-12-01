@@ -8,7 +8,7 @@ import subprocess
 import time
 from composite import (HERE, CONTRACT, VERSION, binding, checks, classify, collect_dac,
                        digest, exclusive_json, identity, read_json, require, sha,
-                       verify_candidate, worker_open)
+                       socket_target, synthetic_b, verify_candidate, worker_open)
 from hostproof import policy_snapshot, FrozenServices
 from supervisor import Audit, kernel_proof, namespace_module
 
@@ -132,15 +132,18 @@ def collect(config_path, output_path, credential_fd):
                 require(master==identity(master['pid']),'root master churn')
             category=classify(check,witness,root)
             kernel=None
+            mode=None
             if category!='absent':
-                kernel=kernel_proof(plan,probe,check,root,
-                                    category=='masked' or check['access']=='x',audit,worker['groups'],witness['pre'])
+                mode=synthetic_b(check,witness,category)
+                kernel=kernel_proof(plan,probe,check,root,mode,audit,worker['groups'],witness['pre'])
             if kernel is not None and not kernel['synthetic']:
                 expected=witness['pre']['objects'][-1]
                 require(kernel['raw_confined']['target_identity']==
                         {k:expected[k] for k in ('dev','ino','ctime_ns')},
                         'A/B live target namespace identity differs')
-            rows.append({'id':key,'binding':binding(plan),'class':category,'A':witness,'B':kernel})
+            rows.append({'id':key,'binding':binding(plan),'class':category,'A':witness,'B':kernel,
+                         'synthetic_b':mode,
+                         'socket_target':None if category=='absent' else socket_target(witness)})
             exclusive_json(output/('row-'+str(len(rows))+'.json'),rows[-1])
         group_sets={tuple(identity(p['pid'])['groups']) for p in processes if p['uids']==[33]*4}
         require(len(group_sets)==1,'live worker group sets differ; separate plans required')

@@ -128,6 +128,19 @@ class DAC(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.classify(CHECK, w, root_scope=True)
 
+    def test_root_scope_records_and_requires_worker_result(self):
+        root_id = {'uids': [0] * 4, 'gids': [0] * 4, 'groups': [], 'label': 'unconfined',
+                   'caps': {k: '0000000000000000' for k in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')}}
+        for error in (errno.ENOENT, errno.ENXIO, errno.EIO):
+            w = witness(error)
+            w['root_call'] = {'identity': root_id, 'errno': 0, 't0': 200, 't1': 300}
+            with self.assertRaisesRegex(ValueError, 'root scope worker'):
+                c.classify(CHECK, w, root_scope=True)
+        w = witness(errno.EACCES, '/root')
+        w['root_call'] = {'identity': root_id, 'errno': 0, 't0': 200, 't1': 300}
+        with self.assertRaisesRegex(ValueError, 'root scope target absent'):
+            c.classify(CHECK, w, root_scope=True)
+
     def test_denial_is_masked(self):
         for error in c.DENIED:
             self.assertEqual(c.classify(CHECK, witness(error)), 'masked')
@@ -597,6 +610,23 @@ class HardenedAdmission(unittest.TestCase):
         p=plan();rows=[{'id':k,'binding':c.binding(p),'class':'absent',
                       'A':witness(errno.ENOENT,v['path']),'B':None} for k,v in c.checks().items()]
         with self.assertRaises(ValueError):c.verify_partition(p,rows)
+        with self.assertRaisesRegex(ValueError,'nonabsent coverage'):c.verify_nonabsent_coverage(rows)
+
+    def test_optional_absence_with_required_present_is_the_only_accepted_partition(self):
+        required=set(c.reviewed_contract()['required_nonabsent_checks'])
+        rows=[{'id':k,'class':'live' if k in required else 'absent'} for k in c.checks()]
+        self.assertTrue(any(r['class']=='absent' for r in rows))
+        c.verify_nonabsent_coverage(rows)  # optional denies absent, every required present
+        for victim in sorted(required)[:5]+sorted(c.reviewed_contract()['root_master_checks']):
+            changed=[{**r,'class':'absent'} if r['id']==victim else r for r in rows]
+            with self.assertRaisesRegex(ValueError,'nonabsent coverage'):c.verify_nonabsent_coverage(changed)
+
+    def test_optional_allow_absence_still_holds(self):
+        allows=[v for v in c.checks().values() if v['expect']=='allow' and v.get('optional') is True]
+        self.assertTrue(allows)
+        for check in allows:
+            with self.assertRaisesRegex(ValueError,'required target absent'):
+                c.classify(check,witness(errno.ENOENT,check['path']))
 
     def test_unreviewed_database_anchor_holds(self):
         import execution
@@ -644,7 +674,25 @@ class HardenedAdmission(unittest.TestCase):
         w=witness();w['pre']['objects'][-1]['mode']=0o140666;w['post']=copy.deepcopy(w['pre'])
         with self.assertRaisesRegex(ValueError,'socket operation'):c.classify(CHECK,w)
         w['call']['operation']='unix-connect'
-        self.assertEqual(c.classify(CHECK,w),'masked')
+        # Honest class: a successful worker connect is live. B remains synthetic
+        # file mediation and is marked separately; it is never a live B proof.
+        self.assertEqual(c.classify(CHECK,w),'live')
+        self.assertTrue(c.socket_target(w))
+        self.assertTrue(c.synthetic_b(CHECK,w,'live'))
+        self.assertFalse(c.synthetic_b(CHECK,witness(),'live'))
+
+    def test_socket_row_b_mode_cannot_be_substituted(self):
+        key='wpcaregrid-nginx:test'
+        w=witness();w['pre']['objects'][-1]['mode']=0o140666;w['post']=copy.deepcopy(w['pre'])
+        w['call']['operation']='unix-connect'
+        base={'id':key,'binding':c.binding(plan()),'class':'live','A':w,'B':kernel(True)}
+        with patch.object(c,'checks',return_value={key:CHECK}):
+            for mode,target in ((False,True),(True,False),(None,True)):
+                with self.subTest(mode=mode,target=target):
+                    with self.assertRaisesRegex(ValueError,'B mode/socket target'):
+                        c.verify_partition(plan(),[{**base,'synthetic_b':mode,'socket_target':target}])
+            with self.assertRaisesRegex(ValueError,'synthetic/live substitution'):
+                c.verify_partition(plan(),[{**base,'synthetic_b':True,'socket_target':True,'B':kernel(False)}])
 
     def test_leaf_symlink_canary_created_at_resolved_target(self):
         from supervisor import namespace_module
@@ -697,6 +745,8 @@ class HardenedAdmission(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'HARD_FAILURE'):lease.release()
         self.assertEqual(len(writes),3);self.assertEqual(lease.owned,[bad])
         self.assertTrue(any(x.get('thawed') for x in lease.thaw_journal))
+
+
 
 if __name__ == '__main__':
     unittest.main()

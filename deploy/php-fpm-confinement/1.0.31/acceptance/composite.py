@@ -336,6 +336,10 @@ def classify(check, witness, root_scope=False):
     require((call.get('operation') == 'unix-connect') is socket_target, 'socket operation witness mismatch')
     result = call['errno']
     if root_scope:
+        # The uid33 worker DAC witness is recorded and must be a defined outcome
+        # on an existing object; root scope never hides an absent or odd target.
+        require(result == 0 or result in DENIED, 'root scope worker DAC result undefined')
+        require(witness['pre']['missing'] is None, 'root scope target absent')
         root_call = witness['root_call']
         root_id = root_call['identity']
         require(root_id['uids'] == [0] * 4 and root_id['gids'] == [0] * 4,
@@ -349,7 +353,10 @@ def classify(check, witness, root_scope=False):
     require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
     if result == 0:
         require(witness['pre']['missing'] is None, 'success on missing object')
-        return 'masked' if call.get('operation') == 'unix-connect' else 'live'
+        # A successful worker connect to a Unix socket is an honest live DAC
+        # result. Its B proof is synthetic file mediation (synthetic_b()), and the
+        # mandatory dedicated C socket row carries the live AppArmor connect proof.
+        return 'live'
     if result in DENIED:
         require(check['expect'] == 'deny', 'allow target is masked')
         require(witness['pre']['missing'] is None, 'masked absence is not absence proof')
@@ -368,6 +375,30 @@ def classify(check, witness, root_scope=False):
         require(witness['pre']['missing'] is not None, 'absence lacks parent proof')
         return 'absent'
     raise ValueError('unsupported baseline errno')
+
+
+def socket_target(witness):
+    objects = witness['pre']['objects']
+    return bool(objects) and witness['pre']['missing'] is None and stat.S_ISSOCK(objects[-1]['mode'])
+
+
+def synthetic_b(check, witness, category):
+    """B uses synthetic namespace mediation for masked, execute and socket targets.
+
+    A pathname Unix socket cannot be opened in a live namespace (ENXIO), so its B
+    row is the synthetic file-rule proof; this never upgrades it to a live B proof.
+    """
+    return category == 'masked' or check['access'] == 'x' or socket_target(witness)
+
+
+def verify_nonabsent_coverage(rows, expected=None):
+    """Canonical required coverage. Optional deny rows may be absent; nothing else."""
+    expected = checks() if expected is None else expected
+    nonabsent = {r['id'] for r in rows if r['class'] != 'absent'}
+    require(set(reviewed_contract()['required_nonabsent_checks']) <= nonabsent,
+            'canonical nonabsent coverage missing')
+    require(all(any(r['id'].startswith(p + ':') and r['class'] != 'absent' for r in rows)
+                for p in {v['profile'] for v in expected.values()}), 'all-absent profile')
 
 
 def binding(plan):
@@ -421,22 +452,23 @@ def verify_partition(plan, rows):
                     'stale root call')
         if actual == 'absent':
             require(row.get('B') is None, 'synthetic absence substituted for host absence')
+            require(row.get('synthetic_b') is None and row.get('socket_target') is None,
+                    'absent row carries B mode')
         else:
+            mode = synthetic_b(check, row['A'], actual)
+            require(row.get('synthetic_b') is mode and row.get('socket_target') is socket_target(row['A']),
+                    'B mode/socket target substitution')
             require(row['B']['root_master'] is root_scope, 'root class substitution')
             if 'resolved_path' in row['B']:
                 expected_path = check['path'] if check['path'].startswith('/proc/') else row['A']['pre']['resolved']
                 require(row['B']['resolved_path'] == expected_path, 'A/B resolved pathname mismatch')
-            verify_kernel(row['B'], check, plan, synthetic=(actual == 'masked' or check['access'] == 'x'))
+            verify_kernel(row['B'], check, plan, synthetic=mode)
             if check['expect'] == 'deny':
                 serial = row['B']['audit']['serial']
                 require(serial not in audit_serials, 'audit record reused')
                 audit_serials.add(serial)
     require(seen == set(expected), 'partition incomplete')
-    nonabsent = {r['id'] for r in rows if r['class'] != 'absent'}
-    require(set(reviewed_contract()['required_nonabsent_checks']) <= nonabsent,
-            'canonical nonabsent coverage missing')
-    require(all(any(r['id'].startswith(p + ':') and r['class'] != 'absent' for r in rows)
-                for p in {v['profile'] for v in expected.values()}), 'all-absent profile')
+    verify_nonabsent_coverage(rows, expected)
 
 
 def verify_kernel(proof, check, plan, synthetic):
