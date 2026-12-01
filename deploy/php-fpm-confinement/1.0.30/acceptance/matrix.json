@@ -649,7 +649,7 @@
       "/run/php/php8.5-fpm.sock",
       "/run/php/php8.4-fpm.sock"
     ],
-    "receipt_path": "/run/wpcg-fixtures-1.0.30-receipt.json",
+    "receipt_path": "/var/lib/wpcaregrid-acceptance/fixtures-1.0.30/receipt.json",
     "receipt_schema": 2
   },
   "prior_evidence": [
