@@ -303,6 +303,8 @@ def main(argv=None) -> int:
                        "receipt_sha256": result.receipt_sha256, "profile": "production",
                        "helper_version": VERSION, "helper_contract": CONTRACT,
                        "helper_artifact_sha256": profile.helper_artifact_sha256}
+            if operation == "bootstrap-deploy":
+                payload.update(failure_cause=result.failure_cause, recovery_details=result.recovery_details)
             status = result.status
         else:
             payload = dict(result)

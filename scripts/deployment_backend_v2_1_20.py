@@ -413,6 +413,8 @@ class DeploymentResult:
     artifact_sha256: str | None = None
     receipt_path: str | None = None
     receipt_sha256: str | None = None
+    failure_cause: str | None = None
+    recovery_details: Mapping[str, str] | None = None
 
 
 class DeployRefused(Exception):
@@ -652,7 +654,7 @@ def _extract_archive(archive_bytes: bytes, destination: Path, *, app_sha: str, b
                                   "files_sha256", "helper_version",
                                   "helper_sha256", "helper_contract", "frontend_build"}
         if manifest.get("installation_mode") == "BOOTSTRAP_EMPTY_V1":
-            expected_manifest_keys.add("installation_mode")
+            expected_manifest_keys.update({"installation_mode", "migration_inventory_sha256"})
         _require(set(manifest) == expected_manifest_keys, "release_manifest_schema_invalid")
         _require(type(manifest["schema"]) is int and manifest["schema"] == 1
                  and manifest["profile"] == PROFILE and manifest["application_sha"] == app_sha
@@ -702,7 +704,7 @@ def _release_manifest(profile: StagingProfile, release_dir: Path, *, expected_ui
                 "database_scope", "database_migrations", "files_sha256", "artifact_sha256", "helper_version",
                 "helper_sha256", "helper_contract", "frontend_build"}
     if manifest.get("installation_mode") == "BOOTSTRAP_EMPTY_V1":
-        expected.add("installation_mode")
+        expected.update({"installation_mode", "migration_inventory_sha256"})
     _require(set(manifest) == expected and type(manifest.get("schema")) is int and manifest["schema"] == 1
              and manifest.get("profile") == profile.name and manifest.get("helper_version") == HELPER_VERSION
              and manifest.get("helper_contract") == HELPER_CONTRACT
@@ -3120,7 +3122,9 @@ def _phase2b_account_present(policy, user: str, host: str) -> bool:
         "SELECT COUNT(*) FROM mysql.user WHERE User='" + user + "' AND Host='" + host + "';",
         maximum=64)
     try:
-        return raw.decode("ascii", "strict").strip() == "1"
+        value = raw.decode("ascii", "strict").strip()
+        _require(value in {"0", "1"}, "phase2b_rehearsal_identity_invalid")
+        return value == "1"
     except UnicodeError:
         raise DeployRefused("phase2b_rehearsal_identity_invalid") from None
 
@@ -3344,7 +3348,7 @@ def _consume_phase2b_dba_handoff(profile: StagingProfile, transaction, policy, *
     try:
         transaction.resume_dba_handoff(
             receipt=receipt, observed=observed_target, trigger_inventory=receipt_inventory,
-            source_sha256=transaction.identity.previous_sha, expected_definer=expected_definer,
+            source_sha256=(transaction.identity.application_sha if bootstrap else transaction.identity.previous_sha), expected_definer=expected_definer,
             expected_target_username=policy.credentials["target"]["username"],
         )
     except TransactionRefused as error:
@@ -4830,7 +4834,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 healthy, observed_statuses, unauthenticated_statuses = _bounded_acceptance(profile)
                 if not healthy:
                     return DeploymentResult("HOLD", "active_release_acceptance_failed", application_sha,
-                                            previous_sha, artifact_sha256)
+                                            None if bootstrap else previous_sha, artifact_sha256)
                 _reconcile_database_success_receipt(
                     profile, receipt=prior_receipt[0], receipt_sha256=prior_receipt[1],
                     application_sha=application_sha, active_path=previous_path, active_manifest=existing,
@@ -4858,9 +4862,9 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 }
                 path, digest = _write_receipt(profile, receipt)
                 return DeploymentResult(receipt_result, receipt_reason, application_sha,
-                                        previous_sha, artifact_sha256, path, digest)
+                                        None if bootstrap else previous_sha, artifact_sha256, path, digest)
             return DeploymentResult("HOLD", "active_sha_artifact_mismatch", application_sha,
-                                    previous_sha, artifact_sha256)
+                                    None if bootstrap else previous_sha, artifact_sha256)
 
         inbox_path = profile.inbox_dir / f"{application_sha}.tar"
         archive_bytes = _read_regular_nofollow(inbox_path, max_bytes=MAX_ARCHIVE_BYTES,
@@ -4902,7 +4906,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                     )
                 except DeployRefused as error:
                     return DeploymentResult("HOLD", str(error), application_sha,
-                                            previous_sha, artifact_sha256)
+                                            None if bootstrap else previous_sha, artifact_sha256)
                 finally:
                     if candidate_links:
                         _remove_candidate_shared_links(candidate_links)
@@ -4928,10 +4932,10 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                     migrations = manifest.get("database_migrations")
                     if not isinstance(migrations, list) or not migrations:
                         return DeploymentResult("HOLD", "database_scope_not_rehearsed", application_sha,
-                                                previous_sha, artifact_sha256)
+                                                None if bootstrap else previous_sha, artifact_sha256)
                     if profile.phase_b_policy_file is None or profile.phase_b_policy_sha256 is None:
                         return DeploymentResult("HOLD", "phase_b_policy_unavailable", application_sha,
-                                                previous_sha, artifact_sha256)
+                                                None if bootstrap else previous_sha, artifact_sha256)
                     candidate_links = ()
                     try:
                         candidate_links = _attach_candidate_shared_links(profile, staging_dir)
@@ -4943,7 +4947,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                         )
                     except DeployRefused as error:
                         return DeploymentResult("HOLD", str(error), application_sha,
-                                                previous_sha, artifact_sha256)
+                                                None if bootstrap else previous_sha, artifact_sha256)
                     finally:
                         if candidate_links:
                             _remove_candidate_shared_links(candidate_links)
@@ -5058,7 +5062,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                     _verify_maintenance_gate_closed(profile)
                     _verify_phase_b_fences(profile, policy)
                     return DeploymentResult("HOLD", str(error), application_sha,
-                                            previous_sha, artifact_sha256)
+                                            None if bootstrap else previous_sha, artifact_sha256)
                 if (str(error) == "migration_execution_not_verified"
                         and tx_state.get("state") == "FENCES_CLOSED"):
                     _verify_maintenance_gate_closed(profile)
@@ -5079,7 +5083,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                     if not re.fullmatch(r"[a-z0-9_]{1,95}", reason_code):
                         reason_code = "phase_b_migration_retry_safe"
                     return DeploymentResult("HOLD", reason_code, application_sha,
-                                            previous_sha, artifact_sha256)
+                                            None if bootstrap else previous_sha, artifact_sha256)
                 raise DeployRefused(str(error)) from None
             database_mutation_started = True
             final_database_state = observe_target_database()
@@ -5167,7 +5171,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             receipt.update(operation="bootstrap-deploy", previous_sha=None,
                            bootstrap_baseline=bootstrap_state["baseline"],
                            recovery_artifacts=bootstrap_state["recovery_artifacts"],
-                           public_route="CLOSED", source_anchor_sha=application_sha)
+                           public_route="ORIGIN_LOOPBACK_443_CLOSED", source_anchor_sha=application_sha)
         path, digest = _write_receipt(profile, receipt)
         if phase_b is not None:
             phase_b["transaction"].advance("COMPLETE", {
@@ -5176,16 +5180,20 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
         if bootstrap:
             _bootstrap_checkpoint(profile, bootstrap_state, "COMPLETE", release_receipt_sha256=digest)
         return DeploymentResult("PASS", "release_accepted", application_sha,
-                                previous_sha, artifact_sha256, path, digest)
-    except DeployRefused as error:
+                                None if bootstrap else previous_sha, artifact_sha256, path, digest)
+    except (DeployRefused, TransactionRefused) as error:
         if bootstrap and bootstrap_state is not None:
-            _bootstrap_fail_closed(profile, bootstrap_state, activated=activated,
-                                   mutated=database_mutation_started, phase_b=phase_b)
+            cause = str(error) if re.fullmatch(r"[a-z][a-z0-9_]{2,95}", str(error)) else "deployment_refused"
+            details = _bootstrap_fail_closed(profile, bootstrap_state, activated=activated,
+                mutated=database_mutation_started, phase_b=phase_b, failure_cause=cause)
+            if activated or database_mutation_started:
+                return DeploymentResult("HOLD", "bootstrap_recovery_required", application_sha,
+                    None, artifact_sha256, failure_cause=cause, recovery_details=details)
         if database_mutation_started:
             reason_code = str(error) if re.fullmatch(r"[a-z][a-z0-9_]{2,95}", str(error)) else "deployment_refused"
             return _stop_after_database_mutation(
                 profile, phase_b=phase_b, application_sha=application_sha,
-                previous_sha=previous_sha, artifact_sha256=artifact_sha256,
+                previous_sha=None if bootstrap else previous_sha, artifact_sha256=artifact_sha256,
                 reason_code=reason_code,
             )
         if activated and not bootstrap and previous_sha is not None:
@@ -5197,7 +5205,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 _require(active_sha == previous_sha, "rollback_verification_failed")
             except Exception:
                 return DeploymentResult("FAIL", "rollback_verification_failed", application_sha,
-                                        previous_sha, artifact_sha256)
+                                        None if bootstrap else previous_sha, artifact_sha256)
             receipt = {
                 "schema": 1, "profile": profile.name, "result": "FAIL", "reason": str(error),
                 "application_sha": application_sha, "previous_sha": previous_sha,
@@ -5219,19 +5227,22 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 path, digest = _write_receipt(profile, receipt)
             except Exception:
                 return DeploymentResult("FAIL", "receipt_write_failed_after_rollback", application_sha,
-                                        previous_sha, artifact_sha256)
+                                        None if bootstrap else previous_sha, artifact_sha256)
             return DeploymentResult("FAIL", str(error), application_sha,
-                                    previous_sha, artifact_sha256, path, digest)
-        return DeploymentResult("HOLD", str(error), application_sha, previous_sha,
+                                    None if bootstrap else previous_sha, artifact_sha256, path, digest)
+        return DeploymentResult("HOLD", str(error), application_sha, None if bootstrap else previous_sha,
                                 artifact_sha256)
     except Exception:
         if bootstrap and bootstrap_state is not None:
-            _bootstrap_fail_closed(profile, bootstrap_state, activated=activated,
-                                   mutated=database_mutation_started, phase_b=phase_b)
+            details = _bootstrap_fail_closed(profile, bootstrap_state, activated=activated,
+                mutated=database_mutation_started, phase_b=phase_b, failure_cause="backend_internal_error")
+            if activated or database_mutation_started:
+                return DeploymentResult("FAIL", "bootstrap_recovery_required", application_sha,
+                    None, artifact_sha256, failure_cause="backend_internal_error", recovery_details=details)
         if database_mutation_started:
             return _stop_after_database_mutation(
                 profile, phase_b=phase_b, application_sha=application_sha,
-                previous_sha=previous_sha, artifact_sha256=artifact_sha256,
+                previous_sha=None if bootstrap else previous_sha, artifact_sha256=artifact_sha256,
                 reason_code="backend_internal_error",
             )
         if activated and not bootstrap and previous_sha is not None:
@@ -5243,7 +5254,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 _require(active_sha == previous_sha, "rollback_verification_failed")
             except Exception:
                 return DeploymentResult("FAIL", "rollback_verification_failed", application_sha,
-                                        previous_sha, artifact_sha256)
+                                        None if bootstrap else previous_sha, artifact_sha256)
             receipt = {
                 "schema": 1, "profile": profile.name, "result": "FAIL", "reason": "backend_internal_error",
                 "application_sha": application_sha, "previous_sha": previous_sha,
@@ -5265,10 +5276,10 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 path, digest = _write_receipt(profile, receipt)
             except Exception:
                 return DeploymentResult("FAIL", "receipt_write_failed_after_rollback", application_sha,
-                                        previous_sha, artifact_sha256)
+                                        None if bootstrap else previous_sha, artifact_sha256)
             return DeploymentResult("FAIL", "backend_internal_error", application_sha,
-                                    previous_sha, artifact_sha256, path, digest)
-        return DeploymentResult("FAIL", "backend_internal_error", application_sha, previous_sha,
+                                    None if bootstrap else previous_sha, artifact_sha256, path, digest)
+        return DeploymentResult("FAIL", "backend_internal_error", application_sha, None if bootstrap else previous_sha,
                                 artifact_sha256)
     finally:
         if phase_b is not None:
@@ -5284,27 +5295,32 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
 
 
 
-def _bootstrap_full_inventory(tree: Mapping[str, str]) -> list[dict[str, str]]:
-    """Use the complete exact-primary tree, never an upgrade Git delta."""
-    inventory = []
-    for path, blob in sorted(tree.items()):
-        if not path.startswith("database/migrations/"):
-            continue
-        # Laravel's directory has a conventional .gitignore; it is not a migration.
-        if path == "database/migrations/.gitignore":
-            continue
-        _require(re.fullmatch(r"database/migrations/[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+\.php", path)
-                 is not None and _sha(blob, APPLICATION_SHA_RE), "bootstrap_migration_inventory_invalid")
-        inventory.append({"name": Path(path).stem, "path": path, "git_blob_sha": blob})
-    _require(0 < len(inventory) <= 512, "bootstrap_migration_inventory_unbounded")
-    return inventory
+def _bootstrap_full_inventory(tree, read_blob=None):
+    try:
+        return _TRANSACTION_MODULE.bootstrap_inventory(tree, read_blob)
+    except TransactionRefused as error:
+        raise DeployRefused(str(error)) from None
+
+
+def _bootstrap_git_blob(profile, blob):
+    if profile.test_only:
+        return _run_fixed(["git", "-C", str(profile.test_git_repo), "cat-file", "blob", blob], maximum=4_000_000)
+    value = _github_json(f"/repos/{GITHUB_REPOSITORY}/git/blobs/{blob}")
+    _require(isinstance(value, dict) and value.get("encoding") == "base64"
+             and isinstance(value.get("content"), str), "bootstrap_git_blob_invalid")
+    try:
+        raw = base64.b64decode(value["content"].replace("\n", ""), validate=True)
+    except ValueError:
+        raise DeployRefused("bootstrap_git_blob_invalid") from None
+    _require(len(raw) <= 4_000_000, "bootstrap_git_blob_invalid")
+    return raw
 
 
 def _bootstrap_absent_baseline(profile: StagingProfile) -> None:
     # No fixture is implicitly trusted by its filename. Fixture pinning is a
     # separate future policy; this foundation accepts genuine absence only.
     _verify_directory_chain(profile.application_link.parent, owner_uid=profile.expected_owner_uid)
-    _require(not os.path.lexists(profile.application_link), "bootstrap_current_not_absent")
+    _bootstrap_fixture(profile)
     _verify_directory_chain(profile.state_dir, owner_uid=profile.expected_owner_uid, exact_mode=0o700)
     _require(all(path.name == "deploy.lock" for path in profile.state_dir.iterdir()),
              "bootstrap_prior_transaction_evidence_present")
@@ -5339,7 +5355,7 @@ def bootstrap_plan(profile: StagingProfile, *, invoking_uid: int,
         tree = (_local_git_tree(profile, application_sha) if profile.test_only
                 else _github_primary_tree(profile, application_sha))
         _verify_primary_ci_and_reviews(profile, application_sha)
-        inventory = _bootstrap_full_inventory(tree)
+        inventory = _bootstrap_full_inventory(tree, lambda path, blob: _bootstrap_git_blob(profile, blob))
         _bootstrap_absent_baseline(profile)
         lock_fd = os.open(profile.state_dir / "deploy.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         info = os.fstat(lock_fd)
@@ -5364,8 +5380,7 @@ def bootstrap_plan(profile: StagingProfile, *, invoking_uid: int,
             "profile": profile.name, "application_sha": application_sha,
             "helper_version": HELPER_VERSION, "helper_artifact_sha256": profile.helper_artifact_sha256,
             "baseline": baseline, "migration_inventory": inventory,
-            "migration_inventory_sha256": hashlib.sha256(json.dumps(
-                inventory, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest(),
+            "migration_inventory_sha256": _TRANSACTION_MODULE.bootstrap_inventory_digest(inventory),
             "background_fences_sha256": fences,
             "preexisting_backup": {"result": "PASS", "reason": "INDEPENDENTLY_CONFIRMED_EMPTY_TARGET",
                                    "artifact": None},
@@ -5423,40 +5438,11 @@ def _bootstrap_checkpoint(profile, state, target, **evidence):
 
 
 def _bootstrap_fixture(profile):
-    """Admit only the known post-cleanup canary skeleton, or genuine absence.
-
-    Canary files and escape links must have been removed by the strict Gate 2
-    lifecycle before secrets/vendor provisioning. Empty root-owned directories
-    left by that lifecycle are harmless but must match this exact inventory.
-    No fixture file is deleted or promoted into a real release.
-    """
+    """Strict Gate 2 cleanup removes both current and the fixture root."""
     _verify_directory_chain(profile.application_link.parent, owner_uid=profile.expected_owner_uid)
-    if not os.path.lexists(profile.application_link):
-        return {"kind": "ABSENT", "target": None}
-    info = os.lstat(profile.application_link)
-    _require(stat.S_ISLNK(info.st_mode) and info.st_uid == profile.expected_owner_uid,
-             "bootstrap_fixture_pointer_invalid")
-    target = os.readlink(profile.application_link)
-    fixture = profile.releases_dir / "wpcg-fixture"
-    _require(target in {"releases/wpcg-fixture", str(fixture)}, "bootstrap_fixture_pointer_invalid")
-    # Exact surviving directory skeleton from the pinned fixture matrix. No
-    # writable files, secret links, PHP code, manifest, or unlisted entry qualify.
-    expected = {"public", "bootstrap", "bootstrap/cache", "config"}
-    seen = set()
-    root = _lstat(fixture, "bootstrap_fixture_missing")
-    _require(stat.S_ISDIR(root.st_mode) and root.st_uid == profile.expected_owner_uid
-             and root.st_gid == 0 and stat.S_IMODE(root.st_mode) == 0o755,
-             "bootstrap_fixture_metadata_invalid")
-    for path in fixture.rglob("*"):
-        item = os.lstat(path)
-        name = path.relative_to(fixture).as_posix()
-        _require(name in expected and stat.S_ISDIR(item.st_mode)
-                 and item.st_uid == profile.expected_owner_uid and item.st_gid == 0
-                 and stat.S_IMODE(item.st_mode) == 0o755, "bootstrap_fixture_inventory_mismatch")
-        seen.add(name)
-    _require(seen == expected, "bootstrap_fixture_inventory_mismatch")
-    return {"kind": "STRICT_CLEANED_FIXTURE_V1", "target": target,
-            "inventory_sha256": _bootstrap_json_hash(sorted(expected))}
+    _require(not os.path.lexists(profile.application_link), "bootstrap_current_not_absent")
+    _require(not os.path.lexists(profile.releases_dir / "wpcg-fixture"), "bootstrap_fixture_leftover")
+    return {"kind": "ABSENT", "target": None}
 
 
 def _bootstrap_load_policy(profile, application_sha, artifact_sha256):
@@ -5520,20 +5506,19 @@ def _bootstrap_verify_inventory(profile, candidate, manifest):
              "bootstrap_full_inventory_required")
     tree = (_local_git_tree(profile, manifest["application_sha"]) if profile.test_only
             else _github_primary_tree(profile, manifest["application_sha"]))
-    inventory = _bootstrap_full_inventory(tree)
-    for item in inventory:
-        raw = _read_regular_nofollow(candidate / item["path"], max_bytes=4_000_000,
-                                     expected_uid=profile.expected_owner_uid, expected_mode=0o644)
-        blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        _require(blob == item["git_blob_sha"], "bootstrap_migration_blob_mismatch")
-        item["sha256"] = hashlib.sha256(raw).hexdigest()
+    inventory = _bootstrap_full_inventory(tree, lambda path, blob: _read_regular_nofollow(
+        candidate / path, max_bytes=4_000_000,
+        expected_uid=profile.expected_owner_uid, expected_mode=0o644))
     expected = [{"name": item["name"], "sha256": item["sha256"]} for item in inventory]
     _require(manifest.get("database_migrations") == expected, "bootstrap_migration_inventory_mismatch")
     policy = _bootstrap_load_policy(profile, manifest["application_sha"], manifest["artifact_sha256"]
                                     if "artifact_sha256" in manifest else _strict_json(
                                         _read_regular_nofollow(profile.state_dir / "bootstrap-install.json", max_bytes=65536,
                                                               expected_uid=profile.expected_owner_uid, expected_mode=0o600))["artifact_sha256"])
-    _require(_bootstrap_json_hash(inventory) == policy["migration_inventory_sha256"], "bootstrap_inventory_policy_mismatch")
+    inventory_digest = _TRANSACTION_MODULE.bootstrap_inventory_digest(inventory)
+    _require(inventory_digest == policy["migration_inventory_sha256"], "bootstrap_inventory_policy_mismatch")
+    _require(manifest.get("migration_inventory_sha256") == inventory_digest,
+             "bootstrap_inventory_manifest_digest_mismatch")
     _bootstrap_shared_inputs(profile, policy)
     _verify_shared_vendor_for_lock(profile, candidate)
     return inventory
@@ -5556,6 +5541,7 @@ def _bootstrap_admit(profile, *, application_sha, artifact_sha256):
     dump = _run_fixed(["/usr/sbin/nginx", "-T"], timeout=15, maximum=2_000_000)
     _bootstrap_verify_nginx(profile, profile.releases_dir / application_sha, policy, dump)
     _bootstrap_public_closed(profile)
+    _require(not list(profile.state_dir.glob(".bootstrap-*")), "bootstrap_journal_write_interrupted")
     path = profile.state_dir / "bootstrap-install.json"
     if os.path.lexists(path):
         state = _strict_json(_read_regular_nofollow(path, max_bytes=65536,
@@ -5567,8 +5553,8 @@ def _bootstrap_admit(profile, *, application_sha, artifact_sha256):
                  and state.get("state") in _BOOTSTRAP_STATES, "bootstrap_journal_identity_mismatch")
         _require(state["state"] != "RECOVERY_REQUIRED", "bootstrap_manual_recovery_required")
         if state["state"] == "PUBLICATION_STARTED":
-            _ensure_maintenance_gate_closed(profile)
-            _bootstrap_checkpoint(profile, state, "RECOVERY_REQUIRED", reason="publication_interrupted")
+            _bootstrap_fail_closed(profile, state, activated=True, mutated=True,
+                                   failure_cause="publication_interrupted")
             raise DeployRefused("bootstrap_manual_recovery_required")
         if state["state"] != "COMPLETE":
             if not list(profile.state_dir.glob("db-release-*.json")):
@@ -5595,37 +5581,54 @@ def _bootstrap_admit(profile, *, application_sha, artifact_sha256):
     return policy, state
 
 
+def _bootstrap_listen(head):
+    _require(len(head) >= 2 and head[0] == "listen", "bootstrap_nginx_listen_invalid")
+    endpoint, flags = head[1], head[2:]
+    _require(all(flag in {"ssl", "default_server", "http2", "reuseport", "ipv6only=on", "ipv6only=off"}
+                 or re.fullmatch(r"backlog=[0-9]+", flag) for flag in flags),
+             "bootstrap_nginx_listen_invalid")
+    if endpoint.isdigit():
+        address, port = "*", int(endpoint)
+    else:
+        match = re.fullmatch(r"(\[[0-9a-fA-F:]+\]|[0-9.]+|\*):([0-9]+)", endpoint)
+        _require(match is not None, "bootstrap_nginx_listen_invalid")
+        address, port = match[1], int(match[2])
+    _require(0 < port <= 65535, "bootstrap_nginx_listen_invalid")
+    return address, port, "ssl" in flags
+
+
 def _bootstrap_verify_nginx(profile, candidate, policy, dump):
     _require(hashlib.sha256(dump).hexdigest() == policy["nginx_dump_sha256"], "bootstrap_nginx_pin_mismatch")
     sources = _nginx_dump_sources(dump)
-    matched = []
-    public = []
+    matched, public = [], []
     for path, source in sources.items():
         parsed = _nginx_expand(_nginx_parse(source), source_path=path, sources=sources, stack=())
         for head, children in parsed:
             if head != ["server"] or children is None:
                 continue
             direct = [head for head, _ in children]
-            if ["server_name", APPLICATION_HOST] in direct and any(
-                    h and h[0] == "listen" and any(re.search(r"(?:^|:)443$", v) for v in h[1:]) for h in direct):
-                _require(["return", "404"] in direct, "bootstrap_public_route_not_closed")
+            names = [h[1:] for h in direct if h and h[0] == "server_name"]
+            listens = [_bootstrap_listen(h) for h in direct if h and h[0] == "listen"]
+            local = ("127.0.0.1", 8443, True)
+            if local in listens:
+                _require(names == [[APPLICATION_HOST]] and ["root", str(candidate / "public")] in direct,
+                         "bootstrap_local_vhost_identity_invalid")
+                _require(listens == [local], "bootstrap_local_vhost_not_loopback")
+                fastcgi = [h for h, _ in _nginx_walk(children) if h and h[0] == "fastcgi_pass"]
+                _require(fastcgi and all(h == ["fastcgi_pass", "unix:" + EXPECTED_FPM_SOCKET] for h in fastcgi),
+                         "bootstrap_local_fpm_mismatch")
+                matched.append(children)
+            elif any(APPLICATION_HOST in group for group in names):
+                # Refuse HTTP/alternate public listeners for this production host.
+                _require(names == [[APPLICATION_HOST]] and listens
+                         and all(port == 443 and ssl for address, port, ssl in listens)
+                         and ["return", "404"] in direct, "bootstrap_public_route_not_closed")
                 public.append(children)
-            if ["listen", "127.0.0.1:8443", "ssl"] not in direct:
-                continue
-            _require(["server_name", APPLICATION_HOST] in direct
-                     and ["root", str(candidate / "public")] in direct,
-                     "bootstrap_local_vhost_identity_invalid")
-            _require(all(head[0] != "listen" or head == ["listen", "127.0.0.1:8443", "ssl"] for head in direct if head),
-                     "bootstrap_local_vhost_not_loopback")
-            fastcgi = [head for head, _ in _nginx_walk(children) if head and head[0] == "fastcgi_pass"]
-            _require(fastcgi and all(head == ["fastcgi_pass", "unix:" + EXPECTED_FPM_SOCKET] for head in fastcgi),
-                     "bootstrap_local_fpm_mismatch")
-            matched.append(children)
     _require(len(matched) == 1 and len(public) == 1, "bootstrap_local_vhost_missing_or_ambiguous")
 
 
 def _bootstrap_http_acceptance(profile, candidate, policy):
-    # --resolve pins TCP peer while URL supplies HTTP Host and TLS SNI. Normal
+    # --connect-to pins TCP peer while the canonical URL supplies Host and SNI. Normal
     # certificate verification remains enabled; proxy environment is disabled.
     dump = _run_fixed(["/usr/sbin/nginx", "-T"], timeout=15, maximum=2_000_000)
     _bootstrap_verify_nginx(profile, candidate, policy, dump)
@@ -5634,14 +5637,14 @@ def _bootstrap_http_acceptance(profile, candidate, policy):
         suffix = url.removeprefix("https://" + APPLICATION_HOST)
         _require(suffix.startswith("/") and "@" not in url, "bootstrap_acceptance_url_invalid")
         for local in (False, True):
-            probe_url = "https://" + APPLICATION_HOST + (":8443" if local else "") + suffix
+            probe_url = "https://" + APPLICATION_HOST + suffix
             argv = ["/usr/bin/curl", "--silent", "--show-error", "--noproxy", "*", "--proto", "=https",
                     "--connect-timeout", "3", "--max-time", "10", "--max-filesize", str(MAX_HTTP_BODY_BYTES),
                     "--output", "/dev/null", "--write-out", "%{http_code}"]
             # Both route-closure and local acceptance target the same host's
             # loopback listener. No DNS drift or external proxy can supply PASS.
-            argv += ["--resolve", f"{APPLICATION_HOST}:{8443 if local else 443}:127.0.0.1", probe_url]
-            raw = _run_fixed(argv, timeout=12, maximum=16)
+            argv += ["--connect-to", f"{APPLICATION_HOST}:443:127.0.0.1:{8443 if local else 443}", probe_url]
+            raw = _bootstrap_curl(argv)
             _require(raw == str(expected if local else 404).encode(),
                      "bootstrap_local_acceptance_failed" if local else "bootstrap_public_route_not_closed")
             if local:
@@ -5655,10 +5658,22 @@ def _bootstrap_gate_before_publication(profile, final, policy, state, phase_b):
     _bootstrap_checkpoint(profile, state, "TARGET_READY", database_transaction_id=phase_b["transaction"].transaction_id)
     db_policy = phase_b["policy"]
     _verify_database_socket(profile)
-    backup_path, backup_sha = create_database_backup(db_policy, application_sha=state["application_sha"])
+    artifacts = state.get("recovery_artifacts", [])
+    if artifacts:
+        _require(len(artifacts) == 1, "bootstrap_recovery_artifact_ambiguous")
+        backup_path = Path(artifacts[0]["path"])
+        _require(backup_path.parent == db_policy.backup_directory,
+                 "bootstrap_recovery_artifact_path_invalid")
+        backup_sha = artifacts[0]["sha256"]
+    else:
+        # Intent is durable before invoking the dump writer. A crash in this window
+        # cannot safely identify a complete artifact: refuse automatic recapture.
+        _require(not state.get("recovery_capture_started"), "bootstrap_recovery_capture_interrupted")
+        _bootstrap_checkpoint(profile, state, "TARGET_READY", recovery_capture_started=True)
+        backup_path, backup_sha = create_database_backup(db_policy, application_sha=state["application_sha"])
+        _bootstrap_checkpoint(profile, state, "TARGET_READY", recovery_artifacts=[{
+            "path": str(backup_path), "sha256": backup_sha, "restore_verified": False}])
     checked_sha, _size = _verify_backup_sql(backup_path, expected_uid=profile.expected_owner_uid, expected_mode=0o600)
-    _bootstrap_checkpoint(profile, state, "TARGET_READY", recovery_artifacts=[{
-        "path": str(backup_path), "sha256": backup_sha, "restore_verified": False}])
     _require(checked_sha == backup_sha, "bootstrap_postmutation_backup_mismatch")
     # Restore the actual post-mutation dump and compare schema/ledger/data; this
     # is recovery evidence, separate from the pre-mutation empty observation.
@@ -5666,7 +5681,7 @@ def _bootstrap_gate_before_publication(profile, final, policy, state, phase_b):
     _cleanup_isolated_databases_verified(profile, db_policy, txid)
     _verify_isolated_database_socket()
     _phase2b_isolated_identity(db_policy)
-    restored_name, _ = restore_backup_to_isolated(db_policy, backup_path, txid)
+    restored_name, _ = _bootstrap_restore_recovery(profile, db_policy, backup_path, txid, state)
     target = database_fingerprint(db_policy, database=DATABASE, isolated=False)
     restored = database_fingerprint(db_policy, database=restored_name, isolated=True)
     _require(all(target[key] == restored[key] for key in ("schema_sha256", "ledger_sha256", "data_sha256")),
@@ -5675,7 +5690,12 @@ def _bootstrap_gate_before_publication(profile, final, policy, state, phase_b):
                 "restore_verified": True, "restore_fingerprint_sha256": _bootstrap_json_hash({key: restored[key] for key in (
                     "schema_sha256", "ledger_sha256", "data_sha256")})}
     _bootstrap_checkpoint(profile, state, "RECOVERY_ARTIFACT_VERIFIED", recovery_artifacts=[recovery])
-    _cleanup_isolated_databases_verified(profile, db_policy, txid)
+    _bootstrap_cleanup_restore_definer(profile, db_policy, txid, state)
+    recovery["definer_lifecycle"] = {
+        "account": state.get("restore_definer_verified_account"),
+        "import_role": state.get("restore_import_role"),
+        "cleanup_verified": state.get("restore_definer_cleanup_verified", False)}
+    _bootstrap_checkpoint(profile, state, "RECOVERY_ARTIFACT_VERIFIED", recovery_artifacts=[recovery])
     _verify_runtime(profile, final, bootstrap_policy=policy)
     # The public Nginx route remains 404. Removing Laravel's maintenance file
     # enables only the reviewed loopback vhost; it does not open a public route.
@@ -5691,14 +5711,21 @@ def _bootstrap_gate_before_publication(profile, final, policy, state, phase_b):
         phase_b["maintenance_gate"] = _ensure_maintenance_gate_closed(profile)
 
 
-def _bootstrap_fail_closed(profile, state, *, activated, mutated=False, phase_b=None):
+def _bootstrap_fail_closed(profile, state, *, activated, mutated=False, phase_b=None, failure_cause="backend_internal_error"):
     # Never invent an old SHA or claim a database rollback. Preserve actual
     # post-mutation evidence even when its restore could not be verified.
     if activated or mutated:
-        _ensure_maintenance_gate_closed(profile)
-        evidence = {"reason": "publication_interrupted" if activated else "target_recovery_required"}
-        if not state.get("recovery_artifacts") and phase_b is not None:
+        evidence = {"reason": "publication_interrupted" if activated else "target_recovery_required",
+                    "failure_cause": failure_cause}
+        try:
+            _ensure_maintenance_gate_closed(profile)
+            evidence["maintenance_close"] = "VERIFIED"
+        except Exception:
+            evidence["maintenance_close"] = "FAILED"
+        if not state.get("recovery_artifacts") and not state.get("recovery_capture_started") and phase_b is not None:
             try:
+                _bootstrap_checkpoint(profile, state, "RECOVERY_REQUIRED", recovery_capture_started=True,
+                                      failure_cause=failure_cause)
                 _verify_database_socket(profile)
                 path, sha = create_database_backup(phase_b["policy"], application_sha=state["application_sha"])
                 verified, _ = _verify_backup_sql(path, expected_uid=profile.expected_owner_uid, expected_mode=0o600)
@@ -5707,14 +5734,99 @@ def _bootstrap_fail_closed(profile, state, *, activated, mutated=False, phase_b=
                 evidence["recovery_capture"] = "CAPTURED_NOT_RESTORED"
             except Exception:
                 evidence["recovery_capture"] = "FAILED"
-        _bootstrap_checkpoint(profile, state, "RECOVERY_REQUIRED", **evidence)
+        if phase_b is not None:
+            try:
+                tx = phase_b["transaction"]
+                if tx.state["state"] not in {"COMPLETE", "RECOVERY_REQUIRED"}:
+                    tx.mark_recovery_required(failure_cause)
+                evidence["database_journal"] = "MARKED"
+            except Exception:
+                evidence["database_journal"] = "FAILED"
+        if state.get("restore_definer_created") and phase_b is not None:
+            try:
+                _bootstrap_cleanup_restore_definer(profile, phase_b["policy"],
+                    phase_b["transaction"].transaction_id, state)
+                evidence["restore_definer_cleanup"] = "VERIFIED"
+            except Exception:
+                evidence["restore_definer_cleanup"] = "FAILED"
+        try:
+            _bootstrap_checkpoint(profile, state, "RECOVERY_REQUIRED", **evidence)
+            evidence["bootstrap_journal"] = "MARKED"
+        except Exception:
+            # Keep structured failure available even when durable storage itself fails.
+            evidence["bootstrap_journal"] = "FAILED"
+            state.update(evidence, state="RECOVERY_REQUIRED", recovery_journal="FAILED")
+        return {"cause": "bootstrap_recovery_required", **evidence}
 
 
 def _bootstrap_public_closed(profile):
     for url, _ in profile.acceptance_urls:
         _require(url.startswith("https://" + APPLICATION_HOST + "/"), "bootstrap_acceptance_url_invalid")
-        raw = _run_fixed(["/usr/bin/curl", "--silent", "--show-error", "--noproxy", "*", "--proto", "=https",
+        raw = _bootstrap_curl(["/usr/bin/curl", "--silent", "--show-error", "--noproxy", "*", "--proto", "=https",
             "--connect-timeout", "3", "--max-time", "10", "--max-filesize", str(MAX_HTTP_BODY_BYTES),
             "--output", "/dev/null", "--write-out", "%{http_code}",
-            "--resolve", f"{APPLICATION_HOST}:443:127.0.0.1", url], timeout=12, maximum=16)
+            "--resolve", f"{APPLICATION_HOST}:443:127.0.0.1", url])
         _require(raw == b"404", "bootstrap_public_route_not_closed")
+
+
+def _bootstrap_curl(argv):
+    # curl diagnostics can exceed the three-byte status output. Never expose them.
+    try:
+        raw = _run_fixed(argv, timeout=12, maximum=16384)
+    except DeployRefused:
+        raise DeployRefused("bootstrap_https_probe_failed") from None
+    _require(re.fullmatch(rb"[0-9]{3}", raw) is not None, "bootstrap_https_status_invalid")
+    return raw
+
+
+def _bootstrap_restore_recovery(profile, policy, backup, txid, state):
+    """Restore foreign-definer triggers using only the pinned isolated administrator.
+
+    Never grant privileges to the application or relax binary logging. A durable
+    intent and exclusive deployment lock bound account creation to this dump.
+    Ambiguous interrupted account creation requires operator recovery.
+    """
+    _verify_isolated_database_socket()
+    _phase2b_socket_identity(policy)
+    admin = _phase2b_admin_credential(policy)
+    definer = _phase2b_expected_definer(profile)
+    user, host = definer.split("@", 1)
+    account = _phase2b_sql_account(user, host)
+    _require(user.casefold() not in {policy.credentials[role]["username"].casefold()
+        for role in ("target", "isolated", "rehearsal_admin")}, "bootstrap_restore_definer_identity_invalid")
+    _require(not state.get("restore_definer_intent"), "bootstrap_restore_definer_recovery_required")
+    _require(not _phase2b_account_present(policy, user, host), "bootstrap_restore_definer_preexisting")
+    grants = _phase2b_socket_query(policy, admin, "SHOW GRANTS FOR CURRENT_USER();").decode("ascii", "strict")
+    # Explicit admin capability; no temporary elevation of a persistent app user.
+    privileges = set()
+    for line in grants.splitlines():
+        match = re.match(r"^GRANT (.+) ON \*\.\* TO ", line)
+        if match:
+            privileges.update(part.strip() for part in match[1].split(","))
+    _require(("ALL PRIVILEGES" in privileges or "SUPER" in privileges)
+             and "SET_ANY_DEFINER" in privileges,
+             "bootstrap_restore_admin_privileges_unproven")
+    _bootstrap_checkpoint(profile, state, state["state"], restore_definer_intent=definer,
+                          restore_definer_verified_account=definer,
+                          restore_import_role="ISOLATED_REHEARSAL_ADMIN",
+                          restore_definer_cleanup_verified=False)
+    _phase2b_socket_query(policy, admin, "CREATE USER " + account + " ACCOUNT LOCK;")
+    _bootstrap_checkpoint(profile, state, state["state"], restore_definer_created=True)
+    names = tuple(_TRANSACTION_MODULE._database_name(role, txid) for role in ("restore", "rehearsal"))
+    for database in names:
+        _phase2b_socket_query(policy, admin,
+            "GRANT SELECT, TRIGGER ON `" + database.replace("_", "\\_") + "`.* TO " + account + ";")
+    return restore_backup_to_isolated(policy, backup, txid, import_credential=admin)
+
+
+def _bootstrap_cleanup_restore_definer(profile, policy, txid, state):
+    _cleanup_isolated_databases_verified(profile, policy, txid)
+    if state.get("restore_definer_created"):
+        _verify_isolated_database_socket()
+        _phase2b_socket_identity(policy)
+        user, host = state["restore_definer_intent"].split("@", 1)
+        _phase2b_socket_query(policy, _phase2b_admin_credential(policy),
+                            "DROP USER " + _phase2b_sql_account(user, host) + ";")
+        _require(not _phase2b_account_present(policy, user, host), "bootstrap_restore_definer_cleanup_failed")
+        _bootstrap_checkpoint(profile, state, state["state"], restore_definer_cleanup_verified=True,
+                              restore_definer_created=False, restore_definer_intent=None)

@@ -140,11 +140,13 @@ class BootstrapPlanTests(unittest.TestCase):
                 application_link=root/'current', releases_dir=root/'releases', state_dir=root/'state',
                 receipts_dir=root/'receipts', php_fpm_uid=os.getuid(), php_fpm_gid=os.getgid(),
                 helper_artifact_sha256=C.HELPER_ARTIFACT_SHA256)
-            tree = {'database/migrations/2020_01_01_000001_old.php': 'b'*40}
+            raw = b'<?php // test migration'
+            tree = {'database/migrations/2020_01_01_000001_old.php': hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()}
             # Path ownership verification is covered by the inherited runtime suite;
             # only this synthetic temporary directory's root chain is bypassed.
             with patch.object(B, '_verify_directory_chain'), patch.object(B, '_verify_php_fpm_confinement'), \
                  patch.object(B, '_local_git_tree', return_value=tree), \
+                 patch.object(B, '_bootstrap_git_blob', return_value=raw), \
                  patch.object(B, '_verify_primary_ci_and_reviews') as ci, \
                  patch.object(B, '_load_phase_b_policy', return_value=policy()), \
                  patch.object(B, '_verify_phase_b_fences', return_value='e'*64), \

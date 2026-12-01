@@ -95,7 +95,8 @@ class Pipeline:
             php_minimum='8.4',database_scope='migrations',database_migrations=self.migrations,
             files_sha256=B._canonical_files_hash({k:hashlib.sha256(v).hexdigest() for k,v in self.files.items()}),
             helper_version=B.HELPER_VERSION,helper_sha256=self.profile.helper_artifact_sha256,
-            helper_contract=B.HELPER_CONTRACT,frontend_build={},installation_mode=B._BOOTSTRAP_MODE)
+            helper_contract=B.HELPER_CONTRACT,frontend_build={},installation_mode=B._BOOTSTRAP_MODE,
+            migration_inventory_sha256=T.bootstrap_inventory_digest(inventory))
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream,mode='w:') as archive:
             for name,raw in {**self.files,'release-manifest.json':json.dumps(manifest).encode()}.items():
@@ -122,7 +123,8 @@ class Pipeline:
             _verify_runtime=lambda *a,**k:{'mock':True}, _reload_php_fpm=lambda *a:None,
             _verify_generated_bootstrap_caches=lambda *a:None,
             database_fingerprint=self.fingerprint, create_database_backup=self.backup,
-            restore_backup_to_isolated=self.restore, _cleanup_isolated_databases_verified=self.cleanup,
+            restore_backup_to_isolated=self.restore,
+            _bootstrap_restore_recovery=lambda profile,policy,path,txid,state:self.restore(policy,path,txid), _cleanup_isolated_databases_verified=self.cleanup,
             _execute_exact_migration=self.execute, _phase2b_expected_definer=lambda *a:DEFINER,
             _begin_phase2b_rehearsal=lambda *a,**k:SimpleNamespace(credential={'username':'generated','password':'mock'},definer=DEFINER),
             _verify_phase2b_rehearsal=lambda *a:[], _finish_phase2b_rehearsal=lambda *a,**k:None,
@@ -211,7 +213,7 @@ class FirstInstallTests(unittest.TestCase):
         self.assertEqual(state['state'],'COMPLETE');self.assertIsNone(state['preexisting_backup'])
         self.assertTrue(state['recovery_artifacts'])
         receipt=json.loads(Path(result.receipt_path).read_text())
-        self.assertIsNone(receipt['previous_sha']);self.assertEqual(receipt['public_route'],'CLOSED')
+        self.assertIsNone(receipt['previous_sha']);self.assertEqual(receipt['public_route'],'ORIGIN_LOOPBACK_443_CLOSED')
         self.assertEqual(p.deploy().status,'NO_OP')
     def test_rehearsal_failure_never_mutates_target_or_current(self):
         p=self.pipeline();p.fail_rehearsal=True;result=p.deploy()
@@ -297,32 +299,25 @@ class AdmissionAndTransportTests(unittest.TestCase):
         with patch.object(B,'_bootstrap_verify_nginx'),patch.object(B,'_run_fixed',side_effect=[b'config',b'404',b'200']) as run:
             self.assertEqual(B._bootstrap_http_acceptance(profile,Path('/candidate'),{}),(200,))
         argv=run.call_args.args[0]
-        self.assertIn(f'{B.APPLICATION_HOST}:8443:127.0.0.1',argv)
-        self.assertIn(f'https://{B.APPLICATION_HOST}:8443/up',argv)
+        self.assertIn(f'{B.APPLICATION_HOST}:443:127.0.0.1:8443',argv)
+        self.assertIn(f'https://{B.APPLICATION_HOST}/up',argv)
         self.assertNotIn('--insecure',argv);self.assertNotIn('--location',argv)
         with patch.object(B,'_bootstrap_verify_nginx'),patch.object(B,'_run_fixed',side_effect=[b'config',b'200']):
             with self.assertRaisesRegex(B.DeployRefused,'bootstrap_public_route_not_closed'):
                 B._bootstrap_http_acceptance(profile,Path('/candidate'),{})
 
-    def test_exact_cleaned_fixture_admitted_drift_and_real_release_refused(self):
+    def test_absence_admitted_but_leftover_or_dangling_fixture_refused(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);releases=root/'releases';releases.mkdir()
-            fixture=releases/'wpcg-fixture';fixture.mkdir(mode=0o755)
-            for name in ('public','bootstrap','bootstrap/cache','config'):
-                (fixture/name).mkdir(mode=0o755)
-            os.symlink('releases/wpcg-fixture',root/'current')
-            profile=replace(B.STAGING_NEXT_PROFILE,releases_dir=releases,application_link=root/'current',expected_owner_uid=0)
-            class FixtureMetadata(RootMetadataOS):
-                def _root(self,item):
-                    value=super()._root(item);value.st_gid=0;return value
-            with patch.object(B,'os',FixtureMetadata()),patch.object(B,'_lstat',side_effect=lambda path,reason:FixtureMetadata().lstat(path)),patch.object(B,'_verify_directory_chain'):
-                self.assertEqual(B._bootstrap_fixture(profile)['kind'],'STRICT_CLEANED_FIXTURE_V1')
-                (fixture/'public/index.php').write_bytes(b'<?php // residual code')
-                with self.assertRaisesRegex(B.DeployRefused,'bootstrap_fixture_inventory_mismatch'):
+            profile=replace(B.STAGING_NEXT_PROFILE,releases_dir=releases,application_link=root/'current')
+            with patch.object(B,'_verify_directory_chain'):
+                self.assertEqual(B._bootstrap_fixture(profile)['kind'],'ABSENT')
+                (releases/'wpcg-fixture').mkdir()
+                with self.assertRaisesRegex(B.DeployRefused,'bootstrap_fixture_leftover'):
                     B._bootstrap_fixture(profile)
-                (fixture/'public/index.php').unlink()
-                (root/'current').unlink();os.symlink('releases/'+'b'*40,root/'current')
-                with self.assertRaisesRegex(B.DeployRefused,'bootstrap_fixture_pointer_invalid'):
+                (releases/'wpcg-fixture').rmdir()
+                os.symlink('releases/wpcg-fixture',root/'current')
+                with self.assertRaisesRegex(B.DeployRefused,'bootstrap_current_not_absent'):
                     B._bootstrap_fixture(profile)
 
     def test_nginx_gate_requires_closed_public_and_only_loopback_candidate(self):

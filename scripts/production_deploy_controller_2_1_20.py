@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.20/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "06277af937180a9bde6c9d45507c1be3050ec88a64c76245ca772b67d483f3a2"
+HELPER_ARTIFACT_SHA256 = "5500cf9647b257a5c549e9300582f524bcb0473cce1821f7cc5ec13d14105d70"
 HELPER_VERSION = "2.1.20"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side Workstream B package 1.0.29 binding, as compiled by the helper's
@@ -414,8 +414,9 @@ def _package_release(application_sha: str, base_sha: str, *, test_only: bool = F
                 if name.startswith("public/build/")).encode()).hexdigest(),
         }
         canonical = "".join(f"{name}\0{digest}\n" for name, digest in sorted(hashes.items())).encode()
-        database_migrations = (_bootstrap_migrations(application_sha) if bootstrap else
-                               _database_migrations_between(base_sha, application_sha))
+        inventory = _bootstrap_inventory(application_sha) if bootstrap else None
+        database_migrations = ([{"name": item["name"], "sha256": item["sha256"]} for item in inventory]
+                               if bootstrap else _database_migrations_between(base_sha, application_sha))
         manifest = {
             "schema": 1, "profile": PROFILE, "application_sha": application_sha,
             "base_application_sha": base_sha, "php_minimum": "8.4",
@@ -428,6 +429,8 @@ def _package_release(application_sha: str, base_sha: str, *, test_only: bool = F
         }
         if bootstrap:
             manifest["installation_mode"] = "BOOTSTRAP_EMPTY_V1"
+            manifest["migration_inventory_sha256"] = sys.modules[
+                "_wpcg_controller_transaction20"].bootstrap_inventory_digest(inventory)
         with tarfile.open(source_tar, mode="r:") as source, tarfile.open(temporary, mode="w:") as target:
             for member in source.getmembers():
                 if not member.isfile() or not _source_member_in_release(member.name):
@@ -535,20 +538,33 @@ def release(application_sha: str, artifact_sha256: str) -> dict[str, object]:
     return _helper("deploy", application_sha, artifact_sha256)
 
 
-def _bootstrap_migrations(application_sha: str) -> list[dict[str, str]]:
-    raw = _git(["ls-tree", "-r", "--name-only", application_sha, "--", "database/migrations"], maximum=256_000)
-    names = raw.decode("ascii").splitlines()
-    result = []
-    for path in names:
-        if path == "database/migrations/.gitignore":
-            continue
-        if not re.fullmatch(r"database/migrations/[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+\.php", path):
+def _bootstrap_inventory(application_sha: str) -> list[dict[str, str]]:
+    # The same pinned transaction routine defines the plan and verification digest.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_wpcg_controller_transaction20",
+        Path(__file__).with_name("deployment_transaction_v2_1_20.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    raw = _git(["ls-tree", "-r", application_sha, "--", "database/migrations"], maximum=256_000)
+    tree = {}
+    for line in raw.decode("ascii").splitlines():
+        metadata, path = line.split("\t", 1)
+        mode, kind, blob = metadata.split()
+        if kind != "blob" or mode != "100644":
             raise ControllerHold("bootstrap_migration_inventory_invalid")
-        content = _git(["show", f"{application_sha}:{path}"], maximum=4_000_000)
-        result.append({"name": Path(path).stem, "sha256": hashlib.sha256(content).hexdigest()})
-    if not 0 < len(result) <= 512:
-        raise ControllerHold("bootstrap_migration_inventory_unbounded")
-    return sorted(result, key=lambda item: item["name"])
+        tree[path] = blob
+    try:
+        inventory = module.bootstrap_inventory(tree,
+            lambda path, blob: _git(["cat-file", "blob", blob], maximum=4_000_000))
+    except module.TransactionRefused as error:
+        raise ControllerHold(str(error)) from None
+    return inventory
+
+
+def _bootstrap_migrations(application_sha: str) -> list[dict[str, str]]:
+    return [{"name": item["name"], "sha256": item["sha256"]}
+            for item in _bootstrap_inventory(application_sha)]
 
 
 def bootstrap_release(application_sha: str, artifact_sha256: str) -> dict[str, object]:

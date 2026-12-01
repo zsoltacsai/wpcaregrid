@@ -1318,19 +1318,26 @@ def _database_name(prefix: str, tx_id: str) -> str:
 
 def restore_backup_to_isolated(policy: DatabaseExecutionPolicy, backup: Path, tx_id: str,
                                *, maximum_bytes: int = 20 * 1024 * 1024 * 1024,
-                               timeout: float = 600.0) -> tuple[str, str]:
+                               timeout: float = 600.0, import_credential=None) -> tuple[str, str]:
     """Restore one validated dump into two unique schemas on the isolated MySQL instance."""
     _require(re.fullmatch(r"[0-9a-f]{32}", tx_id) is not None, "transaction_id_invalid")
     backup_hash, _size = _verify_backup_sql(backup)
     names = (_database_name("restore", tx_id), _database_name("rehearsal", tx_id))
+    if import_credential is not None:
+        _require(import_credential == policy.credentials.get("rehearsal_admin")
+                 and policy.restore_socket == PHASE2B_RESTORE_SOCKET,
+                 "bootstrap_restore_admin_scope_invalid")
+    credential = import_credential or policy.credentials["isolated"]
+    def query(sql):
+        if import_credential is None:
+            return _mysql_query(policy, isolated=True, sql=sql)
+        return _mysql_socket_query(credential, policy.restore_socket, sql)
     for database in names:
-        existing = _mysql_query(policy, isolated=True,
-                                sql="SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='"
+        existing = query("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='"
                                 + database + "'")
         _require(existing == b"0\n", "phase_b_restore_schema_already_exists")
-        _mysql_query(policy, isolated=True,
-                     sql=f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci")
-        defaults_fd, defaults_path = _mysql_socket_defaults(policy.credentials["isolated"],
+        query(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci")
+        defaults_fd, defaults_path = _mysql_socket_defaults(credential,
                                                              policy.restore_socket)
         argv = ["/usr/bin/mysql", f"--defaults-file={defaults_path}", "--batch", "--database", database]
         gzip_process = None
@@ -2434,3 +2441,36 @@ def bootstrap_empty_fingerprint(policy: DatabaseExecutionPolicy, *, socket_path:
                 "prior_ledger": "ABSENT"}
     return {**material, "baseline_sha256": hashlib.sha256(json.dumps(
         material, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()}
+
+
+def bootstrap_inventory(tree, read_blob=None):
+    """Canonical sorted Git inventory used by planning, packaging and verification.
+
+    read_blob(path, git_blob_sha) must return exact Git or candidate bytes. A
+    metadata-only result is for callers inspecting paths, never a policy digest.
+    """
+    result = []
+    for path, blob in sorted(tree.items()):
+        if not path.startswith("database/migrations/") or path == "database/migrations/.gitignore":
+            continue
+        _require(re.fullmatch(r"database/migrations/[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+\.php", path)
+                 is not None and re.fullmatch(r"[0-9a-f]{40}", blob) is not None,
+                 "bootstrap_migration_inventory_invalid")
+        item = {"name": Path(path).stem, "path": path, "git_blob_sha": blob}
+        if read_blob is not None:
+            raw = read_blob(path, blob)
+            _require(isinstance(raw, bytes) and len(raw) <= 4_000_000,
+                     "bootstrap_migration_blob_invalid")
+            actual = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+            _require(actual == blob, "bootstrap_migration_blob_mismatch")
+            item["sha256"] = hashlib.sha256(raw).hexdigest()
+        result.append(item)
+    _require(0 < len(result) <= 512, "bootstrap_migration_inventory_unbounded")
+    return result
+
+
+def bootstrap_inventory_digest(inventory):
+    _require(isinstance(inventory, list) and 0 < len(inventory) <= 512
+             and all(set(item) == {"name", "path", "git_blob_sha", "sha256"} for item in inventory),
+             "bootstrap_inventory_digest_requires_content")
+    return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()

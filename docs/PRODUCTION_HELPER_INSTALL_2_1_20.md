@@ -35,15 +35,17 @@ It skips upgrade preflight and repeats exact-primary CI, independent two-role
 review, full confinement, jobs fences, G1 empty-target proofs and current
 admission under the deployment lock. No planning receipt authorizes execution.
 
-Current may be absent or point exactly to `releases/wpcg-fixture` (absolute
-or relative spelling). Fixture admission is the exact post-strict-cleanup
-skeleton: root:root 0755 release directory and exactly `public`, `bootstrap`,
-`bootstrap/cache`, `config`, all root:root 0755 directories. No file, symlink,
-secret link, application PHP, escape canary, unlisted entry, manifest or real
-release qualifies. The strict Gate 2 lifecycle must remove canaries and their
-links before real shared secrets/vendor provisioning. The helper does not
-remove fixtures to bypass Gate 2, and does not trust a filename. The fixture
-pointer remains unchanged until all target, recovery and local acceptance gates.
+Current must be absent. Strict Gate 2 cleanup removes both `current` and
+`releases/wpcg-fixture`, including the root directory. A dangling pointer,
+leftover fixture root or manufactured empty skeleton is refused. The helper
+never manufactures or deletes a fixture to satisfy admission. Provision real
+shared secrets/vendor only after strict cleanup has completed.
+
+Planning, packaging and candidate verification use one canonical sorted inventory
+with exactly `name`, `path`, `git_blob_sha` and `sha256` for every migration.
+The per-file SHA-256 comes from verified Git blob bytes; the digest uses compact,
+sorted-key ASCII JSON. `migration_inventory_sha256` in the planning receipt,
+bootstrap archive manifest and independent bootstrap policy must match.
 
 ## Opt-in policy and shared lifecycle
 
@@ -88,7 +90,7 @@ a previous application. No hand-created cache or ledger tables are used.
 ## Transactions, rehearsal, DBA and recovery
 
 The root-owned fsynced `state/bootstrap-install.json` binds mode, exact source,
-archive, authority digest, independently observed empty baseline and fixture.
+archive, authority digest, independently observed empty baseline and genuine absence.
 Its states are ADMITTED, TARGET_READY, RECOVERY_ARTIFACT_VERIFIED,
 LOCAL_ACCEPTANCE_VERIFIED, PUBLICATION_STARTED, COMPLETE and RECOVERY_REQUIRED.
 The reused versioned DB transaction carries the real empty-schema dump, restore
@@ -118,7 +120,11 @@ The helper NEVER executes either pinned trigger migration on production. It
 persists DBA_HANDOFF_REQUIRED and returns HOLD before either target argv exists.
 Resume consumes the existing root-owned 0400 transaction-bound DBA receipt,
 verifies actual target trigger inventory/definer and schema/ledger/data, and
-continues remaining migrations. The DBA must run the two exact files in two
+continues remaining migrations. For bootstrap the receipt `source_sha256` must
+equal the selected `application_sha`: no prior application exists. The internal
+transaction uses that selected SHA solely as a source anchor; all external
+bootstrap results and release receipts report `previous_sha: null`. Upgrade
+receipts retain their previous-application source contract. The DBA must run the two exact files in two
 separate per-file invocations in the same order as rehearsal: migrations.batch
 participates in the data fingerprint. A combined invocation or normalized batch
 numbers cannot satisfy those checkpoints.
@@ -126,10 +132,23 @@ numbers cannot satisfy those checkpoints.
 Only after all target migrations verify does the pipeline create a real
 post-mutation dump, restore it into the transaction's isolated schema, compare
 schema/ledger/data, persist backup hash and restore evidence and clean up those
-schemas. Failed or ambiguous target execution stays fenced, records a recovery
+schemas. Restoring foreign-definer triggers uses only the existing isolated
+`rehearsal_admin`, with pre-provisioned SUPER and SET_ANY_DEFINER privileges.
+The helper refuses a preexisting definer, journals intent, creates the exact
+locked definer with only SELECT/TRIGGER on the two transaction schemas, imports
+as the isolated admin, then drops the schemas and definer and verifies absence.
+It neither grants to the app account nor changes binary logging. Interrupted
+account-creation intent requires manual recovery; it never adopts or drops an
+unproven account. Cleanup failures remain recorded and block publication. Failed or ambiguous target execution stays fenced, records a recovery
 state and attempts a separately marked actual capture; an unverified capture
 never claims a successful restore. Safe unchanged-target failures preserve the
 existing explicit retry checkpoint. Partial DDL requires manual recovery.
+A recorded recovery dump is reopened and hash-verified on resume, never
+replaced. Capture intent is durable before dumping. A crash before its path/hash
+checkpoint, or a leftover journal temporary file, requires manual recovery to
+identify and retain incomplete/unrecorded evidence. Maintenance and journal
+failures are recorded separately from the original failure cause; all recovery
+marks are attempted even if another fails.
 Process death after PUBLICATION_STARTED is fenced on restart and requires root
 recovery. There is no invented old application or claimed automatic DB rollback.
 
@@ -140,11 +159,21 @@ Root must separately provision and review a TLS vhost listening ONLY on
 and pinned production FPM socket. The entire `nginx -T` dump is hash-pinned.
 The production hostname's 443 vhost must have an unconditional top-level
 `return 404`; duplicate/mismatched loopback vhosts or additional listens refuse.
+Listen addresses/ports and SSL flags are parsed independently of flag order.
+For the exact production server name only TLS 443 public listeners are admitted;
+port 80 and alternate ports refuse. This is scoped to the production server
+name and does not audit unrelated hosts, wildcard routing, an upstream proxy or
+external DNS routes.
 This helper never changes Nginx or opens a public route.
 
-Acceptance uses curl with `--resolve host:port:127.0.0.1`, preserving Host and TLS
-SNI, normal certificate verification, no proxy, no redirect, bounded bodies and
-timeouts. It proves 443 returns 404 and the candidate's 8443 route returns every
+Acceptance uses the canonical portless `https://HOST/path` URL and
+`--connect-to HOST:443:127.0.0.1:8443`, preserving the portless HTTP Host,
+TLS SNI and normal certificate verification, with no proxy or redirect and bounded
+bodies/timeouts. The origin 443 probe uses the same canonical URL and loopback
+peer. Curl failures return fixed sanitized codes, separate from status mismatch.
+The receipt records `public_route: ORIGIN_LOOPBACK_443_CLOSED`: this is origin-only
+evidence, not a claim about an external route. It proves origin 443 returns 404
+and the candidate's 8443 route returns every
 expected application status. Closure is checked before work and acceptance is
 repeated around publication. Runtime, confinement, jobs fences, recovery restore
 and local acceptance must pass BEFORE atomic current publication. A real release
@@ -164,11 +193,19 @@ and retains predecessor, runtime, manifest and Phase 2B regressions.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `scripts/wpcaregrid-deploy-production-priv-2_1_20.py` | `268c01da8b20797dbedbc85d8caf24a012a5f53cac6f7d3c1a36823f11d70cbb` |
-| `scripts/deployment_backend_v2_1_20.py` | `2e203590894e2970546d2b16c7c9207b7216b73538c70f0f7e295b303868a0ac` |
-| `scripts/deployment_transaction_v2_1_20.py` | `65f4291218f91a44beda0ae1cff978901dcf0edb9e2220c125fbc18f79a8ac89` |
+| `scripts/wpcaregrid-deploy-production-priv-2_1_20.py` | `64d64a2239b3bd79b14faf5a5141514f23f9d5d07fa50a534db336f9217c2b5f` |
+| `scripts/deployment_backend_v2_1_20.py` | `83f655c38b0dada9364c8bb55d426fbe0a4d0f6d600bbe2ad230c8fb0bb12d01` |
+| `scripts/deployment_transaction_v2_1_20.py` | `4234ad866a838fa9b4e0a9c27d8033af5ed65aff9b1fa01b6b0f86edde96ad53` |
 | `scripts/deployment_environment_contract_2_1_20.py` | `37ff0dc2b6baf4060e2109d9950503b803c5a01f3dcbb779da6418d14cf9feab` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_20.py` | `1abb04fc1319d04b766d1a402379e77d2271769bb7c03fcfec69969349377a43` |
-| `scripts/install_production_helper_2_1_20.py` | `17c8e4afcc2192369e239df6ea3efb79ce5ee956dd7aec349579788622f1df2c` |
-| `helper artifact digest` | `06277af937180a9bde6c9d45507c1be3050ec88a64c76245ca772b67d483f3a2` |
+| `scripts/production_deploy_controller_2_1_20.py` | `f7a244f1b543152730b2ad946c73d1d137421c7cc3548e1c077597441d116990` |
+| `scripts/install_production_helper_2_1_20.py` | `f3e89b9c468f1ccac26dbe6f5ae3f4b4023169ef8d80af9a908a899b874e5eed` |
+| `helper artifact digest` | `5500cf9647b257a5c549e9300582f524bcb0473cce1821f7cc5ec13d14105d70` |
+
+The local review regressions exercise real curl against a disposable trusted TLS
+server, actual Git inventory and candidate drift, policy bytes, shared-input
+hashes, Composer provenance, Nginx listen variants and recovery failures. The
+separate disposable MySQL 8.4 CI test exercises the actual validated dump import
+and definer lifecycle with binary logging enabled and trust creators OFF.
+Local execution skips that test when the explicit CI service is unavailable;
+this is not live production, AppArmor or host acceptance proof.
