@@ -7,6 +7,7 @@ pid-file=/run/mysqld/wpcaregrid-production.pid
 log-error=/var/log/mysql-wpcaregrid/wpcaregrid-production.err
 skip-networking=ON
 mysqlx=OFF
+secure-file-priv=NULL
 skip-log-bin
 performance_schema=OFF
 innodb_buffer_pool_size=64M
