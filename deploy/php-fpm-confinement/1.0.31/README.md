@@ -43,26 +43,50 @@ the process tree (its parent is outside the role; every other role process is
 its direct child) and requires the identity pinned in `service_masters`: nginx
 master uid/gid 0 (distribution unit, no `User=`), FPM master uid/gid 33, exact
 profile, unit cgroup and executable, and a live `/proc` attestation of zero
-inheritable/permitted/effective/ambient capabilities. A root or capable FPM
-master fails. Each master-scope row needs the master DAC witness (in the
-master's namespace, expected EACCES), a separate zero-capability root DAC
-witness in the host namespace that must succeed, and the synthetic uid 0 B
-AppArmor denial. Master-scope allow rows HOLD.
+inheritable/permitted/effective/ambient capabilities, an empty bounding set and
+`NoNewPrivs: 1` (the reviewed unit sets `CapabilityBoundingSet=`,
+`AmbientCapabilities=` and `NoNewPrivileges=yes`). A root or capable FPM master
+fails. Each master-scope row needs a uid 33 worker DAC result of EACCES/EPERM on
+an existing object (or a complete systemd mask proof), the master DAC witness
+(in the master's namespace, EACCES/EPERM required), a separate zero-capability
+root DAC witness in the host namespace that must succeed, and the synthetic
+uid 0 B AppArmor denial. The row's master pid and start time must equal the
+attested master in `live.service_masters`. Master-scope allow rows HOLD.
 
 `systemd_masked` is a separate class for deny rows (never `absent`, never
 `live`). The reviewed units hide paths from their workers (`ProtectHome=yes`,
 `InaccessiblePaths=`). A row is accepted only when (a) the root supervisor
 observes the target existing in the host namespace, identical before and after
 the call; (b) in the worker namespace the deepest existing ancestor is a
-read-only bind of systemd's fixed inaccessible node, mode 000 and root owned,
-mounted exactly at a path recomputed from the pinned reviewed unit file
-(`systemd_mask_sources`, SHA256-pinned; caller input is never read); and (c) the
-synthetic B AppArmor denial for the host-resolved target succeeds. A masked
+read-only tmpfs bind of systemd's fixed inaccessible node from the same device
+as the namespace's `/run` mount, mode 000 and root owned, mounted exactly at a
+path recomputed from the pinned reviewed unit file (`systemd_mask_sources`,
+SHA256-pinned; caller input is never read; an empty `InaccessiblePaths=` resets
+the list as in systemd), and the target is that path or lies beneath it; and
+(c) the synthetic B AppArmor denial for the host-resolved target succeeds. The
+target may be the mask point itself (FPM own-incoming/inbox/state/receipts/
+database-backups, nginx production-backups): then nothing is missing and the
+deepest object is the inaccessible node. A masked
 allow row, a mask on a non-directive path, a non-inaccessible mount, a target
 missing on the host, a reachable target or a missing B proof all HOLD. The
 alias proof treats those inaccessible binds as non-aliases only because they
-expose the fixed empty node, never a probed object. CLI profile rows use the
-production worker, so their masks come from the FPM unit.
+expose the fixed empty node, never a probed object. The host-namespace view of
+every target is recorded before and after each A call.
+
+CLI profiles (build/deploy/phase2b) do not run inside a service unit: they are
+started from a root console in the host namespace. Their A witness therefore
+uses the observed production worker credentials in the **host** namespace;
+`systemd_masked` never applies to them (a mask presented for a CLI row HOLDs),
+and a CLI witness taken in the worker namespace, or a service witness taken in
+the host namespace, is rejected.
+
+`collect()` returns `COMPOSITE_SECURITY_ACCEPTANCE_PASS` only for a
+PRODUCTION-anchored run; a DISPOSABLE_TEST_ONLY run returns the distinct token
+`COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT` (`result.json` field `result`, plus
+`evaluated_contract` and `database_anchor_scope`). No repository code consumes
+the result today; any future consumer must call `composite.consumer_admission()`,
+which requires PRODUCTION scope, the PASS token, enabled consumption and Owner
+acceptance, and therefore currently refuses everything.
 
 B starts unconfined as root, creates a recursively private mount namespace, then
 selects the exact existing profile through onexec, drops groups/UID and all
@@ -195,7 +219,7 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 101 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 109 tests, including actual static C syscalls, real AF_UNIX,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
 (production null-anchor HOLD, disposable-scope acceptance, rejection of test
 material in production scope, positive production parser, binding tampering,
@@ -308,9 +332,16 @@ Both blockers found by static review are now handled by following the reviewed
    root-only canaries, because a mask is only accepted over an existing object.
 
 Still assumptions until the first hosted run: systemd in the pinned image
-implements these masks as read-only binds of `/run/systemd/inaccessible/<type>`
-(as recorded in mountinfo), and the FPM/nginx workers are direct children of
-their masters. If either differs, collection fails closed with a precise error.
+implements these masks as read-only tmpfs binds of `/run/systemd/inaccessible/<type>`
+from the `/run` device (as recorded in mountinfo), and the FPM/nginx workers are
+direct children of their masters. If either differs, collection fails closed
+with a precise error.
+
+VM sizing is 2 vCPU / 4096 MiB; `host-run.sh` reads `/proc/meminfo` and `nproc`
+and refuses a runner with less than 6144 MiB or 2 CPUs. Inside the VM,
+`apt-daily*.timer/service` and `unattended-upgrades.service` are masked by
+cloud-init `bootcmd` and again by the provisioner (which verifies they are not
+active), and apt uses `DPkg::Lock::Timeout=600`.
 
 Manual collection on a prepared machine stays
 `python3 acceptance/runner.py --collect EMPTY_CONFIG NEW_OUTPUT --credentials-fd FD`

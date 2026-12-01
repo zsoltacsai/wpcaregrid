@@ -1,5 +1,20 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite — review fixes on 6b463057)
+
+Independent review CONDITIONAL PASS fixes on the same branch: the
+InaccessiblePaths= point itself is now accepted as `systemd_masked` (previously a
+deterministic HOLD on FPM own-incoming/inbox/state/receipts/database-backups and
+nginx production-backups); host view always recorded; mask recognition requires
+a tmpfs bind from the `/run` device; empty `InaccessiblePaths=` resets; CLI rows
+are witnessed in the host namespace and never `systemd_masked`; master scope
+requires denied worker/master DAC results, empty bounding set, NoNewPrivs and the
+attested master pid/start; a disposable run returns a distinct result token and
+`consumer_admission()` requires PRODUCTION scope; absolute `systemd-detect-virt`;
+VM 2 vCPU / 4 GiB with host check; apt timers masked and dpkg lock timeout.
+Local suite: 109 tests pass. Still unproven on the hosted VM; production DB anchor
+null; deployment consumption false, live acceptance NOT_RUN, Owner acceptance null.
+
 ## Update — 2026-12-01 (1.0.31 composite — reviewed-unit master scope and systemd masks)
 
 Same branch, on top of `0872a3aa`. Both static-review blockers are now handled in
