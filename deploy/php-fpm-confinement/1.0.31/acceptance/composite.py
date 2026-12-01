@@ -104,14 +104,44 @@ def exclusive_json(path, value):
 
 
 def checks(matrix=None):
-    matrix = matrix or read_json(HERE / 'legacy-matrix.json')
+    reviewed = read_json(HERE / 'legacy-matrix.json')
+    matrix = matrix or reviewed
+    matrix_is_reviewed = matrix == reviewed
     result = {}
     for profile, spec in matrix['profiles'].items():
         for check in spec['checks']:
             key = profile + ':' + check['id']
             require(key not in result, 'duplicate check')
             result[key] = {'profile': profile, **check}
+    if matrix_is_reviewed:
+        apply_check_amendments(result)
     return result
+
+
+def apply_check_amendments(result):
+    """Owner-decided, source-pinned amendments to the immutable 1.0.30 matrix copy.
+
+    A replacement must keep the exact profile, path and access of the row it replaces;
+    additions must be new keys. Nothing here comes from caller input.
+    """
+    amendments = read_json(HERE.parent / 'contract.json')['check_amendments']
+    require(isinstance(amendments.get('owner_decision'), str) and amendments['owner_decision'],
+            'check amendment without owner decision')
+    for key, new in amendments['replace'].items():
+        require(key in result, 'amended check absent: ' + key)
+        old = result.pop(key)
+        require(all(old[f] == new[f] for f in ('profile', 'path', 'access')) and
+                set(new) == {'profile', 'id', 'access', 'expect', 'path'},
+                'check amendment changes its target: ' + key)
+        new_key = new['profile'] + ':' + new['id']
+        require(new_key not in result, 'check amendment collides: ' + new_key)
+        result[new_key] = dict(new)
+    for new in amendments['add']:
+        require(set(new) == {'profile', 'id', 'access', 'expect', 'path'} and new['expect'] == 'deny',
+                'check addition must be an exact deny row')
+        new_key = new['profile'] + ':' + new['id']
+        require(new_key not in result, 'check addition collides: ' + new_key)
+        result[new_key] = dict(new)
 
 
 def identity(pid):

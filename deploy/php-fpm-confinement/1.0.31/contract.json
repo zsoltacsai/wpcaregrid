@@ -108,6 +108,8 @@
     "wpcaregrid-nginx:fixture-mysql-run",
     "wpcaregrid-nginx:production-tls-certificate",
     "wpcaregrid-nginx:production-tls-private-key",
+    "wpcaregrid-nginx:other-domain-public-certificate-readable",
+    "wpcaregrid-nginx:other-domain-tls-private-key-denied",
     "wpcaregrid-php-cli-production-build:release-code-read",
     "wpcaregrid-php-cli-production-build:release-config-cache-read",
     "wpcaregrid-php-cli-production-build:shared-env-read",
@@ -280,5 +282,34 @@
     "DISPOSABLE_TEST_ONLY": "COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT",
     "consumer_rule": "Consumers must call composite.consumer_admission(): database_anchor_scope PRODUCTION, PASS token, enabled consumption and Owner acceptance. A disposable result is never admissible."
   },
-  "cli_witness_namespace": "CLI profile rows run from a root console in the host namespace, not in a service unit: their A witness uses the observed production worker credentials in the host namespace. systemd_masked never applies to CLI rows (HOLD)."
+  "cli_witness_namespace": "CLI profile rows run from a root console in the host namespace, not in a service unit: their A witness uses the observed production worker credentials in the host namespace. systemd_masked never applies to CLI rows (HOLD).",
+  "check_amendments": {
+    "owner_decision": "2026-12-01 Owner decision (PR #500): accept and document that wpcaregrid-nginx may read other domains' public TLS certificates. Ubuntu AppArmor 5 abstractions/nameservice includes ldapclient -> ssl_certs, which allows /etc/letsencrypt/archive/*/{cert,chain,fullchain}*.pem. The same abstraction is in wpcaregrid-php-fpm-production. Private keys (ssl_keys) are not included and stay denied. This relaxes the 1.0.30 matrix row other-domain-tls-denied; the immutable matrix copy is unchanged and this amendment is applied by checks().",
+    "replace": {
+      "wpcaregrid-nginx:other-domain-tls-denied": {
+        "profile": "wpcaregrid-nginx",
+        "id": "other-domain-public-certificate-readable",
+        "access": "r",
+        "expect": "allow",
+        "path": "/etc/letsencrypt/archive/other.example/fullchain1.pem"
+      }
+    },
+    "add": [
+      {
+        "profile": "wpcaregrid-nginx",
+        "id": "other-domain-tls-private-key-denied",
+        "access": "r",
+        "expect": "deny",
+        "path": "/etc/letsencrypt/archive/other.example/privkey1.pem"
+      }
+    ],
+    "add_fixture_files": [
+      {
+        "path": "/etc/letsencrypt/archive/other.example/privkey1.pem",
+        "mode": "0644",
+        "uid": 0,
+        "gid": 0
+      }
+    ]
+  }
 }

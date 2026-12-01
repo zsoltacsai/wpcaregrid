@@ -1,5 +1,11 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite — hosted VM runs and Owner check amendment)
+
+- **Hosted disposable VM (PR #500, branch `t3/composite-1-0-31-disposable-vm-ci`):** `vm-primitives` (real kernel FPM/CLI denials at uid 33/0, Python leaf symlink) passes on GitHub-hosted QEMU/KVM. `vm-full-collect` reached row 32 of the A/B/C collection. Fixes found by hosted runs: virtio serial disks, OVMF boot, `mysql-server-core` on Ubuntu 26.04 with an 8.4 guard, `secure-file-priv=NULL`, VM-only root-owned nginx logs (production log ownership and logrotate/reopen remain an open host check), parser zstd container, probe umask/mode, exact `unconfined//&profile` stack labels (as 1.0.13-1.0.30), a bounded coarse-clock audit window, and mount aliases judged only by subtrees containing the path. The last three are security-sensitive and still need independent review.
+- **Owner decision 2026-12-01:** other domains' public TLS certificates may be readable by `wpcaregrid-nginx` (Ubuntu `nameservice` -> `ldapclient` -> `ssl_certs`); recorded as a source-pinned `check_amendments` entry with an added required private-key deny row. Profiles and the 1.0.30 matrix copy are unchanged.
+- **State:** source only; `runtime_enabled=false`, `deployment_consumption_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`. GO-5.4 START=NO-GO, PRODUCTION_G1=HOLD, CG-1=OPEN.
+
 ## Update — 2026-12-01 (1.0.31 composite — review fixes on 6b463057)
 
 Independent review CONDITIONAL PASS fixes on the same branch: the

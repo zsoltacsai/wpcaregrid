@@ -307,6 +307,23 @@ package provides it.
   in this scope is test evidence only, never production or Owner acceptance.
   A hypervisor that forges the DMI identity is outside this bound.
 
+### Owner-decided check amendment (2026-12-01): other domains' public certificates
+
+The first hosted full collection found that `wpcaregrid-nginx` can read
+`/etc/letsencrypt/archive/other.example/fullchain1.pem` (errno 0), although the 1.0.30 matrix row
+`other-domain-tls-denied` expects a denial. Cause: Ubuntu AppArmor 5 `abstractions/nameservice`
+includes `ldapclient`, which includes `ssl_certs`, allowing
+`/etc/letsencrypt/archive/*/{cert,chain,fullchain}*.pem` for any domain. The same include is in
+`wpcaregrid-php-fpm-production`. Private keys (`ssl_keys`) are not pulled in.
+
+The Owner accepted and documented this: other domains' **public** certificates may be readable.
+`contract.json` `check_amendments` (source-pinned, applied by `checks()`) replaces that row with
+`other-domain-public-certificate-readable` (allow, same profile/path/access) and adds the required
+row `other-domain-tls-private-key-denied` (deny `/etc/letsencrypt/archive/other.example/privkey1.pem`,
+with its fixture), so a private-key leak would still HOLD. The immutable 1.0.30 matrix copy and the
+AppArmor profiles are unchanged. An amendment must keep the replaced row's profile/path/access,
+additions must be exact deny rows, and an empty owner decision is refused.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.
@@ -324,7 +341,7 @@ contract or a profile change). The profile is unchanged here.
 
 No VM job has run. Estimate per VM job: image download 1-2 min, boot and
 cloud-init 1 min, snapshot apt install 3-6 min, MySQL initialization 1 min.
-Full collection: 178 static rows (each two namespace metadata walks with one
+Full collection: 179 static rows (each two namespace metadata walks with one
 getfacl per path component, one DAC child, and for non-absent rows two probe
 forks with namespace setup), about 0.5-1 s per row, i.e. 2-4 min; roughly 400
 dynamic C calls at 0.1-0.3 s, 1-2 min; six original-PHP DB witnesses; three

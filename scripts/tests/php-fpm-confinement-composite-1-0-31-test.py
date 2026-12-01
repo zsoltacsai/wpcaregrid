@@ -83,10 +83,35 @@ class Catalog(unittest.TestCase):
             self.assertEqual(c.sha(PKG / name), expected)
         self.assertEqual(pins['source_base'], '79427e84')
 
+    def test_owner_check_amendment_is_exact_and_keeps_private_keys_denied(self):
+        ch = c.checks()
+        self.assertNotIn('wpcaregrid-nginx:other-domain-tls-denied', ch)
+        pub = ch['wpcaregrid-nginx:other-domain-public-certificate-readable']
+        self.assertEqual((pub['expect'], pub['access'], pub['path']),
+                         ('allow', 'r', '/etc/letsencrypt/archive/other.example/fullchain1.pem'))
+        key = ch['wpcaregrid-nginx:other-domain-tls-private-key-denied']
+        self.assertEqual((key['expect'], key['access'], key['path']),
+                         ('deny', 'r', '/etc/letsencrypt/archive/other.example/privkey1.pem'))
+        required = c.reviewed_contract()['required_nonabsent_checks']
+        self.assertIn('wpcaregrid-nginx:other-domain-tls-private-key-denied', required)
+        self.assertIn('Owner decision', c.reviewed_contract()['check_amendments']['owner_decision'])
+        base = c.read_json(PKG / 'contract.json')
+        for mutate, reason in (
+                (lambda a: a['replace']['wpcaregrid-nginx:other-domain-tls-denied'].update(path='/etc/shadow'), 'changes its target'),
+                (lambda a: a['add'][0].update(expect='allow'), 'exact deny row'),
+                (lambda a: a.update(owner_decision=''), 'without owner decision'),
+                (lambda a: a['add'].append(dict(a['add'][0])), 'collides')):
+            doc = copy.deepcopy(base); mutate(doc['check_amendments'])
+            real = c.read_json
+            with patch.object(c, 'read_json', side_effect=lambda p: doc if str(p).endswith('contract.json') else real(p)):
+                with self.assertRaisesRegex(ValueError, reason):
+                    c.checks()
+
     def test_all_live_false_and_optional_entries_retained(self):
         matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
         expected = sum(len(s['checks']) for s in matrix['profiles'].values())
-        self.assertEqual(len(c.checks()), expected)
+        amendments = c.reviewed_contract()['check_amendments']
+        self.assertEqual(len(c.checks()), expected + len(amendments['add']))
         self.assertTrue(any(x.get('live') is False for x in c.checks().values()))
         self.assertTrue(any(x.get('optional') is True for x in c.checks().values()))
 
@@ -871,7 +896,8 @@ class HardenedAdmission(unittest.TestCase):
              patch.object(vm,'uid',return_value=999),patch.object(vm,'gid',return_value=999):
             vm.mandatory_paths()
         matrix=c.read_json(ACCEPT/'legacy-matrix.json');fx=matrix['fixtures']
-        made={f['path'] for f in fx['files']}|{d['path'] for d in fx['mkdirs']}|placed
+        made=({f['path'] for f in fx['files']}|{d['path'] for d in fx['mkdirs']}|placed|
+              {f['path'] for f in c.reviewed_contract()['check_amendments']['add_fixture_files']})
         links={x['path']:x['target'] for x in fx['symlinks']}
         def resolve(path):
             parts=path.rstrip('/').split('/')[1:];current=''

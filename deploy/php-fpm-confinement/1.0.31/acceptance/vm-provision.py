@@ -171,7 +171,12 @@ def fixtures(matrix):
             path.unlink()
         require(not path.exists(), 'fixture symlink path occupied: ' + str(path))
         os.symlink(entry['target'], path)
-    log('fixtures', files=len(fx['files']), dirs=len(fx['mkdirs']), symlinks=len(fx['symlinks']))
+    from composite import read_json as _read_json
+    extra = _read_json(PACKAGE / 'contract.json')['check_amendments']['add_fixture_files']
+    for entry in extra:
+        require(Path(entry['path']).parent.is_dir(), 'amendment fixture parent missing: ' + entry['path'])
+        place(entry['path'], canary, owner=entry['uid'], group=entry['gid'], mode=int(entry['mode'], 8))
+    log('fixtures', files=len(fx['files']) + len(extra), dirs=len(fx['mkdirs']), symlinks=len(fx['symlinks']))
 
 
 def mandatory_paths():
