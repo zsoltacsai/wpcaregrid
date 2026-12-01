@@ -117,7 +117,9 @@ def apt_install(spec):
     place('/usr/sbin/policy-rc.d', b'#!/bin/sh\nexit 101\n', mode=0o755)
     env = {'DEBIAN_FRONTEND': 'noninteractive'}
     lock = ['-o', 'DPkg::Lock::Timeout=600']
-    run(['apt-get', *lock, '-o', 'Acquire::Check-Valid-Until=false', '-o', 'Acquire::Retries=3', 'update'],
+    # Error-Mode=any: an unreachable snapshot index fails here instead of a later 'Unable to locate'.
+    run(['apt-get', *lock, '-o', 'Acquire::Check-Valid-Until=false', '-o', 'Acquire::Retries=5',
+         '-o', 'APT::Update::Error-Mode=any', 'update'],
         timeout=900, env=env)
     run(['apt-get', *lock, '-o', 'Acquire::Retries=3', 'install', '-y', '--no-install-recommends', *PACKAGES],
         timeout=1500, env=env)
