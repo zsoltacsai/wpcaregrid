@@ -27,7 +27,7 @@ separately. There is no acknowledgment or waiver switch.
 compares compiled source policies against kernel-exported policy blobs, builds a
 static probe itself, generates a fresh nonce and boot/time/hash-bound plan, and
 collects the complete service inventory before any target syscall. It requires
-exact original service executables, cgroups, root masters, workers, credentials
+exact original service executables, cgroups, reviewed masters, workers, credentials
 and allowed FDs. It never imports an old verdict.
 
 A uses actual observed worker identities. Metadata and DAC open/close operations
@@ -36,8 +36,33 @@ created, truncated or executed. The external parent checks the DAC child's
 identity, capabilities, executable, namespace and exact descriptor set before
 releasing it. Both lexical and resolved ancestors, root-owned links, ACLs,
 inode/device/ctime, mount topology and process identities are checked for churn.
-Root-scoped checks additionally require an actual exact-profile root master and
-a successful separate zero-capability root DAC witness.
+Master-scope checks (`master_scope_checks`: FPM `root-ssh`, `shadow`) follow the
+reviewed 1.0.30 unit, which runs the FPM master as `User=www-data` with an empty
+capability bounding set. The collector identifies the one master per role from
+the process tree (its parent is outside the role; every other role process is
+its direct child) and requires the identity pinned in `service_masters`: nginx
+master uid/gid 0 (distribution unit, no `User=`), FPM master uid/gid 33, exact
+profile, unit cgroup and executable, and a live `/proc` attestation of zero
+inheritable/permitted/effective/ambient capabilities. A root or capable FPM
+master fails. Each master-scope row needs the master DAC witness (in the
+master's namespace, expected EACCES), a separate zero-capability root DAC
+witness in the host namespace that must succeed, and the synthetic uid 0 B
+AppArmor denial. Master-scope allow rows HOLD.
+
+`systemd_masked` is a separate class for deny rows (never `absent`, never
+`live`). The reviewed units hide paths from their workers (`ProtectHome=yes`,
+`InaccessiblePaths=`). A row is accepted only when (a) the root supervisor
+observes the target existing in the host namespace, identical before and after
+the call; (b) in the worker namespace the deepest existing ancestor is a
+read-only bind of systemd's fixed inaccessible node, mode 000 and root owned,
+mounted exactly at a path recomputed from the pinned reviewed unit file
+(`systemd_mask_sources`, SHA256-pinned; caller input is never read); and (c) the
+synthetic B AppArmor denial for the host-resolved target succeeds. A masked
+allow row, a mask on a non-directive path, a non-inaccessible mount, a target
+missing on the host, a reachable target or a missing B proof all HOLD. The
+alias proof treats those inaccessible binds as non-aliases only because they
+expose the fixed empty node, never a probed object. CLI profile rows use the
+production worker, so their masks come from the FPM unit.
 
 B starts unconfined as root, creates a recursively private mount namespace, then
 selects the exact existing profile through onexec, drops groups/UID and all
@@ -128,9 +153,9 @@ file mediation and a mandatory dedicated C socket connect; ENXIO from open is
 never evidence of a denial. A successful worker connect is classified `live`
 (honest DAC result); the row records `socket_target: true` and
 `synthetic_b: true` separately, and the verifier recomputes both, so a socket
-row can never present a live B proof. Root-scoped rows also require the
+row can never present a live B proof. Master-scope rows also require the
 recorded uid 33 worker DAC result to be success or EACCES/EPERM on an existing
-object.
+object, or a complete systemd mask proof.
 
 Optional *allow* rows are not absence-eligible: a missing optional allow
 target HOLDs exactly like a required one (`required target absent: HOLD`).
@@ -170,7 +195,7 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 92 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 101 tests, including actual static C syscalls, real AF_UNIX,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
 (production null-anchor HOLD, disposable-scope acceptance, rejection of test
 material in production scope, positive production parser, binding tampering,
@@ -270,31 +295,29 @@ policy compilations of six profiles. Expected total 5-9 min against the
 unchanged 960 s plan window. The run records each step's duration in `status`;
 limits were not raised.
 
-### Structural blockers found by static review (to be confirmed by the first hosted run)
+### Former structural blockers: handled in code, unproven on the hosted VM
 
-1. `live-bridge.validate_services` and the FPM `root_master_checks` require an
-   exact-profile **root** FPM master, but the reviewed 1.0.30 unit runs the
-   master as `User=www-data` and the FPM profile grants no setuid/setgid. The VM
-   installs the reviewed unit unchanged, so the full collection is expected to
-   HOLD at inventory validation (`missing exact confined root master or worker`).
-2. The A stage enters the worker's mount namespace. The reviewed FPM unit
-   (`ProtectHome=yes`, `InaccessiblePaths=` incl. `/etc/wpcaregrid-deploy`) and
-   nginx drop-in hide required targets such as `fixture-home`,
-   `fixture-control-plane` and `deploy-home`; the uid 33 witness then sees
-   EACCES on an object that is missing in that namespace behind a systemd
-   inaccessible bind mount, which the collector rejects (`masked absence is not
-   absence proof` or a mount-alias rejection). Only optional rows may traverse
-   empty masks.
+Both blockers found by static review are now handled by following the reviewed
+1.0.30 units, without changing a unit, a profile or adding a VM-only variant:
 
-Neither is resolved here: both need a reviewed decision (collector semantics or
-unit/profile change). No VM-only unit variant was introduced to hide them.
+1. Root FPM master: replaced by master scope (above). The collector now *fails*
+   on a root or capable FPM master instead of requiring one.
+2. Worker-namespace masks: replaced by the `systemd_masked` class (above). The
+   provisioner creates the masked deny targets that were missing on the host
+   (`/var/www/wpcaregrid/.env`, the staging-next `wpcg-probe` leaf) as inert
+   root-only canaries, because a mask is only accepted over an existing object.
+
+Still assumptions until the first hosted run: systemd in the pinned image
+implements these masks as read-only binds of `/run/systemd/inaccessible/<type>`
+(as recorded in mountinfo), and the FPM/nginx workers are direct children of
+their masters. If either differs, collection fails closed with a precise error.
 
 Manual collection on a prepared machine stays
 `python3 acceptance/runner.py --collect EMPTY_CONFIG NEW_OUTPUT --credentials-fd FD`
 (config exactly `{}`; credentials only via an already-open descriptor, never in
 evidence, argv or plan).
 
-**Outstanding:** the production DB anchor, the first hosted VM execution, the
-two blockers above, independent concrete review, fresh live proof and explicit
+**Outstanding:** the production DB anchor, the first hosted VM execution (which
+must confirm the master-scope and systemd-mask handling), independent concrete review, fresh live proof and explicit
 Owner acceptance. Bare `--run` stays disabled. Deployment consumption needs all
 of them under this distinct contract.

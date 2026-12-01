@@ -1,5 +1,19 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite — reviewed-unit master scope and systemd masks)
+
+Same branch, on top of `0872a3aa`. Both static-review blockers are now handled in
+code by following the reviewed 1.0.30 units (no unit/profile change, no VM-only
+variant): `root_master_checks` became `master_scope_checks` (observed FPM master
+must be uid/gid 33 with zero capabilities; a root or capable master fails; master
+DAC witness, separate zero-capability root DAC witness and synthetic uid 0 B
+proof are required), and a new `systemd_masked` deny-only class accepts a target
+hidden by the pinned unit's `ProtectHome=`/`InaccessiblePaths=` only with host
+existence, an exact unit-derived inaccessible mount and a synthetic B denial.
+Local suite: 101 tests pass. **Still unproven on the hosted VM**; production DB
+anchor null; deployment consumption false, live acceptance NOT_RUN, Owner
+acceptance null.
+
 ## Update — 2026-12-01 (1.0.31 composite — disposable VM CI harness, source only, HOLD)
 
 Branch `t3/composite-1-0-31-disposable-vm-ci` (local, unpushed) on top of `5c2f20ad`.
