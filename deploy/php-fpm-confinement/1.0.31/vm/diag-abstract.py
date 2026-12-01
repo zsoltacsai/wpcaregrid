@@ -122,11 +122,13 @@ for label, text in sorted(VARIANTS.items()):
     print('   unfiltered_apparmor_records', len(every))
     for line in every[-3:]:
         print('   ANY', line)
-    since2 = time.strftime('%H:%M:%S', time.localtime(time.time() - 1))
+    off = Path('/var/log/audit/audit.log').stat().st_size
     rc2, out2, err2 = run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label, '--',
                            '/usr/bin/python3', '-I', '-S', '-c', CLIENT_INET])
-    time.sleep(1)
-    recs2 = audit_for(label, since2)
+    time.sleep(0.6)
+    with open('/var/log/audit/audit.log', 'rb') as fh:
+        fh.seek(off); new = fh.read().decode('utf-8', 'replace')
+    recs2 = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
     ops2 = sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in recs2})
     print('   RESULT_INET %s -> %s avc=%d ops=%s' % (label, out2.strip() or err2[-80:], len(recs2), ops2))
     if label in ('wpcg-diag-real', 'wpcg-loo-all'):
