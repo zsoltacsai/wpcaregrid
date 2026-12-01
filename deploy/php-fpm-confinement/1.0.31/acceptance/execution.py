@@ -79,6 +79,9 @@ def collect(config_path, output_path, credential_fd):
     probe=output/'static-probe'
     subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-static',str(HERE/'probe.c'),'-o',str(probe)],
                    check=True,capture_output=True,timeout=60)
+    # Live B binds this file over the original executable, so its own mode is what the dropped
+    # uid sees; the compiler honours the caller's umask (077 produced 0700 and EACCES).
+    os.chmod(probe,0o755)
     elf=subprocess.run(['readelf','-l',str(probe)],check=True,capture_output=True,timeout=10).stdout
     require(b'INTERP' not in elf,'probe is not static')
     now=time.time_ns()
