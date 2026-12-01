@@ -304,6 +304,17 @@ def services(matrix):
     run(['systemctl', 'daemon-reload'])
     run(['systemctl', 'enable', '--now', 'auditd.service'], timeout=120)
     run(['systemctl', 'enable', '--now', 'wpcaregrid-production-php8.5-fpm.service'], timeout=180)
+    # Stock Ubuntu nginx-common creates /var/log/nginx/{access,error}.log as www-data:adm 0640.
+    # The reviewed wpcaregrid-nginx profile grants no dac_override, so the root master cannot
+    # open them. This VM therefore uses root-owned logs (root:adm 0640). The matching production
+    # log ownership, and nginx/logrotate reopening, are an open host check (not proven here).
+    for name in ('access.log', 'error.log'):
+        target = Path('/var/log/nginx') / name
+        if target.exists():
+            os.chown(target, 0, gid('adm'))
+            os.chmod(target, 0o640)
+    log('nginx_log_ownership', owner='root', group='adm', mode='0640',
+        note='DISPOSABLE fixture; production ownership unverified')
     run(['systemctl', 'enable', 'nginx.service'], timeout=60)
     run(['systemctl', 'restart', 'nginx.service'], timeout=120)
     # Harmless root listeners for the mandatory static sockets; they read nothing.

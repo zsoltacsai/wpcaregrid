@@ -307,6 +307,19 @@ package provides it.
   in this scope is test evidence only, never production or Owner acceptance.
   A hypervisor that forges the DMI identity is outside this bound.
 
+### Known VM fixture divergence: nginx log ownership
+
+Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.
+The reviewed `wpcaregrid-nginx` profile grants no `dac_override`, so a root nginx master under
+that profile cannot open those files (observed on the first hosted run:
+`open() "/var/log/nginx/error.log" failed (13: Permission denied)` with an AppArmor
+`capable dac_override` denial). The disposable VM therefore sets both logs to `root:adm 0640`
+before starting nginx. This is **not** evidence about production: the production host's log
+ownership, and whether nginx (USR1 reopen chowns to the worker user) or logrotate
+(`create 0640 www-data adm`) can return them to `www-data` and break the next master restart,
+need a separate read-only host check and, if confirmed, a reviewed decision (log ownership
+contract or a profile change). The profile is unchanged here.
+
 ### Expected runtime (estimate, not measured)
 
 No VM job has run. Estimate per VM job: image download 1-2 min, boot and
