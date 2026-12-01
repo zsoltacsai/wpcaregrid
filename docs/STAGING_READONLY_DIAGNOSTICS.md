@@ -29,7 +29,7 @@ state.
   to do so. Do not store credentials as repository-level secrets.
 - In GitHub Actions execution-protection settings, restrict this workflow path
   to the Owner actor and `workflow_dispatch`. The repository ruleset protects
-  the designated branch by requiring a pull request and all seven CI checks,
+  the designated branch by requiring a pull request and all six current CI checks,
   with no bypass actor. That controls how code reaches the branch; it does not
   establish that workflow code is trustworthy. The Owner must inspect workflow,
   parser, dispatcher, runner, and sanitizer changes before merging them.

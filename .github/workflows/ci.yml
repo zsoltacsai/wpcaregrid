@@ -2775,7 +2775,7 @@ jobs:
         wordpress: ['6.8', '7.1']
         database: [mysql57, mysql80, mysql, mariadb]
         include:
-          # Preserve the protected primary branch's seven required check
+          # Preserve the protected primary branch's required legacy connector checks
           # contexts while exercising the same PHP 8.4 / WP 7.1 fixtures.
           - { php: '8.4', wordpress: '7.1', database: sqlite, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, sqlite)' }
           - { php: '8.4', wordpress: '7.1', database: mysql, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, mysql)' }

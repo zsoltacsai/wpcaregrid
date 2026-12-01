@@ -150,7 +150,7 @@ delete markers or reset leases manually.
 
 ## M14 scanner GO checklist
 
-- Exact merged deployment SHA and its successful seven-job push CI.
+- Exact merged deployment SHA and its successful six-job push CI.
 - Staging identity and all six M12 privacy gates freshly verified false.
 - Owner-approved external hostname, separate disposable WordPress files and
   database, valid TLS, and authenticated Connector pairing verified; no paid or
