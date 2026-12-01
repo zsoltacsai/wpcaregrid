@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PKG = ROOT / 'deploy/php-fpm-confinement/1.0.30'
 BUNDLE = ROOT / 'deploy/php-fpm-confinement/orchestrators/1.0.30-post-io-v1'
 STAGE = ROOT / 'deploy/php-fpm-confinement/permission-normalize/1.0.30'
-BASE = 'd46cf95e57fd2e7eabb219c975d20a1841f4ce77'
+BASE = '3fc5d007350c911c18cb5bcb1040fd38416286d3'
 PREVIOUS = {
     '1.0.25': {
         'pkg': ROOT / 'deploy/php-fpm-confinement/1.0.25',
@@ -396,6 +396,20 @@ class Gate226RunnerIntegrityTests(unittest.TestCase):
         bad_precondition = acceptance_report(strict)
         bad_precondition['permission_report_ok'] = False
         self.assertTrue(rejected(bad_precondition))
+
+    def test_bridge_rejects_correctly_labelled_nginx_waiver_and_annotation(self):
+        results = self.waived_results()
+        report = acceptance_report(results, gate_result='PASS_WITH_OWNER_NGINX_WAIVER')
+        self.assertEqual(report['waived_profiles'], ['wpcaregrid-nginx'])
+        self.assertTrue(report['owner_nginx_waiver'])
+        self.assertEqual(results[0]['owner_waiver']['profile'], results[0]['profile'])
+        self.assertEqual(results[0]['verifier_rc'], 6)
+        self.assertIsNone(bridge._parse_report(
+            b'__WPCG_ONESHOT_REPORT__:' + json.dumps(report).encode() + b'\n'))
+        strict = acceptance_report(self.strict_results())
+        strict['profile_results'][0]['owner_waiver'] = results[0]['owner_waiver']
+        self.assertIsNone(bridge._parse_report(
+            b'__WPCG_ONESHOT_REPORT__:' + json.dumps(strict).encode() + b'\n'))
 
     def test_bridge_rejects_a_mislabelled_phase2b_waiver(self):
         results = self.strict_results()

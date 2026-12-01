@@ -65,6 +65,28 @@ class PreparationTests(unittest.TestCase):
         self.assertFalse(F.status(M['fixtures'], str(self.root), self.receipt))
         self.assertFalse(list(self.root.iterdir()))
         self.assertFalse(self.remove()['left'])
+        archives = list(Path(self.receipt).parent.glob('receipt.json.cleaned-*.json'))
+        self.assertEqual(len(archives), 1)
+        archived = json.loads(archives[0].read_text())
+        self.assertTrue(archived['verified_absent'])
+        self.assertEqual(set(archived['receipt']['objects']), set(doc['objects']))
+        self.assertTrue(self.create()['objects'])
+        self.assertFalse(self.remove()['left'])
+
+    def test_cleanup_archive_survives_interrupted_active_reset(self):
+        self.create()
+        original=F.save
+        def fail_reset(path,doc):
+            if path == self.receipt and doc.get('objects') == {}:
+                raise RuntimeError('interrupted reset')
+            return original(path,doc)
+        with patch.object(F,'save',side_effect=fail_reset), self.assertRaises(RuntimeError):self.remove()
+        archives=list(Path(self.receipt).parent.glob('receipt.json.cleaned-*.json'))
+        self.assertEqual(len(archives),1)
+        before=archives[0].read_bytes()
+        self.assertFalse(self.remove()['left'])
+        self.assertEqual(archives[0].read_bytes(),before)
+        self.assertTrue(self.create()['objects'])
 
     def test_foreign_canary_not_read_or_adopted(self):
         p = self.path('/etc/shadow-wpcg-fixture');p.parent.mkdir(parents=True)
@@ -96,12 +118,99 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(before,self.metadata())
         self.assertEqual(p.read_text(),'foreign-content')
 
-    def test_cleanup_refuses_writable_foreign_ancestor_without_chmod(self):
-        p = self.path('/etc/ssl/private');p.mkdir(parents=True);p.chmod(0o777)
-        self.create()  # an exclusive regular canary creation is safe by fd
-        before = self.metadata()
-        with self.assertRaisesRegex(F.Refused,'trusted unowned ancestor'):self.remove()
+    def test_create_refuses_all_foreign_writable_or_owned_ancestors_atomically(self):
+        for path in ('/etc/ssl/private', '/var/lib/wpcaregrid-deploy/production/shared/storage',
+                     '/var/lib/wpcaregrid-deploy/staging-next/shared'):
+            with self.subTest(path=path):
+                p = self.path(path);p.mkdir(parents=True,exist_ok=True);p.chmod(0o777)
+                before = self.metadata()
+                with self.assertRaisesRegex(F.Refused,'trusted unowned ancestor'):self.create()
+                self.assertEqual(before,self.metadata())
+                self.assertFalse(Path(self.receipt).exists())
+                p.chmod(0o755)
+        p = self.path('/etc/ssl/private')
+        with patch.object(F.os, 'geteuid', return_value=os.geteuid()+1):
+            with self.assertRaises(F.Refused):self.create()
+
+    def test_acl_ancestor_refuses_before_mutation(self):
+        with patch.object(F.os, 'listxattr', return_value=['system.posix_acl_default']):
+            with self.assertRaisesRegex(F.Refused, 'ACL'): self.create()
+        self.assertFalse(list(self.root.iterdir()))
+        self.assertFalse(Path(self.receipt).exists())
+
+    def legacy_current(self):
+        old = {'dirs': [], 'files': [], 'symlinks': []}
+        for kind, group in F.LEGACY_CURRENT_PLAN.items():
+            for e in group:
+                p = self.path(e['path']);p.parent.mkdir(parents=True, exist_ok=True)
+                if kind == 'files':p.write_text(F.CANARY)
+                else:p.symlink_to(F._link(str(self.root),e))
+                old[kind].append(e['path'])
+        old_path = str(Path(self.tmp.name)/'legacy.json')
+        F.save(old_path,old)
+        snap = str(Path(self.tmp.name)/'snapshot.json')
+        result = F.snapshot_legacy(str(self.root),old_path,snap)
+        return old_path,snap,result['authorization_required']
+
+    def test_current_evidence_reconcile_preserves_evidence_and_never_adopts_dirs(self):
+        old,snap,token = self.legacy_current()
+        original = Path(old).read_bytes(); snapshot = Path(snap).read_bytes()
+        result = F.reconcile_legacy(str(self.root),self.receipt,old,snap,token)
+        self.assertEqual(len(result['removed']),22)
+        self.assertEqual(Path(old).read_bytes(),original)
+        self.assertEqual(Path(snap).read_bytes(),snapshot)
+        self.assertFalse(Path(self.receipt).exists())
+        evidence=json.loads(Path(result['evidence']).read_text())
+        self.assertTrue(evidence['complete'])
+        self.assertEqual(evidence['snapshot']['historical_provenance'],'NOT_ESTABLISHED')
+        self.assertTrue(self.path('/etc/ssl/private').is_dir())
+
+    def test_current_evidence_reconcile_rejects_bad_token_modified_link_and_hardlink(self):
+        old,snap,token=self.legacy_current()
+        before=self.metadata()
+        with self.assertRaises(F.Refused):F.reconcile_legacy(str(self.root),self.receipt,old,snap,'CURRENT-EVIDENCE:'+'0'*64)
         self.assertEqual(before,self.metadata())
+        p=self.path('/etc/shadow-wpcg-fixture');p.write_text('foreign')
+        before=self.metadata()
+        with self.assertRaises(F.Refused):F.reconcile_legacy(str(self.root),self.receipt,old,snap,token)
+        self.assertEqual(before,self.metadata())
+        p.write_text(F.CANARY);os.link(p,Path(self.tmp.name)/'extra-link')
+        with self.assertRaises(F.Refused):F.reconcile_legacy(str(self.root),self.receipt,old,snap,token)
+
+    def test_current_evidence_refuses_writable_canary_changed_link_and_old_receipt(self):
+        old,snap,token=self.legacy_current()
+        p=self.path('/etc/shadow-wpcg-fixture');p.chmod(0o666)
+        with self.assertRaisesRegex(F.Refused,'writable by another identity'):
+            F.current_legacy_snapshot(str(self.root),old)
+        p.chmod(0o644)
+        link=self.path('/var/www/wpcaregrid-production/current')
+        link.unlink();link.symlink_to('releases/foreign')
+        with self.assertRaises(F.Refused):F.reconcile_legacy(str(self.root),self.receipt,old,snap,token)
+        link.unlink();link.symlink_to('releases/wpcg-fixture')
+        Path(old).write_text(Path(old).read_text()+' ')
+        with self.assertRaises(F.Refused):F.reconcile_legacy(str(self.root),self.receipt,old,snap,token)
+        self.assertTrue(p.exists())
+
+    def test_current_evidence_reconcile_rechecks_before_unlink(self):
+        old,snap,token=self.legacy_current()
+        original=F.verify_owned
+        def changed(root,path,rec):
+            if path == '/etc/shadow-wpcg-fixture':
+                self.path(path).write_text('raced')
+            return original(root,path,rec)
+        with patch.object(F,'verify_owned',side_effect=changed), self.assertRaises(F.Refused):
+            F.reconcile_legacy(str(self.root),self.receipt,old,snap,token)
+        self.assertEqual(self.path('/etc/shadow-wpcg-fixture').read_text(),'raced')
+        self.assertTrue(list(Path(self.receipt).parent.glob('receipt.json.reconcile-*.json')))
+
+    def test_full_length_reads_and_writes(self):
+        with tempfile.TemporaryFile() as f:
+            real_write, real_read = os.write, os.read
+            with patch.object(F.os,'write',side_effect=lambda fd,b:real_write(fd,b[:2])):
+                F.write_full(f.fileno(),F.CANARY.encode())
+            f.seek(0)
+            with patch.object(F.os,'read',side_effect=lambda fd,n:real_read(fd,min(n,2))):
+                self.assertEqual(F.read_full(f.fileno(),len(F.CANARY)+1),F.CANARY.encode())
 
     def test_foreign_collision_late_in_manifest_is_preflight_atomic(self):
         p = self.path('/var/lib/wpcaregrid/scheduler.lock');p.parent.mkdir(parents=True);p.touch()

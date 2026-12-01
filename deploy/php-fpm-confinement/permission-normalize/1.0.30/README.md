@@ -16,3 +16,6 @@ python3 -I -B normalize-permissions.py --package-dir /absolute/package \
 1.0.29 and helper 2.1.19 remain unchanged. Artifact integration pins are in the
 repository's deploy/release-manifests/confinement-gate2-1.0.30.json. Refer to
 PHP_FPM_CONFINEMENT_GATE2_1_0_30.md for provenance limitations and host prerequisites.
+
+1.0.30 is side-by-side, not yet helper-integrated; its manifest supplies
+integration input pins only. Helper 2.1.19 still selects 1.0.29.

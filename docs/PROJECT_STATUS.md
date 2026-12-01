@@ -1,5 +1,19 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (Gate 2 1.0.30 preparation — source only)
+
+1.0.30 is a side-by-side package and runner, **not yet helper-integrated**.
+The integration manifest supplies input pins only; preserved helper 2.1.19 still
+selects reviewed 1.0.29 at base 3fc5d007. Cleanup receipts now archive durably and
+support fresh cycles. Creation and cleanup share foreign-ancestor trust checks,
+including fail-closed ACL handling. The reviewed waiver-disabled verifier and
+3 ms ptrace-pair negative-control tests are ported to 1.0.30. An explicit
+owner-authorized CURRENT-EVIDENCE reconciliation binds the exact current 22-leaf
+snapshot and old receipt hash; it establishes no historical ownership and cannot
+bypass writable foreign ancestors. No host operation or live PASS is claimed.
+Existing DAC masking and real service prerequisites remain unresolved; Gate 2
+and production activation remain HOLD. See `PHP_FPM_CONFINEMENT_GATE2_1_0_30.md`.
+
 ## Update — 2026-12-01 (Gate 2 stacked-label ptrace audit fix — candidate)
 
 - **Base and branch:** base `a100bb2878d6f86e3071d1b19d6bda25dd2a691a` (merged PR #497); candidate branch `codex/gate2-probe-ptrace-pair-1-0-29`. Package 1.0.29 and helper 2.1.19 are side-by-side successors; 1.0.28 / 2.1.18 remain unchanged. Implementation `d46cf95e57fd2e7eabb219c975d20a1841f4ce77`; reviewed code correction `a52eb08e50229bb6531a8e46865a2308fdcf35b1`; PR branch `codex/gate2-probe-ptrace-pair-1-0-29-pr`.

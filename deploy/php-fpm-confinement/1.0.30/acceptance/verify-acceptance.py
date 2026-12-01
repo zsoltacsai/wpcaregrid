@@ -7,10 +7,10 @@ same check, ALL of the following hold:
 1. the unconfined baseline of the same probe reached the target (so DAC, Yama and existence do not explain
    the denial; baseline-masked checks are inconclusive),
 2. the confined run was refused with EACCES/EPERM,
-3. exactly one kernel ``apparmor="DENIED"`` record names the probe profile, the pid that made the call (the
+3. one kernel ``apparmor="DENIED"`` record (or the exact complementary self-ptrace pair) names the probe profile, the pid that made the call (the
    probe or its execve child), an operation appropriate to the check and the exact target (or ptrace/signal
    peer), carries an audit timestamp inside THAT call's own time window, comes from the same boot, and is
-   consumed by no other check,
+   consumed by no other check. The call window has a 5 ms timestamp tolerance,
 4. the same-UID/service-master inventories taken before and after are complete, stable (two consecutive
    scans agree; no pid reuse or churn between them) and map every process to a permitted class.
 
@@ -45,20 +45,8 @@ the required payload and exits 4; the Owner re-invokes this same verifier on the
 payload to confirm. The final line for a relaxed result is ``PASS_RELAXED_AUDIT``, never
 ``EVIDENCE-CONSISTENT``.
 
-Owner Nginx waiver (versioned, owner-approved, host-pinned, lower assurance): this is NOT the
-relaxed-audit path above and never applies to another profile. When the profile is exactly
-``wpcaregrid-nginx``, every failure is an audit-gap line and **every** UNPROVEN check is one of that
-profile's own declared optional checks (a target that is genuinely absent or DAC-masked on a
-production-only host, such as root-owned 0600 private-key canaries and staging/legacy artifacts),
-this verifier reports one ``OWNER_NGINX_WAIVER_CANDIDATE`` line and prints the exact
-``--owner-nginx-waiver`` acknowledgment it requires. That acknowledgment binds this run's evidence
-digest and the exact sorted waived identifiers; when it is supplied and matches, the verifier prints
-``OWNER_WAIVED_NGINX_AUDIT`` and exits 6. Any additional failure class (a baseline that reached a
-non-optional target, confined ``errno=0``, inventory/identity/calibration/SCM/fd0, an unexplained
-denial, a malformed/empty/foreign-boot/loss-marker capture, a non-optional UNPROVEN id) keeps the
-result a hard REJECTED/UNPROVEN and can never be waived. The runner additionally requires the exact
-host fingerprint (hostname, machine-id hash, installed-profile hash, loaded enforce state) before it
-will present that acknowledgment, so an ordinary run never becomes a waived pass anywhere else.
+No owner Nginx waiver is authorized for 1.0.29. Historical waiver flags are parsed only
+for explicit HOLD refusal; no candidate, acknowledgment or waived PASS can be emitted.
 
 Lexical symlink audit names (1.0.24, lower-assurance audit coverage): AppArmor records the pathname
 the confined probe actually opened. For a matrix check whose path traverses a *declared* matrix
@@ -1236,12 +1224,7 @@ def verify(matrix_text: str, profile: str, phase: str, baseline: dict, confined:
     return v
 
 
-# The owner Nginx waiver is bound to exactly one profile. It is never a general relaxation: it can
-# only annotate the Nginx result on the single manually reviewed host, and only through the runner,
-# which additionally requires hostname, machine-id hash, installed-profile hash and enforce state.
-NGINX_WAIVER_PROFILE = "wpcaregrid-nginx"
-
-
+# Historical optional-check helper retained; no owner waiver is authorized.
 def optional_check_ids(expected: dict) -> set:
     """The profile's own declared optional checks: absent/DAC-masked on a production-only host."""
     return {ident for ident, (kind, item) in expected.items()
@@ -1249,38 +1232,8 @@ def optional_check_ids(expected: dict) -> set:
 
 
 def owner_nginx_waiver_candidate(profile: str, verdict: Verdict, expected: dict) -> bool:
-    """True only when the owner Nginx waiver could legitimately annotate this result.
-
-    Requirements, all fail-closed:
-
-    * profile is exactly ``wpcaregrid-nginx``;
-    * there is at least one UNPROVEN check (a missing-record gap may also be present);
-    * **every** failure is an audit-gap line, so no hard condition (identity, boot, phase, inventory,
-      calibration, SCM, fd0, errno=0, unexplained denial, malformed/empty/foreign-boot/loss-marker
-      capture, route closure, cleanup) is present;
-    * **every** UNPROVEN id belongs to that profile's own declared optional checks, i.e. a target
-      that is genuinely absent or DAC-masked (root-owned 0600 canaries, staging/legacy artifacts).
-      Any other UNPROVEN id keeps this False.
-    """
-    if profile != NGINX_WAIVER_PROFILE:
-        return False
-    if getattr(verdict, "lower_assurance_candidate", False):
-        # A lexical declared-symlink binding or a missing calibration record is handled only by the
-        # 1.0.24 lower-assurance audit-coverage HOLD; it is not an Nginx waiver.
-        return False
-    if not verdict.unproven:
-        # No UNPROVEN check means the 1.0.22 relaxed-audit path (or a strict PASS) applies; the
-        # owner Nginx waiver exists for exactly the case 1.0.22 refuses to relax.
-        return False
-    if any(line not in verdict.audit_gap_lines for line in verdict.failures):
-        return False
-    optional = optional_check_ids(expected)
-    prefix = profile + ":"
-    for ident in verdict.unproven:
-        bare = ident[len(prefix):] if ident.startswith(prefix) else ident
-        if bare not in optional:
-            return False
-    return True
+    """Historical API retained inert; no waiver is authorized for 1.0.29."""
+    return False
 
 
 def scm_check(v: Verdict, matrix: dict, baseline: dict, confined: dict, records: list, used: set, probe_profile: str,
@@ -1473,35 +1426,8 @@ def main(argv: list) -> int:
     if lower_ack_value is not None:
         print("ACCEPTANCE=HOLD;REASON=audit_coverage_ack_without_candidate", file=sys.stderr)
         return 1
-    if verdict.owner_waiver_candidate:
-        # Versioned, host-pinned, owner-approved Nginx waiver. Every hard check already passed: the
-        # only non-PASS items are optional targets that are absent/DAC-masked on this host and
-        # denied calls whose exact AppArmor DENIED record is absent from the capture. The
-        # acknowledgment is bound to this exact evidence and cannot be computed before the run.
-        waived = sorted(set(verdict.unproven) | set(verdict.missing_bindings))
-        captured = verdict.aggregate["captured"] if verdict.aggregate else 0
-        print(f"OWNER_NGINX_WAIVER_CANDIDATE unproven={len(set(verdict.unproven))} "
-              f"missing={len(verdict.missing_bindings)} captured={captured}")
-        required_waiver = owner_nginx_waiver_ack_payload(
-            matrix_text, str(confined.get("boot_id", "UNKNOWN")), args[2], args[1],
-            evidence_digest, waived)
-        if waiver_ack_value is None:
-            print("OWNER_NGINX_WAIVER_REQUIRED=--owner-nginx-waiver=" + required_waiver,
-                  file=sys.stderr)
-        elif waiver_ack_value != required_waiver:
-            print("ACCEPTANCE=HOLD;REASON=owner_nginx_waiver_mismatch", file=sys.stderr)
-            return 1
-        else:
-            print("OWNER_NGINX_WAIVER_ACKNOWLEDGMENT=" + ",".join(waived))
-            print(f"OWNER_WAIVED_NGINX_AUDIT for this run only: every hard check passed; "
-                  f"{len(set(verdict.unproven))} declared optional check(s) were unreachable or "
-                  f"DAC-masked on this host and {len(verdict.missing_bindings)} denied call(s) lacked "
-                  f"an exact AppArmor DENIED record in the captured journal "
-                  f"({captured} exact probe-profile record(s) retained). Owner-approved, host-pinned, "
-                  f"lower assurance than EVIDENCE-CONSISTENT; NOT a standard Gate 2 PASS.")
-            return 6
-    elif waiver_ack_value is not None:
-        print("ACCEPTANCE=HOLD;REASON=owner_nginx_waiver_without_candidate", file=sys.stderr)
+    if waiver_ack_value is not None:
+        print("ACCEPTANCE=HOLD;REASON=owner_nginx_waiver_disabled", file=sys.stderr)
         return 1
     if verdict.audit_gap_only:
         # Every hard check passed except missing exact DENIED records: an explicit, versioned, lower

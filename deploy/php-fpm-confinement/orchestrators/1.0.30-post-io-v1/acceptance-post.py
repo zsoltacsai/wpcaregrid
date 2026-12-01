@@ -15,17 +15,17 @@ PKG = pathlib.Path('/')
 ENVELOPE = pathlib.Path('/')
 ROUTE_CLOSURE_EVIDENCE = pathlib.Path('/')
 EXPECTED = {
- 'package_tree':'f70c21658b2ff29f4fa4e13a8d23be7f3d1f3693',
- 'sums':'af6c2464b15a6ed978eb5dc625193f283058adf04c45db06a7556adfab5883b2',
- 'binding':'76cd8e1e04c0cb6a2581ed85967204320951d030bf583e662efb1a0eebb05a50',
- 'matrix':'c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76',
- 'collector':'ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7',
- 'derive':'595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396',
- 'probe':'512fbd22c28d22b5e02568593a3456b858fa48b88f48fd5fb154895bad43d2aa',
- 'sender':'76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac',
- 'listener':'88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0',
- 'verifier':'edfb636c098e6b8a1018aa104cc481dcad4991eb88a0f62dade7fa4c4359fc7a',
- 'fixtures':'1fd70196efd86d4810fc188977d58d51da97e6f1b78a9663fce1c398b1d639cd',
+ 'package_tree': '20f7886ba0aa51714dfd429d1c9ff955a1d2d158',
+ 'sums': '345db2119123610ec68a3884ca1b7072a89443b9490fe02e85a081ae6f2bcd5c',
+ 'binding': '76cd8e1e04c0cb6a2581ed85967204320951d030bf583e662efb1a0eebb05a50',
+ 'matrix': 'c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76',
+ 'collector': 'ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7',
+ 'derive': '595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396',
+ 'probe': '512fbd22c28d22b5e02568593a3456b858fa48b88f48fd5fb154895bad43d2aa',
+ 'sender': '76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac',
+ 'listener': '88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0',
+ 'verifier': '651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac',
+ 'fixtures': '53c13f35c6c87936a4b257c487d76208d46169a93046e8f186770745c1500836',
 }
 SENDER = pathlib.Path('/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.30/fd-sender.py')
 PARENT = pathlib.Path('/run/mysqld/wpcaregrid-acceptance')
@@ -768,6 +768,10 @@ def service_preflight(matrix, evidence):
     # Existing canary parent must match; never create it or alter /run/mysqld.
     set_phase('preflight.canary-paths')
     try:
+        for directory in ('/', '/run', '/run/mysqld', str(PARENT)):
+            if any(name in os.listxattr(directory, follow_symlinks=False)
+                   for name in ('system.posix_acl_access', 'system.posix_acl_default')):
+                record('canary-parent-acl')
         my = os.lstat('/run/mysqld'); parent = os.lstat(PARENT)
         if (stat.S_ISLNK(my.st_mode) or not stat.S_ISDIR(my.st_mode) or my.st_uid != 105 or my.st_gid != 105
                 or stat.S_IMODE(my.st_mode) != 0o755):
