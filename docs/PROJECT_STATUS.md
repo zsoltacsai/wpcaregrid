@@ -1,5 +1,26 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite — disposable VM CI harness, source only, HOLD)
+
+Branch `t3/composite-1-0-31-disposable-vm-ci` (local, unpushed) on top of `5c2f20ad`.
+The composite workflow no longer needs a self-hosted runner: `source`,
+`vm-primitives` and `vm-full-collect` run on GitHub-hosted `ubuntu-24.04`. The VM
+jobs boot a QEMU/KVM VM from the Ubuntu 26.04 cloud image pinned by URL + SHA256
+(no TCG fallback), install roles from a pinned Ubuntu snapshot, load exactly the
+pinned 1.0.31 profiles, and run the real primitives / full `execution.collect`.
+A separate `DISPOSABLE_TEST_ONLY` DB anchor (written by the VM provisioner, bound
+to image, snapshot, provisioner hash, DMI nonce and test service hashes) is
+accepted only on the provable review VM and rejected in production scope. The
+production DB anchor stays **null** (HOLD). Mandatory non-absent fixture paths
+are created in the VM; socket DAC rows are classified honestly (`live` + separate
+`synthetic_b`/`socket_target`). Local suite: 92 tests pass; pins, receipt and
+1.0.30 preparation suites pass; actionlint/shellcheck clean. **No VM job has run.**
+Static review found two blockers the first hosted run is expected to confirm:
+the collector requires a root FPM master but the reviewed unit runs `User=www-data`;
+and the reviewed units' `ProtectHome`/`InaccessiblePaths` hide required A-stage
+targets in the worker namespace. Deployment consumption false, live acceptance
+NOT_RUN, Owner acceptance null. See deploy/php-fpm-confinement/1.0.31/README.md.
+
 ## Update — 2026-12-01 (1.0.31 composite hardening — source only, HOLD)
 
 Unpublished source base `04095e4f39081e9f9290bb758702ce0502ea8ab8` now includes the

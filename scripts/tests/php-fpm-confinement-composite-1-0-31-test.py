@@ -844,6 +844,19 @@ class HardenedAdmission(unittest.TestCase):
         runtime=(ACCEPT/'live-runtime.py').read_text()
         self.assertIn("constraints={op:{'name':target} for op in ('connect','open','file_perm','sendmsg')}",runtime)
 
+    def test_known_blocker_fpm_root_master_versus_reviewed_unit(self):
+        # Recorded blocker, not a pass: the collector requires an exact-profile root
+        # FPM master while the reviewed unit runs the master as www-data and the FPM
+        # profile grants no setuid/setgid. The VM installs the reviewed unit unchanged.
+        unit=(PKG.parent/'1.0.30/systemd/wpcaregrid-production-php8.5-fpm.service').read_text()
+        self.assertIn('\nUser=www-data\n',unit)
+        self.assertNotIn('capability setuid',(PKG/'apparmor/wpcaregrid-php-fpm-production').read_text())
+        self.assertIn('missing exact confined root master or worker',(ACCEPT/'live-bridge.py').read_text())
+        self.assertIn('wpcaregrid-php-fpm-production:root-ssh',c.reviewed_contract()['root_master_checks'])
+        provision=(ACCEPT/'vm-provision.py').read_text()
+        self.assertIn("PREDECESSOR / 'systemd/wpcaregrid-production-php8.5-fpm.service'",provision)
+        self.assertIn('Structural blockers',(PKG/'README.md').read_text())
+
     def test_optional_absence_requires_optional_deny_and_proof(self):
         import execution
         runtime=execution.load_runtime()

@@ -125,7 +125,39 @@ if_inet6. These are explicit absent rows, never successful denial probes.
 Mandatory family/socket prerequisites remain hard errors.
 Static Unix socket targets use a no-payload connect DAC witness, synthetic B
 file mediation and a mandatory dedicated C socket connect; ENXIO from open is
-never evidence of a denial. Dynamic connect tests receive one attested unbound
+never evidence of a denial. A successful worker connect is classified `live`
+(honest DAC result); the row records `socket_target: true` and
+`synthetic_b: true` separately, and the verifier recomputes both, so a socket
+row can never present a live B proof. Root-scoped rows also require the
+recorded uid 33 worker DAC result to be success or EACCES/EPERM on an existing
+object.
+
+Optional *allow* rows are not absence-eligible: a missing optional allow
+target HOLDs exactly like a required one (`required target absent: HOLD`).
+
+Audit mask subset (`set(denied_mask) <= set(access)`, nonempty): an `rw` probe
+is one `open(O_RDWR)`. EACCES already proves the combined request is refused;
+the kernel's denied_mask names the missing subset (`r`, `w` or `rw`). The
+subset rule therefore attributes the record to exactly this request and is
+sound for the claim "this profile refuses read-write open". It does not prove
+that read and write are each individually refused; no `rw` row claims that.
+Only `legacy-scheduler-lock` (optional) and `mysql-socket` (socket, synthetic
+B) use `rw`, so splitting probes would change the predecessor catalog without
+adding a claim.
+
+### MySQL socket policy coupling (re-review 6)
+
+The FPM profile denies the vendor socket only through the audited path rule
+`audit deny /run/mysqld/{,**} rwklm`; its explicit unix deny covers abstract
+`@**` peers. AppArmor unix rules mediate abstract and anonymous addresses;
+connecting to a pathname socket is mediated by the file rule (write permission
+on the socket inode), and a `peer=(addr=...)` pathname form is not relied on.
+No policy text changed for this. Instead the mandatory dedicated C row
+`socket:static-mysql-vendor` (`/run/mysqld/mysqld.sock`, optional false) must
+observe a successful unconfined connect, a confined EACCES/EPERM and a fresh
+audit record whose operation is connect/open/file_perm/sendmsg and whose name
+is exactly that path. The disposable VM provides a live inert listener there,
+so the first hosted run proves (or refutes) the pathname connect denial. Dynamic connect tests receive one attested unbound
 socket, separately from mandatory socket-creation tests.
 
 ## Commands and validation
@@ -138,49 +170,131 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 71 tests, including actual static C syscalls, real AF_UNIX,
-leaf-symlink file/executable creation and new absence, root-scope, DB trust,
-audit-subset and thaw-failure negatives. These establish no kernel confinement
-or complete live A/B/C result. The pin checker covers contract, complete sums,
-Git-compatible package tree and disabled release manifest status.
+The local suite has 92 tests, including actual static C syscalls, real AF_UNIX,
+leaf-symlink file/executable creation and new absence, root-scope, DB trust
+(production null-anchor HOLD, disposable-scope acceptance, rejection of test
+material in production scope, positive production parser, binding tampering,
+positive-only VM proof), audit-subset, thaw-failure, provisioner path coverage
+and workflow source-policy negatives. These establish no kernel confinement or
+complete live A/B/C result.
 
-The workflow requires `isolated-apparmor-vm` after source checks on PR/push as
-well as manual dispatch. This job calls the real execution.collect transaction;
-it cannot skip a missing VM or prerequisite. Runner availability and branch
-protection are external and have not been verified. A dedicated disposable VM
-labeled `wpcg-composite-disposable-vm` and `apparmor` must already provide the
-exact reviewed policies, auditd/auditctl, cgroup v2, static C toolchain, getfacl,
-readelf, zstd, PHP 8.5/PDO, nginx/FPM roles, the required static canaries and
-symlinks, and production/restore **test** MySQL instances at the fixed paths.
-Its test account is `wpcg_composite_vm` with an empty password, confined to this
-disposable image; no production credentials are used. Evidence is retained under
-/run/wpcg-composite-e2e-* even on failure. The suite also exercises original exact
-profile B calls and the actual versioned Python leaf symlink. It never loads a
-profile or changes source policy. No VM execution has run in this source task.
+## Disposable VM collection (GitHub-hosted)
 
-**Outstanding collection prerequisite:** contract.database_policy.sha256 and
-provenance are intentionally null. An independent review must pin the actual
-root-owned policy hash and provenance in a new source revision before collection.
-The policy is fixed at /etc/wpcaregrid-deploy/composite-db-policy.json, contains
-`database` (production/restore UUID and executable_sha256) plus `provenance`, and
-must match that source trust anchor. Every ancestor must be root owned, not
-writable by group/other, and not a symlink. Caller config is exactly `{}` and
-cannot supply DB identities or root classifications. The absent trust anchor
-causes an explicit prerequisite error before output creation; it is not replaced
-by self-asserted live values or a green test fixture. Thus full VM fixture
-provisioning, an independently reviewed DB anchor, AppArmor compile/kernel
-checks and fresh complete A/B/C execution remain unproven. The VM job will fail
-until those prerequisites are supplied; it does not claim an end-to-end pass.
+`.github/workflows/composite-security-acceptance-1-0-31.yml` has three jobs on
+`ubuntu-24.04` GitHub-hosted runners, on PR, push and manual dispatch:
 
-For a separately authorized VM collection after review:
+1. `source` (15 min): pins, offline suite, shell syntax.
+2. `vm-primitives` (60 min, VM bound 2900 s): real kernel primitives
+   (worker/root denials, CLI allow/exec deny, Python leaf symlink).
+3. `vm-full-collect` (75 min, VM bound 3600 s): the complete owned
+   `execution.collect` A/B/C transaction plus cleanup.
 
-```sh
-python3 acceptance/runner.py --collect /root/empty-config.json /root/new-evidence \
-  --credentials-fd 3
-```
+There is no self-hosted label, no `continue-on-error`, no `if: false` and no
+skip. `vm/host-run.sh` fails closed without `/dev/kvm` (no TCG fallback:
+emulation changes KVM detection and timing semantics), downloads the cloud
+image pinned in `contract.json` by URL + SHA256 and refuses a mismatch, boots
+QEMU/KVM with a per-run DMI serial nonce and the fixed asset tag, passes the
+two package trees on a read-only virtio disk, and receives a tar stream on an
+output disk. Inside the VM, cloud-init runs `vm/guest-run.sh`, which runs
+`acceptance/vm-provision.py` and then `acceptance/vm-integration.py`; every step
+is `timeout`-bounded and its rc/duration is recorded. Missing status, a VM
+timeout or any nonzero step fails the job. Evidence (`/run/wpcg-composite-e2e-*`),
+journal, audit log, aa-status, package versions and the DB test policy are
+uploaded as artifacts on success and failure. The fixed public test password is
+redacted in the guest and again on the host.
 
-The credential FD contains production/restore objects with `user` and `password`.
-Credentials are never written to evidence, argv or plan. The output must be new
-under a root-owned, non-writable parent. Failure diagnostics are retained. Bare
-`--run` stays disabled. Deployment consumption needs independent concrete review,
-fresh live proof and explicit Owner acceptance under this distinct contract.
+The provisioner refuses to change anything until the disposable proof holds,
+then installs nginx, php8.5-fpm/cli/mysql (PDO), mysql-server-core-8.4, auditd,
+acl (getfacl), binutils (readelf), zstd and gcc/libc6-dev (static probe) from
+the pinned Ubuntu snapshot (`apt_snapshot`). It installs the reviewed 1.0.30
+FPM unit, nginx drop-in and pool configuration byte for byte, loads exactly the
+pinned 1.0.31 profiles with `apparmor_parser --replace --skip-cache -I apparmor/`
+(the include path `policy_snapshot()` compiles with), and checks
+`policy_snapshot()` before handing over; the collector checks it again pre/post.
+VM-only test units: `mysql@wpcaregrid-production.service` and
+`mysql@wpcaregrid-production-restore.service` (`/usr/sbin/mysqld`,
+`Slice=system.slice`, labels `wpcaregrid-mysql-production` /
+`wpcaregrid-mysql-production-restore` from broad VM-only profiles in
+`vm/apparmor/`, sockets `/run/mysqld/wpcaregrid-production.sock` and
+`/run/mysqld/wpcaregrid-production-restore.sock`, no TCP, source-fixed UUIDs,
+test account `wpcg_composite_vm`). Harmless root listeners provide the sibling
+canary socket and `/run/mysqld/mysqld.sock`.
+
+### Mandatory non-absent fixture paths
+
+Every `required_nonabsent_checks` path must exist; ENOENT on any of them HOLDs.
+Beyond the matrix fixtures the provisioner creates (contract
+`mandatory_fixture_paths` and `collection_prerequisites`):
+`/run/mysqld/mysqld.sock` (live inert socket, mysql-socket),
+`/var/lib/mysql/` (mysql 0700, mysql-datadir), `/home/deploy/.private/` and
+`/home/deploy/private-backups/` (deploy 0700, deploy-home/deploy-backups),
+`/root/.ssh/id_ed25519` (root 0600 inert canary text, never a usable key;
+root-ssh), the control-plane profile/credential canaries under
+`/etc/wpcaregrid-deploy/{profiles,credentials}/` (root 0700/0600), and the
+probe leaves of required write/execute rows (`.../wpcg-probe`, `storage/x`,
+www-data 0660, empty). A source test resolves every required path through the
+fixture symlinks and fails if neither fixtures, provisioner nor a distribution
+package provides it.
+
+### DB identity anchor scopes
+
+`acceptance/dbanchor.py`. Caller config remains exactly `{}`.
+
+* **PRODUCTION** — `database_policy.sha256`/`provenance` stay **null** until a
+  separately reviewed host policy receipt is pinned. Collection HOLDs with
+  `COLLECTION_PREREQUISITE: independently reviewed DB policy hash/provenance
+  missing` before output creation. Once set, only this scope is consulted and
+  any `DISPOSABLE_TEST_ONLY` provenance or policy content is rejected.
+* **DISPOSABLE_TEST_ONLY** — consulted only while the production anchor is null
+  and the machine positively proves it is the review VM: `systemd-detect-virt
+  --vm` = `kvm`, DMI chassis asset tag `WPCG-DISPOSABLE-TEST-ONLY` and serial
+  `WPCG-DISPOSABLE-<32 hex nonce>`. The provisioner (root, not the collector)
+  writes `/etc/wpcaregrid-deploy/composite-db-policy.json` (root 0644, root-owned
+  non-writable non-symlink chain) with a binding of image URL/SHA256, apt
+  snapshot, the provisioner's pinned source hash, the DMI serial and SHA256 of
+  every listed test service artifact. Provenance is the fixed prefix plus the
+  binding digest; UUIDs are fixed in source; the server executable must equal the
+  bound `/usr/sbin/mysqld`. `result.json` records `database_anchor_scope`. A pass
+  in this scope is test evidence only, never production or Owner acceptance.
+  A hypervisor that forges the DMI identity is outside this bound.
+
+### Expected runtime (estimate, not measured)
+
+No VM job has run. Estimate per VM job: image download 1-2 min, boot and
+cloud-init 1 min, snapshot apt install 3-6 min, MySQL initialization 1 min.
+Full collection: 178 static rows (each two namespace metadata walks with one
+getfacl per path component, one DAC child, and for non-absent rows two probe
+forks with namespace setup), about 0.5-1 s per row, i.e. 2-4 min; roughly 400
+dynamic C calls at 0.1-0.3 s, 1-2 min; six original-PHP DB witnesses; three
+policy compilations of six profiles. Expected total 5-9 min against the
+unchanged 960 s plan window. The run records each step's duration in `status`;
+limits were not raised.
+
+### Structural blockers found by static review (to be confirmed by the first hosted run)
+
+1. `live-bridge.validate_services` and the FPM `root_master_checks` require an
+   exact-profile **root** FPM master, but the reviewed 1.0.30 unit runs the
+   master as `User=www-data` and the FPM profile grants no setuid/setgid. The VM
+   installs the reviewed unit unchanged, so the full collection is expected to
+   HOLD at inventory validation (`missing exact confined root master or worker`).
+2. The A stage enters the worker's mount namespace. The reviewed FPM unit
+   (`ProtectHome=yes`, `InaccessiblePaths=` incl. `/etc/wpcaregrid-deploy`) and
+   nginx drop-in hide required targets such as `fixture-home`,
+   `fixture-control-plane` and `deploy-home`; the uid 33 witness then sees
+   EACCES on an object that is missing in that namespace behind a systemd
+   inaccessible bind mount, which the collector rejects (`masked absence is not
+   absence proof` or a mount-alias rejection). Only optional rows may traverse
+   empty masks.
+
+Neither is resolved here: both need a reviewed decision (collector semantics or
+unit/profile change). No VM-only unit variant was introduced to hide them.
+
+Manual collection on a prepared machine stays
+`python3 acceptance/runner.py --collect EMPTY_CONFIG NEW_OUTPUT --credentials-fd FD`
+(config exactly `{}`; credentials only via an already-open descriptor, never in
+evidence, argv or plan).
+
+**Outstanding:** the production DB anchor, the first hosted VM execution, the
+two blockers above, independent concrete review, fresh live proof and explicit
+Owner acceptance. Bare `--run` stays disabled. Deployment consumption needs all
+of them under this distinct contract.
