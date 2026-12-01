@@ -27,7 +27,7 @@ finish() {
   systemctl list-units --all --no-pager > "$OUT/logs/units.log" 2>&1
   dpkg-query -W > "$OUT/logs/dpkg.log" 2>&1
   uname -a > "$OUT/logs/uname.log" 2>&1
-  WPCG_ISOLATED_VM_TEST=1 timeout 120 python3 /opt/wpcg-src/deploy/php-fpm-confinement/1.0.31/vm/diag-abstract.py > "$OUT/logs/diag-abstract.log" 2>&1 || true
+  WPCG_ISOLATED_VM_TEST=1 timeout 600 python3 /opt/wpcg-src/deploy/php-fpm-confinement/1.0.31/vm/diag-abstract.py > "$OUT/logs/diag-abstract.log" 2>&1 || true
   cp -a /var/log/mysql-wpcaregrid "$OUT/logs/" 2>/dev/null
   # The fixed test password is public and VM-only; it is still never exported.
   local pw='wpcg-composite-vm-disposable-test-only'

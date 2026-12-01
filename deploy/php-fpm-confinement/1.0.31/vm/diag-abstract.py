@@ -34,8 +34,9 @@ VARIANTS = {
     'wpcg-diag-d6': BASE % 'wpcg-diag-d6' + '  network unix stream,\n}\n',
 }
 CLIENT = ("import socket,sys,errno\n"
-          "s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)\n"
-          "try:\n s.connect('\\0'+sys.argv[1]); print('connect=ok')\n"
+          "try: s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)\n"
+          "except OSError as e: print('create=%s'%errno.errorcode.get(e.errno,e.errno)); sys.exit(0)\n"
+          "try: s.connect('\\0'+sys.argv[1]); print('connect=ok')\n"
           "except OSError as e: print('connect=%s'%errno.errorcode.get(e.errno,e.errno))\n")
 
 
@@ -65,6 +66,28 @@ real = real.replace('profile wpcaregrid-php-cli-production-build', 'profile wpcg
 real = real.rstrip().rstrip('}') + '  /usr/bin/python3* rix,\n  /usr/lib/python3*/** mr,\n}\n'
 VARIANTS['wpcg-diag-real'] = real
 
+# Leave-one-out over every unix/network rule of the real cli-build profile and of the shared
+# abstraction: which rule makes the abstract connect / socket create silent?
+rule_lines = []
+for src in (POLICY / 'abstractions/wpcaregrid-php-fpm-common', POLICY / 'wpcaregrid-php-cli-production-build'):
+    for line in src.read_text().splitlines():
+        if re.match(r'^\s*(audit\s+)?deny\s+(network|unix)\b', line):
+            rule_lines.append(line.strip())
+rule_lines = list(dict.fromkeys(rule_lines))
+print('== rules under test', len(rule_lines))
+for i, line in enumerate(rule_lines):
+    print('   rule', i, line)
+
+
+def loo_text(label, skip):
+    body = ''.join('  %s\n' % r for j, r in enumerate(rule_lines) if j != skip)
+    return BASE % label + body + '}\n'
+
+
+VARIANTS['wpcg-loo-all'] = loo_text('wpcg-loo-all', None)
+for i in range(len(rule_lines)):
+    VARIANTS['wpcg-loo-%02d' % i] = loo_text('wpcg-loo-%02d' % i, i)
+
 name = 'wpcg-diag-' + os.urandom(8).hex()
 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 listener.bind('\0' + name); listener.listen(8)
@@ -81,16 +104,17 @@ for label, text in sorted(VARIANTS.items()):
     rc, out, err = run(['aa-exec', '-p', label, '--', '/usr/bin/python3', '-c', CLIENT, name], user=33, group=33) \
         if False else run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label, '--',
                            '/usr/bin/python3', '-I', '-S', '-c', CLIENT, name])
-    print('   client rc', rc, '|', out, '|', err[:200])
+    print('   client rc', rc, '|', out, '|', err[-160:])
     time.sleep(1)
     records = audit_for(label, since)
-    for line in records[-6:]:
-        print('   AVC', re.sub(r'\s+', ' ', line)[:400])
-    print('   avc_records', len(records))
+    ops = sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in records})
+    print('   RESULT %s -> %s avc=%d ops=%s' % (label, out.strip() or err[-80:], len(records), ops))
+    for line in records[-2:]:
+        print('   AVC', re.sub(r'\s+', ' ', line)[:300])
     # Unfiltered: every AppArmor record since the call, whatever label form it carries.
     rc, out, _ = run(['ausearch', '-m', 'AVC', '-ts', since, '--input-logs'])
     every = [re.sub(r'\s+', ' ', l)[:300] for l in out.splitlines() if 'apparmor=' in l]
     print('   unfiltered_apparmor_records', len(every))
-    for line in every[-8:]:
+    for line in every[-3:]:
         print('   ANY', line)
     run(['apparmor_parser', '--remove', label])
