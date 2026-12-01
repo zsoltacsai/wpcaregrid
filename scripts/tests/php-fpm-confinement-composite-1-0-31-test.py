@@ -60,7 +60,8 @@ def kernel(synthetic=True):
             'host_namespace': 'mnt:[1]', 'private_rprivate': True,
             'masked_roots': p['masked_roots'], 'namespace_plan_sha256': p['plan_sha256'], 'pid': 42,
             'audit': {'profile': CHECK['profile'], 'pid': 42, 'boot_id': p['boot_id'],
-                      'path': CHECK['path'], 'access': 'r', 'time_ns': 450, 'serial': '1:2:3'}}
+                      'path': CHECK['path'], 'access': 'r', 'time_ns': 450, 'serial': '1:2:3',
+                      'timestamp_precision_ns': c.AUDIT_COARSE_CLOCK_SLACK_NS + 1000000}}
 
 
 class Catalog(unittest.TestCase):
@@ -220,6 +221,23 @@ class Kernel(unittest.TestCase):
     def test_component_shape_accepts_bound_synthetic_unit_fixture(self):
         c.verify_kernel(kernel(), CHECK, plan(), synthetic=True)
 
+    def test_audit_window_allows_only_the_bounded_coarse_clock_lag(self):
+        base = kernel()
+        t0, slack = base['t0'], c.AUDIT_COARSE_CLOCK_SLACK_NS
+        for lag, ok in ((2_000_000, True), (slack + 1_000_000 - 1, True), (slack + 1_000_000, False)):
+            k = kernel(); k['audit']['time_ns'] = t0 - lag
+            if ok:
+                c.verify_kernel(k, CHECK, plan(), synthetic=True)
+            else:
+                with self.assertRaisesRegex(ValueError, 'unattributed kernel denial'):
+                    c.verify_kernel(k, CHECK, plan(), synthetic=True)
+        for bad in (1, 1000000, slack, slack + 2_000_000, None):
+            k = kernel(); k['audit']['timestamp_precision_ns'] = bad
+            if bad is None:
+                del k['audit']['timestamp_precision_ns']
+            with self.assertRaises((ValueError, KeyError)):
+                c.verify_kernel(k, CHECK, plan(), synthetic=True)
+
     def test_wrong_namespace_profile_uid_fd_denied(self):
         for key, value in (('namespace', 'mnt:[1]'), ('profile', 'other'), ('uid', 0),
                            ('label', 'wpcaregrid-nginx-probe (enforce)'), ('fds', [0, 1, 2, 3]),
@@ -236,7 +254,7 @@ class Kernel(unittest.TestCase):
             c.verify_kernel(kernel(), CHECK, plan(), synthetic=False)
 
     def test_audit_wrong_pid_time_path_boot_profile(self):
-        for key, val in (('pid', 99), ('time_ns', 50), ('path', '/other'),
+        for key, val in (('pid', 99), ('time_ns', 400 - 20_000_000), ('time_ns', 501), ('path', '/other'),
                          ('boot_id', '0' * 32), ('profile', 'other'), ('access', 'w')):
             proof = kernel(); proof['audit'][key] = val
             with self.assertRaises(ValueError):

@@ -12,7 +12,8 @@ import socket
 import struct
 import subprocess
 import time
-from composite import HERE, binding, canonical, digest, exclusive_json, identity, require, sha
+from composite import (AUDIT_BASE_PRECISIONS_NS, AUDIT_COARSE_CLOCK_SLACK_NS, HERE, binding, canonical, digest,
+                       exclusive_json, identity, require, sha)
 
 
 def namespace_module():
@@ -71,7 +72,11 @@ class Audit:
         stamp = re.search(r'audit\((\d+)\.(\d+):(\d+)\)', raw)
         require(stamp is not None, 'audit timestamp absent')
         require(3 <= len(stamp[2]) <= 9, 'unsupported audit timestamp precision')
-        result['timestamp_precision_ns'] = 10 ** (9-len(stamp[2]))
+        base = 10 ** (9-len(stamp[2]))
+        require(base in AUDIT_BASE_PRECISIONS_NS, 'unsupported audit timestamp precision')
+        require(time.clock_getres(5) * 10**9 <= AUDIT_COARSE_CLOCK_SLACK_NS,  # CLOCK_REALTIME_COARSE
+                'coarse realtime clock resolution exceeds the audit window bound')
+        result['timestamp_precision_ns'] = base + AUDIT_COARSE_CLOCK_SLACK_NS
         result['time_ns'] = int(stamp[1]) * 10**9 + int(stamp[2].ljust(9, '0'))
         result['serial'] = ':'.join(stamp.groups())
         return result

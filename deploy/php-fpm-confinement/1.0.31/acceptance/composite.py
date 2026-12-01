@@ -33,6 +33,16 @@ ENFORCE_SUFFIX = ' (enforce)'
 STACK_PREFIX = 'unconfined//&'
 
 
+# Kernel audit records without per-syscall audit context are stamped from the coarse realtime
+# clock (one scheduler tick, e.g. 4 ms at HZ=250) and printed with millisecond precision, so a
+# denial can carry a timestamp up to one tick before the supervisor's fine-grained t0 (observed
+# 1.9-2.5 ms on the hosted VM). The window's lower bound is widened by this fixed bound, which
+# covers HZ>=100; collection refuses a host whose measured coarse resolution exceeds it. PID,
+# profile, target, access, boot and single use still bind every denial to the call.
+AUDIT_COARSE_CLOCK_SLACK_NS = 10_000_000
+AUDIT_BASE_PRECISIONS_NS = (1, 10, 100, 1000, 10000, 100000, 1000000)
+
+
 def enforce_label(label, profile):
     """Exact enforce label: the direct profile, or the exact unconfined//&profile stack.
 
@@ -687,9 +697,10 @@ def verify_kernel(proof, check, plan, synthetic):
         require(audit['profile'] == check['profile'] and audit['pid'] == proof['pid'] and
                 audit['boot_id'] == plan['boot_id'] and audit['path'] == proof.get('resolved_path', check['path']) and
                 audit['access'] == check['access'] and
-                audit.get('timestamp_precision_ns', 1) in {1,10,100,1000,10000,100000,1000000} and
+                audit.get('timestamp_precision_ns') in {p + AUDIT_COARSE_CLOCK_SLACK_NS
+                                                        for p in AUDIT_BASE_PRECISIONS_NS} and
                 audit['time_ns'] <= proof['t1'] and
-                proof['t0'] < audit['time_ns'] + audit.get('timestamp_precision_ns', 1),
+                proof['t0'] < audit['time_ns'] + audit['timestamp_precision_ns'],
                 'unattributed kernel denial')
 
 
