@@ -1,0 +1,12 @@
+# DISPOSABLE_TEST_ONLY -- composite 1.0.31 review-VM test instance. No TCP, no X protocol.
+[mysqld]
+user=mysql
+datadir=/var/lib/mysql/wpcaregrid-production
+socket=/run/mysqld/wpcaregrid-production.sock
+pid-file=/run/mysqld/wpcaregrid-production.pid
+log-error=/var/log/mysql-wpcaregrid/wpcaregrid-production.err
+skip-networking=ON
+mysqlx=OFF
+skip-log-bin
+performance_schema=OFF
+innodb_buffer_pool_size=64M

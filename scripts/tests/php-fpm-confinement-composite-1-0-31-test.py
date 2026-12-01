@@ -628,24 +628,221 @@ class HardenedAdmission(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'required target absent'):
                 c.classify(check,witness(errno.ENOENT,check['path']))
 
-    def test_unreviewed_database_anchor_holds(self):
+    def test_production_path_holds_with_null_anchor(self):
         import execution
-        with self.assertRaisesRegex(ValueError,'reviewed DB policy'):
+        contract=c.reviewed_contract()
+        self.assertIsNone(contract['database_policy']['sha256'])
+        self.assertIsNone(contract['database_policy']['provenance'])
+        # This host is not the disposable VM: the production anchor HOLD stands.
+        with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
             execution.database_policy()
+        import dbanchor
+        for env in (lambda spec:(_ for _ in ()).throw(ValueError('no kvm')),
+                    lambda spec:(_ for _ in ()).throw(FileNotFoundError('no dmi'))):
+            with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
+                dbanchor.resolve(contract,'0'*64,environment_probe=env)
+        with self.assertRaisesRegex(ValueError,'reviewed DB policy'):
+            dbanchor.production({**contract['database_policy']})
 
     def test_database_manifest_wrong_hash_and_provenance(self):
-        import execution
-        with tempfile.TemporaryDirectory() as td:
+        import dbanchor
+        with tempfile.TemporaryDirectory() as td, patch.object(dbanchor,'trusted_chain'):
             path=Path(td)/'policy';path.write_text('{"database":{},"provenance":"fake"}')
             anchor={'path':str(path),'sha256':'a'*64,'provenance':'reviewed receipt'}
-            with patch.object(execution,'read_json',return_value={'database_policy':anchor}), \
-                 patch.object(execution.Path,'lstat',return_value=type('S',(),{'st_uid':0,'st_mode':0o100600})()):
-                with self.assertRaisesRegex(ValueError,'trusted hash'):execution.database_policy()
+            with self.assertRaisesRegex(ValueError,'trusted hash'):dbanchor.production(anchor)
             anchor['sha256']=c.sha(path)
-            with patch.object(execution,'read_json',side_effect=[{'database_policy':anchor},
-                              {'database':{},'provenance':'fake'}]), \
-                 patch.object(execution.Path,'lstat',return_value=type('S',(),{'st_uid':0,'st_mode':0o100600})()):
-                with self.assertRaisesRegex(ValueError,'provenance'):execution.database_policy()
+            with self.assertRaisesRegex(ValueError,'provenance'):dbanchor.production(anchor)
+
+    def test_production_database_manifest_positive_parser(self):
+        import dbanchor
+        database={'production':{'uuid':'11111111-2222-3333-4444-555555555555','executable_sha256':'a'*64},
+                  'restore':{'uuid':'11111111-2222-3333-4444-666666666666','executable_sha256':'a'*64}}
+        with tempfile.TemporaryDirectory() as td, patch.object(dbanchor,'trusted_chain') as chain:
+            path=Path(td)/'policy'
+            path.write_text(json.dumps({'database':database,'provenance':'host receipt R-1'}))
+            anchor={'path':str(path),'sha256':c.sha(path),'provenance':'host receipt R-1'}
+            result,record=dbanchor.resolve({'database_policy':anchor},'unused',
+                                           environment_probe=lambda spec:self.fail('VM probe consulted'))
+            self.assertEqual(result,database)
+            self.assertEqual(record['scope'],'PRODUCTION')
+            chain.assert_called_once()
+            for bad in ({**database,'extra':{}},
+                        {**database,'restore':{**database['restore'],'uuid':'not-a-uuid'}},
+                        {**database,'production':{**database['production'],'executable_sha256':'A'*64}}):
+                path.write_text(json.dumps({'database':bad,'provenance':'host receipt R-1'}))
+                with self.assertRaisesRegex(ValueError,'DB policy'):
+                    dbanchor.production({**anchor,'sha256':c.sha(path)})
+
+    def test_trusted_chain_rejects_writable_symlink_and_nonroot(self):
+        import dbanchor
+        class S:
+            def __init__(self,uid=0,mode=0o100644,nlink=1):self.st_uid,self.st_mode,self.st_nlink=uid,mode,nlink
+        for bad in (S(uid=1000),S(mode=0o100664),S(mode=0o120777),S(mode=0o40777)):
+            with patch.object(dbanchor.Path,'lstat',return_value=bad):
+                with self.assertRaisesRegex(ValueError,'trust path'):dbanchor.trusted_chain('/etc/x/policy.json')
+        with patch.object(dbanchor.Path,'lstat',return_value=S(nlink=2)):
+            with self.assertRaisesRegex(ValueError,'one regular file'):dbanchor.trusted_chain('/etc/x/policy.json')
+        with patch.object(dbanchor.Path,'lstat',return_value=S()):
+            dbanchor.trusted_chain('/etc/x/policy.json')
+
+    def disposable_fixture(self,td):
+        import dbanchor
+        spec=copy.deepcopy(c.reviewed_contract()['database_policy']['disposable_test_anchor'])
+        artifacts={}
+        for index,name in enumerate(spec['service_artifacts']):
+            local=Path(td)/('artifact-'+str(index));local.write_text('artifact '+name)
+            artifacts[name]=str(local)
+        hasher=lambda name:c.sha(artifacts[name])
+        env={'virtualization':'kvm','chassis_asset_tag':spec['dmi_chassis_asset_tag'],
+             'product_serial':spec['dmi_product_serial_prefix']+'0123456789abcdef0123456789abcdef'}
+        host={'image_url':spec['image']['url'],'image_sha256':spec['image']['sha256']}
+        doc=dbanchor.binding_document(spec,host,'b'*64,env,artifact_hash=hasher)
+        path=Path(td)/'composite-db-policy.json';path.write_text(json.dumps(doc))
+        contract={'database_policy':{'path':str(path),'sha256':None,'provenance':None,
+                                     'disposable_test_anchor':spec}}
+        return dbanchor,spec,contract,env,hasher,path,artifacts,doc
+
+    def test_disposable_anchor_accepted_only_in_disposable_scope(self):
+        with tempfile.TemporaryDirectory() as td:
+            dbanchor,spec,contract,env,hasher,path,artifacts,doc=self.disposable_fixture(td)
+            with patch.object(dbanchor,'trusted_chain') as chain:
+                database,record=dbanchor.resolve(contract,'b'*64,environment_probe=lambda s:env,artifact_hash=hasher)
+                chain.assert_called_once()
+            self.assertEqual(record['scope'],'DISPOSABLE_TEST_ONLY')
+            self.assertTrue(record['provenance'].startswith('DISPOSABLE_TEST_ONLY:'))
+            self.assertEqual({k:v['uuid'] for k,v in database.items()},
+                             {k:v['uuid'] for k,v in spec['database'].items()})
+            # Environment not proven: the same file HOLDs.
+            with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
+                dbanchor.resolve(contract,'b'*64,environment_probe=lambda s:(_ for _ in ()).throw(ValueError('virt=none')),
+                                 artifact_hash=hasher)
+
+    def test_disposable_anchor_rejected_in_production_scope(self):
+        with tempfile.TemporaryDirectory() as td:
+            dbanchor,spec,contract,env,hasher,path,artifacts,doc=self.disposable_fixture(td)
+            production={**contract['database_policy'],'sha256':c.sha(path),'provenance':doc['provenance']}
+            with patch.object(dbanchor,'trusted_chain'):
+                with self.assertRaisesRegex(ValueError,'disposable test provenance cannot be a production anchor'):
+                    dbanchor.resolve({'database_policy':production},'b'*64,
+                                     environment_probe=lambda s:env,artifact_hash=hasher)
+                # Even under a neutral production provenance, the marked file is rejected.
+                neutral={**production,'provenance':'host receipt R-1'}
+                with self.assertRaisesRegex(ValueError,'rejected in production scope'):
+                    dbanchor.resolve({'database_policy':neutral},'b'*64,
+                                     environment_probe=lambda s:env,artifact_hash=hasher)
+
+    def test_disposable_binding_tampering_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            dbanchor,spec,contract,env,hasher,path,artifacts,doc=self.disposable_fixture(td)
+            cases={
+                'other VM run':lambda d:d['disposable_binding'].update(dmi_product_serial=spec['dmi_product_serial_prefix']+'f'*32),
+                'provenance not bound':lambda d:d.update(provenance=spec['provenance_prefix']+'0'*64),
+                'image differs':lambda d:d['disposable_binding'].update(image_sha256='0'*64),
+                'provisioner hash':lambda d:d['disposable_binding'].update(provisioner_sha256='c'*64),
+                'apt snapshot':lambda d:d['disposable_binding'].update(apt_snapshot='20200101T000000Z'),
+                'UUID differs':lambda d:d['database']['restore'].update(uuid='00000000-0000-0000-0000-000000000000'),
+                'artifact set':lambda d:d['disposable_binding']['service_artifacts'].pop(spec['mysqld']),
+                'schema':lambda d:d.update(extra=True),
+            }
+            for reason,mutate in cases.items():
+                with self.subTest(reason=reason):
+                    changed=copy.deepcopy(doc);mutate(changed);path.write_text(json.dumps(changed))
+                    with patch.object(dbanchor,'trusted_chain'), self.assertRaises(ValueError):
+                        dbanchor.resolve(contract,'b'*64,environment_probe=lambda s:env,artifact_hash=hasher)
+            path.write_text(json.dumps(doc))
+            Path(artifacts[spec['mysqld']]).write_text('replaced mysqld')
+            with patch.object(dbanchor,'trusted_chain'), self.assertRaisesRegex(ValueError,'artifact changed'):
+                dbanchor.resolve(contract,'b'*64,environment_probe=lambda s:env,artifact_hash=hasher)
+
+    def test_disposable_environment_proof_is_positive_only(self):
+        import dbanchor
+        spec=c.reviewed_contract()['database_policy']['disposable_test_anchor']
+        good={'chassis_asset_tag':spec['dmi_chassis_asset_tag'],
+              'product_serial':spec['dmi_product_serial_prefix']+'a'*32}
+        with tempfile.TemporaryDirectory() as td:
+            def probe(virt='kvm',**fields):
+                for k,v in {**good,**fields}.items():(Path(td)/k).write_text(v+'\n')
+                return dbanchor.environment(spec,dmi=td,virtualization=lambda:virt)
+            self.assertEqual(probe()['virtualization'],'kvm')
+            for bad in ({'virt':'qemu'},{'virt':'microsoft'},{'virt':''},
+                        {'chassis_asset_tag':'Default string'},{'product_serial':'WPCG-DISPOSABLE-'},
+                        {'product_serial':spec['dmi_product_serial_prefix']+'A'*32}):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):probe(**bad)
+            (Path(td)/'chassis_asset_tag').unlink()
+            with self.assertRaises(OSError):dbanchor.environment(spec,dmi=td,virtualization=lambda:'kvm')
+
+    def test_contract_test_anchor_is_scoped_and_pinned(self):
+        policy=c.reviewed_contract()['database_policy']
+        spec=policy['disposable_test_anchor']
+        self.assertEqual(spec['scope'],'DISPOSABLE_TEST_ONLY')
+        self.assertTrue(spec['provenance_prefix'].startswith('DISPOSABLE_TEST_ONLY:'))
+        self.assertRegex(spec['image']['sha256'],'^[0-9a-f]{64}$')
+        self.assertTrue(spec['image']['url'].startswith('https://cloud-images.ubuntu.com/releases/'))
+        self.assertRegex(spec['apt_snapshot'],'^[0-9]{8}T[0-9]{6}Z$')
+        self.assertEqual(spec['virtualization'],'kvm')
+        self.assertIn(spec['provisioner']+'\n','\n'.join(l.split('  ',1)[1] for l in
+                      (PKG/'SHA256SUMS').read_text().splitlines())+'\n')
+        self.assertIn(spec['mysqld'],spec['service_artifacts'])
+        self.assertEqual(policy['path'],'/etc/wpcaregrid-deploy/composite-db-policy.json')
+
+    def test_provisioner_refuses_before_any_change_outside_disposable_vm(self):
+        spec_=importlib.util.spec_from_file_location('vm_provision_test',ACCEPT/'vm-provision.py')
+        vm=importlib.util.module_from_spec(spec_);spec_.loader.exec_module(vm)
+        with patch.object(vm.os,'geteuid',return_value=0), \
+             patch.object(vm,'apt_install',side_effect=AssertionError('changed before proof')), \
+             patch.object(vm,'place',side_effect=AssertionError('changed before proof')), \
+             patch.object(vm,'run',side_effect=AssertionError('changed before proof')), \
+             patch.object(vm.dbanchor,'environment',side_effect=ValueError('not the disposable KVM review VM')):
+            with self.assertRaisesRegex(ValueError,'disposable KVM'):
+                vm.main(['--host-attestation','/nonexistent'])
+
+    def test_provisioner_creates_every_required_nonabsent_path(self):
+        spec_=importlib.util.spec_from_file_location('vm_provision_paths',ACCEPT/'vm-provision.py')
+        vm=importlib.util.module_from_spec(spec_);spec_.loader.exec_module(vm)
+        placed=set()
+        with patch.object(vm,'place',side_effect=lambda path,*a,**k:placed.add(str(path))), \
+             patch.object(vm,'uid',return_value=999),patch.object(vm,'gid',return_value=999):
+            vm.mandatory_paths()
+        matrix=c.read_json(ACCEPT/'legacy-matrix.json');fx=matrix['fixtures']
+        made={f['path'] for f in fx['files']}|{d['path'] for d in fx['mkdirs']}|placed
+        links={x['path']:x['target'] for x in fx['symlinks']}
+        def resolve(path):
+            parts=path.rstrip('/').split('/')[1:];current=''
+            for index,part in enumerate(parts):
+                nxt=current+'/'+part
+                if nxt in links:
+                    target=links[nxt] if links[nxt].startswith('/') else current+'/'+links[nxt]
+                    return resolve(os.path.normpath(target)+''.join('/'+x for x in parts[index+1:]))
+                current=nxt
+            return current
+        distro={'/usr/bin/dash','/usr/bin/id','/usr/bin/python3','/usr/bin/php8.5','/etc/shadow',
+                '/run/mysqld/mysqld.sock'}  # packages / inert listener unit
+        checks=c.checks()
+        for key in c.reviewed_contract()['required_nonabsent_checks']:
+            path=checks[key]['path']
+            if path.startswith('/proc/'):continue
+            with self.subTest(key=key):
+                self.assertTrue(resolve(path) in made|distro, key+' -> '+resolve(path))
+        for path in c.reviewed_contract()['mandatory_fixture_paths']:
+            self.assertTrue(path.rstrip('/') in placed|distro, path)
+
+    def test_mysql_socket_denial_is_path_rule_plus_mandatory_live_connect(self):
+        # AppArmor unix rules mediate abstract/anonymous addresses; a pathname socket
+        # connect is mediated by the file rule (write on the socket inode). The FPM
+        # profile therefore relies on the audited path rule, and C keeps a mandatory
+        # dedicated live connect row whose audit must name the socket path.
+        profile=(PKG/'apparmor/wpcaregrid-php-fpm-production').read_text()
+        self.assertIn('audit deny /run/mysqld/{,**} rwklm,',profile)
+        self.assertNotIn('/run/mysqld/mysqld.sock rw,',profile)
+        spec_=importlib.util.spec_from_file_location('bridge_mysql',ACCEPT/'live-bridge.py')
+        bridge=importlib.util.module_from_spec(spec_);spec_.loader.exec_module(bridge)
+        matrix=c.read_json(ACCEPT/'legacy-matrix.json')
+        inv={'processes':[{'pid':i+10,'unit':u,'uids':[33]*4} for i,u in enumerate(matrix['role_units'].values())]}
+        row=bridge.dynamic_catalog(inv)['wpcaregrid-php-fpm-production']['socket:static-mysql-vendor']
+        self.assertEqual(row,{'kind':'socket','spec':{'path':'/run/mysqld/mysqld.sock','access':'rw',
+                                                      'expect':'deny','optional':False}})
+        runtime=(ACCEPT/'live-runtime.py').read_text()
+        self.assertIn("constraints={op:{'name':target} for op in ('connect','open','file_perm','sendmsg')}",runtime)
 
     def test_optional_absence_requires_optional_deny_and_proof(self):
         import execution

@@ -9,6 +9,7 @@ import time
 from composite import (HERE, CONTRACT, VERSION, binding, checks, classify, collect_dac,
                        digest, exclusive_json, identity, read_json, require, sha,
                        socket_target, synthetic_b, verify_candidate, worker_open)
+import dbanchor
 from hostproof import policy_snapshot, FrozenServices
 from supervisor import Audit, kernel_proof, namespace_module
 
@@ -44,26 +45,17 @@ def source_inventory():
 
 
 def database_policy():
-    anchor = read_json(HERE.parent/'contract.json')['database_policy']
-    require(isinstance(anchor['sha256'], str) and
-            __import__('re').fullmatch(r'[0-9a-f]{64}', anchor['sha256']) and
-            isinstance(anchor['provenance'], str) and anchor['provenance'].strip(),
-            'COLLECTION_PREREQUISITE: independently reviewed DB policy hash/provenance missing')
-    path = Path(anchor['path'])
-    for component in [path, *path.parents]:
-        st = component.lstat()
-        require(st.st_uid == 0 and not st.st_mode & 0o022 and not stat.S_ISLNK(st.st_mode),
-                'DB policy trust path is writable or symlinked')
-    require(sha(path) == anchor['sha256'], 'DB policy trusted hash mismatch')
-    policy = read_json(path)
-    require(set(policy) == {'database', 'provenance'} and
-            policy['provenance'] == anchor['provenance'], 'DB policy provenance mismatch')
-    require(set(policy['database']) == {'production','restore'}, 'DB policy instances')
-    for value in policy['database'].values():
-        require(set(value) == {'uuid','executable_sha256'} and
-                __import__('re').fullmatch(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}',value['uuid']) and
-                __import__('re').fullmatch(r'[0-9a-f]{64}',value['executable_sha256']), 'DB policy identity')
-    return policy['database'], anchor
+    """Resolve DB identities from source-pinned trust only (see dbanchor.py).
+
+    The production anchor is null until a separately reviewed host policy
+    receipt exists, so production collection HOLDs. The DISPOSABLE_TEST_ONLY
+    anchor is accepted only on the provable disposable review VM and is bound to
+    the reviewed provisioner hash taken from the pinned source inventory.
+    """
+    contract = read_json(HERE.parent/'contract.json')
+    spec = contract['database_policy'].get('disposable_test_anchor') or {}
+    provisioner = source_inventory().get(spec.get('provisioner'), '')
+    return dbanchor.resolve(contract, provisioner)
 
 
 def collect(config_path, output_path, credential_fd):
@@ -180,7 +172,8 @@ def collect(config_path, output_path, credential_fd):
         exclusive_json(output/'evidence.json',evidence)
         exclusive_json(output/'result.json',{'contract':CONTRACT,'run_id':plan['run_id'],
                        'evidence_sha256':digest(evidence),'deployment_consumption_enabled':False,
-                       'owner_acceptance':None})
+                       'owner_acceptance':None,'live_acceptance':'NOT_RUN',
+                       'database_anchor_scope':db_anchor['scope']})
         return CONTRACT
     except BaseException as exc:
         failure=exc

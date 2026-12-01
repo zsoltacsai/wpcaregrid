@@ -1,0 +1,16 @@
+# DISPOSABLE_TEST_ONLY -- broad enforce-mode label for the review-VM test MySQL instance
+# mysql@wpcaregrid-production.service. It exists only so the collector can observe the exact
+# label "wpcaregrid-mysql-production (enforce)". It is not reviewed production policy, is not part of
+# the pinned apparmor/ set, and must never be installed outside the disposable VM.
+# It is intentionally broad so it never emits wpcaregrid-* denials during collection.
+#include <tunables/global>
+
+profile wpcaregrid-mysql-production flags=(attach_disconnected) {
+  #include <abstractions/base>
+  capability,
+  network,
+  unix,
+  signal,
+  ptrace,
+  file,
+}

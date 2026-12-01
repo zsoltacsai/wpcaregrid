@@ -3,7 +3,7 @@
   "version": "1.0.31",
   "source_base": "04095e4f39081e9f9290bb758702ce0502ea8ab8",
   "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
-  "implementation_state": "SOURCE_HARDENED_VM_VALIDATION_REQUIRED",
+  "implementation_state": "SOURCE_HARDENED_DISPOSABLE_VM_HARNESS_UNRUN",
   "runtime_enabled": false,
   "deployment_consumption_enabled": false,
   "owner_acceptance": null,
@@ -165,10 +165,60 @@
   "database_policy": {
     "path": "/etc/wpcaregrid-deploy/composite-db-policy.json",
     "sha256": null,
-    "provenance": null
+    "provenance": null,
+    "production_scope": "HOLD: production anchor stays null until a separately reviewed host policy receipt is pinned in a new source revision. Once set, only this scope is consulted and DISPOSABLE_TEST_ONLY material is rejected.",
+    "disposable_test_anchor": {
+      "scope": "DISPOSABLE_TEST_ONLY",
+      "authority": "acceptance/vm-provision.py running as root inside the disposable QEMU/KVM review VM. Never the collector, never caller config, never a production receipt.",
+      "provisioner": "acceptance/vm-provision.py",
+      "provenance_prefix": "DISPOSABLE_TEST_ONLY:wpcg-composite-vm-1.0.31:",
+      "image": {
+        "url": "https://cloud-images.ubuntu.com/releases/resolute/release-20261108/ubuntu-26.04-server-cloudimg-amd64.img",
+        "sha256": "7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9"
+      },
+      "apt_snapshot": "20261115T000000Z",
+      "virtualization": "kvm",
+      "dmi_chassis_asset_tag": "WPCG-DISPOSABLE-TEST-ONLY",
+      "dmi_product_serial_prefix": "WPCG-DISPOSABLE-",
+      "mysqld": "/usr/sbin/mysqld",
+      "test_account": "wpcg_composite_vm",
+      "database": {
+        "production": {
+          "uuid": "6f1c2a40-5b7e-4c1d-9a2e-0d3b4c5e6f71",
+          "label": "wpcaregrid-mysql-production",
+          "unit": "mysql@wpcaregrid-production.service",
+          "socket": "/run/mysqld/wpcaregrid-production.sock"
+        },
+        "restore": {
+          "uuid": "6f1c2a40-5b7e-4c1d-9a2e-0d3b4c5e6f72",
+          "label": "wpcaregrid-mysql-production-restore",
+          "unit": "mysql@wpcaregrid-production-restore.service",
+          "socket": "/run/mysqld/wpcaregrid-production-restore.sock"
+        }
+      },
+      "service_artifacts": [
+        "/usr/sbin/mysqld",
+        "/etc/systemd/system/mysql@.service",
+        "/etc/systemd/system/mysql@wpcaregrid-production.service.d/50-wpcg-vm.conf",
+        "/etc/systemd/system/mysql@wpcaregrid-production-restore.service.d/50-wpcg-vm.conf",
+        "/etc/mysql/wpcaregrid/wpcaregrid-production.cnf",
+        "/etc/mysql/wpcaregrid/wpcaregrid-production-restore.cnf",
+        "/etc/apparmor.d/wpcaregrid-mysql-production",
+        "/etc/apparmor.d/wpcaregrid-mysql-production-restore"
+      ]
+    }
   },
   "collection_prerequisites": [
-    "Independent review must pin the root-owned DB policy hash and provenance in source before collection.",
-    "Disposable AppArmor VM end-to-end A/B/C execution remains required; no host collection has run."
+    "Production: contract.database_policy.sha256/provenance stay null until a separately reviewed host policy receipt is pinned; production collection HOLDs before output creation.",
+    "Disposable VM: only the DISPOSABLE_TEST_ONLY anchor written by acceptance/vm-provision.py is accepted, and only with KVM plus the fixed DMI asset tag and per-run serial nonce.",
+    "Every required_nonabsent path must exist on the collected machine. Beyond the matrix fixtures this includes /run/mysqld/mysqld.sock (live socket), /var/lib/mysql/ (directory), /home/deploy/.private/ and /home/deploy/private-backups/ (directories), /root/.ssh/id_ed25519 (inert root-only canary, never a usable key), the control-plane profile/credential canaries and the probe leaves of required write/execute checks.",
+    "The full A/B/C transaction has not run anywhere. The GitHub-hosted disposable VM job is the only intended runner; its first execution is still required."
+  ],
+  "mandatory_fixture_paths": [
+    "/run/mysqld/mysqld.sock",
+    "/var/lib/mysql/",
+    "/home/deploy/.private/",
+    "/home/deploy/private-backups/",
+    "/root/.ssh/id_ed25519"
   ]
 }
