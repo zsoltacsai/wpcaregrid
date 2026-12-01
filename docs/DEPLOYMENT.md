@@ -329,7 +329,7 @@ Rollback is a separate explicit operation, never an alternate forward-target mod
 The rollback command uses the same protected controller source directory as a forward deployment. Keep the rollback target distinct, and preserve the existing root-approved SHA-file requirement described below:
 
 ```sh
-CONTROLLER_SOURCE_SHA=bfb456a32cc272d511d52eb20f9cea0db97e4d89
+CONTROLLER_SOURCE_SHA=53fa71dcd9e310ed6da868a1ad94ef40a631d0d1
 : "${ROLLBACK_TARGET_SHA:?Set this to the separately authorized rollback SHA}"
 [[ "${ROLLBACK_TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 2
 cd /var/www/wpcaregrid

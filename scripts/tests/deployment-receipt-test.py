@@ -22,6 +22,11 @@ SCRIPT = ROOT / "scripts/write-deployment-receipt.py"
 spec = importlib.util.spec_from_file_location("deployment_receipt", SCRIPT)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+admission_spec = importlib.util.spec_from_file_location(
+    "release_admission_v3_for_receipt_test", ROOT / "scripts/release_admission_v3.py"
+)
+admission = importlib.util.module_from_spec(admission_spec)
+admission_spec.loader.exec_module(admission)
 
 
 def git(root, *arguments):
@@ -258,6 +263,7 @@ def test_cli_runtime_transition(root, temporary, baseline, target, version):
 def main():
     assert module.validate_php_binary_path("/usr/bin/php8.4") == "/usr/bin/php8.4"
     assert module.validate_php_binary_path("/usr/bin/php8.5") == "/usr/bin/php8.5"
+    assert module.MANDATORY_CI_CHECK_COUNT == len(admission.REQUIRED_CI_JOBS) == 6
     modern_controller = (ROOT / "scripts/deploy-staging.sh").read_text(encoding="utf-8")
     assert '--php-binary "$PHP_BIN"' in modern_controller
     for path in ("/usr/bin/php", "/usr/bin/php7.4", "/tmp/php8.5", "8.5"):
@@ -298,6 +304,7 @@ def main():
         target = git(root, "rev-parse", "HEAD")
         test_cli_runtime_transition(root, temporary, origin, target, version)
         data = receipt(root, origin, target)
+        assert data["mandatory_checks"] == len(admission.REQUIRED_CI_JOBS) == 6
         serialized = json.dumps(data)
         assert "RECEIPT_SECRET_SENTINEL" not in serialized and "do-not-copy" not in serialized
         assert data["connector"]["package_sha256"] == metadata["package_sha256"]
