@@ -81,7 +81,23 @@ class Audit:
         result['serial'] = ':'.join(stamp.groups())
         return result
 
+    def wait_for_pid_denial(self, profile, pid, timeout=3.0):
+        """Audit records reach the multicast socket asynchronously; wait (bounded) until at least one
+        DENIED record for this exact profile and pid has been captured. Attribution is unchanged:
+        the caller still requires an exact, single, in-window, constraint-matching record."""
+        deadline = time.monotonic() + timeout
+        while True:
+            self.drain()
+            for record in self.records:
+                raw = record['raw']
+                if 'apparmor="DENIED"' in raw and ' pid=%s ' % pid in raw and 'profile="%s"' % profile in raw:
+                    return True
+            if time.monotonic() >= deadline:
+                return False
+            select.select([self.sock] if getattr(self, 'sock', None) is not None else [], [], [], .02)
+
     def denial(self, profile, pid, path, access, t0, t1, boot, operations=None, peer=None, constraints=None, aliases=None):
+        self.wait_for_pid_denial(profile, pid)
         self.drain()
         hits = []
         for i, record in enumerate(self.records):
@@ -119,13 +135,13 @@ class Audit:
                 if 'apparmor=' not in record['raw']:
                     continue
                 f = self.fields(record['raw'])
-                if t0 - 2 * 10**9 <= f['time_ns'] <= t1 + 2 * 10**9:
+                if t0 - 2 * 10**9 <= f['time_ns'] <= t1 + 5 * 10**9 or f.get('pid') == str(pid):
                     near.append({k: f.get(k) for k in ('apparmor', 'operation', 'profile', 'pid', 'name',
                                                        'requested_mask', 'denied_mask', 'info', 'time_ns')})
             require(False, 'missing/ambiguous per-call kernel denial: hits=%d expected profile=%s pid=%s '
                     'path=%s access=%s window=[%d,%d] records=%d nearby=%s' % (
                         len(hits), profile, pid, path, access, t0, t1, len(self.records),
-                        json.dumps(near[-8:], sort_keys=True)))
+                        json.dumps(near[-12:], sort_keys=True)))
         if len(hits)==2:
             fields=[f for _,f in hits]
             require(all(f.get('operation')=='ptrace' and f.get('requested_mask')==f.get('denied_mask')
