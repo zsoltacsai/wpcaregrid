@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "version": "1.0.31",
+  "source_base": "79427e84",
+  "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
+  "implementation_state": "INCOMPLETE_SOURCE_PROPOSAL",
+  "runtime_enabled": false,
+  "deployment_consumption_enabled": false,
+  "owner_acceptance": null,
+  "live_acceptance": "NOT_RUN",
+  "strict5_equivalent": false,
+  "previous_hold_reclassification": false,
+  "check_classes": ["live", "masked", "root_master", "absent", "live_allow_root"],
+  "required_stages": ["A_live_DAC", "B_exact_kernel_profile", "C_live_runtime"],
+  "missing_producers": [
+    "complete mount and pathname alias exclusion",
+    "supervised namespace syscall and raw audit capture integration",
+    "exact loaded kernel policy versus source attestation",
+    "root master and executable syscall witnesses",
+    "live C runtime and real database UUID bridge",
+    "verified transient-unit namespace and staging cleanup"
+  ],
+  "enablement": "Requires completed producers, independent concrete source review, fresh live evidence and explicit Owner acceptance of this new contract. Editing a flag or providing an old acknowledgment cannot enable deployment consumption."
+}

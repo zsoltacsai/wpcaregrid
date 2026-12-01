@@ -1,0 +1,25 @@
+name: Composite security acceptance 1.0.31 source checks
+on:
+  pull_request:
+    paths:
+      - 'deploy/php-fpm-confinement/1.0.31/**'
+      - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
+      - '.github/workflows/composite-security-acceptance-1-0-31.yml'
+  push:
+    paths:
+      - 'deploy/php-fpm-confinement/1.0.31/**'
+      - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
+      - '.github/workflows/composite-security-acceptance-1-0-31.yml'
+permissions:
+  contents: read
+jobs:
+  source-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source hashes and negative contracts (no host or AppArmor load)
+        run: |
+          cd deploy/php-fpm-confinement/1.0.31
+          sha256sum -c SHA256SUMS
+          cd ../../..
+          python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
