@@ -563,6 +563,25 @@ class BoundedProducers(unittest.TestCase):
         return {'missing':None,'objects':[{'path':'/','dev':os.makedev(8,1),'mode':0o40755,'nlink':2},
                            {'path':'/etc/canary','dev':os.makedev(8,1),'mode':0o100644,'nlink':1}]}
 
+    def test_abstract_unix_denial_binds_run_name_through_peer_addr(self):
+        name = 'wpcg-composite-' + 'a' * 64
+        raw = ('type=AVC msg=audit(1796155744.082:1338): apparmor="DENIED" operation="connect" class="net" '
+               'profile="wpcaregrid-nginx" pid=17947 comm="nginx" family="unix" sock_type="stream" protocol=0 '
+               'requested="send receive connect" denied="send receive connect" addr=none '
+               'peer_addr="@%s" peer="unconfined"')
+        def audit(peer):
+            a = self.s.Audit.__new__(self.s.Audit)
+            a.records = [{'raw': raw % peer}]; a.used = set(); a.drain = lambda: None
+            return a
+        cons = {op: {'addr': {'none', '@' + name, name}, 'peer_addr': {'@' + name, name}} for op in ('connect', 'sendmsg')}
+        t = 1796155744082000000
+        got = audit(name).denial('wpcaregrid-nginx', 17947, None, 'connect', t, t + 1000, 'b',
+                                 operations={'connect', 'sendmsg'}, constraints=cons)
+        self.assertEqual(got['pid'], 17947)
+        with self.assertRaisesRegex(ValueError, 'audit field substitution: peer_addr'):
+            audit('wpcg-composite-' + 'b' * 64).denial('wpcaregrid-nginx', 17947, None, 'connect', t, t + 1000, 'b',
+                                                       operations={'connect', 'sendmsg'}, constraints=cons)
+
     def test_no_alias_proof_is_derived_from_complete_mount_table(self):
         text='1 0 8:1 / / rw - ext4 /dev/vda1 rw\n'
         proof=self.h.alias_proof(self.meta(),text)

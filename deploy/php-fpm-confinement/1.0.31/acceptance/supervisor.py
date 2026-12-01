@@ -96,7 +96,8 @@ class Audit:
                     require(f.get('operation') in constraints, 'unrecognized audit operation')
                     for key,value in constraints[f['operation']].items():
                         require(f.get(key) in value if isinstance(value,(set,list,tuple)) else f.get(key)==value,
-                                'audit field substitution: '+key)
+                                'audit field substitution: %s=%r not in %r' % (
+                                    key, f.get(key), sorted(value) if isinstance(value,(set,list,tuple)) else value))
                 if operations is not None:
                     require(f.get('operation') in operations, 'audit operation substitution')
                 if peer is not None:

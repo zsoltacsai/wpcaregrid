@@ -301,7 +301,10 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                     elif kind == 'socket':
                         constraints={op:{'name':target} for op in ('connect','open','file_perm','sendmsg')}
                     elif kind == 'abstract':
-                        constraints={op:{'addr':{'@'+abstract,abstract}} for op in ('connect','sendmsg')}
+                        # Kernel 7.x reports the connecting (unbound) socket as addr=none and the
+                        # target as peer_addr=@name; the run-specific abstract name must be the peer.
+                        constraints={op:{'addr':{'none','@'+abstract,abstract},
+                                         'peer_addr':{'@'+abstract,abstract}} for op in ('connect','sendmsg')}
                     else:
                         family={'AF_UNIX':'unix','AF_INET':'inet','AF_INET6':'inet6','AF_NETLINK':'netlink'}[spec['family']]
                         # Action rows use an attested preopened socket. A create
