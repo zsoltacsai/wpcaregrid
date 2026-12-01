@@ -270,6 +270,15 @@ jobs:
           python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py
           python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
 
+      - name: Production helper 2.1.20 bootstrap admission foundation tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-20-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-20-first-install-test.py
+          python3 scripts/tests/production-helper-2-1-20-review-regressions-test.py
+          python3 scripts/tests/production-helper-2-1-20-full-test.py
+          python3 scripts/tests/production-helper-2-1-20-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-20-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-20-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py
@@ -527,7 +536,6 @@ jobs:
           MYSQL_ROOT_PASSWORD: ci-root-password
         ports:
           - '127.0.0.1:3308:3306'
-        command: --server-id=274 --log-bin=mysql-bin --binlog-format=ROW --log-bin-trust-function-creators=OFF
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-password"
           --health-interval=5s --health-timeout=5s --health-retries=30
@@ -575,12 +583,31 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Configure and verify disposable recovery MySQL settings
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          set -euo pipefail
+          # The pinned 8.4.11 image starts with binary logging enabled. Check it
+          # explicitly; GitHub service definitions have no command override key.
+          MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP --host=127.0.0.1 --port=3308 --user=root --execute="SET GLOBAL server_id=274; SET GLOBAL binlog_format='ROW'; SET GLOBAL log_bin_trust_function_creators=OFF;"
+          recovery_settings="$(MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP --host=127.0.0.1 --port=3308 --user=root --batch --skip-column-names --execute="SELECT @@GLOBAL.log_bin, @@GLOBAL.log_bin_trust_function_creators, @@GLOBAL.binlog_format, @@GLOBAL.server_id;")"
+          [[ "$recovery_settings" == $'1\t0\tROW\t274' ]] || { echo 'Disposable recovery MySQL settings mismatch.' >&2; exit 1; }
+
       - name: Phase 2B implicit trigger definer integration (MySQL 8.4.11, log_bin ON, trust creators OFF)
         env:
           WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
           WPCG_PHASE2B_MYSQL_PORT: '3308'
           WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
-        run: python3 scripts/tests/phase2b-mysql-trigger-definer-integration-2-1-15-test.py
+        run: |
+          python3 scripts/tests/phase2b-mysql-trigger-definer-integration-2-1-15-test.py
+
+      - name: Required helper 2.1.20 real MySQL foreign-definer recovery restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-20-mysql-restore-test.py
 
       - name: Gated interrupted staging migration recovery rehearsal (isolated MySQL 8.4.11)
         env:
