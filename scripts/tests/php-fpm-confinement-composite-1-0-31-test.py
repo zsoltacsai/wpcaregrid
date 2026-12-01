@@ -547,6 +547,20 @@ class BoundedProducers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.h.alias_proof(self.meta(),text+suffix)
 
+    def test_unrelated_same_device_bind_is_not_an_alias(self):
+        text=('1 0 8:1 / / rw - ext4 /dev/vda1 rw\n'
+              '2 1 8:1 /tmp/systemd-private-0123456789abcdef0123456789abcdef-x.service-AbCd/tmp /tmp rw - ext4 /dev/vda1 rw\n'
+              '3 1 8:1 /var/lib/s /var/lib/s rw - ext4 /dev/vda1 rw\n')
+        proof=self.h.alias_proof(self.meta(),text)
+        self.assertEqual(len(proof['objects']),2)
+        meta={'missing':None,'objects':[{'path':'/','dev':os.makedev(8,1),'mode':0o40755,'nlink':2},
+                                        {'path':'/tmp','dev':os.makedev(8,1),'mode':0o41777,'nlink':2},
+                                        {'path':'/tmp/a','dev':os.makedev(8,1),'mode':0o100644,'nlink':1}]}
+        with self.assertRaisesRegex(ValueError,'alternate mount pathname alias'):
+            self.h.alias_proof(meta,text)
+        with self.assertRaisesRegex(ValueError,'alternate mount pathname alias'):
+            self.h.alias_proof(self.meta(),text+'4 1 8:1 /etc /srv/etc rw - ext4 /dev/vda1 rw\n')
+
     def test_overlay_and_subvolume_fail_explicitly(self):
         for text in ('1 0 8:1 / / rw - overlay overlay rw\n',
                      '1 0 8:1 /subvolume / rw - ext4 /dev/vda1 rw\n'):

@@ -133,9 +133,18 @@ def alias_proof(meta, text=None, empty_masks=None):
             observed.append({'path':p,'mount_id':owner['id'],'dev':device,'empty_inaccessible_mask':True})
             continue
         base = bases[0]
-        require(len({r['point'] for r in aliases}) == len(aliases) and
-                all(r['point'] == base['point'].rstrip('/') + r['root'] or r is base
-                    for r in aliases), 'alternate mount pathname alias')
+        # Device-relative location of p through its owning mount. Another mount of the same
+        # device is an alternate pathname for p only if its root subtree contains p; binds of
+        # unrelated subtrees (systemd PrivateTmp, ReadWritePaths) cannot name p differently.
+        suffix = p[len(owner['point'].rstrip('/')):] or '/'
+        rel = suffix if owner['root'] == '/' else owner['root'].rstrip('/') + (suffix if suffix != '/' else '')
+        relevant = [r for r in aliases if r is owner or r is base or rel == r['root'] or
+                    rel.startswith(r['root'].rstrip('/') + '/')]
+        offending = [r for r in relevant
+                     if not (r['point'] == base['point'].rstrip('/') + r['root'] or r is base)]
+        require(len({r['point'] for r in relevant}) == len(relevant) and not offending,
+                'alternate mount pathname alias: %s via %s' % (
+                    p, [(r['point'], r['root']) for r in offending][:4]))
         require(owner['fs'] in {'ext4', 'xfs', 'tmpfs', 'proc'}, 'unsupported alias proof filesystem')
         # Host mounts may propagate; probes always unshare and make every mount
         # private before binding. The complete host mountinfo is compared after.
