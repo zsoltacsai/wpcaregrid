@@ -3,6 +3,9 @@
 ## Update — 2026-12-01 (Gate 2 1.0.30 preparation — source only)
 
 1.0.30 is a side-by-side package and runner, **not yet helper-integrated**.
+The persistent receipt path is now identical in the fixture code, matrix and binding;
+the receipt-path regression checks all three declarations. Package, runner and
+permission-stage pins were regenerated after this descriptor correction.
 The integration manifest supplies input pins only; preserved helper 2.1.19 still
 selects reviewed 1.0.29 at base 3fc5d007. Cleanup receipts now archive durably and
 support fresh cycles. Creation and cleanup share foreign-ancestor trust checks,

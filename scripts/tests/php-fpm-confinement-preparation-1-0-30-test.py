@@ -37,6 +37,11 @@ R = load('runner30', ROOT/'deploy/php-fpm-confinement/orchestrators/1.0.30-post-
 M = json.loads((PKG/'acceptance/matrix.json').read_text())
 
 class PreparationTests(unittest.TestCase):
+    def test_pinned_receipt_paths_match_persistent_default(self):
+        binding = json.loads((PKG/"binding.json").read_text())
+        self.assertEqual(M["preparation"]["receipt_path"], str(F.DEFAULT_RECEIPT))
+        self.assertEqual(binding["acceptance_preparation"]["receipt_path"], str(F.DEFAULT_RECEIPT))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

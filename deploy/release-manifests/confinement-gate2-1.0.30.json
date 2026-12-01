@@ -1,6 +1,6 @@
 {
   "artifact_kind": "confinement-integration-pins",
-  "binding_sha256": "76cd8e1e04c0cb6a2581ed85967204320951d030bf583e662efb1a0eebb05a50",
+  "binding_sha256": "97861c7536be7f857f13eac713513cc6378e14ad0cde7708ac68ff044df0f865",
   "file_sha256": {
     "/etc/apparmor.d/abstractions/wpcaregrid-php-fpm-common": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6",
     "/etc/apparmor.d/wpcaregrid-nginx": "60ba6bf38a0aac54632e0e159d3b175c0587dc2d33c8ee6bd44546b25d7d7098",
@@ -16,21 +16,21 @@
   "helper_integration": "NOT_INTEGRATED; integration input pins only; helper 2.1.19 selects 1.0.29",
   "legacy_fixture_provenance": "NOT_ESTABLISHED by CURRENT-EVIDENCE reconciliation; historical migration requires independent historical attestation",
   "live_acceptance": "NOT_RUN",
-  "matrix_sha256": "c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76",
-  "package_tree": "20f7886ba0aa51714dfd429d1c9ff955a1d2d158",
+  "matrix_sha256": "2acd1189897c359583982a98d200f67721747e86d1478996a0576076ae5c9943",
+  "package_tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
   "package_version": "1.0.30",
   "permission_normalize": {
-    "sha256sums_sha256": "a6fa2e51ff869723eb822b8ca3b2685fa21d870056ea70da476845a04d3de097",
-    "tree": "bdd9e3f749baf5db05a324cda8391a76a02d10dd",
+    "sha256sums_sha256": "50cf606cc3e508349f597c02bee0d877d673b3b89344a71fe0c77403b67424e4",
+    "tree": "9e986b1ff1189bf8294168e8e35bde9b42c93950",
     "version": "1.0.30"
   },
   "runner": {
-    "sha256sums_sha256": "0c686528556d5edf1d5f5af19b306227dc350d44372e00d8f7d5c29d790798a9",
-    "tree": "b74bb563f33cfcefc87148a16f2c73507b6389de",
+    "sha256sums_sha256": "7e00c4d704a4c79792e4e9b40fe696ab76bf18179987808ecc63ebab8a10ca06",
+    "tree": "6599b3c1fca6eb459aaa1cbb8d443fb8c3315874",
     "version": "1.0.30-post-io-v1"
   },
   "schema": 1,
-  "sha256sums_sha256": "345db2119123610ec68a3884ca1b7072a89443b9490fe02e85a081ae6f2bcd5c",
+  "sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
   "source_base": "3fc5d007350c911c18cb5bcb1040fd38416286d3",
   "strict_pass_required": 5
 }
