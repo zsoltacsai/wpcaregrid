@@ -65,6 +65,7 @@ profile wpcaregrid-php-fpm-production flags=(attach_disconnected) {
 
   # Signals only inside this profile, plus systemd (unconfined) for stop/reload.
   signal (send, receive) peer=wpcaregrid-php-fpm-production,
+  signal (send, receive) peer=unconfined//&wpcaregrid-php-fpm-production,
   signal (receive) peer=unconfined,
 
   # Explicit audited denials for the other environments sharing www-data.

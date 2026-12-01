@@ -64,6 +64,7 @@ profile wpcaregrid-nginx flags=(attach_disconnected) {
   network netlink raw,
 
   signal (send, receive) peer=wpcaregrid-nginx,
+  signal (send, receive) peer=unconfined//&wpcaregrid-nginx,
   signal (receive) peer=unconfined,
 
   # Explicit audited denials: both environments' secrets, config caches, code and storage.

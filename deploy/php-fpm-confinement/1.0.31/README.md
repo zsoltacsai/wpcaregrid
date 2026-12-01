@@ -324,6 +324,22 @@ with its fixture), so a private-key leak would still HOLD. The immutable 1.0.30 
 AppArmor profiles are unchanged. An amendment must keep the replaced row's profile/path/access,
 additions must be exact deny rows, and an empty owner decision is refused.
 
+### Owner-approved profile change (2026-12-01): self signals under the converted stack
+
+The first hosted C stage found that the calibration child's cleanup `kill` was denied:
+`operation="signal" profile="wpcaregrid-nginx" signal=kill peer="unconfined//&wpcaregrid-nginx"`.
+On the Ubuntu 26.04 kernel every service and probe runs under the converted stack
+`unconfined//&<profile>` (as on the production target), while each profile allowed
+`signal (send, receive) peer=<profile>` only for the direct name. The deny rules already list both
+forms; the self-allow did not. Without it a master could not signal its own workers
+(reload, graceful stop, FPM worker management) under a stack label.
+
+The Owner approved one additional line in each of the five profiles, no wider than the existing
+intent: `signal (send, receive) peer=unconfined//&<profile>,`. No other peer, no unconfined peer
+and no other profile gains a signal path. `LINEAGE.json` `policy_files` pins are updated
+deliberately for exactly these five files; a test requires both self forms and nothing else.
+The probe now also reports a refused cleanup kill instead of waiting forever in `waitpid`.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

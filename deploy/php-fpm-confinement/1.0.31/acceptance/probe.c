@@ -120,7 +120,10 @@ static int operation(const char *path, const char *mode) {
             char name[80]; snprintf(name,sizeof name,"/proc/%ld/%s",(long)child,mode+6);
             int fd=open(name,O_RDONLY|O_CLOEXEC); e=fd<0 ? errno : 0; if (fd>=0) close(fd);
         }
-        kill(child,SIGKILL); if (waitpid(child,NULL,0)!=child) return ECHILD;
+        /* A refused cleanup kill must not hang the probe in waitpid: report it; the supervisor
+           kills the probe's session/process group, which includes this child. */
+        if (kill(child,SIGKILL)) return e ? e : errno;
+        if (waitpid(child,NULL,0)!=child) return ECHILD;
         return e;
     }
     return EINVAL;

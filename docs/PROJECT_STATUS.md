@@ -1,5 +1,11 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite — Owner-approved self-signal profile line)
+
+- **Owner decision:** approved one added line per 1.0.31 profile, `signal (send, receive) peer=unconfined//&<profile>,`, because the Ubuntu 26.04 converted stack label otherwise blocks a profile from signalling itself (first hosted C calibration row). Both existing deny families already name the stack form. Source only; the production-side effect is that master→worker signals stay possible under a stack label.
+- **Hosted VM state:** 179/179 static A/B rows pass; the C stage passes peer and socket rows and had stopped at `calibration:child-signal`. Still needing independent review: the stack-label, coarse-clock audit window, mount-alias, kernel-masked peer, nsfs identity, procfs-subset, per-name hardlink and check-amendment changes, plus this profile line.
+- **State unchanged:** `runtime_enabled=false`, `deployment_consumption_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`; GO-5.4 START=NO-GO, PRODUCTION_G1=HOLD, CG-1=OPEN.
+
 ## Update — 2026-12-01 (1.0.31 composite — ProcSubset=pid as a systemd mask)
 
 Hosted full collection: 169/179 rows in 49 s including the hardlinked `id` rows;

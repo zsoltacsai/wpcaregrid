@@ -1150,6 +1150,17 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         src = (ACCEPT / 'live-runtime.py').read_text()
         self.assertNotRegex(src, r"\{'peer':(?!peer_labels\()")
 
+    def test_every_profile_allows_self_signals_under_the_converted_stack(self):
+        import re
+        for path in sorted((PKG / 'apparmor').iterdir()):
+            if not path.is_file():
+                continue
+            text = path.read_text()
+            self.assertIn('signal (send, receive) peer=%s,\n' % path.name, text, path.name)
+            self.assertIn('signal (send, receive) peer=unconfined//&%s,\n' % path.name, text, path.name)
+            allows = re.findall(r'^\s*signal \(send, receive\) peer=(\S+?),$', text, re.M)
+            self.assertEqual(sorted(allows), sorted([path.name, 'unconfined//&' + path.name]), path.name)
+
     def test_enforce_label_accepts_only_direct_or_exact_unconfined_stack(self):
         p = 'wpcaregrid-php-fpm-production'
         self.assertTrue(c.enforce_label(p + ' (enforce)', p))
