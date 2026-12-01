@@ -58,7 +58,7 @@ jobs:
       - name: Install host VM tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils ovmf
       - name: Boot disposable VM, provision and run kernel primitives
         run: deploy/php-fpm-confinement/1.0.31/vm/host-run.sh primitives "$RUNNER_TEMP/wpcg-vm"
         env:
@@ -93,7 +93,7 @@ jobs:
       - name: Install host VM tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils ovmf
       - name: Boot disposable VM, provision and collect complete A/B/C
         run: deploy/php-fpm-confinement/1.0.31/vm/host-run.sh full "$RUNNER_TEMP/wpcg-vm"
         env:
