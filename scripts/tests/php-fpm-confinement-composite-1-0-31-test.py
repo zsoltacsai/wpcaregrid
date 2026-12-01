@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -1205,6 +1206,16 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         finally:
             os.umask(old)
         self.assertIn('os.fchmod(fd, 0o644)', (ACCEPT / 'live-runtime.py').read_text())
+
+    def test_cli_build_has_no_audit_silencing_legacy_unix_stream_rule(self):
+        text = (PKG / 'apparmor/wpcaregrid-php-cli-production-build').read_text()
+        rules = [l.strip() for l in text.splitlines() if not l.strip().startswith('#')]
+        self.assertNotIn('audit deny network (bind, listen, accept) unix stream,', rules)
+        for need in ('audit deny unix (bind, listen, accept) type=stream,',
+                     'audit deny unix (create) type=stream,'):
+            self.assertIn(need, rules)
+        for rule in rules:
+            self.assertFalse(re.match(r'^(network|unix)\b', rule), 'cli-build must grant no unix/network: ' + rule)
 
     def test_probe_canary_length_matches_the_written_canary(self):
         import re

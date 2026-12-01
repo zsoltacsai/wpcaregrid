@@ -351,6 +351,18 @@ variants and the renamed real profile to isolate the cause (`logs/diag-abstract.
 the kernel stays silent is a counterfactual policy test (same profile with only the abstract deny removed
 connects) and an Owner decision narrowing the row to "denied, not audit-attributed"; not a silent pass.
 
+### Resolution of the cli-build audit silence (Owner-approved profile change, step 3)
+
+The leave-one-out diagnostic (`logs/diag-abstract.log`, run 46763566045) showed that with every unix/network
+deny of the real `wpcaregrid-php-cli-production-build` profile the stream create/connect denials leave no
+AppArmor record, and that removing only `audit deny network (bind, listen, accept) unix stream,` restores the
+record (`operation="create"`); minimal profiles log normally. That legacy `network` rule duplicated
+`audit deny unix (bind, listen, accept) type=stream,` and quieted the audit bits on Ubuntu 26.04 / AppArmor 5.
+It is removed from the cli-build profile only (no access widens: the unix-form rule denies the same
+operations and nothing in the profile grants unix/network); the `LINEAGE.json` pin is updated for that
+one file. The deploy and phase2b profiles carry the same legacy line and are left unchanged until a hosted
+row shows the same symptom there.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

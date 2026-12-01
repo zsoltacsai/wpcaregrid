@@ -46,7 +46,8 @@ profile wpcaregrid-php-cli-production-build flags=(attach_disconnected) {
   # No descriptor-passed sockets are used by the helper.
   # Phase B stays disabled: this profile does not authorize migrations (see the runbook: AppArmor cannot tell a
   # query from DDL on an allowed socket, so that is helper policy, not something this profile enforces).
-  audit deny network (bind, listen, accept) unix stream,
+  # (Removed in 1.0.31: the legacy `network (bind, listen, accept) unix stream` deny duplicated the unix rule below
+  # and, on Ubuntu 26.04 / AppArmor 5, silenced the audit record of the stream create/connect denials.)
   audit deny network unix dgram,
   audit deny network unix seqpacket,
   audit deny unix type=dgram,
