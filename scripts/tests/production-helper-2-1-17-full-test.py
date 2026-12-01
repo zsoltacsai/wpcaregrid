@@ -127,6 +127,9 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(hasattr(BACKEND, "_phase2b_isolated_identity"))
         self.assertEqual(CONTRACT.ISOLATED_DATABASE_UNIT,
                          "mysql@wpcaregrid-production-restore.service")
+        verifier_migration = (ROOT / "database/migrations"
+                              / f"{BACKEND.PHASE2B_DEFINER_VERIFIER_MIGRATION}.php")
+        self.assertTrue(verifier_migration.is_file())
         self.assertIn("phase2b_trigger_pair_target_refused",
                       (ROOT / "scripts/deployment_backend_v2_1_17.py").read_text())
 
