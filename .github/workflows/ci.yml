@@ -47,7 +47,7 @@ jobs:
       - name: Compile production-only AppArmor profiles without loading them
         run: |
           set -euo pipefail
-          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27 deploy/php-fpm-confinement/1.0.28; do
+          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27 deploy/php-fpm-confinement/1.0.28 deploy/php-fpm-confinement/1.0.29; do
             for profile in "$pkg"/apparmor/wpcaregrid-*; do
               apparmor_parser -Q -K -I "$pkg/apparmor" "$profile"
             done
@@ -269,6 +269,17 @@ jobs:
           python3 scripts/tests/production-only-confinement-1-0-28-verifier-test.py
           python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py
           python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
+
+      - name: Production helper 2.1.19 Gate 2 stacked ptrace audit pairing tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-19-full-test.py
+          python3 scripts/tests/production-helper-2-1-19-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-19-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-19-test.py
+          python3 scripts/tests/production-only-confinement-1-0-29-test.py
+          python3 scripts/tests/production-only-confinement-1-0-29-verifier-test.py
+          python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-29-integrity-test.py
+          python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-29-test.py
 
       - name: GO-20 confinement 1.0.7 compile-only AppArmor parser check (no kernel load)
         run: |
