@@ -1039,6 +1039,12 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
     SHADOW = {'profile': FPM, 'path': '/etc/shadow', 'access': 'r', 'expect': 'deny'}
     SSH = {'profile': FPM, 'path': '/root/.ssh/id_ed25519', 'access': 'r', 'expect': 'deny'}
 
+
+    def test_synthetic_setup_fixes_umask_before_creating_objects(self):
+        src = (ACCEPT / 'namespace-producer.py').read_text()
+        body = src[src.index('def setup_namespace('):src.index('def synthetic_file(')]
+        self.assertIn('os.umask(0o022)', body)
+        self.assertLess(body.index('os.umask(0o022)'), body.index("os.open('/proc/self/attr/exec'"))
     def test_contract_follows_reviewed_units(self):
         contract = c.reviewed_contract()
         self.assertNotIn('root_master_checks', contract)

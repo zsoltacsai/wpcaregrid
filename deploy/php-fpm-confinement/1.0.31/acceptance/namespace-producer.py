@@ -41,6 +41,10 @@ def setup_namespace(plan, probe):
     require(os.geteuid() == 0 and identity(os.getpid())['label'] == 'unconfined',
             'setup must be root unconfined')
     require(plan['masked_roots'] == MASKS, 'mask plan mismatch')
+    # Synthetic directories, the probe bind source and executable placeholders must be
+    # exactly 0755 (files 0666 via fchmod) regardless of the caller's umask: a 077 umask
+    # made them 0700 and the dropped uid could not execute the probe (EACCES).
+    os.umask(0o022)
     host_namespace = os.readlink('/proc/self/ns/mnt')
     # Hold the only required AppArmor control FD before synthetic /proc hides it.
     transition_fd = os.open('/proc/self/attr/exec', os.O_WRONLY | os.O_CLOEXEC)
