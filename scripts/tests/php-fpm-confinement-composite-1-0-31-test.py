@@ -1322,14 +1322,20 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         spec_ = importlib.util.spec_from_file_location('vm_provision_apt', ACCEPT / 'vm-provision.py')
         vm = importlib.util.module_from_spec(spec_); spec_.loader.exec_module(vm)
         calls = []
+        mysql_version = ['8.4.8-0ubuntu1']
         def fake_run(argv, *a, **k):
             calls.append(argv)
-            return type('P', (), {'stdout': '', 'returncode': 0})()
-        with tempfile.TemporaryDirectory() as td, patch.object(vm, 'run', side_effect=fake_run), \
-             patch.object(vm, 'place'), patch.object(vm.os, 'unlink'), \
-             patch.object(vm.Path, 'glob', return_value=[]), patch.object(vm.Path, 'write_text'), \
-             patch.object(vm.subprocess, 'run', return_value=type('P', (), {'stdout': 'inactive\n'})()):
-            vm.apt_install(c.reviewed_contract()['database_policy']['disposable_test_anchor'])
+            out = ''.join('%s=1\n' % p if p != 'mysql-server-core' else 'mysql-server-core=%s\n' % mysql_version[0]
+                          for p in vm.PACKAGES) if argv[0] == 'dpkg-query' else ''
+            return type('P', (), {'stdout': out, 'returncode': 0})()
+        def install():
+            with patch.object(vm, 'run', side_effect=fake_run), \
+                 patch.object(vm, 'place'), patch.object(vm.os, 'unlink'), \
+                 patch.object(vm.Path, 'glob', return_value=[]), patch.object(vm.Path, 'write_text'), \
+                 patch.object(vm.subprocess, 'run', return_value=type('P', (), {'stdout': 'inactive\n'})()):
+                vm.apt_install(c.reviewed_contract()['database_policy']['disposable_test_anchor'])
+        self.assertIn('mysql-server-core', vm.PACKAGES)
+        install()
         self.assertEqual(calls[0][:3], ['systemctl', 'mask', '--now'])
         self.assertTrue(set(vm.APT_BACKGROUND) <= set(calls[0]))
         apt = [x for x in calls if x[0] == 'apt-get']
@@ -1340,6 +1346,11 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
                                                    return_value=type('P', (), {'stdout': 'active\n'})()):
             with self.assertRaisesRegex(ValueError, 'background apt unit still active'):
                 vm.quiesce_apt()
+        for wrong in ('8.0.44-0ubuntu1', '9.1.0-0ubuntu1'):
+            mysql_version[0] = wrong
+            calls.clear()
+            with self.assertRaisesRegex(ValueError, 'not a single MySQL 8.4 package'):
+                install()
 
     def test_provisioner_creates_masked_host_targets(self):
         spec_ = importlib.util.spec_from_file_location('vm_provision_masks', ACCEPT / 'vm-provision.py')

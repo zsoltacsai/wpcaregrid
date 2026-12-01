@@ -253,7 +253,7 @@ uploaded as artifacts on success and failure. The fixed public test password is
 redacted in the guest and again on the host.
 
 The provisioner refuses to change anything until the disposable proof holds,
-then installs nginx, php8.5-fpm/cli/mysql (PDO), mysql-server-core-8.4, auditd,
+then installs nginx, php8.5-fpm/cli/mysql (PDO), mysql-server-core (MySQL 8.4 series, enforced), auditd,
 acl (getfacl), binutils (readelf), zstd and gcc/libc6-dev (static probe) from
 the pinned Ubuntu snapshot (`apt_snapshot`). It installs the reviewed 1.0.30
 FPM unit, nginx drop-in and pool configuration byte for byte, loads exactly the

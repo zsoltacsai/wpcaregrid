@@ -36,7 +36,7 @@ PREDECESSOR = PACKAGE.parent / '1.0.30'
 VM = PACKAGE / 'vm'
 TEST_DB_USER = 'wpcg_composite_vm'
 TEST_DB_PASSWORD = 'wpcg-composite-vm-disposable-test-only'
-PACKAGES = ['nginx', 'php8.5-fpm', 'php8.5-cli', 'php8.5-mysql', 'mysql-server-core-8.4',
+PACKAGES = ['nginx', 'php8.5-fpm', 'php8.5-cli', 'php8.5-mysql', 'mysql-server-core',
             'auditd', 'acl', 'binutils', 'zstd', 'gcc', 'libc6-dev', 'apparmor', 'python3']
 INERT = b'WPCG-DISPOSABLE-VM-INERT-CANARY-NOT-A-SECRET\n'
 INSTANCES = ('wpcaregrid-production', 'wpcaregrid-production-restore')
@@ -124,6 +124,10 @@ def apt_install(spec):
     os.unlink('/usr/sbin/policy-rc.d')
     versions = run(['dpkg-query', '-W', '-f', '${Package}=${Version}\n', *PACKAGES], timeout=60).stdout
     log('packages', versions=versions.splitlines())
+    # Ubuntu 26.04 ships MySQL 8.4 as the unversioned mysql-server-core; refuse any other series.
+    mysql_versions = [v.split('=', 1)[1] for v in versions.splitlines() if v.startswith('mysql-server-core=')]
+    if len(mysql_versions) != 1 or not mysql_versions[0].startswith('8.4.'):
+        raise ValueError('mysql-server-core is not a single MySQL 8.4 package: %r' % mysql_versions)
     for unit in ('php8.5-fpm.service', 'mysql.service'):
         run(['systemctl', 'disable', '--now', unit], timeout=120, check=False)
         run(['systemctl', 'mask', unit], timeout=60)
