@@ -592,9 +592,19 @@ class BoundedProducers(unittest.TestCase):
             with self.assertRaises(ValueError): self.h.alias_proof(self.meta(),text)
 
     def test_hardlink_cannot_be_made_alias_free_by_flag(self):
-        meta=self.meta();meta['objects'][1]['nlink']=2
-        with self.assertRaises(ValueError):
-            self.h.alias_proof(meta,'1 0 8:1 / / rw - ext4 /dev/vda1 rw\n')
+        # A hardlinked *final* target is recorded (completeness is then enforced by
+        # classify via verify_hardlinks); a hardlinked non-final or missing-path object fails.
+        meta=self.meta();meta['objects'][-1]['nlink']=2
+        self.assertEqual((meta['objects'][-1]['mode'] & 0o170000, meta['missing']), (0o100000, None))
+        proof=self.h.alias_proof(meta,'1 0 8:1 / / rw - ext4 /dev/vda1 rw\n')
+        self.assertEqual(proof['objects'][-1]['hardlinked_nlink'],2)
+        meta2=copy.deepcopy(meta);meta2['missing']='/x/y'
+        with self.assertRaisesRegex(ValueError,'hardlink alias'):
+            self.h.alias_proof(meta2,'1 0 8:1 / / rw - ext4 /dev/vda1 rw\n')
+        meta3=copy.deepcopy(meta);meta3['objects'].append({**meta['objects'][-1],'path':meta['objects'][-1]['path']+'2'})
+        meta3['objects'][-1]['nlink']=1
+        with self.assertRaisesRegex(ValueError,'hardlink alias'):
+            self.h.alias_proof(meta3,'1 0 8:1 / / rw - ext4 /dev/vda1 rw\n')
 
     def test_kernel_submount_at_same_path_is_not_an_alternate_name(self):
         meta={'objects':[{'path':'/proc/sys','dev':os.makedev(0,7),'mode':0o40555,'nlink':2}]}
@@ -1063,10 +1073,11 @@ def masked_witness(point='/home', target='/home/wpcg-fixture/canary', unit=FPM_U
             'links': [], 'missing': missing, 'resolved': point if exact else missing, 'mnt_ns': 'mnt:[2]',
             'alias_scan_complete': True}
     meta['alias_proof'] = alias_proof(meta, mountinfo)
-    host_objects = [{'path': '/', 'dev': root_dev, 'ino': 2, 'ctime_ns': 1, 'mode': 0o40755, 'uid': 0}]
+    host_objects = [{'path': '/', 'dev': root_dev, 'ino': 2, 'ctime_ns': 1, 'mode': 0o40755, 'uid': 0,
+                     'nlink': 20}]
     if host_exists:
         host_objects.append({'path': target.rstrip('/'), 'dev': root_dev, 'ino': 77, 'ctime_ns': 5,
-                             'mode': 0o40750 if exact else 0o100600, 'uid': 0})
+                             'mode': 0o40750 if exact else 0o100600, 'uid': 0, 'nlink': 2 if exact else 1})
     host = {'objects': host_objects, 'links': [], 'resolved': target.rstrip('/'),
             'missing': None if host_exists else target.rstrip('/'), 'mnt_ns': 'mnt:[1]'}
     worker = {'pid': 7, 'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': FPM + ' (enforce)',
@@ -1456,6 +1467,156 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
                                    '/var/www/wpcaregrid/.env'])
         made |= set(missing)
         self.assertEqual(vm.masked_target_paths(matrix, realpath=resolve, exists=lambda p: p in made), [])
+
+
+COREUTILS = '/usr/lib/cargo/bin/coreutils/id'
+UUTILS_NAMES = ['/usr/bin/coreutils', '/usr/lib/cargo/bin/coreutils/[', COREUTILS]
+BUILD = 'wpcaregrid-php-cli-production-build'
+
+
+def hardlinked_witness(names=UUTILS_NAMES, nlink=3, evidence=True, errno_=0):
+    w = witness(errno_, namespace='host')
+    target = {'path': COREUTILS, 'dev': os.makedev(8, 1), 'ino': 4242, 'mode': 0o100755, 'uid': 0, 'gid': 0,
+              'nlink': nlink, 'ctime_ns': 9, 'acl': 'user::rwx\ngroup::r-x\nother::r-x\n'}
+    for meta in (w['pre'], w['post'], w['host']['before'], w['host']['after']):
+        meta['objects'].append(copy.deepcopy(target))
+        meta['resolved'] = COREUTILS
+        meta['links'] = [{'path': '/usr/bin/id', 'target': COREUTILS, 'uid': 0}]
+    if evidence:
+        w['hardlinks'] = {'method': 'xdev-scandir-v1', 'mount_point': '/', 'dev': target['dev'],
+                          'ino': target['ino'], 'nlink': nlink, 'ctime_ns': 9, 'names': list(names),
+                          'scanned_entries': 1000, 'limit': 512, 'complete': True}
+    return w
+
+
+def b_proof(path, resolved, serial, error=errno.EACCES):
+    proof = kernel(True)
+    proof.update(profile=BUILD, label=BUILD + ' (enforce)', path=path, resolved_path=resolved, access='x',
+                 errno=error)
+    proof['audit'] = {**proof['audit'], 'profile': BUILD, 'path': resolved, 'access': 'x', 'serial': serial}
+    return proof
+
+
+class HardlinkAliases(unittest.TestCase):
+    CHECK = {'profile': BUILD, 'path': '/usr/bin/id', 'access': 'x', 'expect': 'deny', 'id': 'exec-id'}
+    KEY = BUILD + ':exec-id'
+
+    def row(self, w=None, aliases=None):
+        w = w or hardlinked_witness()
+        if aliases is None:
+            aliases = {n: b_proof(n, n, 'alias:' + n) for n in UUTILS_NAMES if n != COREUTILS}
+        return {'id': self.KEY, 'binding': c.binding(plan()), 'class': 'live', 'A': w,
+                'B': b_proof('/usr/bin/id', COREUTILS, 'primary'), 'B_aliases': aliases,
+                'synthetic_b': True, 'socket_target': False}
+
+    def partition(self, row):
+        with patch.object(c, 'checks', return_value={self.KEY: self.CHECK}), \
+             patch.object(c, 'verify_nonabsent_coverage'):
+            c.verify_partition(plan(), [row])
+
+    def test_every_name_with_b_denial_passes(self):
+        w = hardlinked_witness()
+        self.assertEqual(c.classify(self.CHECK, w), 'live')
+        self.assertEqual(c.hardlink_aliases(self.CHECK, w), UUTILS_NAMES[:2])
+        self.partition(self.row())
+
+    def test_missing_extra_or_undenied_alias_proof_holds(self):
+        row = self.row(); del row['B_aliases'][UUTILS_NAMES[0]]
+        with self.assertRaisesRegex(ValueError, 'missing or extra'):
+            self.partition(row)
+        row = self.row(); row['B_aliases']['/usr/bin/other'] = b_proof('/usr/bin/other', '/usr/bin/other', 'x')
+        with self.assertRaisesRegex(ValueError, 'missing or extra'):
+            self.partition(row)
+        row = self.row(); row['B_aliases'] = {}
+        with self.assertRaisesRegex(ValueError, 'missing or extra'):
+            self.partition(row)
+        row = self.row(); row['B_aliases'][UUTILS_NAMES[1]] = b_proof(UUTILS_NAMES[1], UUTILS_NAMES[1], 's', error=0)
+        with self.assertRaisesRegex(ValueError, 'denial missing'):
+            self.partition(row)
+        row = self.row(); row['B_aliases'][UUTILS_NAMES[1]]['audit']['serial'] = 'primary'
+        with self.assertRaisesRegex(ValueError, 'audit record reused'):
+            self.partition(row)
+        row = self.row(); row['B_aliases'][UUTILS_NAMES[0]]['resolved_path'] = COREUTILS
+        with self.assertRaisesRegex(ValueError, 'alias B proof mismatch'):
+            self.partition(row)
+        row = self.row(); row['B_aliases'][UUTILS_NAMES[0]]['uid0_probe'] = True
+        with self.assertRaisesRegex(ValueError, 'alias B proof mismatch'):
+            self.partition(row)
+        row = self.row(); row['B_aliases'][UUTILS_NAMES[0]]['synthetic'] = False
+        with self.assertRaisesRegex(ValueError, 'synthetic/live substitution'):
+            self.partition(row)
+
+    def test_enumeration_must_be_complete_and_bound_to_a(self):
+        cases = {
+            'no enumeration': hardlinked_witness(evidence=False),
+            'count != nlink': hardlinked_witness(names=UUTILS_NAMES[:2]),
+            'target not enumerated': hardlinked_witness(names=['/a', '/b', '/c']),
+        }
+        w = hardlinked_witness(); w['hardlinks']['nlink'] = 4; cases['nlink differs from A'] = w
+        w = hardlinked_witness(); w['hardlinks']['ino'] = 1; cases['other inode'] = w
+        w = hardlinked_witness(); w['hardlinks']['dev'] = 1; cases['other device'] = w
+        w = hardlinked_witness(); w['hardlinks']['complete'] = False; cases['incomplete'] = w
+        w = hardlinked_witness(); w['hardlinks']['names'] = list(reversed(UUTILS_NAMES)); cases['unsorted'] = w
+        w = hardlinked_witness(); w['hardlinks']['names'][0] = 'relative'; cases['relative'] = w
+        many = sorted(['/usr/lib/x%04d' % i for i in range(600)] + [COREUTILS])
+        cases['limit exceeded'] = hardlinked_witness(names=many, nlink=len(many))
+        w = hardlinked_witness(); w['host']['before']['objects'][-1]['nlink'] = 2
+        w['host']['after'] = copy.deepcopy(w['host']['before']); cases['host view differs'] = w
+        for name, w in cases.items():
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                c.classify(self.CHECK, w)
+        single = witness(0, namespace='host')
+        single['hardlinks'] = hardlinked_witness()['hardlinks']
+        with self.assertRaisesRegex(ValueError, 'single-name target'):
+            c.classify({**self.CHECK, 'path': '/'}, single)
+
+    def test_hardlinked_allow_row_holds(self):
+        allow = {**self.CHECK, 'expect': 'allow', 'id': 'exec-own-php85'}
+        with self.assertRaisesRegex(ValueError, 'hardlinked allow target: HOLD'):
+            c.classify(allow, hardlinked_witness())
+
+    def mountinfo(self, base, extra=''):
+        st = os.stat(base)
+        return f'1 0 {os.major(st.st_dev)}:{os.minor(st.st_dev)} / {base} rw - tmpfs t rw\n' + extra
+
+    def test_real_bounded_xdev_enumeration(self):
+        from hostproof import hardlink_names
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / 'fs'; (base / 'a').mkdir(parents=True); (base / 'b').mkdir()
+            target = base / 'a' / 'f'; target.write_text('x')
+            os.link(target, base / 'a' / 'g'); os.link(target, base / 'b' / 'h')
+            (base / 'single').write_text('y')
+            result = hardlink_names(str(target), self.mountinfo(str(base)))
+            self.assertEqual(result['names'], sorted(str(p) for p in (target, base / 'a/g', base / 'b/h')))
+            self.assertEqual(result['nlink'], 3)
+            self.assertTrue(result['complete'])
+            with self.assertRaisesRegex(ValueError, 'limit exceeded'):
+                hardlink_names(str(target), self.mountinfo(str(base)), limit=2)
+            ticks = iter([0, 0, 10_000] + [10_000] * 100)
+            with self.assertRaisesRegex(ValueError, 'time limit'):
+                hardlink_names(str(target), self.mountinfo(str(base)), clock=lambda: next(ticks))
+            with self.assertRaisesRegex(ValueError, 'single-name'):
+                hardlink_names(str(base / 'single'), self.mountinfo(str(base)))
+            # A bind/other mount point inside the walk is not crossed: its names are not visible.
+            dev = os.stat(base).st_dev
+            bind = f'2 1 {os.major(dev)}:{os.minor(dev)} /b {base}/b rw - tmpfs t rw\n'
+            with self.assertRaisesRegex(ValueError, 'not visible here'):
+                hardlink_names(str(target), self.mountinfo(str(base), bind))
+            # A name outside the full-device mount's tree is invisible: count != nlink.
+            os.link(target, Path(td) / 'outside')
+            with self.assertRaisesRegex(ValueError, 'found 3 != st_nlink 4'):
+                hardlink_names(str(target), self.mountinfo(str(base)))
+            twice = self.mountinfo(str(base)) + f'3 1 {os.major(dev)}:{os.minor(dev)} / /other rw - tmpfs t rw\n'
+            with self.assertRaisesRegex(ValueError, 'exactly one full-device mount'):
+                hardlink_names(str(target), twice)
+
+    def test_collector_enumerates_and_proves_every_name(self):
+        source = (ACCEPT / 'execution.py').read_text()
+        self.assertIn('for name in hardlink_aliases(check,witness):', source)
+        self.assertIn("'hardlink alias not denied: '", source)
+        self.assertIn("'B_aliases':aliases", source)
+        self.assertIn("witness['hardlinks'] = hardlink_names(host_before['resolved'])",
+                      (ACCEPT / 'composite.py').read_text())
 
 
 class WorkflowPolicy(unittest.TestCase):

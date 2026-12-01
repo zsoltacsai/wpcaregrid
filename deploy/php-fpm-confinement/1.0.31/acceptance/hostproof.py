@@ -148,11 +148,72 @@ def alias_proof(meta, text=None, empty_masks=None):
         require(owner['fs'] in {'ext4', 'xfs', 'tmpfs', 'proc'}, 'unsupported alias proof filesystem')
         # Host mounts may propagate; probes always unshare and make every mount
         # private before binding. The complete host mountinfo is compared after.
-        require(not stat.S_ISREG(obj['mode']) or obj['nlink'] == 1, 'hardlink alias')
-        observed.append({'path': p, 'mount_id': owner['id'], 'dev': device})
+        # Only the final existing target may carry further hardlink names; classify()
+        # then requires the complete bounded name enumeration and a B proof per name.
+        if stat.S_ISREG(obj['mode']) and obj['nlink'] != 1:
+            require(obj is meta['objects'][-1] and meta['missing'] is None, 'hardlink alias')
+        record = {'path': p, 'mount_id': owner['id'], 'dev': device}
+        if stat.S_ISREG(obj['mode']) and obj['nlink'] > 1:
+            record['hardlinked_nlink'] = obj['nlink']
+        observed.append(record)
     return {'method': 'single-full-root-device-v1', 'mountinfo': text,
             'mountinfo_sha256': hashlib.sha256(text.encode()).hexdigest(), 'objects': observed,
             'empty_masks':empty_observed}
+
+
+HARDLINK_NAME_LIMIT = 512
+HARDLINK_SCAN_SECONDS = 120
+
+
+def hardlink_names(target, mountinfo=None, limit=HARDLINK_NAME_LIMIT, seconds=HARDLINK_SCAN_SECONDS,
+                   clock=None):
+    """Every name of a hardlinked regular file, enumerated by root in this namespace.
+
+    Walks the one full-device mount of the target's filesystem without crossing into
+    other devices or other mount points (-xdev), matching dev+ino. Bounded by time and
+    name count; exceeding either, any unreadable directory, a changed inode or a name
+    count that differs from st_nlink (names not visible here) is a HOLD.
+    """
+    import time
+    clock = clock or time.monotonic
+    try:
+        before = os.lstat(target)
+        require(stat.S_ISREG(before.st_mode) and before.st_nlink > 1, 'hardlink scan of a single-name target')
+        rows = mounts(Path('/proc/self/mountinfo').read_text() if mountinfo is None else mountinfo)
+        device = f"{os.major(before.st_dev)}:{os.minor(before.st_dev)}"
+        bases = [r for r in rows if r['dev'] == device and r['root'] == '/']
+        require(len(bases) == 1, 'hardlink scan needs exactly one full-device mount: HOLD')
+        base = bases[0]['point']
+        other_points = {r['point'] for r in rows if r['point'] != base}
+        deadline = clock() + seconds
+        names, scanned, stack = [], 0, [base]
+        while stack:
+            directory = stack.pop()
+            require(clock() < deadline, 'hardlink scan time limit exceeded: HOLD')
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    scanned += 1
+                    st = entry.stat(follow_symlinks=False)
+                    if st.st_dev != before.st_dev:
+                        continue
+                    if stat.S_ISDIR(st.st_mode):
+                        if entry.path not in other_points:
+                            stack.append(entry.path)
+                    elif stat.S_ISREG(st.st_mode) and st.st_ino == before.st_ino:
+                        names.append(entry.path)
+                        require(len(names) <= limit, 'hardlink name limit exceeded: HOLD')
+        after = os.lstat(target)
+    except OSError as exc:
+        raise ValueError('hardlink scan incomplete (HOLD): ' + str(exc)) from None
+    require((after.st_dev, after.st_ino, after.st_nlink, after.st_ctime_ns) ==
+            (before.st_dev, before.st_ino, before.st_nlink, before.st_ctime_ns),
+            'hardlink set changed during scan: HOLD')
+    names = sorted(names)
+    require(len(names) == before.st_nlink,
+            'hardlink names found %d != st_nlink %d: names not visible here (HOLD)' % (len(names), before.st_nlink))
+    return {'method': 'xdev-scandir-v1', 'mount_point': base, 'dev': before.st_dev, 'ino': before.st_ino,
+            'nlink': before.st_nlink, 'ctime_ns': before.st_ctime_ns, 'names': names, 'scanned_entries': scanned,
+            'limit': limit, 'complete': True}
 
 
 def complete_metadata(meta):

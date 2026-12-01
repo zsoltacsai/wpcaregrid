@@ -8,7 +8,7 @@ import subprocess
 import time
 from composite import (HERE, CONTRACT, DISPOSABLE_RESULT, VERSION, binding, checks, classify, collect_dac,
                        digest, exclusive_json, identity, read_json, require, sha,
-                       layout_of, socket_target, synthetic_b, verify_candidate, worker_open)
+                       hardlink_aliases, layout_of, socket_target, synthetic_b, verify_candidate, worker_open)
 import dbanchor
 from hostproof import policy_snapshot, FrozenServices
 from supervisor import Audit, kernel_proof, namespace_module
@@ -148,8 +148,19 @@ def collect(config_path, output_path, credential_fd):
                 require(kernel['raw_confined']['target_identity']==
                         {k:expected[k] for k in ('dev','ino','ctime_ns')},
                         'A/B live target namespace identity differs')
+            aliases={}
+            if category!='absent':
+                # Every further name of a hardlinked target needs its own synthetic B
+                # denial (same profile/access/scope); one surviving name is a HOLD.
+                for name in hardlink_aliases(check,witness):
+                    try:
+                        aliases[name]=kernel_proof(plan,probe,{**check,'path':name},scoped,True,audit,
+                                                   worker['groups'],{'links':[],'resolved':name,
+                                                   'objects':[{'path':name,'mode':stat.S_IFREG|0o644}]})
+                    except ValueError as exc:
+                        raise ValueError('hardlink alias not denied: '+key+' via '+name+': '+str(exc)) from None
             rows.append({'id':key,'binding':binding(plan),'class':category,'A':witness,'B':kernel,
-                         'synthetic_b':mode,
+                         'B_aliases':aliases,'synthetic_b':mode,
                          'socket_target':None if category=='absent' else socket_target(witness)})
             exclusive_json(output/('row-'+str(len(rows))+'.json'),rows[-1])
         group_sets={tuple(identity(p['pid'])['groups']) for found in roles.values() for p in found['workers']}

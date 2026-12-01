@@ -231,7 +231,10 @@ def secure_metadata(meta, worker):
                 from hostproof import frozen_worker
                 frozen_worker(meta.get('frozen_services'), worker)
         elif stat.S_ISREG(mode):
-            require(obj['nlink'] == 1, 'hardlink alias')
+            # Only the final target may have further names; classify() requires their
+            # complete enumeration and a B proof for each (verify_hardlinks).
+            require(obj['nlink'] == 1 or (obj is meta['objects'][-1] and meta['missing'] is None),
+                    'hardlink alias')
     for link in meta['links']:
         require(link['uid'] == 0, 'untrusted symlink owner')
     require(meta.get('alias_scan_complete') is True, 'mount/hardlink alias scan is not complete')
@@ -415,8 +418,52 @@ def collect_dac(check, worker_pid, frozen=None, namespace='worker'):
     if frozen is not None:
         post['frozen_services'] = frozen.snapshot()
     require(pre == post and worker == identity(worker_pid), 'metadata/worker changed')
-    return {'worker': worker, 'namespace': namespace, 'pre': pre, 'post': post, 'call': call,
-            'host': {'before': host_before, 'after': metadata(check['path'])}}
+    witness = {'worker': worker, 'namespace': namespace, 'pre': pre, 'post': post, 'call': call,
+               'host': {'before': host_before, 'after': metadata(check['path'])}}
+    final = host_before['objects'][-1] if host_before['missing'] is None and host_before['objects'] else None
+    if final is not None and stat.S_ISREG(final['mode']) and final['nlink'] > 1:
+        # Root in the host namespace enumerates every name of the inode (-xdev, bounded).
+        from hostproof import hardlink_names
+        witness['hardlinks'] = hardlink_names(host_before['resolved'])
+    return witness
+
+
+def verify_hardlinks(check, witness):
+    """All names of a hardlinked final target, bound to this row's A evidence.
+
+    Returns [] for a single-name target. A hardlinked allow target HOLDs: a path
+    allow cannot be proven for names the profile does not list. A hardlinked deny
+    target needs the supervisor's complete enumeration whose dev/ino/nlink equal
+    the A metadata (worker view and host view) and whose name count equals nlink;
+    verify_partition then requires a synthetic B denial for every name.
+    """
+    from hostproof import HARDLINK_NAME_LIMIT
+    target = layout_of(witness)
+    final = target['objects'][-1] if target['missing'] is None and target['objects'] else None
+    evidence = witness.get('hardlinks')
+    if final is None or not stat.S_ISREG(final['mode']) or final['nlink'] == 1:
+        require(evidence is None, 'hardlink evidence on a single-name target')
+        return []
+    require(check['expect'] == 'deny', 'hardlinked allow target: HOLD')
+    require(isinstance(evidence, dict) and evidence.get('complete') is True,
+            'hardlinked target without complete name enumeration: HOLD')
+    host = witness['host']['before']['objects'][-1]
+    require(evidence['dev'] == final['dev'] == host['dev'] and evidence['ino'] == final['ino'] == host['ino'] and
+            evidence['nlink'] == final['nlink'] == host['nlink'], 'hardlink evidence not bound to the A target')
+    names = evidence['names']
+    require(isinstance(names, list) and names == sorted(set(names)) and
+            all(isinstance(n, str) and n.startswith('/') and '..' not in Path(n).parts for n in names),
+            'invalid hardlink name list')
+    require(len(names) == evidence['nlink'], 'hardlink name count differs from nlink: HOLD')
+    require(len(names) <= HARDLINK_NAME_LIMIT, 'hardlink name limit exceeded: HOLD')
+    require(witness['host']['before']['resolved'] in names, 'hardlink enumeration misses the target')
+    return names
+
+
+def hardlink_aliases(check, witness):
+    """Names other than the primary resolved target; each needs its own B proof."""
+    primary = layout_of(witness)['resolved']
+    return [n for n in verify_hardlinks(check, witness) if n != primary]
 
 
 def service_profiles():
@@ -540,6 +587,7 @@ def classify(check, witness, master_scope=False):
     require((call.get('operation') == 'unix-connect') is socket_target, 'socket operation witness mismatch')
     result = call['errno']
     require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
+    verify_hardlinks(check, witness)
     mask = masked_point(witness['pre'])
     if master_scope:
         require(check['expect'] == 'deny', 'master scope allow: HOLD')
@@ -678,6 +726,7 @@ def verify_partition(plan, rows):
                 extra = row['A'][name]
                 require(plan['start_ns'] <= extra['t0'] <= extra['t1'] <= plan['end_ns'], 'stale ' + name)
         if actual == 'absent':
+            require(not row.get('B_aliases'), 'absent row carries hardlink B proofs')
             require(row.get('B') is None, 'synthetic absence substituted for host absence')
             require(row.get('synthetic_b') is None and row.get('socket_target') is None,
                     'absent row carries B mode')
@@ -698,6 +747,19 @@ def verify_partition(plan, rows):
             verify_kernel(row['B'], check, plan, synthetic=mode)
             if check['expect'] == 'deny':
                 serial = row['B']['audit']['serial']
+                require(serial not in audit_serials, 'audit record reused')
+                audit_serials.add(serial)
+            # Every further hardlink name of the target: its own synthetic B denial,
+            # with the same profile, access and scope, and its own audit record.
+            aliases = hardlink_aliases(check, row['A'])
+            proofs = row.get('B_aliases') or {}
+            require(sorted(proofs) == aliases, 'hardlink alias B proof missing or extra')
+            for name in aliases:
+                proof = proofs[name]
+                require(proof.get('resolved_path') == name and proof.get('uid0_probe') is master_scope,
+                        'hardlink alias B proof mismatch: ' + name)
+                verify_kernel(proof, {**check, 'path': name}, plan, synthetic=True)
+                serial = proof['audit']['serial']
                 require(serial not in audit_serials, 'audit record reused')
                 audit_serials.add(serial)
     require(seen == set(expected), 'partition incomplete')
