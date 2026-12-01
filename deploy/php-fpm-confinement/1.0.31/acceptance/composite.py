@@ -321,8 +321,11 @@ def namespace_metadata(path, worker_pid):
             while data:
                 count=os.write(w,data);data=data[count:]
             os._exit(0)
-        except BaseException:
-            os._exit(1)
+        except BaseException as exc:
+            try:
+                os.write(w, ('\0METADATA_FAILED: %s: %s' % (type(exc).__name__, exc)).encode()[:2000])
+            finally:
+                os._exit(1)
     os.close(w)
     data=b'';reaped=False
     try:
@@ -333,7 +336,10 @@ def namespace_metadata(path, worker_pid):
             if not part:break
             data+=part;require(len(data)<16*1024*1024,'metadata output bound')
         _,status=os.waitpid(pid,0);reaped=True
-        require(status==0,'metadata collection failed')
+        if status != 0:
+            detail = data.split(b'\0METADATA_FAILED: ', 1)[-1][:2000].decode('utf-8', 'replace') \
+                if b'\0METADATA_FAILED: ' in data else 'no detail'
+            require(False, 'metadata collection failed for %s: %s' % (path, detail))
         doc=json.loads(data)
         require(doc['mnt_ns']==identity(worker_pid)['mnt_ns'],'metadata namespace mismatch')
         return doc
