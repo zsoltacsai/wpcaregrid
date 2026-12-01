@@ -163,7 +163,10 @@ class ReviewRegressions(unittest.TestCase):
                 with self.assertRaisesRegex(B.DeployRefused,'bootstrap_policy_invalid'):
                     B._bootstrap_load_policy(profile,'e'*40,'b'*64)
             B._verify_shared_vendor_for_lock(profile,root)
-            with patch.object(B.os,'lstat',side_effect=metadata):
+            # Python 3.12 pathlib uses os.stat(follow_symlinks=False), while
+            # newer Python uses os.lstat. Adapt only metadata, keep validation real.
+            with patch.object(B.os,'lstat',side_effect=metadata), \
+                 patch.object(B,'_lstat',side_effect=lambda path, reason: metadata(path)):
                 # _verify_shared_inputs needs real FPM group; mock neither its logic nor hashing.
                 profile=replace(profile,php_fpm_gid=0)
                 B._bootstrap_shared_inputs(profile,policy)

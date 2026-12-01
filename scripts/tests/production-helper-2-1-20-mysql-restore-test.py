@@ -73,6 +73,27 @@ class MySQLRecoveryRestore(unittest.TestCase):
                 self.assertEqual(transaction_id,txid)
                 for name in names:sql('DROP DATABASE IF EXISTS `'+name+'`;')
             verify=T._verify_backup_sql
+            real_popen = subprocess.Popen
+            def observed_popen(args, **kwargs):
+                if args[0] != '/usr/bin/mysql':
+                    return real_popen(args, **kwargs)
+                # Preserve the actual import; capture only a bounded error code.
+                diagnostic = tempfile.TemporaryFile()
+                kwargs['stderr'] = diagnostic
+                child = real_popen(args, **kwargs)
+                real_wait = child.wait
+                def wait(*args, **kwargs):
+                    status = real_wait(*args, **kwargs)
+                    if status:
+                        diagnostic.seek(0)
+                        raw = diagnostic.read(8192)
+                        code = re.search(rb'ERROR ([0-9]+) \(([A-Z0-9]+)\)', raw)
+                        detail = code.group(1).decode()+"/"+code.group(2).decode() if code else "unclassified"
+                        raise AssertionError('disposable MySQL import failed: '+detail)
+                    return status
+                child.wait = wait
+                return child
+            stack.enter_context(patch.object(T.subprocess, 'Popen', side_effect=observed_popen))
             stack.enter_context(patch.object(B,'DATABASE',prefix));stack.enter_context(patch.object(T,'DATABASE',prefix))
             stack.enter_context(patch.object(B,'_verify_directory_chain'))
             stack.enter_context(patch.object(B,'_verify_isolated_database_socket'))
