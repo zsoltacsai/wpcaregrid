@@ -101,7 +101,7 @@ The receipt is a strict JSON object with these exact top-level keys:
   "transaction_id": "<32 lowercase hex>",
   "application_sha": "<40 lowercase hex release commit>",
   "artifact_sha256": "<64 lowercase hex release artifact hash>",
-  "source_sha256": "<40 lowercase hex previous application commit>",
+  "source_sha256": "<40 lowercase hex source commit: selected application for bootstrap; previous application for upgrade>",
   "target_uuid_sha256": "<64 lowercase hex target server UUID hash>",
   "database": "wpcg_staging_next",
   "mysql": {"log_bin": true, "binlog_format": "ROW", "trust_function_creators": "OFF"},
