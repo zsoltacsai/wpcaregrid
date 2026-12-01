@@ -943,6 +943,12 @@ def verify_candidate(plan, rows, cleanup, live=None):
                         catalog.get(ident,{}).get('kind')=='peer-vm' and base['errno']==errno.EFAULT or
                         row.get('baseline_masked_by_kernel') is True, 'C baseline unreachable')
                 require(conf['errno']==0 if allow else conf['errno'] in DENIED, 'C syscall outcome')
+            if conf['errno'] in DENIED and row.get('baseline_masked_by_kernel') is True:
+                # Kernel refusal before AppArmor for both calls; no audit record may be claimed.
+                require(ident != 'fd0' and catalog.get(ident,{}).get('kind') in {'peer','peer-vm'} and
+                        base['errno'] in DENIED and conf['errno'] == base['errno'] and row['audit'] is None,
+                        'C kernel-masked peer row substitution')
+                continue
             if conf['errno'] in DENIED:
                 hit=row['audit']
                 index=hit['raw_index']

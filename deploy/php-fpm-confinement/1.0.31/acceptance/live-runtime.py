@@ -312,8 +312,20 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                         action=spec['action']
                         constraints={op:{'family':family,'sock_type':spec['type'].removeprefix('SOCK_').lower()}
                                      for op in (action,'socket_'+action)}
-                    hit = audit.denial(profile,conf['pid'],None,operation,conf['t0'],conf['t1'],
-                                       plan['boot_id'],constraints=constraints)
+                    if masked_peer:
+                        # The kernel refused the unconfined baseline too (non-dumpable peer or
+                        # ptrace/Yama), before any LSM hook: no AppArmor record exists for either
+                        # call. Never counted as an AppArmor denial; the mandatory descendant
+                        # calibration rows carry the AppArmor ptrace proof. Same errno required.
+                        require(conf['errno'] == base['errno'],
+                                'kernel-masked peer changed errno: ' + profile + ':' + ident)
+                    else:
+                        try:
+                            hit = audit.denial(profile,conf['pid'],None,operation,conf['t0'],conf['t1'],
+                                               plan['boot_id'],constraints=constraints)
+                        except ValueError as exc:
+                            raise ValueError('%s [C row %s:%s kind=%s baseline_errno=%s confined_errno=%s]' % (
+                                exc, profile, ident, kind, base['errno'], conf['errno'])) from None
                 if before_socket:
                     require(before_socket == socket_identity(target), 'live socket changed')
                 rows[ident] = {'kind': kind, 'spec': spec, 'baseline': base, 'confined': conf,
