@@ -80,8 +80,10 @@ timeout --kill-after=60 "$VM_TIMEOUT" qemu-system-x86_64 \
   -smbios "type=1,serial=$SERIAL" -smbios "type=3,asset=$ASSET" \
   -drive "file=$WORK/overlay.qcow2,if=virtio,format=qcow2" \
   -drive "file=$WORK/seed.img,if=virtio,format=raw,readonly=on" \
-  -drive "file=$WORK/input.tar,if=virtio,format=raw,readonly=on,serial=wpcg-input" \
-  -drive "file=$WORK/output.raw,if=virtio,format=raw,serial=wpcg-output" \
+  -drive "file=$WORK/input.tar,if=none,id=wpcginput,format=raw,readonly=on" \
+  -device "virtio-blk-pci,drive=wpcginput,serial=wpcg-input" \
+  -drive "file=$WORK/output.raw,if=none,id=wpcgoutput,format=raw" \
+  -device "virtio-blk-pci,drive=wpcgoutput,serial=wpcg-output" \
   -nic user,model=virtio-net-pci
 qemu_rc=$?
 set -e
