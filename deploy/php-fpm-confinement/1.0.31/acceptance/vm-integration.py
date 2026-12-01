@@ -15,11 +15,10 @@ from hostproof import policy_snapshot
 from supervisor import Audit, kernel_proof, namespace_module
 
 
-@unittest.skipUnless(os.environ.get('WPCG_ISOLATED_VM_TEST')=='1',
-                     'requires explicitly selected disposable Linux AppArmor VM')
 class KernelIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        require(os.environ.get('WPCG_ISOLATED_VM_TEST')=='1', 'VM tests require explicit disposable VM selection')
         require(os.geteuid()==0,'VM tests require root')
         subprocess.run(['systemd-detect-virt','--vm','--quiet'],check=True)
         cls.policy=policy_snapshot()
@@ -32,10 +31,15 @@ class KernelIntegration(unittest.TestCase):
                   'boot_id':Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                   'source_sha256':'a'*64,'tree_sha256':'b'*64,'profile_sha256':'c'*64,
                   'loaded_profile_sha256':digest(cls.policy),'probe_sha256':sha(cls.probe),
-                  'start_ns':now,'end_ns':now+120_000_000_000,'root_master_checks':[],
+                  'start_ns':now,'end_ns':now+120_000_000_000,'root_master_checks':__import__('composite').reviewed_contract()['root_master_checks'],
                   'masked_roots':namespace_module().MASKS}
         cls.plan['plan_sha256']=digest(cls.plan)
         cls.host_mounts=Path('/proc/self/mountinfo').read_bytes()
+
+    def setUp(self):
+        self.plan = dict(type(self).plan, run_id=os.urandom(32).hex(),
+                         start_ns=time.time_ns(), end_ns=time.time_ns()+960_000_000_000)
+        self.plan['plan_sha256']=digest({k:v for k,v in self.plan.items() if k!='plan_sha256'})
 
     @classmethod
     def tearDownClass(cls):
@@ -58,7 +62,9 @@ class KernelIntegration(unittest.TestCase):
     def test_real_exact_cli_allow_and_exec_deny(self):
         for access,path,expect in (
             ('r','/var/www/wpcaregrid-production/releases/synthetic/artisan','allow'),
-            ('x','/usr/bin/dash','deny')):
+            ('x','/usr/bin/dash','deny'),
+            ('x','/usr/bin/python3','deny'),
+            ('w','/var/www/wpcaregrid-production/releases/synthetic/artisan','deny')):
             audit=Audit()
             try:
                 check={'profile':'wpcaregrid-php-cli-production-build','path':path,'access':access,'expect':expect}
@@ -66,6 +72,39 @@ class KernelIntegration(unittest.TestCase):
                 verify_kernel(proof,check,self.plan,True)
                 audit.finish()
             finally:audit.close()
+
+    def test_complete_owned_abc_collection(self):
+        # Disposable fixture image must have original PHP/FPM/nginx/MySQL roles,
+        # exact reviewed source policies, test UUIDs and the independently pinned
+        # root-owned DB policy. Missing fixture/anchor is failure, never skip/PASS.
+        from execution import collect
+        import json
+        root=Path('/run')/('wpcg-composite-e2e-'+os.urandom(16).hex())
+        root.mkdir(mode=0o700)
+        config=root/'config.json';config.write_text('{}')
+        credentials=os.memfd_create('public-vm-test-db-credentials',os.MFD_CLOEXEC)
+        try:
+            os.write(credentials,json.dumps({name:{'user':'wpcg_composite_vm','password':''}
+                                            for name in ('production','restore')}).encode())
+            os.lseek(credentials,0,os.SEEK_SET)
+            self.assertEqual(collect(config,root/'evidence',credentials),CONTRACT)
+            result=__import__('composite').read_json(root/'evidence/result.json')
+            self.assertFalse(result['deployment_consumption_enabled'])
+        finally:
+            os.close(credentials)
+        # Retain evidence on success or failure for independent inspection.
+
+    def test_real_python_leaf_symlink(self):
+        from composite import metadata
+        meta=metadata('/usr/bin/python3')
+        require(meta['links'] and meta['resolved']!='/usr/bin/python3','VM must exercise Python leaf symlink')
+        audit=Audit()
+        try:
+            check={'profile':'wpcaregrid-php-cli-production-build','path':'/usr/bin/python3','access':'x','expect':'deny'}
+            proof=kernel_proof(self.plan,self.probe,check,False,True,audit,[],meta)
+            verify_kernel(proof,check,self.plan,True)
+            audit.finish()
+        finally:audit.close()
 
 
 if __name__=='__main__':unittest.main()

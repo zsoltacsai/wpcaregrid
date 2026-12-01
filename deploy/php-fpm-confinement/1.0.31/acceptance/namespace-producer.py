@@ -110,7 +110,7 @@ def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, gr
     data = (ctypes.c_uint32 * 6)(0, 0, 0, 0, 0, 0)
     require(libc.capset(header, data) == 0, 'capset failed')
     require(libc.prctl(38, 1, 0, 0, 0) == 0, 'no_new_privs failed')
-    intentional_fd = access == 'inherited' or (access.startswith('net:') and not access.endswith(':0'))
+    intentional_fd = access == 'inherited' or access.startswith('unix:') or (access.startswith('net:') and not access.endswith(':0'))
     os.closerange(4 if intentional_fd else 3, resource.getrlimit(resource.RLIMIT_NOFILE)[0])
     os.execve(executable, [executable, path, access], {'LANG': 'C'})
 

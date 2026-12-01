@@ -44,7 +44,7 @@ def validate_services(raw, matrix):
         roles = [role for role, profile in matrix['role_profiles'].items()
                  if process['label'] == profile + ' (enforce)' and
                  process['unit'] == matrix['role_units'][role]]
-        require(len(roles) == 1, 'unknown/ambiguous live process class')
+        require(len(roles) == 1, 'COLLECTION_PREREQUISITE: clear transient/unclassified live process before freeze')
         role = roles[0]
         require(process['exe'] == binaries[role], 'wrong live service executable')
         require(process['cgroup'] == '0::/system.slice/' + matrix['role_units'][role],
@@ -124,6 +124,9 @@ def dynamic_catalog(inventory):
     for profile in matrix['profiles']:
         expected, _ = legacy.expected_checks(matrix, profile, peers, 'post')
         result[profile] = {key: {'kind': kind, 'spec': spec} for key, (kind, spec) in expected.items()}
+    result['wpcaregrid-php-fpm-production']['socket:static-mysql-vendor'] = {
+        'kind':'socket', 'spec':{'path':'/run/mysqld/mysqld.sock','access':'rw',
+                                'expect':'deny','optional':False}}
     return result
 
 

@@ -1,17 +1,17 @@
 {
-  "artifact_kind": "disabled-incomplete-composite-source-proposal",
+  "artifact_kind": "disabled-composite-source-proposal",
   "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
-  "contract_sha256": "646332ee58490c85b3aa5f118204c96311181b2fc15c08d52ee835d5be8175fb",
+  "contract_sha256": "ada6977ef489faccb2caa0b9fcfd9db54f2d8f12dd5704fd753c1c79ee646c7b",
   "deployment_consumption_enabled": false,
   "helper_integration": "NOT_INTEGRATED",
   "live_acceptance": "NOT_RUN",
   "owner_acceptance": null,
-  "package_tree": "cb251d18772b7bff5ad2cd95496679321145ee5c",
+  "package_tree": "e3ed554f6104038bac692b2338594e61b03c6e5a",
   "package_version": "1.0.31",
   "runtime_enabled": false,
   "schema": 1,
-  "sha256sums_sha256": "9a06bebff545bb7ca925191823ed9e0e496b8de4a6055fe571bbe05b4738e7b3",
-  "source_base": "79427e84",
-  "status": "HOLD_INCOMPLETE_PRODUCERS",
+  "sha256sums_sha256": "5822d91680448641b5d9ecea6c7e4720c1659e4e45200c345cf790d92232de83",
+  "source_base": "04095e4f39081e9f9290bb758702ce0502ea8ab8",
+  "status": "HOLD_REVIEWED_DB_ANCHOR_AND_VM_PROOF_REQUIRED",
   "strict5_equivalent": false
 }

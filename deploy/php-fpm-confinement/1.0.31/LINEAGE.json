@@ -4,7 +4,10 @@
     "verify-acceptance.py": "651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac"
   },
   "files": {
-    "acceptance/legacy-matrix.json": "c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76",
+    "acceptance/legacy-matrix.json": "c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76"
+  },
+  "source_base": "79427e84",
+  "predecessor_policy_files": {
     "apparmor/abstractions/wpcaregrid-php-fpm-common": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6",
     "apparmor/wpcaregrid-nginx": "60ba6bf38a0aac54632e0e159d3b175c0587dc2d33c8ee6bd44546b25d7d7098",
     "apparmor/wpcaregrid-php-cli-production-build": "c73fb443ca3b7bcfad948c8ae318bddd79db94a9e4d00a7bf30037bdead21291",
@@ -12,5 +15,12 @@
     "apparmor/wpcaregrid-php-cli-production-phase2b": "a85b7ca74de6ee372f3e12f96c459fd70c864ec6f32af2e1b737b2b83121949c",
     "apparmor/wpcaregrid-php-fpm-production": "4e579a620337a47c8962db147e836118e822c56b958835ada9d76084a5cc1003"
   },
-  "source_base": "79427e84"
+  "policy_files": {
+    "apparmor/wpcaregrid-nginx": "60ba6bf38a0aac54632e0e159d3b175c0587dc2d33c8ee6bd44546b25d7d7098",
+    "apparmor/wpcaregrid-php-cli-production-build": "458ab58d6a2a612c63799c27738658da3f44d9bbf968d9c83a9da68046412ba3",
+    "apparmor/wpcaregrid-php-cli-production-deploy": "0c92303b43505df8bfd7ffd3c7fa54fcc455ab08e801668e5587f0656d0c75ff",
+    "apparmor/wpcaregrid-php-cli-production-phase2b": "66a76fc02b4d99b0619a59eb81a7df9110d5d749257fd9722332ca27ed30ee28",
+    "apparmor/wpcaregrid-php-fpm-production": "ff3c358330c16d5d800f80273e8b8d223888b43c6a198cc54821b7215b5bfa3e",
+    "apparmor/abstractions/wpcaregrid-php-fpm-common": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6"
+  }
 }

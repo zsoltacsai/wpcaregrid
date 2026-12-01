@@ -183,16 +183,32 @@ class FrozenServices:
 
     def release(self):
         import time
-        observed={}
+        observed, failures, journal = {}, {}, []
+        # Attempt every owned cgroup even if a previous thaw fails. Keep failed
+        # leases for the collector's finally retry and durable failure journal.
         for path in reversed(self.owned):
-            (path/'cgroup.freeze').write_text('0')
-            deadline=time.monotonic()+10
-            while self.events(path).get('frozen') != '0':
-                require(time.monotonic()<deadline,'service thaw timeout')
-                __import__('select').select([],[],[],.01)
-            observed[str(path)]=self.events(path)
-        self.owned=[]
-        return {'before':self.before,'after':observed}
+            last = None
+            for attempt in range(3):
+                try:
+                    (path/'cgroup.freeze').write_text('0')
+                    deadline=time.monotonic()+3
+                    while self.events(path).get('frozen') != '0':
+                        require(time.monotonic()<deadline,'service thaw timeout')
+                        __import__('select').select([],[],[],.01)
+                    observed[str(path)]=self.events(path)
+                    last = None
+                    journal.append({'path':str(path),'attempt':attempt+1,'thawed':True})
+                    break
+                except (OSError, ValueError) as exc:
+                    last = str(exc)
+                    journal.append({'path':str(path),'attempt':attempt+1,'error':last})
+            if last is not None:
+                failures[str(path)] = last
+        self.owned = [p for p in self.owned if str(p) not in observed]
+        self.thaw_journal = getattr(self, 'thaw_journal', []) + journal
+        require(not failures, 'HARD_FAILURE service thaw failed: '+str(failures)+' journal='+str(self.thaw_journal))
+        return {'before':self.before,'after':observed,'journal':self.thaw_journal}
+
 
 
 def frozen_worker(proof, worker):

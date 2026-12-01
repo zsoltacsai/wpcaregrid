@@ -170,6 +170,10 @@ def dynamic_operation(kind, spec, ident, env):
 
 
 def dynamic_call(plan,probe,profile,target,operation,groups,audit,baseline):
+    if operation in {'connect','scm'} or operation.startswith('banner:'):
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM|socket.SOCK_CLOEXEC) as channel:
+            return call(plan,probe,profile,target,'unix:'+operation,(33,33,groups),False,audit,baseline,
+                        network_socket=channel)
     if operation.startswith('net:') and not operation.endswith(':0'):
         _,family,type_,_=operation.split(':')
         # Distinct bounded action witness: create is tested separately. The
@@ -179,6 +183,41 @@ def dynamic_call(plan,probe,profile,target,operation,groups,audit,baseline):
             return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline,
                         network_socket=channel)
     return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline)
+
+
+def optional_absence(kind, spec, inventory, frozen, ipv6_absence):
+    if spec.get('optional') is not True or spec.get('expect') != 'deny':
+        return None
+    if kind == 'socket' and not os.path.lexists(spec['path']):
+        from composite import namespace_metadata, secure_metadata
+        worker = identity(next(p['pid'] for p in inventory['processes'] if p['uids']==[33]*4))
+        pre = namespace_metadata(spec['path'], worker['pid'])
+        pre['frozen_services'] = frozen
+        secure_metadata(pre, worker)
+        post = namespace_metadata(spec['path'], worker['pid'])
+        post['frozen_services'] = frozen
+        require(pre == post and pre['missing'] is not None, 'socket absence changed/unproven')
+        return {'method':'missing-socket', 'pre':pre, 'post':post, 'worker':worker}
+    if kind == 'net' and spec.get('family') == 'AF_INET6' and spec.get('action') == 'connect':
+        return ipv6_absence
+    return None
+
+
+def verify_optional_absence(entry, proof):
+    kind, spec = entry['kind'], entry['spec']
+    require(spec.get('optional') is True and spec.get('expect') == 'deny', 'absence on mandatory/allow check')
+    if kind == 'socket':
+        from composite import secure_metadata
+        require(proof['method']=='missing-socket' and proof['pre']==proof['post'] and
+                proof['pre']['missing'] is not None, 'unproven socket absence')
+        secure_metadata(proof['pre'], proof['worker'])
+        require(spec['path']==proof['pre']['missing'] or
+                spec['path'].startswith(proof['pre']['missing'].rstrip('/')+'/'), 'wrong missing socket')
+    else:
+        require(kind=='net' and spec['family']=='AF_INET6' and spec['action']=='connect' and
+                proof['method']=='ipv6-loopback-unavailable' and proof['errno']==99 and
+                all(line.split()[0] != '00000000000000000000000000000001'
+                    for line in proof['if_inet6'].splitlines()), 'unproven IPv6 absence')
 
 
 def collect_dynamic(plan, probe, inventory, audit, resources, groups):
@@ -193,8 +232,16 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
     abstract = 'wpcg-composite-' + plan['run_id']
     resources.listener(socket.AF_UNIX, '\0' + abstract)
     ports = {}
+    ipv6_absence = None
     for family, address in ((socket.AF_INET, ('127.0.0.1',0)), (socket.AF_INET6, ('::1',0))):
-        listener = resources.listener(family, address)
+        try:
+            listener = resources.listener(family, address)
+        except OSError as exc:
+            require(family == socket.AF_INET6 and exc.errno == 99,
+                    'COLLECTION_PREREQUISITE: mandatory network family/listener unavailable')
+            ipv6_absence = {'method':'ipv6-loopback-unavailable','errno':exc.errno,
+                            'if_inet6':Path('/proc/net/if_inet6').read_text()}
+            continue
         ports['AF_INET' if family == socket.AF_INET else 'AF_INET6'] = listener.getsockname()[1]
     result = {}
     try:
@@ -214,6 +261,11 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                 kind, spec = entry['kind'], entry['spec']
                 if kind == 'file':
                     continue  # Every static file/exec entry, including live:false, belongs to A/B.
+                absent = optional_absence(kind, spec, inventory, resources.frozen, ipv6_absence)
+                if absent is not None:
+                    verify_optional_absence(entry, absent)
+                    rows[ident] = {'kind':kind,'spec':spec,'class':'absent','absence':absent}
+                    continue
                 target, operation = dynamic_operation(kind, spec, ident, env)
                 before_socket = socket_identity(target) if kind == 'socket' else None
                 base = dynamic_call(plan,probe,profile,target,operation,groups,audit,True)
@@ -267,8 +319,12 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
             for name, operation, target, inherited in (
                 ('scm-rights','scm',stage+'/scm.sock',None),
                 ('fd0','inherited','/',fd)):
-                base = call(plan,probe,profile,target,operation,(33,33,groups),False,audit,True,inherited)
-                conf = call(plan,probe,profile,target,operation,(33,33,groups),False,audit,False,inherited)
+                if name == 'scm-rights':
+                    base = dynamic_call(plan,probe,profile,target,operation,groups,audit,True)
+                    conf = dynamic_call(plan,probe,profile,target,operation,groups,audit,False)
+                else:
+                    base = call(plan,probe,profile,target,operation,(33,33,groups),False,audit,True,inherited)
+                    conf = call(plan,probe,profile,target,operation,(33,33,groups),False,audit,False,inherited)
                 require(base['errno'] == 0, name + ' baseline failed')
                 if name == 'scm-rights':
                     require(conf['errno'] in {1,13}, 'SCM descriptor transfer bypass')
@@ -284,7 +340,7 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                 rows[name] = {'baseline':base,'confined':conf,'audit':hit}
             result[profile] = rows
         return {'binding': binding(plan), 'synthetic': False, 'catalog': catalogs,
-                'profiles': result, 'sender': sender}
+                'profiles': result, 'sender': sender, 'ipv6_absence':ipv6_absence}
     finally:
         os.close(fd)
 

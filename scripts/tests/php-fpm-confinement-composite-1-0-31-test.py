@@ -27,7 +27,7 @@ def plan():
          'boot_id': 'b' * 32, 'source_sha256': 'c' * 64, 'tree_sha256': 'd' * 64,
          'profile_sha256': 'e' * 64, 'loaded_profile_sha256': 'f' * 64,
          'probe_sha256': '1' * 64, 'start_ns': 100, 'end_ns': 1000,
-         'root_master_checks': [], 'masked_roots': ['/etc', '/var']}
+         'root_master_checks': c.reviewed_contract()['root_master_checks'], 'masked_roots': ['/etc', '/var']}
     p['plan_sha256'] = c.digest(p)
     return p
 
@@ -133,7 +133,7 @@ class DAC(unittest.TestCase):
             self.assertEqual(c.classify(CHECK, witness(error)), 'masked')
 
     def test_absence_proof(self):
-        self.assertEqual(c.classify(CHECK, witness(errno.ENOENT, '/etc/secret')), 'absent')
+        self.assertEqual(c.classify({**CHECK,'optional':True}, witness(errno.ENOENT, '/etc/secret')), 'absent')
 
     def test_allow_missing_always_fails_even_optional(self):
         for error, missing in ((errno.ENOENT, '/etc/secret'), (errno.EACCES, None)):
@@ -385,7 +385,7 @@ class RealStaticProbe(unittest.TestCase):
         os.chmod(self.tmp.name, 0o755)
         return subprocess.run([str(self.binary), str(path), access], input=go,
                               capture_output=True, preexec_fn=drop, timeout=5,
-                              pass_fds=(network_socket.fileno(),) if network_socket is not None else ())
+                              pass_fds=tuple(sorted({3,network_socket.fileno()})) if network_socket is not None else ())
 
     def test_real_no_truncate_or_create(self):
         target = Path(self.tmp.name) / 'exclusive-canary'
@@ -432,6 +432,17 @@ class RealStaticProbe(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.splitlines()[1].startswith(b'CHILD '))
         self.assertEqual(json.loads(result.stdout.splitlines()[2])['errno'], 0)
+
+    def test_actual_unix_connect_uses_preopened_socket(self):
+        import socket
+        path=str(Path(self.tmp.name)/'real-unix-listener')
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as listener, \
+             socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as channel:
+            listener.bind(path);listener.listen(2);os.chmod(path,0o666)
+            result=self.invoke(path,'unix:connect',network_socket=channel)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads(result.stdout.splitlines()[-1])['errno'],0)
+        os.unlink(path)
 
     def test_actual_network_bind_action_uses_observed_preopened_socket(self):
         import socket
@@ -534,7 +545,7 @@ class BoundedProducers(unittest.TestCase):
             with patch.object(self.e.os,'geteuid',return_value=0), \
                  patch.object(self.e,'identity',return_value={'label':'unconfined'}), \
                  patch.object(self.e,'policy_snapshot',side_effect=ValueError('export unavailable')):
-                with self.assertRaisesRegex(ValueError,'export unavailable'):
+                with self.assertRaisesRegex(ValueError,'config cannot supply'):
                     self.e.collect(config,output,99)
             self.assertFalse(output.exists())
 
@@ -560,6 +571,132 @@ class BoundedProducers(unittest.TestCase):
         self.assertNotIn('HOLD: live C bridge is not implemented',source)
         self.assertIn('runtime.bridge().verify_inventory_pair',source)
         self.assertIn('COMPOSITE_EVIDENCE_VALIDATED_UNTRUSTED',(ACCEPT/'runner.py').read_text())
+
+
+class HardenedAdmission(unittest.TestCase):
+    def test_required_deny_absence_holds(self):
+        for optional in (False, None):
+            with self.assertRaisesRegex(ValueError, 'required target absent'):
+                c.classify({**CHECK,'optional':optional},witness(errno.ENOENT,'/etc/secret'))
+
+    def test_root_scope_cannot_be_empty_or_caller_selected(self):
+        for scope in ([], ['wpcaregrid-nginx:public-production'],
+                      c.reviewed_contract()['root_master_checks']*2):
+            p=plan();p['root_master_checks']=scope
+            p['plan_sha256']=c.digest({k:v for k,v in p.items() if k!='plan_sha256'})
+            with self.assertRaises(ValueError):c.validate_plan(p)
+
+    def test_canonical_nonabsent_set_covers_required_and_allow_entries(self):
+        required=set(c.reviewed_contract()['required_nonabsent_checks'])
+        self.assertTrue(required)
+        self.assertEqual(required,{k for k,v in c.checks().items()
+                                  if v.get('optional') is not True or v['expect']=='allow'})
+        self.assertTrue(set(c.reviewed_contract()['root_master_checks'])<=required)
+
+    def test_all_absent_partition_rejected(self):
+        p=plan();rows=[{'id':k,'binding':c.binding(p),'class':'absent',
+                      'A':witness(errno.ENOENT,v['path']),'B':None} for k,v in c.checks().items()]
+        with self.assertRaises(ValueError):c.verify_partition(p,rows)
+
+    def test_unreviewed_database_anchor_holds(self):
+        import execution
+        with self.assertRaisesRegex(ValueError,'reviewed DB policy'):
+            execution.database_policy()
+
+    def test_database_manifest_wrong_hash_and_provenance(self):
+        import execution
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'policy';path.write_text('{"database":{},"provenance":"fake"}')
+            anchor={'path':str(path),'sha256':'a'*64,'provenance':'reviewed receipt'}
+            with patch.object(execution,'read_json',return_value={'database_policy':anchor}), \
+                 patch.object(execution.Path,'lstat',return_value=type('S',(),{'st_uid':0,'st_mode':0o100600})()):
+                with self.assertRaisesRegex(ValueError,'trusted hash'):execution.database_policy()
+            anchor['sha256']=c.sha(path)
+            with patch.object(execution,'read_json',side_effect=[{'database_policy':anchor},
+                              {'database':{},'provenance':'fake'}]), \
+                 patch.object(execution.Path,'lstat',return_value=type('S',(),{'st_uid':0,'st_mode':0o100600})()):
+                with self.assertRaisesRegex(ValueError,'provenance'):execution.database_policy()
+
+    def test_optional_absence_requires_optional_deny_and_proof(self):
+        import execution
+        runtime=execution.load_runtime()
+        for spec in ({'optional':True,'expect':'allow'}, {'expect':'deny'}):
+            with self.assertRaisesRegex(ValueError,'mandatory/allow'):
+                runtime.verify_optional_absence({'kind':'socket','spec':spec},{})
+        entry={'kind':'net','spec':{'optional':True,'expect':'deny','family':'AF_INET6','action':'connect'}}
+        proof={'method':'ipv6-loopback-unavailable','errno':99,'if_inet6':''}
+        runtime.verify_optional_absence(entry,proof)
+        proof['if_inet6']='00000000000000000000000000000001 01 80 10 80 lo'
+        with self.assertRaisesRegex(ValueError,'unproven IPv6'):runtime.verify_optional_absence(entry,proof)
+
+    def test_static_socket_open_enxio_is_not_a_denial(self):
+        import socket
+        with tempfile.TemporaryDirectory() as td:
+            path=str(Path(td)/'socket')
+            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as listener:
+                listener.bind(path);listener.listen(2)
+                self.assertEqual(c.open_close(path,'rw'),errno.ENXIO)
+                self.assertEqual(c.open_close(path,'socket'),0)
+        with self.assertRaisesRegex(ValueError,'unsupported baseline'):
+            c.classify(CHECK,witness(errno.ENXIO))
+
+    def test_socket_requires_dedicated_operation(self):
+        w=witness();w['pre']['objects'][-1]['mode']=0o140666;w['post']=copy.deepcopy(w['pre'])
+        with self.assertRaisesRegex(ValueError,'socket operation'):c.classify(CHECK,w)
+        w['call']['operation']='unix-connect'
+        self.assertEqual(c.classify(CHECK,w),'masked')
+
+    def test_leaf_symlink_canary_created_at_resolved_target(self):
+        from supervisor import namespace_module
+        ns=namespace_module()
+        with tempfile.TemporaryDirectory() as td, patch.object(ns,'MASKS',[td]):
+            alias=str(Path(td)/'link');target=str(Path(td)/'resolved')
+            meta={'links':[{'path':alias,'target':target}], 'resolved':target}
+            ns.reproduce_links(meta);ns.synthetic_file(meta['resolved'])
+            self.assertTrue(Path(alias).is_symlink())
+            self.assertEqual(Path(alias).read_bytes(),Path(target).read_bytes())
+            with self.assertRaises(FileExistsError):ns.synthetic_file(meta['resolved'])
+
+    def test_leaf_symlink_executable_created_at_resolved_target(self):
+        from supervisor import namespace_module
+        ns=namespace_module()
+        with tempfile.TemporaryDirectory() as td, patch.object(ns,'MASKS',[td]):
+            source=Path(td)/'source';source.write_bytes(b'new harmless executable')
+            alias=str(Path(td)/'python3');target=str(Path(td)/'python3.13')
+            ns.reproduce_links({'links':[{'path':alias,'target':target}],'resolved':target})
+            fd=os.open(source,os.O_RDONLY)
+            try:ns.synthetic_executable(target,fd,c.sha(source))
+            finally:os.close(fd)
+            self.assertEqual(c.sha(alias),c.sha(source))
+            self.assertTrue(Path(alias).is_symlink())
+
+    def test_rw_denial_subset_precisely_mapped(self):
+        from supervisor import Audit
+        raw='audit(1.001:4): apparmor="DENIED" profile="p" pid=42 operation="open" name="/c" denied_mask="{}"'
+        for mask,valid in [('r',True),('w',True),('rw',True),('x',False),('',False),('rx',False)]:
+            a=object.__new__(Audit);a.records=[{'raw':raw.format(mask)}];a.used=set();a.drain=lambda:None
+            if valid:a.denial('p',42,'/c','rw',1000000000,1002000000,'boot')
+            else:
+                with self.assertRaises(ValueError):a.denial('p',42,'/c','rw',1000000000,1002000000,'boot')
+
+    def test_thaw_failure_retries_and_attempts_other_cgroups(self):
+        from hostproof import FrozenServices
+        class FreezeFile:
+            def write_text(self,value):
+                writes.append(value)
+                raise OSError('injected thaw failure')
+        class Group:
+            def __truediv__(self,key):return FreezeFile()
+            def __str__(self):return 'failed-group'
+        class Good:
+            def __truediv__(self,key):return type('F',(),{'write_text':lambda self,value:None})()
+            def __str__(self):return 'good-group'
+        lease=object.__new__(FrozenServices);bad=Group();good=Good()
+        lease.owned=[good,bad];lease.before={};lease.events=lambda path:{'frozen':'0'}
+        writes=[]
+        with self.assertRaisesRegex(ValueError,'HARD_FAILURE'):lease.release()
+        self.assertEqual(len(writes),3);self.assertEqual(lease.owned,[bad])
+        self.assertTrue(any(x.get('thawed') for x in lease.thaw_journal))
 
 if __name__ == '__main__':
     unittest.main()

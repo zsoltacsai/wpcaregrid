@@ -114,4 +114,11 @@ profile wpcaregrid-php-cli-production-build flags=(attach_disconnected) {
   audit deny signal (send) peer=unconfined//&wpcaregrid-php-cli-production-deploy,
   audit deny signal (send) set=("exists") peer=wpcaregrid-php-cli-production-deploy,
   audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-cli-production-deploy,
+  # 1.0.31 audited default denials; no new allow permissions.
+  audit deny /var/www/wpcaregrid-production/{current,releases/*}/{artisan,config/**,app/**,routes/**} w,
+  audit deny /var/lib/wpcaregrid-deploy/production/shared/.env w,
+  audit deny /var/lib/wpcaregrid-deploy/production/shared/vendor/{,**} w,
+  audit deny /var/www/wpcaregrid-production/{,**} x,
+  audit deny /usr/bin/python3{,.[0-9]*} x,
+  audit deny unix (create) type=stream,
 }

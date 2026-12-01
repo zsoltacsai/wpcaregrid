@@ -175,6 +175,15 @@ def open_close(path, access):
         libc = __import__('ctypes').CDLL(None, use_errno=True)
         rc = libc.faccessat(-100, os.fsencode(path), os.X_OK, 0x200)
         return 0 if rc == 0 else __import__('ctypes').get_errno()
+    if access == 'socket':
+        import socket
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC) as channel:
+                channel.settimeout(3)
+                channel.connect(path)
+            return 0
+        except OSError as exc:
+            return exc.errno
     require(access in {'r', 'w', 'rw'}, 'unsupported access')
     flags = {'r': os.O_RDONLY, 'w': os.O_WRONLY, 'rw': os.O_RDWR}[access]
     try:
@@ -301,7 +310,10 @@ def collect_dac(check, worker_pid, frozen=None):
     if frozen is not None:
         pre['frozen_services'] = frozen.snapshot()
     secure_metadata(pre, worker)
-    call = worker_open(check['path'], check['access'], worker)
+    socket_target = bool(pre['objects'] and stat.S_ISSOCK(pre['objects'][-1]['mode']))
+    call = worker_open(check['path'], 'socket' if socket_target else check['access'], worker)
+    if socket_target:
+        call['operation'] = 'unix-connect'
     post = namespace_metadata(check['path'], worker_pid)
     if frozen is not None:
         post['frozen_services'] = frozen.snapshot()
@@ -320,6 +332,8 @@ def classify(check, witness, root_scope=False):
     require(all(int(v, 16) == 0 for k, v in call['identity']['caps'].items() if k != 'CapBnd'),
             'capable DAC baseline')
     require(call['t0'] <= call['t1'], 'bad call window')
+    socket_target = stat.S_ISSOCK(witness['pre']['objects'][-1]['mode'])
+    require((call.get('operation') == 'unix-connect') is socket_target, 'socket operation witness mismatch')
     result = call['errno']
     if root_scope:
         root_call = witness['root_call']
@@ -335,7 +349,7 @@ def classify(check, witness, root_scope=False):
     require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
     if result == 0:
         require(witness['pre']['missing'] is None, 'success on missing object')
-        return 'live'
+        return 'masked' if call.get('operation') == 'unix-connect' else 'live'
     if result in DENIED:
         require(check['expect'] == 'deny', 'allow target is masked')
         require(witness['pre']['missing'] is None, 'masked absence is not absence proof')
@@ -349,7 +363,8 @@ def classify(check, witness, root_scope=False):
         require(check['expect']=='deny', 'hidden required proc allow')
         return 'masked'
     if result == errno.ENOENT:
-        require(check['expect'] == 'deny', 'required allow target absent')
+        require(check['expect'] == 'deny' and check.get('optional') is True,
+                'required target absent: HOLD')
         require(witness['pre']['missing'] is not None, 'absence lacks parent proof')
         return 'absent'
     raise ValueError('unsupported baseline errno')
@@ -361,6 +376,10 @@ def binding(plan):
                                 'plan_sha256', 'start_ns', 'end_ns')}
 
 
+def reviewed_contract():
+    return read_json(HERE.parent / 'contract.json')
+
+
 def validate_plan(plan):
     require(plan['contract'] == CONTRACT and plan['version'] == VERSION, 'wrong contract')
     require(re.fullmatch('[a-f0-9]{64}', plan['run_id']) is not None, 'invalid nonce')
@@ -369,7 +388,8 @@ def validate_plan(plan):
         require(re.fullmatch('[a-f0-9]{64}', plan[key]) is not None, 'invalid pin ' + key)
     require(0 < plan['start_ns'] < plan['end_ns'] and
             plan['end_ns'] - plan['start_ns'] <= 960_000_000_000, 'invalid run window')
-    require(set(plan['root_master_checks']) <= set(checks()), 'unknown root check')
+    require(plan['root_master_checks'] == reviewed_contract()['root_master_checks'],
+            'root scope differs from canonical reviewed contract')
     require(len(set(plan['root_master_checks'])) == len(plan['root_master_checks']), 'duplicate root check')
     require(plan['plan_sha256'] == digest({k: v for k, v in plan.items() if k != 'plan_sha256'}),
             'plan digest mismatch')
@@ -390,6 +410,8 @@ def verify_partition(plan, rows):
         # Root scope must be pinned in the reviewed plan, never asserted by a receipt.
         root_scope = key in plan['root_master_checks']
         actual = classify(check, row['A'], root_scope)
+        if row['A']['call'].get('operation') == 'unix-connect':
+            require(check['expect'] == 'deny', 'static socket allow requires dedicated live C catalog')
         require(row['class'] == actual and actual in CLASSES, 'class substitution')
         call = row['A']['call']
         require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'], 'stale DAC call')
@@ -410,6 +432,11 @@ def verify_partition(plan, rows):
                 require(serial not in audit_serials, 'audit record reused')
                 audit_serials.add(serial)
     require(seen == set(expected), 'partition incomplete')
+    nonabsent = {r['id'] for r in rows if r['class'] != 'absent'}
+    require(set(reviewed_contract()['required_nonabsent_checks']) <= nonabsent,
+            'canonical nonabsent coverage missing')
+    require(all(any(r['id'].startswith(p + ':') and r['class'] != 'absent' for r in rows)
+                for p in {v['profile'] for v in expected.values()}), 'all-absent profile')
 
 
 def verify_kernel(proof, check, plan, synthetic):
@@ -495,6 +522,13 @@ def verify_candidate(plan, rows, cleanup, live=None):
         values = dynamic['profiles'][profile]
         require(set(values) == required, 'dynamic check omission/duplication')
         for ident,row in values.items():
+            if row.get('class') == 'absent':
+                require(ident in catalog, 'unknown optional absence')
+                runtime.verify_optional_absence(catalog[ident], row['absence'])
+                require(set(row) == {'kind','spec','class','absence'} and
+                        row['kind']==catalog[ident]['kind'] and row['spec']==catalog[ident]['spec'],
+                        'optional absence row substitution')
+                continue
             base, conf = row['baseline'],row['confined']
             for call in (base,conf):
                 require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'], 'stale C call')
@@ -527,6 +561,14 @@ def verify_candidate(plan, rows, cleanup, live=None):
                         fields['time_ns'] <= conf['t1'] and
                         conf['t0'] < fields['time_ns'] + fields['timestamp_precision_ns'],
                         'C audit attribution mismatch')
+    for row in rows:
+        if row['A']['call'].get('operation') == 'unix-connect':
+            profile = checks()[row['id']]['profile']
+            path = checks()[row['id']]['path']
+            matches = [r for r in dynamic['profiles'][profile].values()
+                       if r.get('kind') == 'socket' and r.get('spec',{}).get('path') == path
+                       and r.get('class') != 'absent']
+            require(len(matches) == 1, 'dedicated static Unix socket witness missing')
     database=live['database']
     require(database['binding']==binding(plan) and database['synthetic'] is False,'synthetic database substitution')
     require(set(database['databases'])=={'production','restore','build_exec'},'DB/original executable omission')

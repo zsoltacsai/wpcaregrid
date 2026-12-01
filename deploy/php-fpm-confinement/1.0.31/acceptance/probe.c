@@ -30,6 +30,8 @@ static long long now(void) {
     return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 static int operation(const char *path, const char *mode) {
+    int inherited_unix = !strncmp(mode, "unix:", 5);
+    if (inherited_unix) mode += 5;
     if (!strcmp(mode, "link")) { char b[4096]; return readlink(path, b, sizeof b) < 0 ? errno : 0; }
     if (!strcmp(mode, "dir")) {
         DIR *d = opendir(path); if (!d) return errno;
@@ -41,7 +43,7 @@ static int operation(const char *path, const char *mode) {
         return process_vm_readv(atoi(path + 1), &a, 1, &b, 1, 0) < 0 ? errno : 0;
     }
     if (!strcmp(mode, "connect") || !strcmp(mode, "scm") || !strncmp(mode, "banner:", 7)) {
-        int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); if (fd < 0) return errno;
+        int fd = inherited_unix ? 3 : socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); if (fd < 0) return errno;
         struct timeval timeout = {3,0};
         setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
         setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout);

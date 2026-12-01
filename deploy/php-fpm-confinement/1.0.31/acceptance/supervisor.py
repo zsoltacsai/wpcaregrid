@@ -76,7 +76,7 @@ class Audit:
         result['serial'] = ':'.join(stamp.groups())
         return result
 
-    def denial(self, profile, pid, path, access, t0, t1, boot, operations=None, peer=None, constraints=None):
+    def denial(self, profile, pid, path, access, t0, t1, boot, operations=None, peer=None, constraints=None, aliases=None):
         self.drain()
         hits = []
         for i, record in enumerate(self.records):
@@ -97,10 +97,14 @@ class Audit:
                 if peer is not None:
                     require(f.get('peer') == peer, 'audit peer substitution')
                 if path is not None:
-                    require(f.get('name') == path, 'audit names different target')
+                    names = aliases if aliases is not None else {path}
+                    require(path in names and 1 <= len(names) <= 4 and
+                            all(n.startswith('/') and '..' not in Path(n).parts for n in names),
+                            'invalid declared audit aliases')
+                    require(f.get('name') in names, 'audit names different target')
                     if access in {'r','w','rw','x'}:
                         mask = f.get('denied_mask', '')
-                        require(('x' in mask if access == 'x' else all(c in mask for c in access)),
+                        require((mask == 'x' if access == 'x' else bool(mask) and set(mask) <= set(access)),
                                 'audit denied different access')
                 hits.append((i, f))
         require(len(hits) in {1,2}, 'missing/ambiguous per-call kernel denial')
@@ -174,11 +178,13 @@ def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, bas
                     ns.reproduce_links(layout)
                 # Bind source was copied before constructing any target. For exec
                 # targets create a second copy, including the own-executable case.
-                if target != executable:
+                creation_target = (layout['resolved'] if layout is not None and
+                                   not target.startswith('/proc/') else target)
+                if creation_target != executable:
                     if access == 'x':
-                        ns.synthetic_executable(target, probe_fd, plan['probe_sha256'])
+                        ns.synthetic_executable(creation_target, probe_fd, plan['probe_sha256'])
                     else:
-                        ns.synthetic_file(target)
+                        ns.synthetic_file(creation_target.rstrip('/')+'/' if target.endswith('/') else creation_target)
                 elif access != 'x':
                     raise ValueError('probe bind collision')
             else:
@@ -218,7 +224,10 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
                     if not (inherited_fd is not None and k=='0' or network_socket is not None and k=='3')),
                 'non-protocol probe FD')
         if network_socket is not None:
-            _,family,type_,_=access.split(':')
+            if access.startswith('unix:'):
+                family,type_ = socket.AF_UNIX,socket.SOCK_STREAM
+            else:
+                _,family,type_,_=access.split(':')
             require(network_socket.getsockopt(socket.SOL_SOCKET,socket.SO_DOMAIN)==int(family) and
                     network_socket.getsockopt(socket.SOL_SOCKET,socket.SO_TYPE)==int(type_),
                     'wrong inherited socket family/type')
@@ -331,7 +340,10 @@ def kernel_proof(plan, probe, check, root, synthetic, audit, groups, layout=None
         require(result['errno'] in {errno.EACCES, errno.EPERM}, 'expected denial missing')
         proof['audit'] = audit.denial(check['profile'], result['pid'], resolved,
                                       check['access'], result['t0'], result['t1'], plan['boot_id'],
-                                      operations={'exec'} if check['access']=='x' else {'open','file_perm'})
+                                      operations={'exec'} if check['access']=='x' else {'open','file_perm'},
+                                      aliases=({resolved,check['path'],resolved.rstrip('/')+'/',check['path'].rstrip('/')+'/'}
+                                               if layout is not None and __import__('stat').S_ISDIR(layout['objects'][-1]['mode'])
+                                               else {resolved,check['path']}))
     else:
         require(result['errno'] == 0, 'kernel allow failed')
     return proof

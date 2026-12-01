@@ -6,11 +6,15 @@ on:
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
+      - 'scripts/check-composite-1-0-31-pins.py'
+      - 'deploy/release-manifests/confinement-composite-1.0.31.json'
   push:
     paths:
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
+      - 'scripts/check-composite-1-0-31-pins.py'
+      - 'deploy/release-manifests/confinement-composite-1.0.31.json'
 permissions:
   contents: read
 jobs:
@@ -20,19 +24,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify source hashes and negative contracts (no host or AppArmor load)
         run: |
-          cd deploy/php-fpm-confinement/1.0.31
-          sha256sum -c SHA256SUMS
-          cd ../../..
+          python3 scripts/check-composite-1-0-31-pins.py
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
   isolated-apparmor-vm:
     # A disposable, preprovisioned VM only. Never runs repository PR code on a
     # production host or a shared self-hosted runner. No credentials or secrets.
-    if: github.event_name == 'workflow_dispatch'
+    needs: source-only
     runs-on: [self-hosted, linux, wpcg-composite-disposable-vm, apparmor]
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Require an actual virtual machine with exact existing enforce policies
         run: systemd-detect-virt --vm --quiet
-      - name: Exercise actual namespaces, supervisor gates and raw kernel audit
+      - name: Collect complete A/B/C with disposable test DBs and exact kernel policy
         run: sudo -n env WPCG_ISOLATED_VM_TEST=1 PYTHONDONTWRITEBYTECODE=1 python3 deploy/php-fpm-confinement/1.0.31/acceptance/vm-integration.py

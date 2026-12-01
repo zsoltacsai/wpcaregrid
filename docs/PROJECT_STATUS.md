@@ -1,5 +1,22 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite hardening — source only, HOLD)
+
+Unpublished source base `04095e4f39081e9f9290bb758702ce0502ea8ab8` now includes the
+normal merge of receipt fix `74ad1d63`. The 1.0.31 successor fixes canonical root
+scope/nonabsent coverage, required-deny absence, synthetic leaf symlinks, explicit
+audited default denials, dedicated Unix socket probes, optional-deny absence
+proofs and freeze/thaw failure handling. DB expectations require an independently
+source-pinned root-owned policy and provenance; the anchor is deliberately absent
+pending review. The source pin chain is regenerated and checked in CI. The local
+71-test suite passes; AppArmor parsing/kernel checks and the expanded required
+VM job's complete A/B/C transaction have **not run**. Disposable test-DB fixture
+provisioning and a reviewed DB anchor remain prerequisites; the VM job fails
+rather than skips them. Deployment consumption remains false, live acceptance
+NOT_RUN, and Owner acceptance null. This does not release Gate 2 or activation.
+See deploy/php-fpm-confinement/1.0.31/README.md for exact limits.
+
+
 ## Update — 2026-12-01 (Gate 2 1.0.30 preparation — source only)
 
 1.0.30 is a side-by-side package and runner, **not yet helper-integrated**.
