@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,9 @@ class MySQLRecoveryRestore(unittest.TestCase):
         host=os.environ.get('WPCG_PHASE2B_MYSQL_HOST','127.0.0.1')
         port=os.environ.get('WPCG_PHASE2B_MYSQL_PORT','3308')
         self.assertEqual(host,'127.0.0.1')
-        prefix='wpcg_r20_'+os.urandom(5).hex();source=prefix+'_source';user=prefix+'_definer'
+        # GRANT database patterns include escaped underscores within MySQL's
+        # 64-character limit; reserve space for role and transaction identity.
+        prefix='wr20_'+os.urandom(5).hex();source=prefix+'_source';user=prefix+'_definer'
         app=prefix+'_app';txid=os.urandom(16).hex()
         env={**os.environ,'MYSQL_PWD':password}
         base=['--protocol=TCP','--host='+host,'--port='+port,'--user=root']
@@ -41,7 +44,10 @@ class MySQLRecoveryRestore(unittest.TestCase):
             args=['/usr/bin/mysql',*base,'--batch','--skip-column-names','--raw']
             if database:args+=['--database='+database]
             result=subprocess.run(args,input=statement.encode(),env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
-            if result.returncode:raise AssertionError('disposable MySQL SQL operation failed')
+            if result.returncode:
+                code = re.search(rb'ERROR ([0-9]+) \(([A-Z0-9]+)\)', result.stderr)
+                detail = code.group(1).decode()+"/"+code.group(2).decode() if code else "unclassified"
+                raise AssertionError('disposable MySQL SQL operation failed: '+detail)
             return result.stdout
         self.assertEqual(sql('SELECT @@GLOBAL.log_bin,@@GLOBAL.log_bin_trust_function_creators;').strip(),b'1\t0')
         self.assertTrue(sql('SELECT VERSION();').startswith(b'8.4.'))
@@ -54,6 +60,8 @@ class MySQLRecoveryRestore(unittest.TestCase):
                 'rehearsal_admin':admin,'target':{'username':app,'password':'unused'},
                 'isolated':{'username':prefix+'_isolated','password':'unused'}})
             names=[prefix+'_'+role+'_'+txid for role in ('restore','rehearsal')]
+            for name in names:
+                self.assertLessEqual(len(name.replace('_', '\\_')), 64)
             def query(policy,credential,statement,**kwargs):
                 self.assertEqual(credential,admin);return sql(statement)
             def defaults(credential,socket):
