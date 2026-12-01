@@ -26,10 +26,12 @@ BASE = ('#include <tunables/global>\nprofile %s flags=(attach_disconnected) {\n'
 ABSTRACT_DENY = '  audit deny unix (connect, send, receive) peer=(addr=@**),\n'
 CREATE_DENY = '  audit deny unix (create) type=stream,\n'
 VARIANTS = {
-    'wpcg-diag-d1': BASE + ABSTRACT_DENY + '}\n',
-    'wpcg-diag-d2': BASE + '  network unix stream,\n' + ABSTRACT_DENY + '}\n',
-    'wpcg-diag-d3': BASE + ABSTRACT_DENY + CREATE_DENY + '}\n',
-    'wpcg-diag-d4': BASE + '  network unix stream,\n' + ABSTRACT_DENY + CREATE_DENY + '}\n',
+    'wpcg-diag-d1': BASE % 'wpcg-diag-d1' + ABSTRACT_DENY + '}\n',
+    'wpcg-diag-d2': BASE % 'wpcg-diag-d2' + '  network unix stream,\n' + ABSTRACT_DENY + '}\n',
+    'wpcg-diag-d3': BASE % 'wpcg-diag-d3' + ABSTRACT_DENY + CREATE_DENY + '}\n',
+    'wpcg-diag-d4': BASE % 'wpcg-diag-d4' + '  network unix stream,\n' + ABSTRACT_DENY + CREATE_DENY + '}\n',
+    'wpcg-diag-d5': BASE % 'wpcg-diag-d5' + '}\n',
+    'wpcg-diag-d6': BASE % 'wpcg-diag-d6' + '  network unix stream,\n}\n',
 }
 CLIENT = ("import socket,sys,errno\n"
           "s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)\n"
@@ -42,9 +44,9 @@ def run(argv, **kw):
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
-def audit_for(pid_marker, since):
+def audit_for(profile, since):
     rc, out, _ = run(['ausearch', '-m', 'AVC', '-ts', since, '--input-logs'])
-    return [l for l in out.splitlines() if pid_marker in l and 'apparmor=' in l]
+    return [l for l in out.splitlines() if 'apparmor=' in l and ('profile="%s"' % profile) in l]
 
 
 print('== parser', run(['apparmor_parser', '--version'])[1].replace('\n', ' | '))
@@ -78,10 +80,10 @@ for label, text in sorted(VARIANTS.items()):
     since = time.strftime('%H:%M:%S', time.localtime(time.time() - 1))
     rc, out, err = run(['aa-exec', '-p', label, '--', '/usr/bin/python3', '-c', CLIENT, name], user=33, group=33) \
         if False else run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label, '--',
-                           '/usr/bin/python3', '-c', CLIENT, name])
+                           '/usr/bin/python3', '-I', '-S', '-c', CLIENT, name])
     print('   client rc', rc, '|', out, '|', err[:200])
     time.sleep(1)
-    records = audit_for('apparmor="DENIED"', since)
+    records = audit_for(label, since)
     for line in records[-6:]:
         print('   AVC', re.sub(r'\s+', ' ', line)[:400])
     print('   avc_records', len(records))
