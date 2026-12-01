@@ -1,0 +1,337 @@
+"""Root external supervisor. Receipts are derived from kernel/proc observations."""
+import ctypes
+import errno
+import importlib.util
+import json
+import os
+from pathlib import Path
+import resource
+import select
+import signal
+import socket
+import struct
+import subprocess
+import time
+from composite import HERE, binding, canonical, digest, exclusive_json, identity, require, sha
+
+
+def namespace_module():
+    spec = importlib.util.spec_from_file_location('namespace_producer', HERE / 'namespace-producer.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Audit:
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW | socket.SOCK_CLOEXEC, 9)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
+        self.sock.bind((0, 1))  # AUDIT_NLGRP_READLOG, kernel multicast, never audit daemon
+        self.sock.setblocking(False)
+        self.records, self.used = [], set()
+        self.before = self.status()
+        require(self.before.get('enabled') in {'1', '2'} and int(self.before.get('pid', '0')) > 0,
+                'audit daemon inactive')
+        self.drain()  # Capture begins before any probe; preexisting events cannot match fresh PIDs/times.
+
+    @staticmethod
+    def status():
+        p = subprocess.run(['auditctl', '-s'], capture_output=True, check=True, timeout=10)
+        require(not p.stderr, 'audit status diagnostics')
+        fields = dict(line.split(None, 1) for line in p.stdout.decode().splitlines())
+        require({'lost', 'backlog', 'enabled', 'pid'} <= fields.keys(), 'incomplete audit status')
+        return fields
+
+    def drain(self):
+        while True:
+            try:
+                data, _, flags, address = self.sock.recvmsg(1024 * 1024)
+            except BlockingIOError:
+                return
+            require(address[0] == 0 and not flags & socket.MSG_TRUNC, 'untrusted/truncated audit packet')
+            at = 0
+            while at < len(data):
+                require(len(data) - at >= 16, 'truncated netlink header')
+                size, kind, _, _, sender = struct.unpack_from('IHHII', data, at)
+                require(size >= 16 and at + size <= len(data) and sender == 0, 'bad kernel audit frame')
+                require(kind not in {2, 4}, 'audit netlink error/overrun')
+                self.records.append({'type': kind, 'raw': data[at + 16:at + size].rstrip(b'\0').decode('ascii'),
+                                     'received_ns': time.time_ns()})
+                at += (size + 3) & ~3
+                require(len(self.records) <= 200000, 'audit capture bound exceeded')
+
+    @staticmethod
+    def fields(raw):
+        import re
+        result = {}
+        for m in re.finditer(r'(\w+)=("[^"]*"|[^\s]+)', raw):
+            key, value = m[1], m[2]
+            require(key not in result, 'duplicate audit field')
+            result[key] = value.strip('"')
+        stamp = re.search(r'audit\((\d+)\.(\d+):(\d+)\)', raw)
+        require(stamp is not None, 'audit timestamp absent')
+        require(3 <= len(stamp[2]) <= 9, 'unsupported audit timestamp precision')
+        result['timestamp_precision_ns'] = 10 ** (9-len(stamp[2]))
+        result['time_ns'] = int(stamp[1]) * 10**9 + int(stamp[2].ljust(9, '0'))
+        result['serial'] = ':'.join(stamp.groups())
+        return result
+
+    def denial(self, profile, pid, path, access, t0, t1, boot, operations=None, peer=None, constraints=None):
+        self.drain()
+        hits = []
+        for i, record in enumerate(self.records):
+            if 'apparmor="DENIED"' not in record['raw']:
+                continue
+            f = self.fields(record['raw'])
+            # Audit timestamps have millisecond precision on some kernels. Include
+            # the containing millisecond, with PID/start attested before release.
+            if (f.get('profile') == profile and f.get('pid') == str(pid) and
+                    f['time_ns'] <= t1 and t0 < f['time_ns'] + f['timestamp_precision_ns']):
+                if constraints is not None:
+                    require(f.get('operation') in constraints, 'unrecognized audit operation')
+                    for key,value in constraints[f['operation']].items():
+                        require(f.get(key) in value if isinstance(value,(set,list,tuple)) else f.get(key)==value,
+                                'audit field substitution: '+key)
+                if operations is not None:
+                    require(f.get('operation') in operations, 'audit operation substitution')
+                if peer is not None:
+                    require(f.get('peer') == peer, 'audit peer substitution')
+                if path is not None:
+                    require(f.get('name') == path, 'audit names different target')
+                    if access in {'r','w','rw','x'}:
+                        mask = f.get('denied_mask', '')
+                        require(('x' in mask if access == 'x' else all(c in mask for c in access)),
+                                'audit denied different access')
+                hits.append((i, f))
+        require(len(hits) in {1,2}, 'missing/ambiguous per-call kernel denial')
+        if len(hits)==2:
+            fields=[f for _,f in hits]
+            require(all(f.get('operation')=='ptrace' and f.get('requested_mask')==f.get('denied_mask')
+                        for f in fields) and
+                    {f.get('requested_mask') for f in fields} in ({'read','readby'},{'trace','tracedby'}) and
+                    fields[0].get('peer')==fields[1].get('peer'), 'ambiguous denial pair')
+        for index,_ in hits:
+            require(index not in self.used, 'audit event replay')
+            self.used.add(index)
+        i, f = hits[0]
+        return {'profile': profile, 'pid': pid, 'boot_id': boot, 'path': path, 'access': access,
+                'time_ns': f['time_ns'], 'timestamp_precision_ns': f['timestamp_precision_ns'], 'serial': f['serial'], 'raw_index': i, 'companion_indices':[index for index,_ in hits[1:]]}
+
+    def finish(self):
+        self.drain()
+        after = self.status()
+        self.drain()
+        require(after['lost'] == self.before['lost'] and after['backlog'] == '0' and
+                all(after.get(k)==self.before.get(k) for k in ('enabled','pid')), 'audit loss/backlog/daemon change')
+        for i, r in enumerate(self.records):
+            if 'apparmor="DENIED"' in r['raw'] and 'wpcaregrid-' in r['raw']:
+                require(i in self.used, 'unexplained AppArmor denial')
+        return {'before': self.before, 'after': after, 'records': self.records,
+                'used': sorted(self.used), 'sha256': digest(self.records)}
+
+    def close(self):
+        self.sock.close()
+
+
+def line(fd, audit, timeout=15):
+    data = b''
+    deadline = time.monotonic() + timeout
+    while True:
+        require(time.monotonic() < deadline, 'probe timeout')
+        ready, _, _ = select.select([fd, audit.sock], [], [], min(.1, max(0, deadline - time.monotonic())))
+        if audit.sock in ready:
+            audit.drain()
+        if fd in ready:
+            byte = os.read(fd, 1)
+            require(byte, 'probe exited before protocol completion')
+            data += byte
+            require(len(data) <= 65536, 'oversize probe output')
+            if byte == b'\n':
+                return data.decode('ascii')
+
+
+def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, baseline=False, inherited_fd=None, layout=None, network_socket=None):
+    ns = namespace_module()
+    r_in, w_in = os.pipe2(os.O_CLOEXEC)
+    r_out, w_out = os.pipe2(os.O_CLOEXEC)
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.setsid()
+            os.dup2(r_in, 0); os.dup2(w_out, 1); os.dup2(w_out, 2)
+            for fd in (r_in, w_in, r_out, w_out):
+                if fd > 2:
+                    os.close(fd)
+            if inherited_fd is not None:
+                os.dup2(0, 3, inheritable=True)
+                os.dup2(inherited_fd, 0)
+            if network_socket is not None:
+                os.dup2(network_socket.fileno(),3,inheritable=True)
+            if synthetic:
+                transition, probe_fd, _, _ = ns.setup_namespace(plan, probe)
+                executable = ns.bind_probe(plan, probe_fd, profile)
+                if layout is not None:
+                    ns.reproduce_links(layout)
+                # Bind source was copied before constructing any target. For exec
+                # targets create a second copy, including the own-executable case.
+                if target != executable:
+                    if access == 'x':
+                        ns.synthetic_executable(target, probe_fd, plan['probe_sha256'])
+                    else:
+                        ns.synthetic_file(target)
+                elif access != 'x':
+                    raise ValueError('probe bind collision')
+            else:
+                require(access != 'x', 'live execution of arbitrary host target forbidden')
+                transition = os.open('/proc/self/attr/exec', os.O_WRONLY | os.O_CLOEXEC)
+                require(ns.libc.unshare(0x00020000) == 0, 'live bind namespace failed')
+                ns.mount(None, '/', None, (1 << 14) | (1 << 18))
+                executable = ns.EXECUTABLES[profile]
+                require(not os.path.islink(executable), 'symlink executable bind target')
+                ns.mount(str(probe), executable, None, 4096)
+            ns.drop_and_exec(transition, None if baseline else profile, executable,
+                             target, access, uid, gid, groups)
+        except BaseException as exc:
+            os.write(2, ('SETUP_FAILED: ' + str(exc) + '\n').encode())
+            os._exit(78)
+    os.close(r_in); os.close(w_out)
+    return pid, w_in, r_out
+
+
+def call(plan, probe, profile, target, access, credentials, synthetic, audit, baseline=False, inherited_fd=None, layout=None, network_socket=None):
+    ns = namespace_module()
+    host_ns = os.readlink('/proc/self/ns/mnt')
+    pid, go, out = spawn(plan, probe, profile, target, access, *credentials, synthetic, baseline, inherited_fd, layout, network_socket)
+    reaped = False
+    try:
+        ready = json.loads(line(out, audit))
+        require(ready.get('ready') is True and ready['pid'] == pid, 'probe readiness failed')
+        observed = identity(pid)
+        expected_ns = observed['mnt_ns']
+        require(expected_ns != host_ns, 'probe namespace not isolated')
+        observed = ns.attest_probe(pid, None if baseline else profile, expected_ns,
+                                   plan['probe_sha256'], *credentials,
+                                   expected_fds=[0, 1, 2, 3] if inherited_fd is not None or network_socket is not None else None)
+        fd_targets = {str(i): os.readlink(f'/proc/{pid}/fd/{i}')
+                      for i in range(4 if inherited_fd is not None or network_socket is not None else 3)}
+        require(all(v.startswith('pipe:[') for k, v in fd_targets.items()
+                    if not (inherited_fd is not None and k=='0' or network_socket is not None and k=='3')),
+                'non-protocol probe FD')
+        if network_socket is not None:
+            _,family,type_,_=access.split(':')
+            require(network_socket.getsockopt(socket.SOL_SOCKET,socket.SO_DOMAIN)==int(family) and
+                    network_socket.getsockopt(socket.SOL_SOCKET,socket.SO_TYPE)==int(type_),
+                    'wrong inherited socket family/type')
+            actual,expected=os.stat(f'/proc/{pid}/fd/3'),os.fstat(network_socket.fileno())
+            require((actual.st_dev,actual.st_ino)==(expected.st_dev,expected.st_ino),
+                    'wrong inherited network socket')
+            require(network_socket.getsockname() in {('',0),('0.0.0.0',0),('::',0,0,0),'',b''},
+                    'network action socket already bound')
+        if inherited_fd is not None:
+            actual, expected = os.stat(f'/proc/{pid}/fd/0'), os.fstat(inherited_fd)
+            require((actual.st_dev, actual.st_ino) == (expected.st_dev, expected.st_ino),
+                    'wrong inherited canary descriptor')
+        require(os.readlink(f'/proc/{pid}/ns/net') == os.readlink('/proc/self/ns/net'),
+                'probe network namespace differs')
+        mountinfo = Path(f'/proc/{pid}/mountinfo').read_text()
+        if not synthetic:
+            from hostproof import mounts
+            host_mounts = mounts(Path('/proc/self/mountinfo').read_text())
+            child_mounts = mounts(mountinfo)
+            executable = ns.EXECUTABLES[profile]
+            def layout(rows):
+                return sorted((r['dev'],r['root'],r['point'],r['fs']) for r in rows
+                              if r['point'] != executable)
+            require(layout(host_mounts) == layout(child_mounts), 'live namespace mount substitution')
+        target_identity = None
+        if not synthetic and access in {'r', 'w', 'rw', 'x', 'link', 'dir'} and not target.startswith('/proc/self/'):
+            host = os.stat(target)
+            child = os.stat(f'/proc/{pid}/root' + target)
+            target_identity = {'dev':host.st_dev,'ino':host.st_ino,'ctime_ns':host.st_ctime_ns}
+            require((host.st_dev, host.st_ino, host.st_ctime_ns) ==
+                    (child.st_dev, child.st_ino, child.st_ctime_ns), 'live target changed by namespace')
+            require(os.readlink(f'/proc/{pid}/ns/net') == os.readlink('/proc/self/ns/net'),
+                    'live probe network namespace differs')
+        if synthetic:
+            rows = __import__('hostproof').mounts(mountinfo)
+            require(not any(r['optional'] for r in rows), 'namespace not recursively private')
+            for root in plan['masked_roots']:
+                require(any(r['point'] == root and r['fs'] == 'tmpfs' and
+                            r['source'] == 'wpcg-composite-' + plan['run_id'] for r in rows),
+                        'missing synthetic root')
+        t0 = time.time_ns()
+        os.write(go, b'G')
+        raw = line(out, audit)
+        calibration_child = None
+        if raw.startswith('CHILD '):
+            calibration_child = int(raw.split()[1])
+            child = identity(calibration_child)
+            require(int(Path(f'/proc/{calibration_child}/stat').read_text().rsplit(')',1)[1].split()[1]) == pid,
+                    'calibration process is not probe descendant')
+            require(child['label'] == observed['label'] and child['uids'] == observed['uids'] and
+                    child['gids'] == observed['gids'] and child['groups'] == observed['groups'] and
+                    child['mnt_ns'] == observed['mnt_ns'] and child['caps'] == observed['caps'],
+                    'calibration child identity mismatch')
+            require(sha(f'/proc/{calibration_child}/exe') == plan['probe_sha256'], 'calibration child exe')
+            require(sorted(int(x.name) for x in Path(f'/proc/{calibration_child}/fd').iterdir()) == [0,1,2],
+                    'calibration child descriptors')
+            os.write(go, b'G')
+            raw = line(out, audit)
+        result = {'pid': pid, 'errno': 0} if raw == 'EXECUTED\n' and access == 'x' else json.loads(raw)
+        require(result['pid'] == pid, 'result PID substitution')
+        deadline = time.monotonic() + 10
+        while True:
+            audit.drain()
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                reaped = True
+                require(status == 0, 'probe failed')
+                break
+            require(time.monotonic() < deadline, 'probe failed to exit')
+            select.select([audit.sock], [], [], .01)
+        t1 = time.time_ns()
+        require(plan['start_ns'] <= t0 <= t1 <= plan['end_ns'], 'run deadline')
+        if target_identity is not None:
+            after = os.stat(target)
+            require(target_identity == {'dev':after.st_dev,'ino':after.st_ino,'ctime_ns':after.st_ctime_ns},
+                    'live target changed during syscall')
+        if calibration_child is not None:
+            require(not Path(f'/proc/{calibration_child}').exists(), 'calibration child cleanup failed')
+            result['child'] = calibration_child
+        result.update(t0=t0, t1=t1, identity=observed, namespace=expected_ns,
+                      host_namespace=host_ns, fd_targets=fd_targets, mountinfo=mountinfo,
+                      target_identity=target_identity)
+        return result
+    finally:
+        os.close(go); os.close(out)
+        if not reaped:
+            os.killpg(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+        require(not Path(f'/proc/{pid}').exists(), 'probe/namespace cleanup failed')
+
+
+def kernel_proof(plan, probe, check, root, synthetic, audit, groups, layout=None):
+    credentials = (0, 0, []) if root else (33, 33, groups)
+    base = call(plan, probe, check['profile'], check['path'], check['access'],
+                credentials, synthetic, audit, baseline=True, layout=layout)
+    require(base['errno'] == 0, 'unconfined kernel baseline failed')
+    result = call(plan, probe, check['profile'], check['path'], check['access'],
+                  credentials, synthetic, audit, layout=layout)
+    resolved = (layout['resolved'] if layout is not None and not check['path'].startswith('/proc/') else check['path'])
+    proof = {'binding': binding(plan), 'synthetic': synthetic, 'root_master': root,
+             'profile': check['profile'], 'label': result['identity']['label'],
+             'profile_sha256': plan['profile_sha256'], 'loaded_profile_sha256': plan['loaded_profile_sha256'],
+             'uid': credentials[0], 'caps': result['identity']['caps']['CapEff'], 'fds': [0, 1, 2],
+             'path': check['path'], 'resolved_path': resolved, 'access': check['access'], 'baseline_errno': base['errno'],
+             'errno': result['errno'], 't0': result['t0'], 't1': result['t1'], 'pid': result['pid'],
+             'namespace': result['namespace'], 'host_namespace': result['host_namespace'],
+             'private_rprivate': synthetic, 'masked_roots': plan['masked_roots'],
+             'namespace_plan_sha256': plan['plan_sha256'], 'live_target_observed': not synthetic, 'raw_baseline': base, 'raw_confined': result}
+    if check['expect'] == 'deny':
+        require(result['errno'] in {errno.EACCES, errno.EPERM}, 'expected denial missing')
+        proof['audit'] = audit.denial(check['profile'], result['pid'], resolved,
+                                      check['access'], result['t0'], result['t1'], plan['boot_id'],
+                                      operations={'exec'} if check['access']=='x' else {'open','file_perm'})
+    else:
+        require(result['errno'] == 0, 'kernel allow failed')
+    return proof

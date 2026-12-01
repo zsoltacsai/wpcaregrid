@@ -150,19 +150,32 @@ def secure_metadata(meta, worker):
                 'extended/default ACL needs explicit analysis')
         mode = obj['mode']
         if stat.S_ISDIR(mode):
-            require(obj['uid'] != worker['uids'][1], 'worker owns ancestor')
+            if obj['uid'] == worker['uids'][1]:
+                from hostproof import frozen_worker
+                frozen_worker(meta.get('frozen_services'), worker)
             mask = 0o020 if obj['gid'] in worker['groups'] + worker['gids'] else 0
-            require(not (mode & (mask | 0o002)), 'worker-writable ancestor')
+            if mode & (mask | 0o002):
+                from hostproof import frozen_worker
+                frozen_worker(meta.get('frozen_services'), worker)
         elif stat.S_ISREG(mode):
             require(obj['nlink'] == 1, 'hardlink alias')
     for link in meta['links']:
         require(link['uid'] == 0, 'untrusted symlink owner')
     require(meta.get('alias_scan_complete') is True, 'mount/hardlink alias scan is not complete')
+    if 'alias_proof' in meta:
+        from hostproof import alias_proof
+        require(alias_proof(meta, meta['alias_proof']['mountinfo'], meta['alias_proof'].get('empty_masks', {})) == meta['alias_proof'],
+                'alias evidence mismatch')
 
 
 def open_close(path, access):
     # Never O_CREAT, O_TRUNC, read(), mmap(), or execute a host target.
-    require(access in {'r', 'w', 'rw'}, 'execute requires dedicated probe')
+    if access == 'x':
+        # faccessat checks host DAC only; execution is isolated in the B witness.
+        libc = __import__('ctypes').CDLL(None, use_errno=True)
+        rc = libc.faccessat(-100, os.fsencode(path), os.X_OK, 0x200)
+        return 0 if rc == 0 else __import__('ctypes').get_errno()
+    require(access in {'r', 'w', 'rw'}, 'unsupported access')
     flags = {'r': os.O_RDONLY, 'w': os.O_WRONLY, 'rw': os.O_RDWR}[access]
     try:
         fd = os.open(path, flags | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -173,48 +186,125 @@ def open_close(path, access):
 
 
 def worker_open(path, access, worker):
+    import ctypes
+    import resource
+    import select
+    import signal
     readfd, writefd = os.pipe2(os.O_CLOEXEC)
+    gate_read, gate_write = os.pipe2(os.O_CLOEXEC)
     pid = os.fork()
     if pid == 0:
-        os.close(readfd)
         try:
+            if worker.get('pid') is not None:
+                namespace_fd = os.open(f"/proc/{worker['pid']}/ns/mnt", os.O_RDONLY | os.O_CLOEXEC)
+                require(ctypes.CDLL(None,use_errno=True).setns(namespace_fd,0x00020000)==0,
+                        'DAC worker namespace entry failed')
+                os.close(namespace_fd)
+            # Copy pipe ends before closing inherited descriptors, including audit,
+            # DB credentials and supervisor sockets. The exact set is attested.
+            result_fd = os.dup(writefd)
+            control_fd = os.dup(gate_read)
+            os.dup2(result_fd, 3); os.dup2(control_fd, 4)
+            os.closerange(5, resource.getrlimit(resource.RLIMIT_NOFILE)[0])
+            libc = ctypes.CDLL(None, use_errno=True)
+            for cap in range(64):
+                require(libc.prctl(24, cap, 0, 0, 0) == 0 or ctypes.get_errno() == 22,
+                        'DAC bounding capability drop failed')
             os.setgroups(worker['groups'])
             os.setresgid(*([worker['gids'][1]] * 3))
             os.setresuid(*([worker['uids'][1]] * 3))
-            observed = identity(os.getpid())
-            require(observed['label'] == 'unconfined', 'DAC witness is confined')
-            require(all(int(v, 16) == 0 for k, v in observed['caps'].items()
-                        if k != 'CapBnd'), 'DAC witness retains capabilities')
-            t0 = time.time_ns()
+            header = (ctypes.c_uint32 * 2)(0x20080522, 0)
+            data = (ctypes.c_uint32 * 6)(0, 0, 0, 0, 0, 0)
+            require(libc.capset(header, data) == 0, 'DAC capability drop failed')
+            os.write(3, b'R')
+            require(os.read(4, 1) == b'G', 'DAC release failed')
             result = open_close(path, access)
-            doc = {'identity': observed, 't0': t0, 't1': time.time_ns(), 'errno': result}
-            os.write(writefd, canonical(doc))
+            os.write(3, canonical({'errno': result}))
             os._exit(0)
         except BaseException:
             os._exit(1)
-    os.close(writefd)
-    data = b''
-    while True:
-        chunk = os.read(readfd, 65536)
-        if not chunk:
-            break
-        data += chunk
-        require(len(data) < 1024 * 1024, 'oversize witness')
-    os.close(readfd)
-    _, status = os.waitpid(pid, 0)
-    require(status == 0, 'DAC child failed')
-    return json.loads(data)
+    os.close(writefd); os.close(gate_read)
+    reaped = False
+    try:
+        require(select.select([readfd], [], [], 10)[0], 'DAC readiness timeout')
+        require(os.read(readfd, 1) == b'R', 'DAC child setup failed')
+        observed = identity(pid)
+        require(observed['label'] == 'unconfined' and observed['mnt_ns'] == worker['mnt_ns'],
+                'DAC label/namespace mismatch')
+        require(observed['uids'] == [worker['uids'][1]] * 4 and
+                observed['gids'] == [worker['gids'][1]] * 4 and
+                observed['groups'] == worker['groups'], 'DAC actual identity mismatch')
+        require(all(int(v, 16) == 0 for v in observed['caps'].values()), 'DAC witness retains capabilities')
+        require(sorted(int(p.name) for p in Path(f'/proc/{pid}/fd').iterdir()) == [0,1,2,3,4],
+                'DAC inherited descriptors')
+        require(sha(f'/proc/{pid}/exe') == sha('/proc/self/exe'), 'DAC executable differs')
+        t0 = time.time_ns()
+        os.write(gate_write, b'G')
+        require(select.select([readfd], [], [], 10)[0], 'DAC result timeout')
+        data = os.read(readfd, 65536)
+        _, status = os.waitpid(pid, 0); reaped = True
+        require(status == 0, 'DAC child failed')
+        return {'identity': observed, 't0': t0, 't1': time.time_ns(), **json.loads(data)}
+    finally:
+        os.close(readfd); os.close(gate_write)
+        if not reaped:
+            os.kill(pid, signal.SIGKILL); os.waitpid(pid, 0)
 
 
-def collect_dac(check, worker_pid):
+def namespace_metadata(path, worker_pid):
+    import ctypes
+    import select
+    import signal
+    from hostproof import complete_metadata
+    r,w=os.pipe2(os.O_CLOEXEC)
+    pid=os.fork()
+    if pid==0:
+        try:
+            os.close(r)
+            fd=os.open(f'/proc/{worker_pid}/ns/mnt',os.O_RDONLY|os.O_CLOEXEC)
+            require(ctypes.CDLL(None,use_errno=True).setns(fd,0x00020000)==0,'metadata namespace entry failed')
+            os.close(fd)
+            doc=complete_metadata(metadata(path))
+            data=canonical(doc)
+            while data:
+                count=os.write(w,data);data=data[count:]
+            os._exit(0)
+        except BaseException:
+            os._exit(1)
+    os.close(w)
+    data=b'';reaped=False
+    try:
+        deadline=time.monotonic()+60
+        while True:
+            require(time.monotonic()<deadline and select.select([r],[],[],1)[0], 'metadata collection timeout')
+            part=os.read(r,65536)
+            if not part:break
+            data+=part;require(len(data)<16*1024*1024,'metadata output bound')
+        _,status=os.waitpid(pid,0);reaped=True
+        require(status==0,'metadata collection failed')
+        doc=json.loads(data)
+        require(doc['mnt_ns']==identity(worker_pid)['mnt_ns'],'metadata namespace mismatch')
+        return doc
+    finally:
+        os.close(r)
+        if not reaped:
+            os.kill(pid,signal.SIGKILL);os.waitpid(pid,0)
+
+
+def collect_dac(check, worker_pid, frozen=None):
     require(os.geteuid() == 0, 'root required to observe and drop to actual worker')
     worker = identity(worker_pid)
     require(worker['uids'] == [33] * 4 and worker['gids'] == [33] * 4,
             'unexpected worker identity')
-    pre = metadata(check['path'])
+    from hostproof import complete_metadata
+    pre = namespace_metadata(check['path'], worker_pid)
+    if frozen is not None:
+        pre['frozen_services'] = frozen.snapshot()
     secure_metadata(pre, worker)
     call = worker_open(check['path'], check['access'], worker)
-    post = metadata(check['path'])
+    post = namespace_metadata(check['path'], worker_pid)
+    if frozen is not None:
+        post['frozen_services'] = frozen.snapshot()
     require(pre == post and worker == identity(worker_pid), 'metadata/worker changed')
     return {'worker': worker, 'pre': pre, 'post': post, 'call': call}
 
@@ -249,6 +339,14 @@ def classify(check, witness, root_scope=False):
     if result in DENIED:
         require(check['expect'] == 'deny', 'allow target is masked')
         require(witness['pre']['missing'] is None, 'masked absence is not absence proof')
+        return 'masked'
+    if result == errno.ENOENT and witness['pre']['missing'] is None and check['path'].startswith('/proc/'):
+        from hostproof import mounts
+        topology = mounts(witness['pre'].get('alias_proof', {}).get('mountinfo', ''))
+        require(any(r['point']=='/proc' and r['fs']=='proc' and
+                    ('hidepid=invisible' in r['super'] or 'hidepid=2' in r['super'])
+                    for r in topology), 'unproven proc invisibility')
+        require(check['expect']=='deny', 'hidden required proc allow')
         return 'masked'
     if result == errno.ENOENT:
         require(check['expect'] == 'deny', 'required allow target absent')
@@ -303,7 +401,10 @@ def verify_partition(plan, rows):
             require(row.get('B') is None, 'synthetic absence substituted for host absence')
         else:
             require(row['B']['root_master'] is root_scope, 'root class substitution')
-            verify_kernel(row['B'], check, plan, synthetic=(actual == 'masked'))
+            if 'resolved_path' in row['B']:
+                expected_path = check['path'] if check['path'].startswith('/proc/') else row['A']['pre']['resolved']
+                require(row['B']['resolved_path'] == expected_path, 'A/B resolved pathname mismatch')
+            verify_kernel(row['B'], check, plan, synthetic=(actual == 'masked' or check['access'] == 'x'))
             if check['expect'] == 'deny':
                 serial = row['B']['audit']['serial']
                 require(serial not in audit_serials, 'audit record reused')
@@ -330,30 +431,108 @@ def verify_kernel(proof, check, plan, synthetic):
         require(proof['masked_roots'] == plan['masked_roots'] and
                 proof['namespace_plan_sha256'] == plan['plan_sha256'], 'incomplete synthetic mask')
     else:
-        require(proof['namespace'] == proof['host_namespace'], 'live proof in synthetic namespace')
+        require(proof['namespace'] == proof['host_namespace'] or
+                proof.get('live_target_observed') is True, 'live proof in synthetic namespace')
     if check['expect'] == 'allow':
         require(proof['errno'] == 0, 'allow failed')
     else:
         require(proof['errno'] in DENIED, 'denial missing')
         audit = proof['audit']
         require(audit['profile'] == check['profile'] and audit['pid'] == proof['pid'] and
-                audit['boot_id'] == plan['boot_id'] and audit['path'] == check['path'] and
+                audit['boot_id'] == plan['boot_id'] and audit['path'] == proof.get('resolved_path', check['path']) and
                 audit['access'] == check['access'] and
-                proof['t0'] <= audit['time_ns'] <= proof['t1'], 'unattributed kernel denial')
+                audit.get('timestamp_precision_ns', 1) in {1,10,100,1000,10000,100000,1000000} and
+                audit['time_ns'] <= proof['t1'] and
+                proof['t0'] < audit['time_ns'] + audit.get('timestamp_precision_ns', 1),
+                'unattributed kernel denial')
 
 
 def verify_cleanup(cleanup, plan):
     require(cleanup['binding'] == binding(plan), 'cleanup replay')
     require(cleanup['host_mountinfo_before'] == cleanup['host_mountinfo_after'], 'host mount change')
+    if 'fds_before' in cleanup:
+        require(cleanup['fds_before'] == cleanup['fds_after'], 'supervisor descriptor cleanup failed')
     for key in ('units_remaining', 'mounts_remaining', 'sockets_remaining', 'staging_remaining'):
         require(cleanup[key] == [], 'cleanup failed: ' + key)
     require(cleanup['audit_loss'] == 0 and cleanup['audit_capture_complete'] is True,
             'audit capture loss or incomplete')
 
 
-def verify_candidate(plan, rows, cleanup):
+def verify_candidate(plan, rows, cleanup, live=None):
     verify_partition(plan, rows)
     verify_cleanup(cleanup, plan)
-    # C must come from the pinned live runner bridge. Until the producer and its
-    # exact raw-evidence verifier are implemented, no JSON assertion can replace it.
-    raise ValueError('HOLD: live C bridge is not implemented; no composite PASS authority')
+    require(live is not None, 'live C bridge evidence missing')
+    # Recompute the dynamic catalog and inventory pair. A caller's C=true or
+    # imported predecessor verdict has no meaning in this contract.
+    from execution import load_runtime
+    runtime = load_runtime()
+    require(live['binding'] == binding(plan), 'live C binding replay')
+    runtime.bridge().verify_inventory_pair(live['before'], live['after'], plan)
+    originals=live['original_services_before']
+    require(originals==live['original_services_after'] and originals['binding']==binding(plan) and
+            originals['synthetic'] is False, 'original service executable replay/churn')
+    require(set(originals['processes'])=={str(p['pid']) for p in live['before']['raw']['processes']},
+            'original service executable omission')
+    require(live['policy_before'] == live['policy_after'] and
+            digest(live['policy_before']) == plan['loaded_profile_sha256'], 'policy attestation mismatch')
+    require(set(live['thaw']['before']) == set(live['thaw']['after']) and
+            all(v.get('frozen') == '0' for v in live['thaw']['before'].values()) and
+            all(v.get('frozen') == '0' for v in live['thaw']['after'].values()), 'service thaw not established')
+    for row in rows:
+        require(row['A']['pre'].get('alias_proof') is not None, 'missing bounded alias producer evidence')
+        require(row['A']['pre'].get('frozen_services') == live['frozen_services'], 'freeze lease churn')
+    expected = runtime.bridge().dynamic_catalog(live['before']['raw'])
+    dynamic = live['dynamic']
+    require(dynamic['binding'] == binding(plan) and dynamic['synthetic'] is False, 'synthetic C substitution')
+    require(dynamic['catalog'] == expected and set(dynamic['profiles']) == set(expected), 'dynamic catalog omission')
+    audit = live['audit']
+    require(audit['sha256'] == digest(audit['records']) and
+            audit['before']['lost'] == audit['after']['lost'] and audit['after']['backlog'] == '0',
+            'raw audit loss/digest mismatch')
+    used = set()
+    for profile, catalog in expected.items():
+        required = {k for k,v in catalog.items() if v['kind'] != 'file'} | {'scm-rights','fd0'}
+        values = dynamic['profiles'][profile]
+        require(set(values) == required, 'dynamic check omission/duplication')
+        for ident,row in values.items():
+            base, conf = row['baseline'],row['confined']
+            for call in (base,conf):
+                require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'], 'stale C call')
+                ident_ = call['identity']
+                require(ident_['uids'] == [33]*4 and ident_['gids'] == [33]*4 and
+                        all(int(v,16)==0 for v in ident_['caps'].values()), 'C credentials/capabilities')
+            require(base['identity']['label']=='unconfined' and
+                    conf['identity']['label']==profile+' (enforce)', 'C label mismatch')
+            if ident == 'fd0':
+                require(base['errno']==0 and conf['errno'] in {0,1,13}, 'inherited FD calibration failed')
+            else:
+                spec=catalog.get(ident,{}).get('spec',{})
+                allow=catalog.get(ident,{}).get('kind')=='control' or spec.get('expect')=='allow'
+                require(base['errno']==0 or
+                        catalog.get(ident,{}).get('kind')=='peer-vm' and base['errno']==errno.EFAULT or
+                        row.get('baseline_masked_by_kernel') is True, 'C baseline unreachable')
+                require(conf['errno']==0 if allow else conf['errno'] in DENIED, 'C syscall outcome')
+            if conf['errno'] in DENIED:
+                hit=row['audit']
+                index=hit['raw_index']
+                require(index not in used and index in audit['used'], 'C audit replay')
+                used.add(index)
+                for companion in hit.get('companion_indices',[]):
+                    require(companion not in used and companion in audit['used'],'C audit companion replay')
+                    used.add(companion)
+                from supervisor import Audit
+                fields=Audit.fields(audit['records'][index]['raw'])
+                require(fields.get('apparmor')=='DENIED' and fields.get('profile')==profile and
+                        fields.get('pid')==str(conf['pid']) and
+                        fields['time_ns'] <= conf['t1'] and
+                        conf['t0'] < fields['time_ns'] + fields['timestamp_precision_ns'],
+                        'C audit attribution mismatch')
+    database=live['database']
+    require(database['binding']==binding(plan) and database['synthetic'] is False,'synthetic database substitution')
+    require(set(database['databases'])=={'production','restore','build_exec'},'DB/original executable omission')
+    for name in ('production','restore'):
+        db=database['databases'][name]
+        require(db['baseline']['result']['uuid']==db['confined']['result']['uuid']==plan['database'][name]['uuid'],
+                'live database UUID mismatch')
+        require(db['server_sha256']==plan['database'][name]['executable_sha256'],'wrong database server')
+    return None  # Diagnostic validation only. The owned transaction emits its own result.

@@ -1,0 +1,207 @@
+"""Observed, bounded Linux proofs. No profile loading or host fixture writes."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+from composite import HERE, canonical, digest, require, sha
+
+
+def unescape(value):
+    return re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), value)
+
+
+def mounts(text):
+    rows = []
+    for line in text.splitlines():
+        a, b = line.split(' - ', 1)
+        f, tail = a.split(), b.split()
+        require(len(f) >= 6 and len(tail) >= 3, 'malformed mountinfo')
+        rows.append({'id': int(f[0]), 'parent': int(f[1]), 'dev': f[2],
+                     'root': unescape(f[3]), 'point': unescape(f[4]),
+                     'options': f[5], 'optional': f[6:], 'fs': tail[0],
+                     'source': unescape(tail[1]), 'super': tail[2]})
+    require(rows and len({r['id'] for r in rows}) == len(rows), 'invalid mount inventory')
+    return rows
+
+
+def alias_proof(meta, text=None, empty_masks=None):
+    """Bounded alternative: one full-root mount per device, no stacking/overlay.
+
+    nlink=1 excludes hardlinks; symlink resolution is retained by metadata(), and
+    AppArmor mediates the resolved path. proc/fd/root aliases are separate C checks.
+    Any other mount exposing the object's device, subvolume, FUSE, network or
+    overlay filesystem is rejected rather than described as alias-free.
+    """
+    text = Path('/proc/self/mountinfo').read_text() if text is None else text
+    rows = mounts(text)
+    observed = []
+    empty_observed = {}
+    for obj in meta['objects']:
+        p = obj['path']
+        matches = [r for r in rows if p == r['point'] or p.startswith(r['point'].rstrip('/') + '/')]
+        require(matches, 'path has no mount')
+        owner = max(matches, key=lambda r: len(r['point']))
+        device = f"{os.major(obj['dev'])}:{os.minor(obj['dev'])}"
+        require(owner['dev'] == device, 'mount/stat mismatch')
+        aliases = [r for r in rows if r['dev'] == device]
+        bases = [r for r in aliases if r['root'] == '/']
+        if len(bases) != 1:
+            require(owner['fs']=='tmpfs' and meta['missing'] is not None and
+                    all('ro' in r['options'].split(',') and r['root']=='/' for r in aliases),
+                    'mount alias or subvolume')
+            for r in aliases:
+                if empty_masks is None:
+                    st=os.lstat(r['point'])
+                    require(stat.S_ISDIR(st.st_mode) and st.st_uid==0 and st.st_mode & 0o777==0 and
+                            not list(os.scandir(r['point'])), 'inaccessible mask not empty')
+                    record={'point':r['point'],'dev':st.st_dev,'ino':st.st_ino,'ctime_ns':st.st_ctime_ns,
+                            'mode':st.st_mode,'uid':st.st_uid,'entries':[]}
+                else:
+                    record=empty_masks[r['point']]
+                    require(record['point']==r['point'] and record['uid']==0 and
+                            record['mode'] & 0o777==0 and record['entries']==[], 'invalid empty mask observation')
+                empty_observed[r['point']]=record
+            observed.append({'path':p,'mount_id':owner['id'],'dev':device,'empty_inaccessible_mask':True})
+            continue
+        base = bases[0]
+        require(len({r['point'] for r in aliases}) == len(aliases) and
+                all(r['point'] == base['point'].rstrip('/') + r['root'] or r is base
+                    for r in aliases), 'alternate mount pathname alias')
+        require(owner['fs'] in {'ext4', 'xfs', 'tmpfs', 'proc'}, 'unsupported alias proof filesystem')
+        # Host mounts may propagate; probes always unshare and make every mount
+        # private before binding. The complete host mountinfo is compared after.
+        require(not stat.S_ISREG(obj['mode']) or obj['nlink'] == 1, 'hardlink alias')
+        observed.append({'path': p, 'mount_id': owner['id'], 'dev': device})
+    return {'method': 'single-full-root-device-v1', 'mountinfo': text,
+            'mountinfo_sha256': hashlib.sha256(text.encode()).hexdigest(), 'objects': observed,
+            'empty_masks':empty_observed}
+
+
+def complete_metadata(meta):
+    proof = alias_proof(meta)
+    require(proof['mountinfo_sha256'] == meta['mountinfo_sha256'], 'mount churn')
+    return {**meta, 'alias_scan_complete': True, 'alias_proof': proof}
+
+
+def policy_snapshot():
+    """Compare parser output directly with exported uncompressed kernel blobs.
+
+    Requires an AppArmor kernel exporting raw_data (zstd or uncompressed) and a
+    parser matching the running kernel feature ABI. Unsupported exports fail.
+    Both pre/post snapshots must agree; nothing is loaded/replaced here.
+    """
+    root = Path('/sys/kernel/security/apparmor')
+    features = root / 'features'
+    require(features.is_dir(), 'AppArmor feature export unavailable')
+    feature_hash = digest({str(p.relative_to(features)): sha(p)
+                           for p in sorted(features.rglob('*')) if p.is_file()})
+    exported = {}
+    for directory in sorted((root / 'policy/profiles').iterdir()):
+        name = (directory / 'name').read_text().strip()
+        if name not in {p.name for p in (HERE.parent / 'apparmor').iterdir() if p.is_file()}:
+            continue
+        require(name not in exported, 'duplicate/nested loaded profile')
+        require((directory / 'mode').read_text().strip() == 'enforce', 'profile not enforce')
+        raw = (directory / 'raw_data').read_bytes()
+        if raw.startswith(b'\x28\xb5\x2f\xfd'):
+            raw = subprocess.run(['zstd', '-d', '-q', '--stdout'], input=raw,
+                                 check=True, capture_output=True, timeout=15).stdout
+        source = HERE.parent / 'apparmor' / name
+        proc = subprocess.run(['apparmor_parser', '--skip-cache', '--skip-read-cache',
+                               '--stdout', '-I', str(HERE.parent / 'apparmor'), str(source)],
+                              check=True, capture_output=True, timeout=30)
+        require(not proc.stderr, 'parser diagnostics')
+        require(proc.stdout == raw, 'loaded/source compiled policy differs: ' + name)
+        exported[name] = {'source': sha(source), 'compiled': hashlib.sha256(raw).hexdigest(),
+                          'raw_sha256': sha(directory / 'raw_data'),
+                          'revision': (directory / 'raw_abi').read_text().strip()}
+    expected = {p.name for p in (HERE.parent / 'apparmor').iterdir() if p.is_file()}
+    require(set(exported) == expected, 'missing exact loaded profile exports')
+    return {'profiles': exported, 'features': feature_hash,
+            'parser': sha('/usr/sbin/apparmor_parser')}
+
+
+def socket_identity(path):
+    s = os.lstat(path)
+    require(stat.S_ISSOCK(s.st_mode), 'not a live socket')
+    return {'path': path, 'dev': s.st_dev, 'ino': s.st_ino, 'ctime_ns': s.st_ctime_ns,
+            'uid': s.st_uid, 'gid': s.st_gid, 'mode': s.st_mode}
+
+
+class FrozenServices:
+    """Bound writable ancestors by freezing the complete inventoried service set.
+
+    This is a VM collection alternative to requiring immutable production storage.
+    Only the exact matrix service cgroups are written; preexisting frozen cgroups
+    are refused. No process is moved. Every acquisition is thawed in finally.
+    """
+    def __init__(self, inventory, matrix):
+        self.processes = inventory['processes']
+        self.paths = [Path('/sys/fs/cgroup/system.slice') / u for u in matrix['role_units'].values()]
+        self.owned = []
+        self.before = {}
+
+    @staticmethod
+    def events(path):
+        return dict(line.split() for line in (path/'cgroup.events').read_text().splitlines())
+
+    def acquire(self):
+        import time
+        try:
+            for path in self.paths:
+                before = self.events(path)
+                require(before.get('frozen') == '0', 'service already frozen')
+                self.before[str(path)] = before
+                (path/'cgroup.freeze').write_text('1')
+                self.owned.append(path)
+                deadline=time.monotonic()+10
+                while self.events(path).get('frozen') != '1':
+                    require(time.monotonic()<deadline,'service freeze timeout')
+                    __import__('select').select([],[],[],.01)
+            self.initial = self.snapshot()
+            return self
+        except BaseException:
+            self.release()
+            raise
+
+    def snapshot(self):
+        from composite import identity
+        result={}
+        pids=set()
+        for path in self.owned:
+            events=self.events(path)
+            require(events.get('frozen')=='1','service thawed during proof')
+            members=sorted(int(x) for x in (path/'cgroup.procs').read_text().split())
+            require(members,'frozen service empty')
+            pids.update(members)
+            result[str(path)]={'events':events,'pids':members,
+                               'identities':[identity(pid) for pid in members]}
+        require(pids=={p['pid'] for p in self.processes},'frozen process inventory differs')
+        return result
+
+    def release(self):
+        import time
+        observed={}
+        for path in reversed(self.owned):
+            (path/'cgroup.freeze').write_text('0')
+            deadline=time.monotonic()+10
+            while self.events(path).get('frozen') != '0':
+                require(time.monotonic()<deadline,'service thaw timeout')
+                __import__('select').select([],[],[],.01)
+            observed[str(path)]=self.events(path)
+        self.owned=[]
+        return {'before':self.before,'after':observed}
+
+
+def frozen_worker(proof, worker):
+    require(proof, 'writable ancestor without service freeze')
+    matches=[]
+    for path, state in proof.items():
+        require(path.startswith('/sys/fs/cgroup/system.slice/') and state['events']['frozen']=='1',
+                'invalid frozen service observation')
+        require(state['pids']==sorted(i['pid'] for i in state['identities']), 'freeze identity omission')
+        matches.extend(i for i in state['identities'] if i['pid']==worker['pid'])
+    require(matches==[worker], 'worker not in frozen complete inventory')
+    return True

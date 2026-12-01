@@ -1,5 +1,6 @@
 name: Composite security acceptance 1.0.31 source checks
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'deploy/php-fpm-confinement/1.0.31/**'
@@ -23,3 +24,15 @@ jobs:
           sha256sum -c SHA256SUMS
           cd ../../..
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
+  isolated-apparmor-vm:
+    # A disposable, preprovisioned VM only. Never runs repository PR code on a
+    # production host or a shared self-hosted runner. No credentials or secrets.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, wpcg-composite-disposable-vm, apparmor]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require an actual virtual machine with exact existing enforce policies
+        run: systemd-detect-virt --vm --quiet
+      - name: Exercise actual namespaces, supervisor gates and raw kernel audit
+        run: sudo -n env WPCG_ISOLATED_VM_TEST=1 PYTHONDONTWRITEBYTECODE=1 python3 deploy/php-fpm-confinement/1.0.31/acceptance/vm-integration.py

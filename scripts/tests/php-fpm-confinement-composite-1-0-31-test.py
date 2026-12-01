@@ -368,8 +368,10 @@ class RealStaticProbe(unittest.TestCase):
         result = subprocess.run(['readelf', '-l', str(self.binary)], capture_output=True, check=True)
         self.assertNotIn(b'INTERP', result.stdout)
 
-    def invoke(self, path, access, go=b'G'):
+    def invoke(self, path, access, go=b'G', network_socket=None):
         def drop():
+            if network_socket is not None:
+                os.dup2(network_socket.fileno(),3,inheritable=True)
             libc = ctypes.CDLL(None, use_errno=True)
             header = (ctypes.c_uint32 * 2)(0x20080522, 0)
             caps = (ctypes.c_uint32 * 6)(0, 0, 0, 0, 0, 0)
@@ -382,7 +384,8 @@ class RealStaticProbe(unittest.TestCase):
         # root-run CI can drop to nobody; ordinary CI already has no capabilities.
         os.chmod(self.tmp.name, 0o755)
         return subprocess.run([str(self.binary), str(path), access], input=go,
-                              capture_output=True, preexec_fn=drop, timeout=5)
+                              capture_output=True, preexec_fn=drop, timeout=5,
+                              pass_fds=(network_socket.fileno(),) if network_socket is not None else ())
 
     def test_real_no_truncate_or_create(self):
         target = Path(self.tmp.name) / 'exclusive-canary'
@@ -408,9 +411,155 @@ class RealStaticProbe(unittest.TestCase):
         self.assertEqual(result.returncode, 77)
         self.assertEqual(len(result.stdout.splitlines()), 1)
 
-    def test_unsupported_execution_refused(self):
-        self.assertEqual(self.invoke('/usr/bin/true', 'x').returncode, 64)
+    def test_execute_only_new_synthetic_executable(self):
+        target = Path(self.tmp.name) / 'new-exec-canary'
+        with target.open('xb') as out:
+            out.write(self.binary.read_bytes())
+        os.chmod(target, 0o755)
+        result = self.invoke(target, 'x')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[1], b'EXECUTED')
+        os.chmod(target, 0o644)
+        result = self.invoke(target, 'x')
+        self.assertEqual(json.loads(result.stdout.splitlines()[1])['errno'], errno.EACCES)
 
+    def test_unknown_operation_cannot_succeed(self):
+        result = self.invoke('/nonexistent', 'unsupported')
+        self.assertEqual(json.loads(result.stdout.splitlines()[1])['errno'], errno.EINVAL)
+
+    def test_actual_child_vm_calibration_reads_only_new_child(self):
+        result = self.invoke('/', 'calib:vm', b'GG')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.splitlines()[1].startswith(b'CHILD '))
+        self.assertEqual(json.loads(result.stdout.splitlines()[2])['errno'], 0)
+
+    def test_actual_network_bind_action_uses_observed_preopened_socket(self):
+        import socket
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as channel:
+            result=self.invoke('/0',f'net:{socket.AF_INET}:{socket.SOCK_STREAM}:1',network_socket=channel)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads(result.stdout.splitlines()[1])['errno'],0)
+            self.assertNotEqual(channel.getsockname()[1],0)
+
+    def test_actual_no_content_directory_and_link_operations(self):
+        target = Path(self.tmp.name) / 'probe-link'
+        target.symlink_to(self.binary)
+        for path,operation in ((self.tmp.name,'dir'),(target,'link')):
+            result=self.invoke(path,operation)
+            self.assertEqual(json.loads(result.stdout.splitlines()[1])['errno'],0)
+
+
+
+
+class BoundedProducers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import hostproof, supervisor, execution
+        cls.h=hostproof;cls.s=supervisor;cls.e=execution
+
+    def meta(self):
+        return {'missing':None,'objects':[{'path':'/','dev':os.makedev(8,1),'mode':0o40755,'nlink':2},
+                           {'path':'/etc/canary','dev':os.makedev(8,1),'mode':0o100644,'nlink':1}]}
+
+    def test_no_alias_proof_is_derived_from_complete_mount_table(self):
+        text='1 0 8:1 / / rw - ext4 /dev/vda1 rw\n'
+        proof=self.h.alias_proof(self.meta(),text)
+        self.assertEqual(len(proof['objects']),2)
+        for suffix in ('2 1 8:1 / /alternate rw - ext4 /dev/vda1 rw\n',
+                       '2 1 8:1 /etc /alias rw - ext4 /dev/vda1 rw\n'):
+            with self.assertRaises(ValueError):
+                self.h.alias_proof(self.meta(),text+suffix)
+
+    def test_overlay_and_subvolume_fail_explicitly(self):
+        for text in ('1 0 8:1 / / rw - overlay overlay rw\n',
+                     '1 0 8:1 /subvolume / rw - ext4 /dev/vda1 rw\n'):
+            with self.assertRaises(ValueError): self.h.alias_proof(self.meta(),text)
+
+    def test_hardlink_cannot_be_made_alias_free_by_flag(self):
+        meta=self.meta();meta['objects'][1]['nlink']=2
+        with self.assertRaises(ValueError):
+            self.h.alias_proof(meta,'1 0 8:1 / / rw - ext4 /dev/vda1 rw\n')
+
+    def test_kernel_submount_at_same_path_is_not_an_alternate_name(self):
+        meta={'objects':[{'path':'/proc/sys','dev':os.makedev(0,7),'mode':0o40555,'nlink':2}]}
+        text='2 1 0:7 / /proc rw - proc proc rw\n3 2 0:7 /sys /proc/sys ro - proc proc rw\n'
+        self.h.alias_proof(meta,text)
+        with self.assertRaises(ValueError):
+            self.h.alias_proof(meta,text.replace('/proc/sys ro','/elsewhere ro'))
+
+    def test_audit_loss_and_unexplained_events_reject(self):
+        audit=object.__new__(self.s.Audit)
+        audit.before={'lost':'0'};audit.records=[];audit.used=set();audit.drain=lambda:None
+        audit.status=lambda:{'lost':'1','backlog':'0'}
+        with self.assertRaisesRegex(ValueError,'loss'):audit.finish()
+        audit.status=lambda:{'lost':'0','backlog':'0'}
+        audit.records=[{'raw':'apparmor="DENIED" profile="wpcaregrid-nginx"'}]
+        with self.assertRaisesRegex(ValueError,'unexplained'):audit.finish()
+
+    def audit(self,raw):
+        a=object.__new__(self.s.Audit);a.records=[{'raw':raw}];a.used=set();a.drain=lambda:None
+        return a
+
+    def test_audit_wrong_label_path_operation_and_replay_reject(self):
+        raw='audit(1.001:4): apparmor="DENIED" profile="p" pid=42 operation="open" name="/canary" denied_mask="r"'
+        a=self.audit(raw)
+        a.denial('p',42,'/canary','r',1000000000,1002000000,'boot',operations={'open'})
+        with self.assertRaisesRegex(ValueError,'replay'):
+            a.denial('p',42,'/canary','r',1000000000,1002000000,'boot')
+        for profile,path,ops in (('wrong','/canary',{'open'}),('p','/wrong',{'open'}),('p','/canary',{'exec'})):
+            with self.assertRaises(ValueError):
+                self.audit(raw).denial(profile,42,path,'r',1000000000,1002000000,'boot',operations=ops)
+
+    def test_complementary_self_ptrace_records_are_consumed_together(self):
+        prefix='audit(1.001:4): apparmor="DENIED" profile="p" pid=42 operation="ptrace" peer="p" '
+        a=self.audit(prefix+'requested_mask="read" denied_mask="read"')
+        a.records.append({'raw':prefix.replace(':4)',':5)')+'requested_mask="readby" denied_mask="readby"'})
+        hit=a.denial('p',42,None,'vm',1000000000,1002000000,'boot',constraints={'ptrace':{'peer':'p'}})
+        self.assertEqual(a.used,{0,1})
+        self.assertEqual(hit['companion_indices'],[1])
+        a.used=set();a.records[1]['raw']=a.records[1]['raw'].replace('readby','trace')
+        with self.assertRaisesRegex(ValueError,'ambiguous'):
+            a.denial('p',42,None,'vm',1000000000,1002000000,'boot')
+
+    def test_loaded_policy_export_is_mandatory(self):
+        with patch.object(self.h.Path,'is_dir',return_value=False):
+            with self.assertRaisesRegex(ValueError,'feature export'):self.h.policy_snapshot()
+
+    def test_preflight_failure_cannot_create_output_or_a_pass(self):
+        with tempfile.TemporaryDirectory() as td:
+            config=Path(td)/'config';config.write_text(json.dumps({'root_master_checks':[], 'database':
+                {name:{'uuid':'11111111-2222-3333-4444-555555555555','executable_sha256':'a'*64}
+                 for name in ('production','restore')}}))
+            output=Path(td)/'output'
+            with patch.object(self.e.os,'geteuid',return_value=0), \
+                 patch.object(self.e,'identity',return_value={'label':'unconfined'}), \
+                 patch.object(self.e,'policy_snapshot',side_effect=ValueError('export unavailable')):
+                with self.assertRaisesRegex(ValueError,'export unavailable'):
+                    self.e.collect(config,output,99)
+            self.assertFalse(output.exists())
+
+    def test_writable_ancestor_needs_actual_frozen_worker_observation(self):
+        worker={'pid':7,'uids':[33]*4}
+        with self.assertRaises(ValueError):self.h.frozen_worker({},worker)
+        state={'/sys/fs/cgroup/system.slice/x.service':
+               {'events':{'frozen':'1'},'pids':[7],'identities':[worker]}}
+        self.assertTrue(self.h.frozen_worker(state,worker))
+        state[next(iter(state))]['events']['frozen']='0'
+        with self.assertRaises(ValueError):self.h.frozen_worker(state,worker)
+
+    def test_supervisor_fd_leak_is_cleanup_failure(self):
+        p=plan()
+        cleanup={'binding':c.binding(p),'host_mountinfo_before':'a','host_mountinfo_after':'a',
+                 'units_remaining':[],'mounts_remaining':[],'sockets_remaining':[],
+                 'staging_remaining':[],'audit_loss':0,'audit_capture_complete':True,
+                 'fds_before':{'0':'pipe:[1]'},'fds_after':{'0':'pipe:[1]','3':'socket:[2]'}}
+        with self.assertRaisesRegex(ValueError,'descriptor cleanup'):c.verify_cleanup(cleanup,p)
+
+    def test_source_has_no_unconditional_final_hold(self):
+        source=(ACCEPT/'composite.py').read_text()
+        self.assertNotIn('HOLD: live C bridge is not implemented',source)
+        self.assertIn('runtime.bridge().verify_inventory_pair',source)
+        self.assertIn('COMPOSITE_EVIDENCE_VALIDATED_UNTRUSTED',(ACCEPT/'runner.py').read_text())
 
 if __name__ == '__main__':
     unittest.main()

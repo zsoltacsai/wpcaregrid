@@ -1,93 +1,141 @@
-# Composite security acceptance 1.0.31 — incomplete source proposal
+# Composite security acceptance 1.0.31 — unreviewed source implementation
 
-**Disabled. No live proof, Owner acceptance, deployment integration, or PASS.**
-This is a side-by-side source proposal based on `79427e84`. It does not modify
-1.0.30, 1.0.29, their fixtures/evidence, or any helper predecessor. AppArmor
-sources are byte-identical copies of 1.0.30; no policy widening is proposed.
-`legacy-matrix.json` is an immutable lineage input, not a 1.0.31 runtime matrix.
-The parent thread's separate receipt-path correction has not been incorporated.
+**Deployment consumption is disabled. No live acceptance or Owner acceptance has
+been obtained.** This package is dependent on `b68ec1e9`; 1.0.30, 1.0.29 and
+helper bytes remain unchanged. The parent's separate 1.0.30 receipt-path fix is
+not incorporated here. The copied policy and legacy matrix retain their lineage
+pins. There is no derived probe profile, policy load or policy widening.
 
-`COMPOSITE_SECURITY_ACCEPTANCE_PASS` is a proposed new contract. It is not
-STRICT5, a waiver, an optional-check pass, a lower-assurance pass, or a relabeling
-of an old HOLD. Neither successful unit tests nor synthetic namespace results
-establish live confinement. Deployment consumers must not accept this string
-until the full contract, completed producers, independent concrete review, fresh
-live evidence, and explicit Owner acceptance have been integrated separately.
+The owned `--collect` transaction now wires A, B and C; it can emit the distinct
+`COMPOSITE_SECURITY_ACCEPTANCE_PASS` only after all producers, checks, raw audit
+attribution and cleanup succeed. This is neither STRICT5 nor deployment
+admission. Unit tests, synthetic probes and imported receipt JSON cannot emit
+that result. `--verify` performs diagnostic validation only and explicitly labels
+its output untrusted. Deployment consumers must remain disabled until independent
+concrete review, fresh live proof and explicit Owner acceptance are integrated
+separately. There is no acknowledgment or waiver switch.
 
-## Required proof
+## Collection path
 
-A observes actual live worker UID/GID/groups and open/close errno, without reads,
-creation, truncation, or host execution. It records lexical/resolved ancestors,
-links, inode/device/ctime, ACL and mount identity before and after; rejects churn,
-worker-writable ancestors, extended ACL ambiguity and aliases. The classifier
-recomputes the partition; no caller can manually call a group-readable path
-masked. DAC success means `live`, denial means `masked` requiring both A and B,
-and proven absence is permitted only for deny checks. An absent/masked allow is a
-hard failure. The reviewed plan must identify root-only checks; their root master
-must succeed at the unconfined baseline and run the exact profile probe.
+`execution.py` validates the complete source manifest and immutable lineage,
+compares compiled source policies against kernel-exported policy blobs, builds a
+static probe itself, generates a fresh nonce and boot/time/hash-bound plan, and
+collects the complete service inventory before any target syscall. It requires
+exact original service executables, cgroups, root masters, workers, credentials
+and allowed FDs. It never imports an old verdict.
 
-B must demonstrate genuine kernel rule coverage in a private, recursively private
-mount namespace with permissive DAC, a successful unconfined baseline, exact
-loaded enforce profile, correct syscall outcome, and per-call attributed denial
-(or reviewed differential controls). A statically linked, pinned probe is bound
-over an already allowed executable. Root/unconfined setup happens before
-onexec transition, group/UID drop and complete capability drop. An external root
-supervisor must attest the process's actual label, namespace, credentials,
-executable bytes and exact FD set before releasing its syscall. No chroot or
-pivot_root and no derived/widened probe policy. Sensitive roots are synthetic
-masks; no host secret access. Every receipt must explicitly say `synthetic:true`;
-this can never replace a live database allow or accessible live pathname test.
+A uses actual observed worker identities. Metadata and DAC open/close operations
+run in that worker's actual mount namespace. No host leaf contents are read,
+created, truncated or executed. The external parent checks the DAC child's
+identity, capabilities, executable, namespace and exact descriptor set before
+releasing it. Both lexical and resolved ancestors, root-owned links, ACLs,
+inode/device/ctime, mount topology and process identities are checked for churn.
+Root-scoped checks additionally require an actual exact-profile root master and
+a successful separate zero-capability root DAC witness.
 
-C remains mandatory: exact live service attachment including root masters,
-stable complete inventory of every same-UID/GID/group process, exact allowed
-FDs, live peer/SCM/network/calibration checks, original executable checks and real
-DB socket identity plus server UUID and accessible-path checks. It is not a
-boolean imported from another receipt. All predecessor checks, including old
-`live:false` entries, must be accounted for. The static catalog contains every
-predecessor file check; dynamic C coverage is a separate required inventory.
+B starts unconfined as root, creates a recursively private mount namespace, then
+selects the exact existing profile through onexec, drops groups/UID and all
+capabilities, and executes the pinned static probe through an already permitted
+executable path. The external supervisor retains the real /proc view and checks
+actual label, credentials, capabilities, namespace, executable bytes and every
+FD before writing GO. Network bind/connect rows have one intentional, observed
+unbound socket on fd 3 so a denied socket creation cannot masquerade as an action
+witness. The inherited-fd calibration uses its canary on fd 0 and a GO pipe on fd 3;
+all other probes require exactly fd 0/1/2. It captures kernel audit multicast frames directly,
+checks audit daemon status/loss/backlog, and attributes each denial by PID, exact
+profile, operation, target where applicable and call window. Events cannot be
+reused. Unexplained package-profile denials reject the run.
 
-The source, tree, profile source, loaded kernel policy, static probe and plan
-hashes, fresh nonce, boot, PID/start ticks, call times and raw audit capture must
-bind all stages. Audit loss, reused events, wrong namespace/profile/credentials,
-unexplained denials, churn, absence of mandatory evidence, or failed cleanup
-reject the run. Cleanup must establish disappearance of every transient unit,
-mount, socket and staging object and unchanged host mountinfo. New synthetic
-leaves are O_EXCL only; no existing host fixture can be adopted or overwritten.
+Synthetic B masks sensitive roots, including /usr, with private tmpfs mounts;
+new leaves and executable copies are exclusive creations. Observed data
+symlinks are recreated inside those masks. Every synthetic result is explicit
+and cannot replace a live allow or database result. All execute-rule probes use
+new synthetic executables; arbitrary host targets are never executed. Proc magic
+links use literal synthetic pathname rules, with actual proc/ptrace behavior
+separately mandatory in C. Original PHP execution is additionally witnessed in C.
 
-## Implemented and missing
+Live B uses a private executable bind only. The supervisor compares the complete
+mount layout against the host, allows only that executable bind, observes the
+same target inode/device/ctime from both namespaces, and binds it back to A's
+observed target. An executable bind is never called a synthetic target proof.
 
-The Python module provides a complete predecessor *file* catalog, conservative
-metadata/DAC witness primitives, derived partition checks, binding/negative
-validation, and a permanently failing final gate. `probe.c` is a real no-content
-open/close executable; tests build and execute it against new temporary canaries.
-`namespace-producer.py` contains mount, synthetic O_EXCL, exact-profile onexec,
-capability drop, and external process-attestation primitives. These primitives
-have not been exercised against a live kernel AppArmor setup. `live-bridge.py`
-pins and reuses the predecessor inventory collector and strict inventory checks,
-adds direct executable/cgroup/root-master/worker and FD-stability checks, and
-exposes the dynamic peer/network catalog. It expressly skips the old
-production-surface scanner that reads canary-sized leaf contents. This remains
-a component, not a complete C producer or verdict.
+C derives its exact dynamic catalog from the pinned predecessor verifier and
+executes sockets (including declared banners), abstract sockets, network family
+and action checks, all peer proc/signal/process_vm_readv checks, descendant
+calibrations, inherited FD and same-UID SCM tests. Kernel-masked peer memory
+baselines remain identified as such and require mapped descendant calibration;
+they do not become live AppArmor baselines. SCM transfer bypass fails. The sender
+is a real observed unconfined UID/GID/group peer with zero capabilities. Its
+canary is a new exclusively created harmless object under /home.
 
-**This is not the completed implementation requested by the design.** There is
-no wired namespace supervisor/raw audit collector, complete mount alias proof,
-loaded-policy/source attestation, root-master or exec witness, live C/DB bridge,
-or cleanup verifier backed by observations. `contract.json` enumerates these
-blocks. The DAC metadata producer deliberately sets `alias_scan_complete:false`;
-collection fails until a genuine alias exclusion producer is supplied. The
-namespace entry point refuses before mounting anything. The final verifier
-always raises HOLD, even if a caller fabricates every receipt field correctly.
-This prevents a collection of self-asserted JSON receipts from becoming a PASS.
+The DB bridge connects to the actual production and restore socket paths,
+observes socket metadata and SO_PEERCRED, requires exact mysqld executables,
+enforce labels and instance cgroups, and checks server identity stability.
+Original PHP 8.5 processes are externally attested before release, then query
+`@@server_uuid` unconfined and under the exact deploy/Phase2B profiles. Both must
+match the reviewed expected UUID and executable hash. Build-profile original PHP
+execution is mandatory too. Credentials come only from an already-open FD and
+are never written to evidence, argv or plan. No .env is opened.
 
-## Offline checks
+Cleanup records process disappearance, scans for surviving run namespaces,
+queries transient units, verifies listener inode disappearance, removes only
+owned staging inodes, compares supervisor FDs and host mountinfo, and verifies
+service thaw. Failure artifacts and raw audit are retained on failed collection.
 
-```
+## Explicit bounds
+
+The alias proof accepts ext4, XFS, tmpfs and procfs with one full-root mapping per
+device and submounts at the identical canonical location. Alternate mount names,
+subvolumes, overlay/FUSE/network filesystems and hardlinked regular files reject
+collection. An absent deny target may additionally traverse observed empty,
+root-owned mode-000 read-only tmpfs masks; all duplicate mask roots must be
+observed empty. Arbitrary caller flags cannot establish these observations.
+Extended/default ACLs reject collection. Proc hidepid ENOENT on an observed
+existing proc object is classified masked only with the kernel mount option.
+
+Writable ancestors require a bounded alternative: the complete inventoried
+service cgroups are frozen through cgroup v2, their frozen state and exact
+process identities are checked throughout the proof, and original thaw state is
+restored and observed. Already-frozen groups, unclassified group-33 holders,
+process churn, differing worker group sets or a failed thaw reject the run. This
+briefly pauses services: collection belongs in the isolated review VM until a
+separate live plan is authorized. The code is not an activation command.
+
+Loaded-policy attestation requires readable kernel raw_data exports and parser
+output byte equality using the running ABI/features. zstd exports are supported;
+unavailable or differing exports fail with a collection error, not an assurance
+claim. Existing service/canary prerequisites must already be reachable for C;
+optional predecessor checks are never silently dropped. Missing allows fail.
+
+## Commands and validation
+
+Offline (no host collection or AppArmor changes):
+
+```sh
 python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
+python3 deploy/php-fpm-confinement/1.0.31/acceptance/vm-integration.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
-python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --run
 ```
 
-The last command must fail before any host interaction. No host execution,
-profile load, namespace setup, real DB access, or deployment is part of the CI
-suite. No activation/Owner acknowledgment flag exists. Do not remove the HOLD
-guards merely to make a positive test pass.
+The VM integration suite skips unless explicitly selected. The workflow's manual
+`isolated-apparmor-vm` job requires a dedicated disposable Linux VM runner labeled
+`wpcg-composite-disposable-vm` and `apparmor`, with the exact five profiles already
+loaded, auditd/auditctl, cgroup v2, a static C toolchain, getfacl, readelf and zstd.
+It checks actual virtualization and runs root/worker namespace denials, exact CLI
+allow and exec denial against real AppArmor. It never prints composite/live PASS
+and never loads a profile. No VM run has been claimed in this change.
+
+The explicit supervised collection interface, for a separately authorized VM:
+
+```sh
+python3 acceptance/runner.py --collect /root/reviewed-config.json /root/new-evidence \
+  --credentials-fd 3
+```
+
+Configuration has exactly `root_master_checks` (full catalog IDs) and `database`.
+The latter has `production` and `restore`, each containing `uuid` and
+`executable_sha256`. The credential FD contains production/restore objects with
+`user` and `password`. Inputs cannot supply results, identities, nonce, time,
+classification, source or loaded-policy hashes. The output directory must be new
+under a root-owned, non-writable parent. Failures return nonzero with retained
+collection/cleanup diagnostics. Bare `--run` stays disabled and does nothing.

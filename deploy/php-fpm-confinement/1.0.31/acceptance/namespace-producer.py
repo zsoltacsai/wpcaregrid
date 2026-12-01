@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private mount-namespace producer primitives; source review only, disabled.
+"""Private mount-namespace producer used by the supervised collection transaction.
 
 The systemd manager starts this launcher UNCONFINED as root. Mount preparation
 precedes onexec transition. No AppArmorProfile= is set on the launcher unit.
@@ -19,7 +19,7 @@ import time
 from composite import (HERE, canonical, digest, exclusive_json, identity,
                        read_json, require, sha)
 
-MASKS = ['/etc', '/var', '/home', '/root', '/run', '/tmp', '/proc', '/sys', '/dev', '/mnt', '/media', '/srv', '/opt']
+MASKS = ['/etc', '/var', '/home', '/root', '/run', '/tmp', '/proc', '/sys', '/dev', '/mnt', '/media', '/srv', '/opt', '/usr']
 EXECUTABLES = {
     'wpcaregrid-nginx': '/usr/sbin/nginx',
     'wpcaregrid-php-fpm-production': '/usr/sbin/php-fpm8.5',
@@ -63,6 +63,9 @@ def synthetic_file(path):
     require(any(path == root or path.startswith(root + '/') for root in MASKS),
             'synthetic leaf outside masked roots')
     leaf = Path(path)
+    if path.endswith('/'):
+        leaf.mkdir(mode=0o755, parents=True, exist_ok=False)
+        return
     leaf.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     fd = os.open(leaf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o666)
     os.fchmod(fd, 0o666)
@@ -72,11 +75,14 @@ def synthetic_file(path):
 
 def bind_probe(plan, probe_fd, profile):
     executable = EXECUTABLES[profile]
-    require(os.path.isfile(executable) and not os.path.islink(executable), 'unsafe executable bind target')
+    Path(executable).parent.mkdir(parents=True, exist_ok=True)
+    placeholder = os.open(executable, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o755)
+    os.close(placeholder)
     # /proc is synthetic, so use a temporary bind source copied from the retained
     # descriptor. New synthetic canaries and executable are O_EXCL only.
     out = '/tmp/composite-static-probe'
     fd = os.open(out, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o755)
+    os.lseek(probe_fd, 0, os.SEEK_SET)
     with os.fdopen(fd, 'wb') as target:
         while True:
             data = os.read(probe_fd, 65536)
@@ -91,7 +97,8 @@ def bind_probe(plan, probe_fd, profile):
 def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, groups):
     # The kernel consumes this at the immediately following exec. No intermediate
     # program runs and no chroot/pivot_root or AppArmor policy change is used.
-    os.write(transition_fd, b'exec ' + profile.encode('ascii'))
+    if profile is not None:
+        os.write(transition_fd, b'exec ' + profile.encode('ascii'))
     os.close(transition_fd)
     for cap in range(64):
         rc = libc.prctl(24, cap, 0, 0, 0)  # PR_CAPBSET_DROP
@@ -103,30 +110,43 @@ def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, gr
     data = (ctypes.c_uint32 * 6)(0, 0, 0, 0, 0, 0)
     require(libc.capset(header, data) == 0, 'capset failed')
     require(libc.prctl(38, 1, 0, 0, 0) == 0, 'no_new_privs failed')
-    os.closerange(3, resource.getrlimit(resource.RLIMIT_NOFILE)[0])
+    intentional_fd = access == 'inherited' or (access.startswith('net:') and not access.endswith(':0'))
+    os.closerange(4 if intentional_fd else 3, resource.getrlimit(resource.RLIMIT_NOFILE)[0])
     os.execve(executable, [executable, path, access], {'LANG': 'C'})
 
 
-def attest_probe(pid, profile, namespace, probe_sha256, uid, gid, groups):
+def attest_probe(pid, profile, namespace, probe_sha256, uid, gid, groups, expected_fds=None):
     observed = identity(pid)  # Supervisor retains the real host /proc view.
-    require(observed['label'] == profile + ' (enforce)', 'wrong exact enforce label')
+    require(observed['label'] == ('unconfined' if profile is None else profile + ' (enforce)'),
+            'wrong exact enforce label')
     require(observed['mnt_ns'] == namespace, 'probe escaped namespace')
     require(observed['uids'] == [uid] * 4 and observed['gids'] == [gid] * 4 and
             observed['groups'] == sorted(groups), 'probe credentials mismatch')
     require(all(int(v, 16) == 0 for v in observed['caps'].values()), 'probe retains capabilities')
     base = Path('/proc') / str(pid)
     fds = sorted(int(p.name) for p in (base / 'fd').iterdir())
-    require(fds == [0, 1, 2], 'probe has extra descriptors')
+    require(fds == (expected_fds or [0, 1, 2]), 'probe has extra descriptors')
     require(sha(base / 'exe') == probe_sha256, 'wrong probe executable')
     return observed
 
 
+def synthetic_executable(path, source_fd, expected):
+    require(any(path.startswith(root + '/') for root in MASKS), 'exec target outside masks')
+    Path(path).parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o755)
+    os.lseek(source_fd, 0, os.SEEK_SET)
+    with os.fdopen(fd, 'wb') as out:
+        while True:
+            data = os.read(source_fd, 65536)
+            if not data:
+                break
+            out.write(data)
+    require(sha(path) == expected, 'synthetic executable copy mismatch')
+
+
 def launch_command(plan_path, check_id, probe_path, evidence_dir):
-    # Source proposal only. The guard cannot be overridden through a command flag
-    # or an owner acknowledgment copied from an older contract.
-    manifest = read_json(HERE.parent / 'contract.json')
-    require(manifest['runtime_enabled'] is True, '1.0.31 runtime disabled pending concrete review')
-    raise ValueError('HOLD: namespace supervisor/audit collector integration incomplete')
+    # Standalone invocations cannot bypass the run-wide inventory, audit or cleanup.
+    raise ValueError('runtime disabled outside runner.py --collect supervised transaction')
 
 
 if __name__ == '__main__':
@@ -136,3 +156,23 @@ if __name__ == '__main__':
     except (ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(1)
+
+
+def reproduce_links(meta):
+    """Recreate observed root-owned data symlinks entirely inside synthetic masks.
+
+    proc magic links are not userspace symlinks: their literal pathname rule is
+    tested here, and their live kernel semantics are mandatory C peer probes.
+    """
+    for link in meta['links']:
+        path=link['path']
+        if path.startswith('/proc/'):
+            continue
+        target=os.path.normpath(str(Path(path).parent/link['target']))
+        require(any(target.startswith(root+'/') for root in MASKS), 'symlink leaves synthetic masks')
+        require(any(path.startswith(root+'/') for root in MASKS), 'symlink source leaves masks')
+        Path(path).parent.mkdir(mode=0o755,parents=True,exist_ok=True)
+        Path(target).parent.mkdir(mode=0o755,parents=True,exist_ok=True)
+        if target != meta['resolved']:
+            Path(target).mkdir(mode=0o755,parents=True,exist_ok=True)
+        os.symlink(link['target'],path)  # refuses every collision

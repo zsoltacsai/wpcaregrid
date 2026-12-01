@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Pinned live-inventory bridge; database/syscall integration remains HOLD.
+"""Pinned live-inventory bridge used by the supervised C transaction.
 
 Uses the predecessor's complete process/cgroup/FD collector and strict inventory
 validator without invoking its production_surface file-content scanner, relaxed
 verdicts, owner acknowledgments, fixture preparation or deployment runner.
+The full live syscall/DB producer is live-runtime.py; execution.py owns its lifetime.
 """
 import importlib.util
 import json
 from pathlib import Path
 import sys
-from composite import HERE, binding, canonical, digest, read_json, require, sha
+from composite import HERE, binding, canonical, digest, read_json, require, sha, identity
 
 PREVIOUS = HERE.parent.parent / '1.0.30' / 'acceptance'
 
@@ -58,6 +59,37 @@ def validate_services(raw, matrix):
             'missing exact confined root master or worker')
 
 
+def attest_original_services(document, plan):
+    require(document['binding']==binding(plan), 'original executable binding replay')
+    result={}
+    for process in document['raw']['processes']:
+        pid=process['pid']
+        before=identity(pid)
+        require(before['start_ticks']==process['starttime'] and before['exe']==process['exe'] and
+                before['label']==process['label'], 'original executable process changed')
+        actual=sha(Path('/proc')/str(pid)/'exe')
+        require(actual==sha(process['exe']), 'service executable differs from original disk bytes')
+        require(before==identity(pid), 'original executable identity churn')
+        result[str(pid)]={'identity':before,'executable_sha256':actual}
+    require(result,'no original service executable witnesses')
+    return {'binding':binding(plan),'processes':result,'synthetic':False}
+
+
+def verify_inventory(document, plan, phase='before'):
+    legacy = load_pinned('verify-acceptance.py', 'composite_inventory_preflight')
+    matrix = read_json(HERE / 'legacy-matrix.json')
+    require(document['binding'] == binding(plan), 'inventory binding replay')
+    raw=document['raw']
+    require(document['raw_sha256']==digest(raw), 'inventory digest mismatch')
+    validate_services(raw,matrix)
+    verdict=legacy.Verdict()
+    result=legacy.check_inventory(verdict,matrix,raw,phase,list(matrix['role_profiles']),
+                                  'post',sha(HERE/'legacy-matrix.json'),plan['boot_id'].replace('-',''))
+    require(not verdict.failures and not verdict.unproven,
+            'live inventory preflight rejected: '+str(verdict.failures))
+    return result
+
+
 def verify_inventory_pair(before, after, plan):
     legacy = load_pinned('verify-acceptance.py', 'composite_legacy_inventory_verifier')
     matrix = read_json(HERE / 'legacy-matrix.json')
@@ -96,9 +128,7 @@ def dynamic_catalog(inventory):
 
 
 def main():
-    manifest = read_json(HERE.parent / 'contract.json')
-    require(manifest['runtime_enabled'] is True, '1.0.31 live bridge disabled pending completed review')
-    raise ValueError('HOLD: live syscall and real DB UUID bridge not complete')
+    raise ValueError('use runner.py --collect for the complete supervised C transaction')
 
 
 if __name__ == '__main__':
