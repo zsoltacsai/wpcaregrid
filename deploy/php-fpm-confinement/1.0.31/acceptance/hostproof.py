@@ -152,6 +152,9 @@ def complete_metadata(meta):
     return {**meta, 'alias_scan_complete': True, 'alias_proof': proof}
 
 
+PARSER_ZSTD_HEADER = b'\x01\x03\x00\x00\x00\x00\x00\x00'
+
+
 def policy_snapshot():
     """Compare parser output directly with exported uncompressed kernel blobs.
 
@@ -180,8 +183,15 @@ def policy_snapshot():
                                '--stdout', '-I', str(HERE.parent / 'apparmor'), str(source)],
                               check=True, capture_output=True, timeout=30)
         require(not proc.stderr, 'parser diagnostics')
-        if proc.stdout != raw:
-            a, b = proc.stdout, raw
+        compiled = proc.stdout
+        # Newer apparmor_parser --stdout emits an 8-byte container header (01 03 00 .. 00)
+        # followed by one zstd frame, while the kernel exports the uncompressed blob. Accept only
+        # that exact header, decompress it, and still require byte equality with the kernel.
+        if compiled[:8] == PARSER_ZSTD_HEADER and compiled[8:12] == b'\x28\xb5\x2f\xfd':
+            compiled = subprocess.run(['zstd', '-d', '-q', '--stdout'], input=compiled[8:],
+                                      check=True, capture_output=True, timeout=15).stdout
+        if compiled != raw:
+            a, b = compiled, raw
             at = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
             require(False, 'loaded/source compiled policy differs: %s (source %d B sha256 %s, '
                     'kernel %d B sha256 %s, first difference at byte %d: source %s kernel %s)' % (
