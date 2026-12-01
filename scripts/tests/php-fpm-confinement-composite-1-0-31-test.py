@@ -32,14 +32,18 @@ def plan():
     return p
 
 
-def witness(error=0, missing=None):
+def witness(error=0, missing=None, namespace='worker'):
     ident = {'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': 'unconfined',
-             'caps': {k: '0000000000000000' for k in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')}}
+             'caps': {k: '0000000000000000' for k in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')},
+             'mnt_ns': 'mnt:[2]'}
+    ns = 'mnt:[2]' if namespace == 'worker' else 'mnt:[1]'
     meta = {'objects': [{'path': '/', 'mode': 0o40755, 'uid': 0, 'gid': 0,
                          'acl': 'user::rwx\ngroup::r-x\nother::r-x\n'}],
-            'links': [], 'missing': missing, 'alias_scan_complete': True}
-    return {'worker': copy.deepcopy(ident), 'pre': copy.deepcopy(meta), 'post': copy.deepcopy(meta),
-            'call': {'identity': ident, 'errno': error, 't0': 200, 't1': 300}}
+            'links': [], 'missing': missing, 'alias_scan_complete': True, 'mnt_ns': ns}
+    call = {**copy.deepcopy(ident), 'mnt_ns': ns}
+    return {'worker': copy.deepcopy(ident), 'namespace': namespace, 'pre': copy.deepcopy(meta),
+            'post': copy.deepcopy(meta), 'call': {'identity': call, 'errno': error, 't0': 200, 't1': 300},
+            'host': {'before': copy.deepcopy(meta), 'after': copy.deepcopy(meta)}}
 
 
 CHECK = {'profile': 'wpcaregrid-nginx', 'path': '/etc/secret', 'access': 'r', 'expect': 'deny'}
@@ -346,7 +350,7 @@ class LiveInventoryBridge(unittest.TestCase):
                         'gids': process['gids'], 'groups': [], 'cgroup': process['cgroup'] + '\n',
                         'caps': ({**zero, **caps} if caps and role == 'production' else
                                  zero if spec['zero_capabilities'] else {**zero, 'CapEff': '000001ffffffffff'}),
-                        'mnt_ns': 'mnt:[1]'}
+                        'mnt_ns': 'mnt:[1]', 'no_new_privs': 1 if spec['no_new_privs'] else 0}
             return fake
         doc = {'binding': c.binding(plan()), 'raw': raw}
         with patch.object(self.bridge, 'identity', side_effect=ident()):
@@ -983,32 +987,36 @@ FPM_UNIT = 'wpcaregrid-production-php8.5-fpm.service'
 
 def masked_witness(point='/home', target='/home/wpcg-fixture/canary', unit=FPM_UNIT,
                    mount_root='/systemd/inaccessible/dir', options='ro,nosuid,nodev,noexec',
-                   host_exists=True, errno_=errno.EACCES):
+                   host_exists=True, errno_=errno.EACCES, fs='tmpfs', mask_dev='0:25'):
+    """Worker-namespace view of a reviewed systemd mask. target == point is the
+    InaccessiblePaths= point itself (deepest object is the node, nothing missing)."""
     from hostproof import alias_proof
-    missing = point.rstrip('/') + '/' + target[len(point):].strip('/').split('/')[0]
+    exact = target.rstrip('/') == point
+    missing = None if exact else point.rstrip('/') + '/' + target[len(point):].strip('/').split('/')[0]
     root_dev, run_dev = os.makedev(8, 1), os.makedev(0, 25)
+    major, minor = (int(x) for x in mask_dev.split(':'))
     mountinfo = ('20 1 8:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n'
                  '25 20 0:25 / /run rw,nosuid shared:5 - tmpfs tmpfs rw,mode=755\n'
-                 f'40 20 0:25 {mount_root} {point} {options} - tmpfs tmpfs rw,mode=755\n')
+                 f'40 20 {mask_dev} {mount_root} {point} {options} - {fs} tmpfs rw,mode=755\n')
     meta = {'objects': [{'path': '/', 'dev': root_dev, 'ino': 2, 'mode': 0o40755, 'uid': 0, 'gid': 0,
                          'nlink': 20, 'ctime_ns': 1, 'acl': 'user::rwx\ngroup::r-x\nother::r-x\n'},
-                        {'path': point, 'dev': run_dev, 'ino': 9, 'mode': 0o40000, 'uid': 0, 'gid': 0,
-                         'nlink': 2, 'ctime_ns': 1, 'acl': 'user::---\ngroup::---\nother::---\n'}],
-            'links': [], 'missing': missing, 'resolved': missing, 'mnt_ns': 'mnt:[2]',
+                        {'path': point, 'dev': os.makedev(major, minor), 'ino': 9, 'mode': 0o40000, 'uid': 0,
+                         'gid': 0, 'nlink': 2, 'ctime_ns': 1, 'acl': 'user::---\ngroup::---\nother::---\n'}],
+            'links': [], 'missing': missing, 'resolved': point if exact else missing, 'mnt_ns': 'mnt:[2]',
             'alias_scan_complete': True}
     meta['alias_proof'] = alias_proof(meta, mountinfo)
     host_objects = [{'path': '/', 'dev': root_dev, 'ino': 2, 'ctime_ns': 1, 'mode': 0o40755, 'uid': 0}]
     if host_exists:
-        host_objects.append({'path': target, 'dev': root_dev, 'ino': 77, 'ctime_ns': 5,
-                             'mode': 0o100600, 'uid': 0})
-    host = {'objects': host_objects, 'links': [], 'resolved': target,
-            'missing': None if host_exists else point}
+        host_objects.append({'path': target.rstrip('/'), 'dev': root_dev, 'ino': 77, 'ctime_ns': 5,
+                             'mode': 0o40750 if exact else 0o100600, 'uid': 0})
+    host = {'objects': host_objects, 'links': [], 'resolved': target.rstrip('/'),
+            'missing': None if host_exists else target.rstrip('/'), 'mnt_ns': 'mnt:[1]'}
     worker = {'pid': 7, 'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': FPM + ' (enforce)',
               'caps': dict(ZERO_CAPS), 'cgroup': f'0::/system.slice/{unit}\n', 'mnt_ns': 'mnt:[2]'}
     call = {'identity': {'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': 'unconfined',
                          'caps': dict(ZERO_CAPS), 'mnt_ns': 'mnt:[2]'}, 'errno': errno_, 't0': 200, 't1': 300}
-    return {'worker': worker, 'pre': copy.deepcopy(meta), 'post': copy.deepcopy(meta), 'call': call,
-            'systemd_mask': {'unit': unit, 'host': copy.deepcopy(host), 'host_post': copy.deepcopy(host)}}
+    return {'worker': worker, 'namespace': 'worker', 'pre': copy.deepcopy(meta), 'post': copy.deepcopy(meta),
+            'call': call, 'host': {'before': copy.deepcopy(host), 'after': copy.deepcopy(host)}}
 
 
 def with_master(w, master_uid=33, caps=None, root_errno=0, master_errno=errno.EACCES):
@@ -1016,7 +1024,7 @@ def with_master(w, master_uid=33, caps=None, root_errno=0, master_errno=errno.EA
     w['master'] = {'pid': 5, 'label': FPM + ' (enforce)', 'exe': '/usr/sbin/php-fpm8.5',
                    'cgroup': f'0::/system.slice/{FPM_UNIT}\n', 'uids': [master_uid] * 4,
                    'gids': [master_uid] * 4, 'groups': [33], 'caps': {**ZERO_CAPS, **(caps or {})},
-                   'mnt_ns': 'mnt:[2]', 'start_ticks': 50}
+                   'mnt_ns': 'mnt:[2]', 'start_ticks': 50, 'no_new_privs': 1}
     w['master_call'] = {'identity': {'uids': [master_uid] * 4, 'gids': [master_uid] * 4, 'groups': [33],
                                      'label': 'unconfined', 'caps': dict(ZERO_CAPS), 'mnt_ns': 'mnt:[2]'},
                         'errno': master_errno, 't0': 210, 't1': 220}
@@ -1080,13 +1088,12 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'absent on host'):
             c.classify(self.HOME, masked_witness(host_exists=False))
         w = masked_witness()
-        w['systemd_mask']['host_post']['objects'][-1]['ino'] = 78
+        w['host']['after']['objects'][-1]['ino'] = 78
         with self.assertRaisesRegex(ValueError, 'changed around call'):
             c.classify(self.HOME, w)
-        w = masked_witness()
-        del w['systemd_mask']
+        w = witness(errno.EACCES, '/home/wpcg-fixture')  # missing, but no mask node
         with self.assertRaisesRegex(ValueError, 'masked absence is not absence proof'):
-            c.classify(self.HOME, w)
+            c.classify(CHECK, w)
 
     def test_mask_not_from_reviewed_unit_directive_holds(self):
         with self.assertRaisesRegex(ValueError, 'not a reviewed unit directive'):
@@ -1098,10 +1105,11 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         w = masked_witness(unit='php8.5-fpm.service')
         with self.assertRaisesRegex(ValueError, 'no pinned reviewed unit'):
             c.classify(self.HOME, w)
-        w = masked_witness()
-        w['systemd_mask']['unit'] = 'nginx.service'
-        with self.assertRaisesRegex(ValueError, 'mask unit differs'):
-            c.classify(self.HOME, w)
+        # Real systemd form only: tmpfs bind from the /run device.
+        with self.assertRaisesRegex(ValueError, 'alias|mount|misuse'):
+            c.classify(self.HOME, masked_witness(fs='ext4'))
+        with self.assertRaisesRegex(ValueError, 'alias|mount|misuse'):
+            c.classify(self.HOME, masked_witness(mask_dev='0:99'))
         with self.assertRaises(ValueError):   # not read-only: not a systemd inaccessible mount
             c.classify(self.HOME, masked_witness(options='rw,nosuid'))
         with self.assertRaises(ValueError):   # ordinary tmpfs, not the inaccessible node
@@ -1113,7 +1121,7 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
                 c.classify({**self.HOME, 'expect': expect}, masked_witness())
         with self.assertRaisesRegex(ValueError, 'allow/non-deny'):
             c.verify_systemd_mask({**self.HOME, 'expect': 'allow'}, masked_witness())
-        with self.assertRaisesRegex(ValueError, 'success on missing object'):
+        with self.assertRaisesRegex(ValueError, 'reachable by worker'):
             c.classify(self.HOME, masked_witness(errno_=0))
 
     def test_mask_without_b_apparmor_proof_rejected(self):
@@ -1162,8 +1170,21 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
                 c.classify(self.SHADOW, w, True)
         with self.assertRaisesRegex(ValueError, 'master scope allow'):
             c.classify({**self.SHADOW, 'expect': 'allow'}, with_master(base), True)
-        with self.assertRaisesRegex(ValueError, 'without reviewed master'):
+        # A CLI profile has no service master and no unit namespace: HOLD.
+        with self.assertRaisesRegex(ValueError, 'namespace does not match'):
             c.classify({**self.SHADOW, 'profile': 'wpcaregrid-php-cli-production-build'}, with_master(base), True)
+        with self.assertRaisesRegex(ValueError, 'without reviewed master'):
+            c.verify_master({**self.SHADOW, 'profile': 'wpcaregrid-php-cli-production-build'}, with_master(base))
+        for name, mutate in {
+            'NoNewPrivs': lambda w: w['master'].update(no_new_privs=0),
+            'bounding set': lambda w: w['master']['caps'].update(CapBnd='000001ffffffffff'),
+            'master DAC success': lambda w: w['master_call'].update(errno=0),
+            'worker DAC success': lambda w: w['call'].update(errno=0),
+            'worker uid': lambda w: (w['worker'].update(uids=[34] * 4), w['call']['identity'].update(uids=[34] * 4)),
+        }.items():
+            w = with_master(base); mutate(w)
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                c.classify(self.SHADOW, w, True)
 
     def test_master_scope_b_is_synthetic_uid0(self):
         key = FPM + ':shadow'
@@ -1181,6 +1202,144 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
             # A caller cannot narrow or widen master scope through the plan.
             with self.assertRaisesRegex(ValueError, 'master scope differs'):
                 c.verify_partition({**plan(), 'master_scope_checks': [key]}, [{**row, 'B': proof}])
+
+    def test_exact_inaccessible_point_target_is_systemd_masked(self):
+        # P1-a: the target is the InaccessiblePaths= point itself (FPM own-incoming etc.).
+        for point, profile, unit in (('/var/lib/wpcaregrid-deploy/production/incoming', FPM, FPM_UNIT),
+                                     ('/var/lib/wpcaregrid-deploy/production/database-backups', FPM, FPM_UNIT),
+                                     ('/var/lib/wpcaregrid-deploy/production/database-backups',
+                                      'wpcaregrid-nginx', 'nginx.service')):
+            check = {'profile': profile, 'path': point + '/', 'access': 'r', 'expect': 'deny'}
+            w = masked_witness(point=point, target=point + '/', unit=unit)
+            self.assertIsNone(w['pre']['missing'])
+            with self.subTest(point=point, unit=unit):
+                self.assertEqual(c.classify(check, w), 'systemd_masked')
+                self.assertEqual(c.layout_of(w), w['host']['before'])
+                self.assertTrue(c.synthetic_b(check, w, 'systemd_masked'))
+        point = '/var/lib/wpcaregrid-deploy/production/incoming'
+        check = {'profile': FPM, 'path': point + '/', 'access': 'r', 'expect': 'deny'}
+        with self.assertRaisesRegex(ValueError, 'absent on host'):
+            c.classify(check, masked_witness(point=point, target=point + '/', host_exists=False))
+        with self.assertRaisesRegex(ValueError, 'allow/non-deny|allow'):
+            c.classify({**check, 'expect': 'allow'}, masked_witness(point=point, target=point + '/'))
+        shared = '/var/lib/wpcaregrid-deploy/production/shared'   # nginx directive, not FPM
+        with self.assertRaisesRegex(ValueError, 'not a reviewed unit directive'):
+            c.classify({**check, 'path': shared + '/'}, masked_witness(point=shared, target=shared + '/'))
+        key = FPM + ':own-incoming'
+        row = {'id': key, 'binding': c.binding(plan()), 'class': 'systemd_masked',
+               'A': masked_witness(point=point, target=point + '/'), 'synthetic_b': True, 'socket_target': False}
+        with patch.object(c, 'checks', return_value={key: check}):
+            with self.assertRaisesRegex(ValueError, 'without B AppArmor proof'):
+                c.verify_partition(plan(), [{**row, 'B': None}])
+
+    def test_alias_proof_exact_point_needs_mode000_root_deepest_node(self):
+        from hostproof import alias_proof
+        point = '/var/lib/wpcaregrid-deploy/production/incoming'
+        w = masked_witness(point=point, target=point + '/')
+        for field, value in (('mode', 0o40755), ('uid', 33)):
+            meta = copy.deepcopy(w['pre']); del meta['alias_proof']
+            meta['objects'][-1][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'misuse'):
+                alias_proof(meta, w['pre']['alias_proof']['mountinfo'])
+        meta = copy.deepcopy(w['pre']); del meta['alias_proof']; meta['resolved'] = point + '/other'
+        with self.assertRaisesRegex(ValueError, 'misuse'):
+            alias_proof(meta, w['pre']['alias_proof']['mountinfo'])
+
+    def test_cli_rows_use_host_namespace_and_never_systemd_masked(self):
+        cli = {'profile': 'wpcaregrid-php-cli-production-build', 'path': '/home/wpcg-fixture/canary',
+               'access': 'r', 'expect': 'deny'}
+        self.assertEqual(c.classify(cli, witness(0, namespace='host')), 'live')
+        self.assertEqual(c.classify(cli, witness(errno.EACCES, namespace='host')), 'masked')
+        with self.assertRaisesRegex(ValueError, 'namespace does not match'):
+            c.classify(cli, witness(errno.EACCES, namespace='worker'))
+        with self.assertRaisesRegex(ValueError, 'namespace does not match'):
+            c.classify(CHECK, witness(errno.EACCES, namespace='host'))
+        w = masked_witness()   # a worker-namespace mask presented for a CLI row
+        with self.assertRaisesRegex(ValueError, 'namespace does not match'):
+            c.classify(cli, w)
+        w['namespace'] = 'host'
+        with self.assertRaises(ValueError):
+            c.classify(cli, w)
+        with self.assertRaisesRegex(ValueError, 'CLI rows run outside the unit namespace'):
+            c.verify_systemd_mask(cli, masked_witness())
+        source = (ACCEPT / 'execution.py').read_text()
+        self.assertIn("'worker' if check['profile'] in role_of else 'host'", source)
+
+    def test_row_master_must_be_the_attested_master(self):
+        key = FPM + ':shadow'
+        row = {'id': key, 'A': with_master(witness(errno.EACCES))}
+        attestation = {'masters': {'production': {'label': FPM + ' (enforce)', 'pid': 5, 'start_ticks': 50}}}
+        c.verify_row_masters([row], plan(), attestation)
+        for change in ({'pid': 6}, {'start_ticks': 51}):
+            forged = copy.deepcopy(attestation); forged['masters']['production'].update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'attested master'):
+                c.verify_row_masters([row], plan(), forged)
+        with self.assertRaisesRegex(ValueError, 'attested master'):
+            c.verify_row_masters([row], plan(), {'masters': {}})
+        self.assertIn('verify_row_masters(rows, plan, live', (ACCEPT / 'composite.py').read_text())
+        self.assertIn("'row master differs from attested master'", (ACCEPT / 'execution.py').read_text())
+
+    def test_result_token_is_scoped_and_consumers_require_production(self):
+        self.assertNotIn(c.CONTRACT, c.DISPOSABLE_RESULT)
+        disposable = {'result': c.DISPOSABLE_RESULT, 'evaluated_contract': c.CONTRACT,
+                      'database_anchor_scope': 'DISPOSABLE_TEST_ONLY', 'owner_acceptance': None}
+        with self.assertRaisesRegex(ValueError, 'not PRODUCTION scoped'):
+            c.consumer_admission(disposable)
+        with self.assertRaisesRegex(ValueError, 'not PRODUCTION scoped'):
+            c.consumer_admission({**disposable, 'result': c.CONTRACT})
+        production = {**disposable, 'result': c.CONTRACT, 'database_anchor_scope': 'PRODUCTION'}
+        with self.assertRaisesRegex(ValueError, 'consumption disabled'):
+            c.consumer_admission(production)
+        enabled = {**c.reviewed_contract(), 'deployment_consumption_enabled': True, 'owner_acceptance': 'x'}
+        self.assertTrue(c.consumer_admission({**production, 'owner_acceptance': 'x'}, enabled))
+        with self.assertRaisesRegex(ValueError, 'token'):
+            c.consumer_admission({**production, 'owner_acceptance': 'x', 'result': c.DISPOSABLE_RESULT}, enabled)
+        source = (ACCEPT / 'execution.py').read_text()
+        self.assertIn("token=CONTRACT if db_anchor['scope']==dbanchor.SCOPE_PRODUCTION else DISPOSABLE_RESULT", source)
+        self.assertIn('return token', source)
+        self.assertNotIn('        return CONTRACT\n', source)
+        self.assertEqual(c.reviewed_contract()['result_tokens']['DISPOSABLE_TEST_ONLY'], c.DISPOSABLE_RESULT)
+
+    def test_virtualization_probe_uses_absolute_path(self):
+        self.assertIn("['/usr/bin/systemd-detect-virt', '--vm']", (ACCEPT / 'dbanchor.py').read_text())
+
+    def test_empty_inaccessible_paths_resets_list(self):
+        from hostproof import unit_mask_directives
+        self.assertEqual(unit_mask_directives('InaccessiblePaths=/a /b\nInaccessiblePaths=\nInaccessiblePaths=/c\n'),
+                         ['/c'])
+        self.assertEqual(unit_mask_directives('ProtectHome=yes\nProtectHome=no\n'), [])
+        self.assertEqual(unit_mask_directives('InaccessiblePaths=/a\nInaccessiblePaths=\n'), [])
+
+    def test_vm_sizing_and_apt_quiescing(self):
+        host = (PKG / 'vm/host-run.sh').read_text()
+        self.assertIn('VM_MEMORY_MIB=4096', host)
+        self.assertIn('VM_CPUS=2', host)
+        self.assertIn('-smp "$VM_CPUS" -m "$VM_MEMORY_MIB"', host)
+        self.assertIn('/proc/meminfo', host)
+        self.assertIn('fail "host memory', host)
+        self.assertIn('apt-daily-upgrade.timer', host)
+        self.assertIn('unattended-upgrades.service', host)
+        spec_ = importlib.util.spec_from_file_location('vm_provision_apt', ACCEPT / 'vm-provision.py')
+        vm = importlib.util.module_from_spec(spec_); spec_.loader.exec_module(vm)
+        calls = []
+        def fake_run(argv, *a, **k):
+            calls.append(argv)
+            return type('P', (), {'stdout': '', 'returncode': 0})()
+        with tempfile.TemporaryDirectory() as td, patch.object(vm, 'run', side_effect=fake_run), \
+             patch.object(vm, 'place'), patch.object(vm.os, 'unlink'), \
+             patch.object(vm.Path, 'glob', return_value=[]), patch.object(vm.Path, 'write_text'), \
+             patch.object(vm.subprocess, 'run', return_value=type('P', (), {'stdout': 'inactive\n'})()):
+            vm.apt_install(c.reviewed_contract()['database_policy']['disposable_test_anchor'])
+        self.assertEqual(calls[0][:3], ['systemctl', 'mask', '--now'])
+        self.assertTrue(set(vm.APT_BACKGROUND) <= set(calls[0]))
+        apt = [x for x in calls if x[0] == 'apt-get']
+        self.assertEqual(len(apt), 2)
+        for argv in apt:
+            self.assertIn('DPkg::Lock::Timeout=600', argv)
+        with patch.object(vm, 'run'), patch.object(vm.subprocess, 'run',
+                                                   return_value=type('P', (), {'stdout': 'active\n'})()):
+            with self.assertRaisesRegex(ValueError, 'background apt unit still active'):
+                vm.quiesce_apt()
 
     def test_provisioner_creates_masked_host_targets(self):
         spec_ = importlib.util.spec_from_file_location('vm_provision_masks', ACCEPT / 'vm-provision.py')

@@ -98,11 +98,13 @@ class KernelIntegration(unittest.TestCase):
             os.write(credentials,json.dumps({name:{'user':module.TEST_DB_USER,'password':module.TEST_DB_PASSWORD}
                                             for name in ('production','restore')}).encode())
             os.lseek(credentials,0,os.SEEK_SET)
-            self.assertEqual(collect(config,root/'evidence',credentials),CONTRACT)
+            self.assertEqual(collect(config,root/'evidence',credentials),__import__('composite').DISPOSABLE_RESULT)
             result=__import__('composite').read_json(root/'evidence/result.json')
             self.assertFalse(result['deployment_consumption_enabled'])
             self.assertIsNone(result['owner_acceptance'])
             self.assertEqual(result['database_anchor_scope'],'DISPOSABLE_TEST_ONLY')
+            self.assertEqual(result['result'],__import__('composite').DISPOSABLE_RESULT)
+            with self.assertRaises(ValueError):__import__('composite').consumer_admission(result)
         finally:
             os.close(credentials)
         # Retain evidence on success or failure for independent inspection.

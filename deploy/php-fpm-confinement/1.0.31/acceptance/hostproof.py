@@ -30,19 +30,24 @@ SYSTEMD_INACCESSIBLE_ROOTS = {'/systemd/inaccessible/' + kind
                               for kind in ('dir', 'reg', 'fifo', 'sock', 'chr', 'blk')}
 
 
-def systemd_inaccessible(row):
+def systemd_inaccessible(row, rows):
     """A read-only bind of systemd's fixed inaccessible node (InaccessiblePaths=/ProtectHome=).
 
     Such a mount exposes only the empty mode-000 node under /run/systemd/inaccessible,
-    never another object, so it is not an alias of any probed target.
+    never another object, so it is not an alias of any probed target. It must be a
+    tmpfs bind from the same device as the namespace's /run mount; any other form
+    (if the real systemd differs) is not recognised and the hosted run fails with a
+    precise mount error instead of an accepted mask.
     """
-    return row['root'] in SYSTEMD_INACCESSIBLE_ROOTS and 'ro' in row['options'].split(',')
+    run = [r for r in rows if r['point'] == '/run']
+    return (row['root'] in SYSTEMD_INACCESSIBLE_ROOTS and 'ro' in row['options'].split(',') and
+            row['fs'] == 'tmpfs' and bool(run) and row['dev'] == run[-1]['dev'])
 
 
 def unit_mask_directives(text):
     """Inaccessible paths a reviewed unit file creates. Only InaccessiblePaths= and
     ProtectHome=yes/true make paths inaccessible; read-only/tmpfs forms do not."""
-    result = []
+    result, home = [], []
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith(('#', ';', '[')):
@@ -50,13 +55,17 @@ def unit_mask_directives(text):
         key, _, value = line.partition('=')
         key, value = key.strip(), value.strip()
         if key == 'InaccessiblePaths':
+            if not value:
+                result = []  # systemd: an empty assignment resets the list
+                continue
             for item in value.split():
                 path = item.lstrip('-+')
                 require(path.startswith('/') and '..' not in Path(path).parts, 'unsafe unit directive path')
                 result.append(path.rstrip('/') or '/')
-        elif key == 'ProtectHome' and value.lower() in {'yes', 'true', '1', 'on'}:
-            result.extend(['/home', '/root', '/run/user'])
-    return sorted(set(result))
+        elif key == 'ProtectHome':
+            # Last assignment wins; only yes/true make the paths inaccessible.
+            home = ['/home', '/root', '/run/user'] if value.lower() in {'yes', 'true', '1', 'on'} else []
+    return sorted(set(result) | set(home))
 
 
 def pinned_unit_masks(unit):
@@ -91,16 +100,19 @@ def alias_proof(meta, text=None, empty_masks=None):
         owner = max(matches, key=lambda r: len(r['point']))
         device = f"{os.major(obj['dev'])}:{os.minor(obj['dev'])}"
         require(owner['dev'] == device, 'mount/stat mismatch')
-        if systemd_inaccessible(owner):
-            # Only the mask point itself may sit on a systemd inaccessible node, and
-            # only as the deepest existing object of a path that continues beneath it.
+        if systemd_inaccessible(owner, rows):
+            # Only the mask point itself may sit on a systemd inaccessible node, as the
+            # deepest existing object: either the path continues beneath it, or the
+            # target is the masked directive path itself.
+            deepest = obj is meta['objects'][-1]
+            beneath = meta['missing'] is not None and meta['missing'].startswith(p.rstrip('/') + '/')
+            exact = meta['missing'] is None and meta.get('resolved') == p
             require(p == owner['point'] and obj['mode'] & 0o777 == 0 and obj['uid'] == 0 and
-                    meta['missing'] is not None and meta['missing'].startswith(p.rstrip('/') + '/'),
-                    'systemd inaccessible mask misuse')
+                    deepest and (beneath or exact), 'systemd inaccessible mask misuse')
             observed.append({'path': p, 'mount_id': owner['id'], 'dev': device,
                              'systemd_inaccessible_mask': owner['root']})
             continue
-        aliases = [r for r in rows if r['dev'] == device and not systemd_inaccessible(r)]
+        aliases = [r for r in rows if r['dev'] == device and not systemd_inaccessible(r, rows)]
         bases = [r for r in aliases if r['root'] == '/']
         if len(bases) != 1:
             require(owner['fs']=='tmpfs' and meta['missing'] is not None and

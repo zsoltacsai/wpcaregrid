@@ -6,7 +6,7 @@ import secrets
 import stat
 import subprocess
 import time
-from composite import (HERE, CONTRACT, VERSION, binding, checks, classify, collect_dac,
+from composite import (HERE, CONTRACT, DISPOSABLE_RESULT, VERSION, binding, checks, classify, collect_dac,
                        digest, exclusive_json, identity, read_json, require, sha,
                        layout_of, socket_target, synthetic_b, verify_candidate, worker_open)
 import dbanchor
@@ -111,10 +111,13 @@ def collect(config_path, output_path, credential_fd):
         frozen=FrozenServices(inv_before['raw'],matrix)
         frozen.acquire()
         for key,check in checks().items():
-            # CLI profiles have no service; their A witness uses the production worker.
+            # CLI profiles run from a root console in the host namespace, not inside a
+            # service unit: their A witness uses the observed production worker
+            # credentials in the host namespace, so a unit mask never applies to them.
             role=role_of.get(check['profile'],'production')
             worker=identity(roles[role]['workers'][0]['pid'])
-            witness=collect_dac(check,worker['pid'],frozen)
+            witness=collect_dac(check,worker['pid'],frozen,
+                                'worker' if check['profile'] in role_of else 'host')
             scoped=key in plan['master_scope_checks']
             if scoped:
                 # Reviewed-unit master scope: the actual observed master (uid/gid 33,
@@ -128,6 +131,9 @@ def collect(config_path, output_path, credential_fd):
                                                  {'pid':None,'uids':[0]*4,'gids':[0]*4,'groups':[],
                                                   'mnt_ns':host_ns})
                 require(master==identity(master['pid']),'master churn')
+                attested=live['service_masters']['masters'][role_of[check['profile']]]
+                require((master['pid'],master['start_ticks'])==(attested['pid'],attested['start_ticks']),
+                        'row master differs from attested master')
             category=classify(check,witness,scoped)
             kernel=None
             mode=None
@@ -176,11 +182,13 @@ def collect(config_path, output_path, credential_fd):
         require(sha(probe)==plan['probe_sha256'] and source_inventory()==source,'source/probe churn')
         evidence={'plan':plan,'rows':rows,'cleanup':cleanup,'live':live}
         exclusive_json(output/'evidence.json',evidence)
-        exclusive_json(output/'result.json',{'contract':CONTRACT,'run_id':plan['run_id'],
+        token=CONTRACT if db_anchor['scope']==dbanchor.SCOPE_PRODUCTION else DISPOSABLE_RESULT
+        exclusive_json(output/'result.json',{'result':token,'evaluated_contract':CONTRACT,'run_id':plan['run_id'],
                        'evidence_sha256':digest(evidence),'deployment_consumption_enabled':False,
                        'owner_acceptance':None,'live_acceptance':'NOT_RUN',
                        'database_anchor_scope':db_anchor['scope']})
-        return CONTRACT
+        # A DISPOSABLE_TEST_ONLY run returns a distinct token, never the PASS string.
+        return token
     except BaseException as exc:
         failure=exc
         raise

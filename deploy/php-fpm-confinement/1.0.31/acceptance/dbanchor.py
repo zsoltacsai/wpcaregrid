@@ -80,7 +80,7 @@ def production(anchor):
 
 
 def detect_virtualization():
-    proc = subprocess.run(['systemd-detect-virt', '--vm'], capture_output=True, text=True, timeout=10)
+    proc = subprocess.run(['/usr/bin/systemd-detect-virt', '--vm'], capture_output=True, text=True, timeout=10)
     return proc.stdout.strip()
 
 

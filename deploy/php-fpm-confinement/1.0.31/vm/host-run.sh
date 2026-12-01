@@ -20,6 +20,13 @@ if ! { [ -r /dev/kvm ] && [ -w /dev/kvm ]; }; then fail "/dev/kvm not accessible
 for tool in qemu-system-x86_64 qemu-img cloud-localds sha256sum curl tar python3; do
   command -v "$tool" > /dev/null || fail "missing host tool: $tool"
 done
+# VM sizing fits the standard hosted runner; refuse a host that cannot hold it.
+VM_MEMORY_MIB=4096
+VM_CPUS=2
+host_mem_mib=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
+host_cpus=$(nproc)
+[ "$host_mem_mib" -ge $(( VM_MEMORY_MIB + 2048 )) ] || fail "host memory ${host_mem_mib} MiB < VM ${VM_MEMORY_MIB} MiB + 2048 MiB headroom"
+[ "$host_cpus" -ge "$VM_CPUS" ] || fail "host has ${host_cpus} CPUs < ${VM_CPUS}"
 mkdir -p "$WORK"; WORK=$(cd "$WORK" && pwd)
 mkdir -p "$WORK/stage/src" "$WORK/out"
 
@@ -57,6 +64,8 @@ ssh_pwauth: false
 disable_root: true
 package_update: false
 package_upgrade: false
+bootcmd:
+  - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer, apt-daily.service, apt-daily-upgrade.service, unattended-upgrades.service]
 runcmd:
   - [bash, -c, "mkdir -m 0755 -p /opt/wpcg-src && tar -C /opt/wpcg-src --no-same-owner -xf /dev/disk/by-id/virtio-wpcg-input && chown -R root:root /opt/wpcg-src && exec bash /opt/wpcg-src/deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh"]
 YAML
@@ -66,7 +75,7 @@ cloud-localds "$WORK/seed.img" "$WORK/user-data" "$WORK/meta-data"
 started=$(date +%s)
 set +e
 timeout --kill-after=60 "$VM_TIMEOUT" qemu-system-x86_64 \
-  -machine q35,accel=kvm -cpu host -smp 3 -m 8192 \
+  -machine q35,accel=kvm -cpu host -smp "$VM_CPUS" -m "$VM_MEMORY_MIB" \
   -display none -monitor none -serial "file:$WORK/console.log" -no-reboot \
   -smbios "type=1,serial=$SERIAL" -smbios "type=3,asset=$ASSET" \
   -drive "file=$WORK/overlay.qcow2,if=virtio,format=qcow2" \

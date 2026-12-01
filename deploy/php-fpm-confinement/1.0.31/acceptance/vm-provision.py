@@ -90,7 +90,20 @@ def proof(spec):
     return env
 
 
+APT_BACKGROUND = ('apt-daily.timer', 'apt-daily-upgrade.timer', 'apt-daily.service',
+                  'apt-daily-upgrade.service', 'unattended-upgrades.service')
+
+
+def quiesce_apt():
+    """No background apt/unattended-upgrades may race the pinned install or the collection."""
+    run(['systemctl', 'mask', '--now', *APT_BACKGROUND], timeout=180, check=False)
+    for unit in APT_BACKGROUND:
+        state = subprocess.run(['systemctl', 'is-active', unit], capture_output=True, text=True).stdout.strip()
+        require(state != 'active', 'background apt unit still active: ' + unit)
+
+
 def apt_install(spec):
+    quiesce_apt()
     snapshot = 'https://snapshot.ubuntu.com/ubuntu/' + spec['apt_snapshot']
     sources = ('Types: deb\nURIs: {0}\nSuites: resolute resolute-updates resolute-security\n'
                'Components: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n'
@@ -103,10 +116,11 @@ def apt_install(spec):
     # only the reviewed units below.
     place('/usr/sbin/policy-rc.d', b'#!/bin/sh\nexit 101\n', mode=0o755)
     env = {'DEBIAN_FRONTEND': 'noninteractive'}
-    run(['apt-get', '-o', 'Acquire::Check-Valid-Until=false', '-o', 'Acquire::Retries=3', 'update'],
-        timeout=600, env=env)
-    run(['apt-get', '-o', 'Acquire::Retries=3', 'install', '-y', '--no-install-recommends', *PACKAGES],
-        timeout=1200, env=env)
+    lock = ['-o', 'DPkg::Lock::Timeout=600']
+    run(['apt-get', *lock, '-o', 'Acquire::Check-Valid-Until=false', '-o', 'Acquire::Retries=3', 'update'],
+        timeout=900, env=env)
+    run(['apt-get', *lock, '-o', 'Acquire::Retries=3', 'install', '-y', '--no-install-recommends', *PACKAGES],
+        timeout=1500, env=env)
     os.unlink('/usr/sbin/policy-rc.d')
     versions = run(['dpkg-query', '-W', '-f', '${Package}=${Version}\n', *PACKAGES], timeout=60).stdout
     log('packages', versions=versions.splitlines())
@@ -186,12 +200,14 @@ def masked_target_paths(matrix, realpath=os.path.realpath, exists=os.path.lexist
     the host. systemd_masked is accepted only for an existing host object (never absence)."""
     from composite import checks
     from hostproof import pinned_unit_masks
-    units = {'wpcaregrid-nginx': 'nginx.service'}
+    # Only service-profile rows are witnessed in a unit namespace; CLI rows use the host.
+    units = {'wpcaregrid-nginx': 'nginx.service',
+             'wpcaregrid-php-fpm-production': 'wpcaregrid-production-php8.5-fpm.service'}
     missing = set()
     for check in checks(matrix).values():
-        if check['expect'] != 'deny' or check['path'].startswith('/proc/'):
+        if check['expect'] != 'deny' or check['path'].startswith('/proc/') or check['profile'] not in units:
             continue
-        directives, _ = pinned_unit_masks(units.get(check['profile'], 'wpcaregrid-production-php8.5-fpm.service'))
+        directives, _ = pinned_unit_masks(units[check['profile']])
         bare = realpath(check['path'].rstrip('/'))
         if not exists(bare) and any(bare == d or bare.startswith(d + '/') for d in directives):
             missing.add(bare + ('/' if check['path'].endswith('/') else ''))

@@ -20,6 +20,9 @@ import time
 
 VERSION = '1.0.31'
 CONTRACT = 'COMPOSITE_SECURITY_ACCEPTANCE_PASS'
+# Distinct result token for the DISPOSABLE_TEST_ONLY DB anchor scope. It never
+# contains the contract PASS string, so substring consumers cannot confuse them.
+DISPOSABLE_RESULT = 'COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT'
 CLASSES = {'live', 'masked', 'master_scope', 'absent', 'systemd_masked'}
 ZERO_CAPS = ('CapInh', 'CapPrm', 'CapEff', 'CapAmb')
 DENIED = {errno.EACCES, errno.EPERM}
@@ -88,6 +91,7 @@ def identity(pid):
             'label': (base / 'attr/current').read_text().strip('\0\n '),
             'mnt_ns': os.readlink(base / 'ns/mnt'),
             'cgroup': (base / 'cgroup').read_text(),
+            'no_new_privs': int(status.get('NoNewPrivs', '-1')),
             'exe': os.readlink(base / 'exe')}
 
 
@@ -301,32 +305,56 @@ def namespace_metadata(path, worker_pid):
             os.kill(pid,signal.SIGKILL);os.waitpid(pid,0)
 
 
-def collect_dac(check, worker_pid, frozen=None):
+def collect_dac(check, worker_pid, frozen=None, namespace='worker'):
+    """A witness with the observed worker credentials.
+
+    namespace='worker': metadata and DAC run in the service worker's mount
+    namespace. namespace='host': CLI profiles run from a root console in the host
+    namespace (never inside a service unit), so their witness uses the observed
+    production worker credentials in the host namespace. The host-namespace view
+    of the target is always recorded before and after the call.
+    """
     require(os.geteuid() == 0, 'root required to observe and drop to actual worker')
+    require(namespace in {'worker', 'host'}, 'unknown witness namespace')
     worker = identity(worker_pid)
     require(worker['uids'] == [33] * 4 and worker['gids'] == [33] * 4,
             'unexpected worker identity')
     from hostproof import complete_metadata
-    pre = namespace_metadata(check['path'], worker_pid)
+    host_ns = os.readlink('/proc/self/ns/mnt')
+
+    def observe():
+        if namespace == 'worker':
+            return namespace_metadata(check['path'], worker_pid)
+        return complete_metadata(metadata(check['path']))
+
+    pre = observe()
     if frozen is not None:
         pre['frozen_services'] = frozen.snapshot()
     secure_metadata(pre, worker)
     socket_target = bool(pre['objects'] and stat.S_ISSOCK(pre['objects'][-1]['mode']))
-    host_before = metadata(check['path']) if pre['missing'] is not None else None
-    call = worker_open(check['path'], 'socket' if socket_target else check['access'], worker)
+    host_before = metadata(check['path'])
+    caller = worker if namespace == 'worker' else {**worker, 'pid': None, 'mnt_ns': host_ns}
+    call = worker_open(check['path'], 'socket' if socket_target else check['access'], caller)
     if socket_target:
         call['operation'] = 'unix-connect'
-    post = namespace_metadata(check['path'], worker_pid)
+    post = observe()
     if frozen is not None:
         post['frozen_services'] = frozen.snapshot()
     require(pre == post and worker == identity(worker_pid), 'metadata/worker changed')
-    witness = {'worker': worker, 'pre': pre, 'post': post, 'call': call}
-    if pre['missing'] is not None:
-        # Host-namespace view, observed by the root supervisor itself, around the
-        # worker call. Used only to prove a systemd mask hides an existing object.
-        witness['systemd_mask'] = {'unit': worker_unit(worker), 'host': host_before,
-                                   'host_post': metadata(check['path'])}
-    return witness
+    return {'worker': worker, 'namespace': namespace, 'pre': pre, 'post': post, 'call': call,
+            'host': {'before': host_before, 'after': metadata(check['path'])}}
+
+
+def service_profiles():
+    return {v['profile'] for v in reviewed_contract()['service_masters'].values()}
+
+
+def masked_point(pre):
+    """True when the deepest observed object is a systemd inaccessible mask node."""
+    proof = pre.get('alias_proof') or {}
+    objects = proof.get('objects') or []
+    return bool(objects) and bool(pre['objects']) and objects[-1]['path'] == pre['objects'][-1]['path'] and \
+        objects[-1].get('systemd_inaccessible_mask') is not None
 
 
 def worker_unit(identity_):
@@ -343,28 +371,34 @@ def verify_systemd_mask(check, witness):
     """systemd_masked: never absence, never live. All of (a)-(c) are required.
 
     (a) the root supervisor observed the target existing in the host namespace,
-        unchanged around the call; (b) in the worker namespace the deepest existing
-        ancestor is a read-only systemd inaccessible mount exactly at a path that the
-        pinned reviewed unit file's InaccessiblePaths=/ProtectHome= creates; (c) is
-        enforced by verify_partition: the synthetic B AppArmor denial is mandatory.
+        unchanged around the call; (b) in the service worker namespace the deepest
+        existing object is a read-only systemd inaccessible mount exactly at a path
+        that the pinned reviewed unit's InaccessiblePaths=/ProtectHome= creates, and
+        the target is that path or lies beneath it; (c) is enforced by
+        verify_partition: the synthetic B AppArmor denial is mandatory.
+    CLI profiles do not run inside a service unit: a mask never applies to them.
     """
     from hostproof import mounts, pinned_unit_masks, systemd_inaccessible
     require(check['expect'] == 'deny', 'systemd-masked allow/non-deny target: HOLD')
-    mask, pre = witness.get('systemd_mask'), witness['pre']
-    require(isinstance(mask, dict), 'masked absence is not absence proof')
+    require(check['profile'] in service_profiles() and witness['namespace'] == 'worker',
+            'CLI rows run outside the unit namespace: systemd mask is not evidence (HOLD)')
+    pre = witness['pre']
     unit = worker_unit(witness['worker'])
-    require(mask['unit'] == unit, 'mask unit differs from observed worker unit')
     directives, _ = pinned_unit_masks(unit)
     point = pre['objects'][-1]
     require(point['path'] in directives, 'mask is not a reviewed unit directive: ' + point['path'])
-    require(pre['missing'].startswith(point['path'].rstrip('/') + '/'), 'mask does not cover target')
+    if pre['missing'] is None:
+        require(pre['resolved'] == point['path'], 'mask does not cover target')
+    else:
+        require(pre['missing'].startswith(point['path'].rstrip('/') + '/'), 'mask does not cover target')
     require(point['uid'] == 0 and point['mode'] & 0o777 == 0, 'mask node is accessible')
-    rows = [r for r in mounts(pre['alias_proof']['mountinfo']) if r['point'] == point['path']]
-    require(rows and systemd_inaccessible(rows[-1]) and
+    table = mounts(pre['alias_proof']['mountinfo'])
+    rows = [r for r in table if r['point'] == point['path']]
+    require(rows and systemd_inaccessible(rows[-1], table) and
             rows[-1]['dev'] == f"{os.major(point['dev'])}:{os.minor(point['dev'])}",
             'mask is not a systemd inaccessible mount')
-    host = mask['host']
-    require(host is not None and host == mask['host_post'], 'host target changed around call')
+    host = witness['host']['before']
+    require(host is not None and host == witness['host']['after'], 'host target changed around call')
     require(host['missing'] is None and host['objects'] and
             host['objects'][-1]['path'] == host['resolved'], 'masked target absent on host: HOLD')
     require(host['resolved'] == point['path'] or host['resolved'].startswith(point['path'].rstrip('/') + '/'),
@@ -374,9 +408,8 @@ def verify_systemd_mask(check, witness):
 
 
 def layout_of(witness):
-    """Layout for synthetic B: host view for systemd-masked targets, worker view otherwise."""
-    mask = witness.get('systemd_mask')
-    return mask['host'] if mask is not None and witness['pre']['missing'] is not None else witness['pre']
+    """Layout for synthetic B: host view for systemd-masked targets, witness view otherwise."""
+    return witness['host']['before'] if masked_point(witness['pre']) else witness['pre']
 
 
 def verify_master(check, witness):
@@ -389,13 +422,17 @@ def verify_master(check, witness):
             master['cgroup'].strip() == '0::/system.slice/' + expected['unit'] and
             master['uids'] == expected['uids'] and master['gids'] == expected['gids'],
             'observed master differs from reviewed unit')
-    require(master['uids'] != [0] * 4 and zero_caps(master), 'master is root or holds capabilities')
+    require(master['uids'] == [33] * 4 and zero_caps(master), 'master is root or holds capabilities')
+    # The reviewed unit sets CapabilityBoundingSet= (empty) and NoNewPrivileges=yes.
+    require(not expected['empty_bounding_set'] or int(master['caps']['CapBnd'], 16) == 0,
+            'master bounding set not empty')
+    require(not expected['no_new_privs'] or master.get('no_new_privs') == 1, 'master lacks NoNewPrivs')
     call = witness['master_call']
     ident = call['identity']
     require(ident['uids'] == [master['uids'][1]] * 4 and ident['gids'] == [master['gids'][1]] * 4 and
             ident['groups'] == master['groups'] and ident['label'] == 'unconfined' and
             ident['mnt_ns'] == master['mnt_ns'] and zero_caps(ident), 'wrong master DAC identity')
-    require(call['errno'] == 0 or call['errno'] in DENIED, 'master DAC result undefined')
+    require(call['errno'] in DENIED, 'master DAC witness not denied')
     require(call['t0'] <= call['t1'], 'bad master call window')
     root_call = witness['root_call']
     root_id = root_call['identity']
@@ -408,6 +445,15 @@ def verify_master(check, witness):
 def classify(check, witness, master_scope=False):
     require(witness['pre'] == witness['post'], 'metadata changed')
     worker, call = witness['worker'], witness['call']
+    # The witness namespace follows where the profile really runs, never evidence.
+    expected_ns = 'worker' if check['profile'] in service_profiles() else 'host'
+    require(witness.get('namespace') == expected_ns, 'A witness namespace does not match profile runtime')
+    if expected_ns == 'worker':
+        require(witness['pre']['mnt_ns'] == worker['mnt_ns'] == call['identity']['mnt_ns'],
+                'worker-namespace witness ran elsewhere')
+    else:
+        require(witness['pre']['mnt_ns'] == call['identity']['mnt_ns'] != worker['mnt_ns'],
+                'host-namespace witness ran in the service namespace')
     secure_metadata(witness['pre'], worker)
     require(call['identity']['uids'] == [worker['uids'][1]] * 4 and
             call['identity']['gids'] == [worker['gids'][1]] * 4 and
@@ -419,17 +465,19 @@ def classify(check, witness, master_scope=False):
     socket_target = stat.S_ISSOCK(witness['pre']['objects'][-1]['mode'])
     require((call.get('operation') == 'unix-connect') is socket_target, 'socket operation witness mismatch')
     result = call['errno']
+    require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
+    mask = masked_point(witness['pre'])
     if master_scope:
         require(check['expect'] == 'deny', 'master scope allow: HOLD')
         verify_master(check, witness)
-        # The worker DAC witness is recorded and must be a defined outcome on an
-        # existing object; a reviewed systemd mask is accepted only with full proof.
-        if witness['pre']['missing'] is not None:
+        if mask:
             verify_systemd_mask(check, witness)
         else:
-            require(result == 0 or result in DENIED, 'master scope worker DAC result undefined')
+            require(witness['pre']['missing'] is None and result in DENIED,
+                    'master scope worker DAC must be denied on an existing object')
         return 'master_scope'
-    require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
+    if mask:
+        return verify_systemd_mask(check, witness)
     if result == 0:
         require(witness['pre']['missing'] is None, 'success on missing object')
         # A successful worker connect to a Unix socket is an honest live DAC
@@ -438,8 +486,7 @@ def classify(check, witness, master_scope=False):
         return 'live'
     if result in DENIED:
         require(check['expect'] == 'deny', 'allow target is masked')
-        if witness['pre']['missing'] is not None:
-            return verify_systemd_mask(check, witness)
+        require(witness['pre']['missing'] is None, 'masked absence is not absence proof')
         return 'masked'
     if result == errno.ENOENT and witness['pre']['missing'] is None and check['path'].startswith('/proc/'):
         from hostproof import mounts
@@ -480,6 +527,31 @@ def verify_nonabsent_coverage(rows, expected=None):
             'canonical nonabsent coverage missing')
     require(all(any(r['id'].startswith(p + ':') and r['class'] != 'absent' for r in rows)
                 for p in {v['profile'] for v in expected.values()}), 'all-absent profile')
+
+
+def verify_row_masters(rows, plan, attestation):
+    """Each master-scope row's master is exactly the attested master (pid + start)."""
+    masters = {v['label'].removesuffix(' (enforce)'): v for v in attestation['masters'].values()}
+    expected = checks()
+    for row in rows:
+        if row['id'] in plan['master_scope_checks']:
+            attested = masters.get(expected[row['id']]['profile'])
+            require(attested is not None and
+                    (row['A']['master']['pid'], row['A']['master']['start_ticks']) ==
+                    (attested['pid'], attested['start_ticks']), 'row master differs from attested master')
+
+
+def consumer_admission(result, contract=None):
+    """What any deployment consumer must call. Only a PRODUCTION-anchored PASS with
+    enabled consumption and Owner acceptance is admissible; today nothing is."""
+    contract = reviewed_contract() if contract is None else contract
+    require(result.get('database_anchor_scope') == 'PRODUCTION',
+            'composite result is not PRODUCTION scoped (DISPOSABLE_TEST_ONLY is never admissible)')
+    require(result.get('result') == CONTRACT and result.get('evaluated_contract') == CONTRACT,
+            'composite result token is not the production PASS')
+    require(contract['deployment_consumption_enabled'] is True and contract['owner_acceptance'] is not None and
+            result.get('owner_acceptance') is not None, 'deployment consumption disabled / no Owner acceptance')
+    return True
 
 
 def binding(plan):
@@ -615,6 +687,7 @@ def verify_candidate(plan, rows, cleanup, live=None):
     require(live['binding'] == binding(plan), 'live C binding replay')
     runtime.bridge().verify_inventory_pair(live['before'], live['after'], plan)
     runtime.bridge().verify_service_masters(live['service_masters'], live['before'], plan)
+    verify_row_masters(rows, plan, live['service_masters'])
     originals=live['original_services_before']
     require(originals==live['original_services_after'] and originals['binding']==binding(plan) and
             originals['synthetic'] is False, 'original service executable replay/churn')
