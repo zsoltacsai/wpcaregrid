@@ -1,5 +1,14 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (helper 2.1.20 read-only bootstrap admission foundation)
+
+- **Base:** exact local `d46cf95e57fd2e7eabb219c975d20a1841f4ce77` (PR498). Source-only successor; helper 2.1.19 and confinement 1.0.29 remain immutable. No host, secrets, database, route, push or PR work.
+- **Implemented:** explicit root-console `bootstrap-plan <SHA>` path through controller/backend/transaction policy. Exact primary SHA/CI/two-role review admission, full tree migration inventory with Git blob identities, genuine absent-current baseline, no previous release/transaction evidence, deployment lock and existing confinement/job fences. Independent metadata-visible verifier plus app identity must prove the same G1 UUID/socket, MySQL 8.4, production port 3308 and empty `wpcg_prod_main` (tables/views/triggers/events/routines/ledger). Partial revokes refuse. A separate empty-baseline hash domain avoids querying or fabricating a migrations ledger.
+- **Receipt:** durable planning HOLD, admission PASS only after all checks, mutation authority false, PREEXISTING backup absence PASS by accepted empty-target policy with no invented artifact, no active release and no recovery artifacts. The full inventory stays in the receipt; the bounded controller response returns count/hash/path. Installation and Phase B defaults remain disabled.
+- **Validation:** successor bootstrap admission 8, manifest 8, coexistence 4, runtime/installer 5, Phase 2B 38 tests. Synthetic/mocked only; no real initial migration rehearsal or browser E2E.
+- **Remaining / NO-GO:** this is a complete admission foundation, not complete first-install deployment. The existing production fixture is refused pending a reviewed exact fixture pin. Full-inventory packaging/content SHA-256, staged shared vendor/env/storage/cache lifecycle, explicit mutating transaction/recovery states, isolated initial migration rehearsal, real artifacts after mutation, preserved target DBA handoff, and pinned-local-host/SNI acceptance with public route 404 remain to implement. No claim of production readiness. See `docs/PRODUCTION_HELPER_INSTALL_2_1_20.md` for precise follow-up scope.
+
+
 ## Update — 2026-12-01 (Gate 2 stacked-label ptrace audit fix — candidate)
 
 - **Base and branch:** base `a100bb2878d6f86e3071d1b19d6bda25dd2a691a` (merged PR #497); candidate branch `codex/gate2-probe-ptrace-pair-1-0-29`. Package 1.0.29 and helper 2.1.19 are side-by-side successors; 1.0.28 / 2.1.18 remain unchanged.
