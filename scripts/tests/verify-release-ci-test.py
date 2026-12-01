@@ -73,10 +73,12 @@ def main():
     assert "name: Server tests (PHP ${{ matrix.php }}, mysql)" in workflow
     assert "php: ['8.5']" in workflow
     assert "name: Server SQLite regression gate (PHP 8.5)" in workflow
+    assert "name: Server tests (PHP 8.4, mysql)" not in workflow
+    assert "name: Server SQLite regression gate (PHP 8.4)" not in workflow
     for name in module.REQUIRED_JOBS[1:4]:
         assert name in workflow
-    assert "Server tests (PHP 8.4, mysql)" not in module.REQUIRED_JOBS
-    assert "Server SQLite regression gate (PHP 8.4)" not in module.REQUIRED_JOBS
+    assert "Server tests (PHP 8.4, mysql)" not in workflow
+    assert "Server SQLite regression gate (PHP 8.4)" not in workflow
 
     result = run_case(RUN.copy(), good_jobs())
     assert result == {"target_sha": SHA, "workflow_run_id": 123456, "mandatory_checks": 6}
@@ -127,6 +129,7 @@ def main():
     next(job for job in unexpected_job_name if job["name"] == "Server tests (PHP 8.5, mysql)")["name"] = "Server tests (PHP 8.5, mariadb)"
     rejected(RUN.copy(), unexpected_job_name)
 
+    # GitHub reports a seventh matrix-expanded job but returns only six; reject the incomplete page.
     responses = iter(({"total_count": 21, "workflow_runs": [RUN]}, {"total_count": 7, "jobs": good_jobs()}))
     module.api_json = lambda _url: next(responses)
     try:

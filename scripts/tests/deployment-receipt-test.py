@@ -27,6 +27,11 @@ admission_spec = importlib.util.spec_from_file_location(
 )
 admission = importlib.util.module_from_spec(admission_spec)
 admission_spec.loader.exec_module(admission)
+ci_verifier_spec = importlib.util.spec_from_file_location(
+    "release_ci_for_receipt_test", ROOT / "scripts/verify-release-ci.py"
+)
+ci_verifier = importlib.util.module_from_spec(ci_verifier_spec)
+ci_verifier_spec.loader.exec_module(ci_verifier)
 
 
 def git(root, *arguments):
@@ -263,7 +268,8 @@ def test_cli_runtime_transition(root, temporary, baseline, target, version):
 def main():
     assert module.validate_php_binary_path("/usr/bin/php8.4") == "/usr/bin/php8.4"
     assert module.validate_php_binary_path("/usr/bin/php8.5") == "/usr/bin/php8.5"
-    assert module.MANDATORY_CI_CHECK_COUNT == len(admission.REQUIRED_CI_JOBS) == 6
+    assert (module.MANDATORY_CI_CHECK_COUNT == len(admission.REQUIRED_CI_JOBS)
+            == len(ci_verifier.REQUIRED_JOBS) == 6)
     modern_controller = (ROOT / "scripts/deploy-staging.sh").read_text(encoding="utf-8")
     assert '--php-binary "$PHP_BIN"' in modern_controller
     for path in ("/usr/bin/php", "/usr/bin/php7.4", "/tmp/php8.5", "8.5"):

@@ -1,5 +1,13 @@
 # Staging PHP Runtime Migration Procedure
 
+**CI snapshot notice:** references below to seven protected contexts and PHP 8.4
+server/SQLite lanes describe the earlier snapshot. The current workflow and
+ruleset require six contexts: Quality; three PHP 8.4 WordPress Connector contexts;
+Server tests (PHP 8.5, mysql); and Server SQLite regression gate (PHP 8.5).
+The repository ruleset was updated on 2026-11-20. The PHP 8.4 runtime rollback
+lane remains available; this CI update does not remove PHP 8.4 packages or authorize
+a staging cutover.
+
 **Status:** tooling proposal; staging PHP 8.5 cutover remains NO-GO until every Owner precondition is verified and separately approved. This document does not authorize package, service, backup, or runtime changes.
 
 ## Scope and invariants
@@ -101,7 +109,7 @@ This is a CI/source snapshot, not host evidence. Recheck the primary branch, rul
 | Laravel SQLite regression | PHP 8.4 targeted SQLite regression gate | Does not establish PHP 8.5 SQLite compatibility |
 | WordPress Connector | PHP 8.2–8.5 across WordPress 6.8/7.1 with MySQL 5.7, MySQL 8.0, MySQL 8.4 and MariaDB 10.11; the protected PHP 8.4 / WordPress 7.1 SQLite, MySQL 8.4 and MariaDB 10.11 contexts | Connector compatibility is separate from Laravel server runtime coverage |
 
-The seven protected contexts at review time are Quality; Server PHP 8.4/MySQL; Server PHP 8.5/MySQL; Server SQLite/PHP 8.4; and Connector PHP 8.4/WordPress 7.1 SQLite, MySQL and MariaDB. Both server MySQL jobs include their own process-concurrency gate. Do not remove the PHP 8.4 rollback lane, change the workflow, or infer host readiness from these tests.
+At the 2026-10-28 review, the seven protected contexts were Quality; Server PHP 8.4/MySQL; Server PHP 8.5/MySQL; Server SQLite/PHP 8.4; and Connector PHP 8.4/WordPress 7.1 SQLite, MySQL and MariaDB. This historical set was superseded on 2026-11-20 by the six contexts listed in the notice above. Do not remove the PHP 8.4 runtime rollback lane or infer host readiness from CI.
 
 The merged changes represented by PRs #209, #210, #214, #215 and #216 must be interpreted within their scope:
 
@@ -125,7 +133,7 @@ A separate PHP notice dated 2026-10-23 recommends setting `session.upload_progre
 
 Proposed window: one exclusive 60-minute staging window, with its calendar start approved by the Owner and Integration & QA. If the window starts without all gates green, or a required step cannot complete before expiry, retain the maintenance gate and stop for review. This proposal does not authorize a backup, package change, service restart or cutover.
 
-1. **Before the window:** capture a same-day sanitized read-only host inventory; verify PPA key fingerprint and signed InRelease; record exact primary release SHA and all seven protected checks; verify PHP 8.5 CLI/FPM package versions, required extensions, FPM pool UID/GID, socket owner/mode, selector scope, Supervisor commands and live worker binaries; resolve the PHP 7.4 inventory; verify current PHP advisories and effective session settings.
+1. **Before the window:** capture a same-day sanitized read-only host inventory; verify PPA key fingerprint and signed InRelease; record exact primary release SHA and all six current protected checks; verify PHP 8.5 CLI/FPM package versions, required extensions, FPM pool UID/GID, socket owner/mode, selector scope, Supervisor commands and live worker binaries; resolve the PHP 7.4 inventory; verify current PHP advisories and effective session settings.
 2. **Backup and drain gate:** obtain a separate Owner GO for a fresh staging backup using the documented protected backup mechanism. Confirm the backup worker is idle and no backup transfer/job is active; never interrupt a running backup. Drain queue work gracefully under the controller's pause/lock procedure. Verify the backup manifest and integrity, confirm the recorded database recovery point, and obtain recoverability evidence from an approved isolated verification. If drain or integrity verification fails, do not switch PHP.
 3. **Cutover:** only after the exact branch-tip / CI gate, host preparation and approvals pass, run the protected controller with the exact approved SHA and `--php-runtime 8.5`. Do not manually edit the Nginx selector, Supervisor, scheduler, alternatives or service state.
 4. **Post-switch checks:** while the maintenance gate remains active, verify the selected FPM socket/pool and worker identity, run `composer check-platform-reqs --no-dev --lock` under PHP 8.5, verify both Supervisor workers' live executable and version, scheduler heartbeat/interpreter, Laravel system health, HTTPS smoke checks, and unchanged behavior for sibling vhosts using PHP 8.4. Compare against the recorded PHP 8.4 baseline (including its existing Connector and backup-storage warnings); any new error, 5xx, missing heartbeat, wrong executable/socket, extension mismatch or unexplained warning is STOP.

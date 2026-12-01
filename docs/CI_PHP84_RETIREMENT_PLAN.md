@@ -1,10 +1,16 @@
 # Laravel PHP 8.4 CI retirement
 
+**Historical preparation snapshot:** the initial ruleset inspection below predates
+the PHP 8.5-only server and SQLite jobs. Repository ruleset 25300175 was updated
+on 2026-11-20; a read-only inspection on 2026-12-01 found it active and requiring
+the six contexts listed by the current verifier. The old seven-context merge-block
+statement below is superseded. No ruleset change is requested by this document update.
+
 **Scope:** CI configuration only. This change does not install, remove, or switch PHP on any host, and it does not authorize a staging or production operation.
 
 The protected primary was `08cf12c1be9810a2be4afeb73dd335233830a2f5` when this change was prepared. The workflow change sets Quality, Laravel MySQL server tests, SQLite regressions, and Connector release-artifact packaging to PHP 8.5. The Connector customer-runtime matrix remains PHP 8.2–8.5 with its existing WordPress/database combinations. MySQL 8.4 remains the Laravel integration database.
 
-## Protected check status
+## Protected check status at preparation time (historical)
 
 Ruleset [25300175](https://github.com/zsoltacsai/wpcaregrid/rules/25300175) was inspected and not modified. It currently requires:
 
@@ -16,7 +22,7 @@ Ruleset [25300175](https://github.com/zsoltacsai/wpcaregrid/rules/25300175) was 
 6. `Server SQLite regression gate (PHP 8.4)`
 7. `Server tests (PHP 8.5, mysql)`
 
-Removing the PHP 8.4 server and SQLite lanes means the two currently required PHP 8.4 contexts will not be produced by the revised workflow. Their check names are not aliased to PHP 8.5 runs. Unless the protected ruleset is changed through its separate authorized process, strict required-check enforcement therefore blocks merging this change. The review must explicitly resolve that administrative dependency without changing it in this repository task.
+At preparation time, strict required-check enforcement would have blocked the retirement change because two required PHP 8.4 server contexts were not produced by the revised workflow. The ruleset was subsequently updated as recorded above; use the six current contexts and recheck the exact ruleset before future release decisions.
 
 ## Coverage retained
 
