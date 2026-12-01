@@ -945,5 +945,90 @@ class HardenedAdmission(unittest.TestCase):
 
 
 
+class WorkflowPolicy(unittest.TestCase):
+    WF=ROOT/'.github/workflows/composite-security-acceptance-1-0-31.yml'
+
+    def setUp(self):
+        self.text=self.WF.read_text()
+        self.jobs={}
+        current=None
+        for line in self.text.splitlines():
+            if line.startswith('  ') and not line.startswith('   ') and line.rstrip().endswith(':') \
+                    and self.text.index('jobs:')<self.text.index(line):
+                current=line.strip()[:-1];self.jobs[current]=[]
+            elif current:self.jobs[current].append(line)
+
+    def job(self,name):
+        self.assertIn(name,self.jobs);return '\n'.join(self.jobs[name])
+
+    def test_no_skip_or_soft_fail_paths(self):
+        for banned in ('continue-on-error','if: false',"if: ${{ false","self-hosted",'|| true','exit 0',
+                       'cancel-in-progress: true','wpcg-composite-disposable-vm'):
+            self.assertNotIn(banned,self.text,banned)
+        for line in self.text.splitlines():
+            if line.strip().startswith('if:'):
+                self.assertEqual(line.strip(),'if: always()',line)
+
+    def test_hosted_runners_timeouts_and_triggers(self):
+        self.assertEqual(set(self.jobs),{'source','vm-primitives','vm-full-collect'})
+        for name in self.jobs:
+            job=self.job(name)
+            self.assertIn('runs-on: ubuntu-24.04',job)
+            self.assertRegex(job,r'timeout-minutes: (\d+)')
+            minutes=int(__import__('re').search(r'timeout-minutes: (\d+)',job)[1])
+            self.assertLessEqual(minutes,90)
+        for trigger in ('workflow_dispatch:','pull_request:','push:'):
+            self.assertIn(trigger,self.text)
+        self.assertIn('needs: source',self.job('vm-primitives'))
+        self.assertIn('needs: vm-primitives',self.job('vm-full-collect'))
+
+    def test_jobs_really_run_the_producers(self):
+        source=self.job('source')
+        self.assertIn('python3 scripts/check-composite-1-0-31-pins.py',source)
+        self.assertIn('python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py',source)
+        self.assertIn('host-run.sh primitives',self.job('vm-primitives'))
+        full=self.job('vm-full-collect')
+        self.assertIn('host-run.sh full',full)
+        guest=(PKG/'vm/guest-run.sh').read_text()
+        self.assertIn('KernelIntegration.test_complete_owned_abc_collection',guest)
+        vm=(ACCEPT/'vm-integration.py').read_text()
+        self.assertIn('from execution import collect',vm)
+        self.assertIn('self.assertEqual(collect(config,root/',vm)
+        for name in ('vm-primitives','vm-full-collect'):
+            job=self.job(name)
+            self.assertIn('test -c /dev/kvm',job)
+            self.assertIn('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',job)
+            self.assertIn('if-no-files-found: error',job)
+
+    def test_actions_pinned_by_sha(self):
+        for line in self.text.splitlines():
+            if 'uses:' in line:
+                self.assertRegex(line.strip(),r'^- uses: [\w./-]+@[0-9a-f]{40} # v|^uses: [\w./-]+@[0-9a-f]{40} # v')
+
+    def test_host_launcher_fails_closed(self):
+        host=(PKG/'vm/host-run.sh').read_text()
+        self.assertIn('set -euo pipefail',host)
+        self.assertIn('[ -c /dev/kvm ] || fail',host)
+        self.assertIn('sha256sum -c',host)
+        self.assertIn('accel=kvm',host)
+        self.assertNotIn('tcg',host.lower().replace('refusing tcg fallback','').replace('no tcg fallback',''))
+        for required in ("grep -qx 'guest.done=1'","grep -qx 'provision.rc=0'","grep -qx 'integration.rc=0'",
+                         '[ "$qemu_rc" -eq 0 ] || fail','timeout --kill-after=60'):
+            self.assertIn(required,host)
+        self.assertIn('[REDACTED-TEST-PASSWORD]',host)
+        self.assertIn('[REDACTED-TEST-PASSWORD]',(PKG/'vm/guest-run.sh').read_text())
+
+    def test_missing_requirements_fail_the_launcher(self):
+        with tempfile.TemporaryDirectory() as td:
+            # An empty PATH and a missing /dev/kvm or tool must fail, never succeed.
+            run=subprocess.run(['/bin/bash',str(PKG/'vm/host-run.sh'),'full',td],
+                               env={'PATH':'/nonexistent'},capture_output=True,text=True,timeout=30)
+            self.assertNotEqual(run.returncode,0)
+            self.assertRegex(run.stderr,'/dev/kvm|missing host tool|No such file|command not found')
+            run=subprocess.run(['/bin/bash',str(PKG/'vm/host-run.sh'),'bogus',td],
+                               capture_output=True,text=True,timeout=30)
+            self.assertEqual(run.returncode,2)
+
+
 if __name__ == '__main__':
     unittest.main()

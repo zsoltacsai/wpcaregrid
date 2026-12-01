@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Real kernel primitive integration, only on an explicitly selected isolated VM.
+"""Real kernel integration, only inside the provable disposable review VM.
 
-This never issues a composite/live-service PASS and never loads a profile.
-The dedicated VM must already have the exact package profiles loaded.
+vm/host-run.sh boots the pinned image and acceptance/vm-provision.py loads the exact
+pinned profiles and test services first; this module never loads a profile. The
+primitive tests issue no PASS. The complete A/B/C test calls the real owned
+execution.collect transaction; with the DISPOSABLE_TEST_ONLY DB anchor its result is
+test evidence only (database_anchor_scope records that), never production or Owner
+acceptance. A missing VM proof, fixture, anchor or kernel feature is a failure.
 """
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -21,6 +26,9 @@ class KernelIntegration(unittest.TestCase):
         require(os.environ.get('WPCG_ISOLATED_VM_TEST')=='1', 'VM tests require explicit disposable VM selection')
         require(os.geteuid()==0,'VM tests require root')
         subprocess.run(['systemd-detect-virt','--vm','--quiet'],check=True)
+        import dbanchor
+        spec=__import__('composite').reviewed_contract()['database_policy']['disposable_test_anchor']
+        cls.vm=dbanchor.environment(spec)  # KVM + DMI asset tag + per-run serial nonce
         cls.policy=policy_snapshot()
         cls.tmp=tempfile.TemporaryDirectory(prefix='wpcg-composite-vm-')
         cls.probe=Path(cls.tmp.name)/'probe'
@@ -84,12 +92,17 @@ class KernelIntegration(unittest.TestCase):
         config=root/'config.json';config.write_text('{}')
         credentials=os.memfd_create('public-vm-test-db-credentials',os.MFD_CLOEXEC)
         try:
-            os.write(credentials,json.dumps({name:{'user':'wpcg_composite_vm','password':''}
+            # Public fixed test account of the disposable VM (vm-provision.py); never production.
+            provision=importlib.util.spec_from_file_location('wpcg_vm_provision',HERE/'vm-provision.py')
+            module=importlib.util.module_from_spec(provision);provision.loader.exec_module(module)
+            os.write(credentials,json.dumps({name:{'user':module.TEST_DB_USER,'password':module.TEST_DB_PASSWORD}
                                             for name in ('production','restore')}).encode())
             os.lseek(credentials,0,os.SEEK_SET)
             self.assertEqual(collect(config,root/'evidence',credentials),CONTRACT)
             result=__import__('composite').read_json(root/'evidence/result.json')
             self.assertFalse(result['deployment_consumption_enabled'])
+            self.assertIsNone(result['owner_acceptance'])
+            self.assertEqual(result['database_anchor_scope'],'DISPOSABLE_TEST_ONLY')
         finally:
             os.close(credentials)
         # Retain evidence on success or failure for independent inspection.

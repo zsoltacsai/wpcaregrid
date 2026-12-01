@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# DISPOSABLE_TEST_ONLY -- boots the disposable composite 1.0.31 review VM on a GitHub-hosted
+# Ubuntu runner and returns its evidence. Usage: host-run.sh primitives|full WORKDIR
+#
+# Fail closed: no /dev/kvm, no qemu, a checksum mismatch, a VM timeout, a missing status or a
+# nonzero guest step is a failure. There is no TCG fallback: emulation would change the kernel,
+# KVM detection and timing semantics the collector relies on. No secret is used; no other host
+# is contacted except the pinned image URL and the pinned Ubuntu apt snapshot (inside the VM).
+set -euo pipefail
+MODE=${1:?mode primitives|full}
+WORK=${2:?work directory}
+case "$MODE" in primitives|full) ;; *) echo "unknown mode" >&2; exit 2 ;; esac
+ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
+PKG=$ROOT/deploy/php-fpm-confinement/1.0.31
+VM_TIMEOUT=${WPCG_VM_TIMEOUT_SECONDS:-3000}
+fail() { echo "::error::$*" >&2; exit 1; }
+
+[ -c /dev/kvm ] || fail "/dev/kvm absent: refusing TCG fallback"
+if ! { [ -r /dev/kvm ] && [ -w /dev/kvm ]; }; then fail "/dev/kvm not accessible to this user"; fi
+for tool in qemu-system-x86_64 qemu-img cloud-localds sha256sum curl tar python3; do
+  command -v "$tool" > /dev/null || fail "missing host tool: $tool"
+done
+mkdir -p "$WORK"; WORK=$(cd "$WORK" && pwd)
+mkdir -p "$WORK/stage/src" "$WORK/out"
+
+read -r URL SHA ASSET PREFIX < <(python3 - "$PKG/contract.json" <<'PY'
+import json, sys
+spec = json.load(open(sys.argv[1]))['database_policy']['disposable_test_anchor']
+print(spec['image']['url'], spec['image']['sha256'], spec['dmi_chassis_asset_tag'], spec['dmi_product_serial_prefix'])
+PY
+)
+BASE="$WORK/base.img"
+if [ ! -f "$BASE" ]; then
+  curl -fsSL --retry 3 --max-time 900 -o "$BASE.part" "$URL"
+  mv "$BASE.part" "$BASE"
+fi
+echo "$SHA  $BASE" | sha256sum -c - || fail "cloud image checksum mismatch"
+qemu-img create -q -f qcow2 -F qcow2 -b "$BASE" "$WORK/overlay.qcow2" 24G
+
+NONCE=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+SERIAL="$PREFIX$NONCE"
+# Only the two package trees the guest needs; root-owned, never group/other writable.
+tar -C "$ROOT" --owner=0 --group=0 --numeric-owner --mode=go-w -cf - \
+  deploy/php-fpm-confinement/1.0.31 deploy/php-fpm-confinement/1.0.30 | tar -C "$WORK/stage/src" -xf -
+python3 - "$WORK/stage/src/host-attestation.json" "$URL" "$SHA" "$SERIAL" "$MODE" <<'PY'
+import json, sys
+out, url, sha, serial, mode = sys.argv[1:]
+json.dump({'image_url': url, 'image_sha256': sha, 'verified_by': 'host-run.sh sha256sum before boot',
+           'dmi_product_serial': serial, 'mode': mode}, open(out, 'w'), indent=2, sort_keys=True)
+PY
+tar -C "$WORK/stage/src" --owner=0 --group=0 --numeric-owner -cf "$WORK/input.tar" .
+truncate -s 2G "$WORK/output.raw"
+
+cat > "$WORK/user-data" <<'YAML'
+#cloud-config
+ssh_pwauth: false
+disable_root: true
+package_update: false
+package_upgrade: false
+runcmd:
+  - [bash, -c, "mkdir -m 0755 -p /opt/wpcg-src && tar -C /opt/wpcg-src --no-same-owner -xf /dev/disk/by-id/virtio-wpcg-input && chown -R root:root /opt/wpcg-src && exec bash /opt/wpcg-src/deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh"]
+YAML
+printf 'instance-id: wpcg-composite-%s\nlocal-hostname: wpcg-composite-vm\n' "$NONCE" > "$WORK/meta-data"
+cloud-localds "$WORK/seed.img" "$WORK/user-data" "$WORK/meta-data"
+
+started=$(date +%s)
+set +e
+timeout --kill-after=60 "$VM_TIMEOUT" qemu-system-x86_64 \
+  -machine q35,accel=kvm -cpu host -smp 3 -m 8192 \
+  -display none -monitor none -serial "file:$WORK/console.log" -no-reboot \
+  -smbios "type=1,serial=$SERIAL" -smbios "type=3,asset=$ASSET" \
+  -drive "file=$WORK/overlay.qcow2,if=virtio,format=qcow2" \
+  -drive "file=$WORK/seed.img,if=virtio,format=raw,readonly=on" \
+  -drive "file=$WORK/input.tar,if=virtio,format=raw,readonly=on,serial=wpcg-input" \
+  -drive "file=$WORK/output.raw,if=virtio,format=raw,serial=wpcg-output" \
+  -nic user,model=virtio-net-pci
+qemu_rc=$?
+set -e
+echo "qemu_rc=$qemu_rc seconds=$(( $(date +%s) - started ))" | tee "$WORK/host-status"
+
+tar -C "$WORK/out" -xf "$WORK/output.raw" || fail "no guest output archive (VM timeout or crash); see console.log"
+cp "$WORK/console.log" "$WORK/out/console.log" 2>/dev/null || true
+cp "$WORK/host-status" "$WORK/out/host-status"
+PW='wpcg-composite-vm-disposable-test-only'
+{ grep -rlF -- "$PW" "$WORK/out" || true; } | while read -r f; do sed -i "s/$PW/[REDACTED-TEST-PASSWORD]/g" "$f"; done
+cat "$WORK/out/status"
+[ "$qemu_rc" -eq 0 ] || fail "qemu exited $qemu_rc"
+grep -qx 'guest.done=1' "$WORK/out/status" || fail "guest did not finish"
+grep -qx 'provision.rc=0' "$WORK/out/status" || fail "disposable VM provisioning failed"
+grep -qx 'integration.rc=0' "$WORK/out/status" || fail "VM $MODE tests failed"
+echo "VM $MODE run completed (DISPOSABLE_TEST_ONLY; not production or Owner acceptance)"
