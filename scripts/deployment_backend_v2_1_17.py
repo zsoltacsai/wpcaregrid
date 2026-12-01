@@ -2886,6 +2886,7 @@ def _require_phase2b_definer_distinct_from_target(expected_definer: str, target_
 
 
 _PHASE2B_JOURNAL_SCHEMA = 2
+PHASE2B_DEFINER_VERIFIER_MIGRATION = "2026_11_15_000001_verify_phase2b_trigger_definers"
 _PHASE2B_JOURNAL_STATES = ("PREPARED", "ACCOUNT_CREATED", "DEFINER_CREATED", "PAIR_APPLIED",
                            "VERIFIED", "CLEANED", "FAILED")
 # Schema 2 records the single transaction-scoped account that is also the trigger definer.
@@ -3348,6 +3349,7 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
     pinned_pair = tuple(_TRANSACTION_MODULE.PHASE2B_MIGRATIONS)
     by_name = {item["name"]: item["sha256"] for item in migrations}
     present = [name for name, _digest in pinned_pair if name in by_name]
+    definer_verifier_pending = PHASE2B_DEFINER_VERIFIER_MIGRATION in by_name
     if present:
         names = [item["name"] for item in migrations]
         first_index = names.index(pinned_pair[0][0]) if pinned_pair[0][0] in names else -1
@@ -3355,10 +3357,11 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
                  and names[first_index:first_index + 2] == [item[0] for item in pinned_pair]
                  and all(by_name[name] == digest for name, digest in pinned_pair),
                  "phase2b_trigger_migration_pin_mismatch")
-        # Resolve the locked definer before any target migration can begin.
-        _phase2b_expected_definer(profile)
     policy = _load_phase_b_policy(profile)
-    if present:
+    if present or definer_verifier_pending:
+        # Validate before any earlier target DDL whenever the pair itself or its
+        # forward verifier is in this release. The verifier-only case occurs
+        # when the trigger pair was applied by a prior authorized DBA handoff.
         _require_phase2b_definer_distinct_from_target(
             _phase2b_expected_definer(profile), policy.credentials["target"].get("username"))
     _verify_phase_b_fences(profile, policy)

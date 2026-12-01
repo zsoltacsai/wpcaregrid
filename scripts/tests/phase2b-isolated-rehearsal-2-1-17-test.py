@@ -785,6 +785,30 @@ class TargetBoundaryTests(unittest.TestCase):
 class BackendRehearsalIntegrationTests(unittest.TestCase):
     """The backend loop reaches the pair and verifier only on the isolated schema."""
 
+    def test_verifier_only_release_preflights_definer_before_backup_or_target_ddl(self):
+        profile = SimpleNamespace(
+            state_dir=Path("/synthetic-state"), phase_b_policy_file=Path("/synthetic/policy.json"),
+            phase_b_policy_sha256="f" * 64,
+        )
+        policy = SimpleNamespace(credentials={"target": {"username": "wpcg_prod_app"}})
+        verifier = [{"name": BACKEND.PHASE2B_DEFINER_VERIFIER_MIGRATION, "sha256": "d" * 64}]
+        with mock.patch.object(BACKEND, "_load_phase_b_policy", return_value=policy), \
+                mock.patch.object(BACKEND, "_phase2b_expected_definer",
+                                  side_effect=BACKEND.DeployRefused("phase2b_definer_unavailable")) as definer, \
+                mock.patch.object(BACKEND, "_require_phase2b_definer_distinct_from_target") as distinct, \
+                mock.patch.object(BACKEND, "database_fingerprint") as fingerprint, \
+                mock.patch.object(BACKEND, "create_database_backup") as backup, \
+                mock.patch.object(BACKEND, "_execute_exact_migration") as execute:
+            with self.assertRaisesRegex(BACKEND.DeployRefused, "phase2b_definer_unavailable"):
+                BACKEND._prepare_phase_b_database(
+                    profile, Path("/release"), previous_sha="b" * 40,
+                    application_sha="a" * 40, artifact_sha256="c" * 64, migrations=verifier)
+        definer.assert_called_once_with(profile)
+        distinct.assert_not_called()
+        fingerprint.assert_not_called()
+        backup.assert_not_called()
+        execute.assert_not_called()
+
     def test_prepare_phase_b_runs_pair_and_verifier_isolated_then_cleans_up(self):
         transaction_id = "a" * 32
         state_dir = Path("/synthetic-state")

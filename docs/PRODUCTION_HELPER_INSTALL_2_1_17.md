@@ -41,7 +41,11 @@ The Phase 2B rehearsal semantics are preserved from 2.1.15: the exact two pinned
 migrations and the six-trigger definer verifier run only against the isolated restore schema,
 the transaction-scoped definer account is created and dropped per transaction, its password
 is never persisted, and the target still pauses at `DBA_HANDOFF_REQUIRED`. The pinned pair is
-refused on the target before any migration argv.
+refused on the target before any migration argv. Before any target backup or migration, the
+helper validates `DB_PHASE2B_TRIGGER_DEFINER` when either the pinned pair or the forward
+definer-verifier migration is pending. This includes a verifier-only release whose trigger pair
+was applied by an earlier authorized DBA handoff, so a missing/wrong definer holds before any
+earlier target migration can run.
 
 Before each target migration argv, the helper verifies the owning production MySQL socket.
 Root-side target backup and fingerprint operations remain on their separately policy-bound
@@ -119,13 +123,13 @@ host/socket/AppArmor rehearsal.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_17.py` | `b1efeee69a3a33f26d8cd12968ad38baa65e0c5b918d760171094695ddafd165` |
-| `scripts/deployment_backend_v2_1_17.py` | `93f66b5ee325e4da92c91404dd713fbf96df11a637b2c5eea380a2dcf5332708` |
+| `scripts/deployment_backend_v2_1_17.py` | `51add3f359ba98c72f67db92cc3e8e997b494349ed22c9a563d0ba38f29fb77a` |
 | `scripts/deployment_transaction_v2_1_17.py` | `1d3169a56af547db5778e6e296befeb3ed9db071b5ee8d06837fb227a54b1e81` |
 | `scripts/deployment_environment_contract_2_1_17.py` | `b95f4c10d3b410ce1bbefb6962a127c501a496ee9799a58ecf4513bb7dfa02b3` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_17.py` | `ff66bb4a9ab282058edd224fd89f7b09dc193d3c90ac934ccdaa0f38d4954d01` |
-| `scripts/install_production_helper_2_1_17.py` | `67b16495b5544b8a9f0893ff58d7187192c32ddbc38e1cd9200ba3a5bfcddc0e` |
-| `helper artifact digest` | `bac4081be64d847605f38d20e01a348a823573a0d4596a0c45735dd8e76f60b7` |
+| `scripts/production_deploy_controller_2_1_17.py` | `6ad7a4124cf71731196e3ad5463d3bd29cd47ad0e4987e15d1c055116c315df3` |
+| `scripts/install_production_helper_2_1_17.py` | `dbf5ee716fec869a6e316aaa7852e2e7be2d0d154b5e3e3214f1dc8d824d4c17` |
+| `helper artifact digest` | `d2aac221d859bbe2a3a353addb174c2efdeffa49063c320ebabd8ae100fc4d39` |
 
 ## Confinement package 1.0.27 pin
 
