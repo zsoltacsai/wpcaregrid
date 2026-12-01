@@ -9,7 +9,7 @@ import socket
 import stat
 import subprocess
 import time
-from composite import HERE, binding, digest, enforce_label, identity, require, sha
+from composite import HERE, binding, digest, enforce_label, identity, peer_labels, require, sha
 from hostproof import socket_identity
 from supervisor import call, line, namespace_module
 
@@ -286,14 +286,14 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                         names={target,target.rstrip('/'),target.rstrip('/')+'/'}
                         constraints={op:{'name':names} for op in ('open','readlink','file_perm','getattr')}
                         peer=matrix['role_profiles'][spec['role']]
-                        constraints['ptrace']={'peer':peer}
+                        constraints['ptrace']={'peer':peer_labels(peer)}
                     elif kind == 'peer-vm':
-                        constraints={'ptrace':{'peer':matrix['role_profiles'][spec['role']]}}
+                        constraints={'ptrace':{'peer':peer_labels(matrix['role_profiles'][spec['role']])}}
                     elif kind == 'peer-signal':
-                        constraints={'signal':{'peer':matrix['role_profiles'][spec['role']],
+                        constraints={'signal':{'peer':peer_labels(matrix['role_profiles'][spec['role']]),
                                                'signal':'exists','requested_mask':'send'}}
                     elif kind == 'calibration':
-                        constraints={'ptrace':{'peer':profile}}
+                        constraints={'ptrace':{'peer':peer_labels(profile)}}
                         if operation in {'calib:maps','calib:environ'}:
                             constraints['open']={'name':f"/proc/{conf['child']}/"+operation.split(':')[1]}
                     elif kind == 'symlink':

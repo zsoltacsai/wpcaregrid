@@ -1129,6 +1129,14 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
 
 
 
+    def test_peer_labels_are_exactly_profile_or_unconfined_stack(self):
+        p = 'wpcaregrid-php-fpm-production'
+        self.assertEqual(c.peer_labels(p), {p, 'unconfined//&' + p})
+        for bad in ('unconfined', 'other//&' + p, 'unconfined//&' + p + '//&x', p + ' (enforce)'):
+            self.assertNotIn(bad, c.peer_labels(p))
+        src = (ACCEPT / 'live-runtime.py').read_text()
+        self.assertNotRegex(src, r"\{'peer':(?!peer_labels\()")
+
     def test_enforce_label_accepts_only_direct_or_exact_unconfined_stack(self):
         p = 'wpcaregrid-php-fpm-production'
         self.assertTrue(c.enforce_label(p + ' (enforce)', p))

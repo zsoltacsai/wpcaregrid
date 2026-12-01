@@ -55,6 +55,11 @@ def enforce_label(label, profile):
     return label in (profile + ENFORCE_SUFFIX, STACK_PREFIX + profile + ENFORCE_SUFFIX)
 
 
+def peer_labels(profile):
+    """Exact audit peer names for a confined peer: the profile or its unconfined//& stack."""
+    return {profile, STACK_PREFIX + profile}
+
+
 def enforce_profile(label):
     """Profile name of an exact enforce label (see enforce_label), else None."""
     if not isinstance(label, str) or not label.endswith(ENFORCE_SUFFIX):
