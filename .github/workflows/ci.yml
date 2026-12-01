@@ -270,7 +270,7 @@ jobs:
           python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py
           python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
 
-      - name: Production helper 2.1.19 Gate 2 stacked ptrace audit pairing tests
+      - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py
           python3 scripts/tests/production-helper-2-1-19-coexistence-test.py

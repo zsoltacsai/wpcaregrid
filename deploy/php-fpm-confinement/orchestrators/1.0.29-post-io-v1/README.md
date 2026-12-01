@@ -1,16 +1,10 @@
 # Gate 2 post orchestrator for package 1.0.29 (I/O v1, lower-assurance audit coverage, permission normalization)
 
-This is a side-by-side, commit-pinned runner for the immutable 1.0.29 acceptance
-package. It preserves the 1.0.18 AppArmor policy and runtime files, the 1.0.19
-probe-gap/matcher behaviour, the 1.0.20 capture-provenance sidecar, the 1.0.21
-dual-transport coverage, permission normalization and explicit `audit-coverage`
-aggregate cause, the 1.0.22 owner-relaxed audit outcome, and the 1.0.23 owner-approved
-Nginx waiver. It does not reuse or modify any 1.0.18–1.0.23 artifact.
-
-Package 1.0.29 is the five-profile successor of 1.0.25. It carries the 1.0.25 Phase 2B
-transient profile and adds a versioned `acceptance/` Gate 2 harness (matrix,
-collector, fixture, probe, verifier, rollback and fence tools) with five exact
-profiles. It keeps every 1.0.24 check and verifier contract:
+This is the source-only candidate runner for package 1.0.29, succeeding immutable
+1.0.28. It preserves the five-profile policy and cross-profile behavior and adds exact
+self-ptrace audit pairing within each call's 5 ms timestamp tolerance. No owner Nginx
+waiver is authorized for 1.0.29. The package, runner and bridge require five strict
+verifier PASS results and verified cleanup for Gate 2 PASS.
 
 ## Lower-assurance audit coverage (1.0.29)
 
@@ -67,44 +61,14 @@ not performed by this runner and does not change the report. Activation is a sep
 explicitly authorized mechanism with its own versioned report schema: this runner performs
 no activation, and neither the activation fallback nor its receipt is a Gate 2 PASS.
 
-## Preserved 1.0.23 owner Nginx waiver
+## Owner Nginx waiver disabled for 1.0.29
 
-The waiver is deliberately narrow and machine-readable, and it is unchanged from 1.0.23
-except that it is **never** available for a lower-assurance result:
-
-1. **Verifier side (evidence).** `OWNER_NGINX_WAIVER_CANDIDATE unproven=<n> missing=<m>
-   captured=<c>` only when the profile is exactly `wpcaregrid-nginx`, at least one check is
-   UNPROVEN, every failure is the audit-gap line, every UNPROVEN id is one of that profile's
-   own declared optional checks, and no lower-assurance reason applies. It then prints
-   `OWNER_NGINX_WAIVER_REQUIRED=--owner-nginx-waiver=<matrix-sha>:<boot>:<phase>:<profile>:<evidence-sha>:<sorted-waived-ids>`.
-2. **Runner side (host).** Before applying that acknowledgment the runner requires all four
-   explicit pins to match exactly:
-
-   | pin | expected value |
-   |---|---|
-   | hostname (`hostname -f`) | `stg1.wpcaregrid.com` |
-   | SHA-256 of `/etc/machine-id` | `23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310` |
-   | SHA-256 of `/etc/apparmor.d/wpcaregrid-nginx` | `ca652813bb30b9a43b29e326fb868c9aad547dec40aa38309a0a0905d1731777` |
-   | loaded profile state | `wpcaregrid-nginx (enforce)` |
-
-   A missing, unreadable or different observation is a mismatch: the profile keeps its
-   ordinary status, cleanup stays blocked and the gate stays HOLD.
-3. **Confirmation.** With the pins satisfied, the runner re-invokes the same pinned verifier
-   on the same preserved evidence with that exact acknowledgment. It counts the result as
-   `OWNER_NGINX_WAIVER` only when the verifier returns **rc=6** and prints
-   `OWNER_NGINX_WAIVER_ACKNOWLEDGMENT=` plus the `OWNER_WAIVED_NGINX_AUDIT` line, and never
-   when `EVIDENCE-CONSISTENT` appears.
-
-The result is recorded per profile as `status: OWNER_NGINX_WAIVER`, `verifier_rc: 6`,
-`failure_code: none` and a nested `owner_waiver` object. It is also written to
-`<evidence>/nginx-owner-waiver.json` (root-only `0600`). The overall report adds
-`gate_result` (`PASS` | `PASS_WITH_OWNER_NGINX_WAIVER` | `HOLD`), `owner_nginx_waiver`,
-`waived_profiles`, `strict_pass_profiles` and `audit_coverage`. Cleanup is allowed only when
-the waived result is the Nginx profile and the other four profiles are strict verifier
-PASS.
-
-`wpcaregrid-php-fpm-production`, `wpcaregrid-php-cli-production-build` and
-`wpcaregrid-php-cli-production-deploy` have no waiver path at all.
+The historical host/source pins disagree and authorize no waiver for this candidate.
+`PINNED_INPUTS.json` explicitly disables the waiver, the runner never acknowledges one,
+and the verifier rejects `--owner-nginx-waiver`. The bridge rejects waived statuses,
+waiver annotations and `PASS_WITH_OWNER_NGINX_WAIVER`. Historical report field names
+remain for schema compatibility with fixed false/empty values; they cannot produce
+waived PASS or permit cleanup. Every profile must return strict verifier rc=0.
 
 ## Preserved 1.0.22 / 1.0.21 contracts
 
@@ -206,8 +170,6 @@ unloads the derived profile, captures the correlated kernel+audit window, applie
 original-profile exec denial where required, and calls the pinned verifier. An
 unproven-only rc=3 profile, a relaxed-audit-candidate rc=4 profile, or a 1.0.29
 lower-assurance HOLD continues to the next independent profile; any other hard failure
-stops and preserves evidence. Cleanup runs only after five PASS results, where at most one
-may be the exact pinned Nginx owner waiver. Gate 2 strict PASS still requires a clean fresh
-run with no unproven checks and verified fixture cleanup; a waived run is reported as
-`PASS_WITH_OWNER_NGINX_WAIVER`, never as plain `PASS`, and a lower-assurance run is always
-`HOLD`.
+stops and preserves evidence. Cleanup runs only after five strict PASS results. Gate 2
+PASS requires a clean fresh run with no unproven checks and verified fixture cleanup.
+A lower-assurance run is always `HOLD`.

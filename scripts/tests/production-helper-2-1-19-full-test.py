@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-BASE = "95c9817f02e4aa7dce922effdf8a967afedc3ce7"
+BASE = "a100bb2878d6f86e3071d1b19d6bda25dd2a691a"
 
 
 def load(name, path):
@@ -81,6 +81,10 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(module.CONFINEMENT_BINDING_SHA256,
                              CONTRACT.confinement_binding_sha256())
 
+    def test_immediate_predecessor_metadata(self):
+        self.assertEqual(MANIFEST['supersedes_helper_version'], '2.1.18')
+        self.assertIn('2.1.18', MANIFEST['coexists_with_helper_versions'])
+
     def test_defaults_remain_disabled_and_activation_blocked(self):
         self.assertEqual(MANIFEST["phase_b_default"], "DISABLED")
         self.assertEqual(MANIFEST["production_activation"],
@@ -102,15 +106,15 @@ class ManifestTests(unittest.TestCase):
     def test_immediate_predecessor_helper_and_package_bytes_are_untouched(self):
         changed = subprocess.run(
             ["git", "diff", "--name-only", BASE, "--",
-             "deploy/php-fpm-confinement/1.0.27",
-             "deploy/php-fpm-confinement/orchestrators/1.0.27-post-io-v1",
-             "deploy/php-fpm-confinement/permission-normalize/1.0.27",
-             "scripts/deployment_backend_v2_1_17.py", "scripts/deployment_transaction_v2_1_17.py",
-             "scripts/deployment_environment_contract_2_1_17.py",
-             "scripts/install_production_helper_2_1_17.py",
-             "scripts/production_deploy_controller_2_1_17.py",
-             "scripts/wpcaregrid-deploy-production-priv-2_1_17.py",
-             "deploy/release-manifests/production-deployment-helper-2.1.17.json"],
+             "deploy/php-fpm-confinement/1.0.28",
+             "deploy/php-fpm-confinement/orchestrators/1.0.28-post-io-v1",
+             "deploy/php-fpm-confinement/permission-normalize/1.0.28",
+             "scripts/deployment_backend_v2_1_18.py", "scripts/deployment_transaction_v2_1_18.py",
+             "scripts/deployment_environment_contract_2_1_18.py",
+             "scripts/install_production_helper_2_1_18.py",
+             "scripts/production_deploy_controller_2_1_18.py",
+             "scripts/wpcaregrid-deploy-production-priv-2_1_18.py",
+             "deploy/release-manifests/production-deployment-helper-2.1.18.json"],
             cwd=ROOT, text=True, capture_output=True, check=True).stdout
         self.assertEqual(changed, "")
 

@@ -37,7 +37,7 @@ class CoexistenceTests(unittest.TestCase):
                          "/var/lib/wpcaregrid-deploy/production-helper-inbox/2.1.19")
         for path in (str(INSTALLER.PRODUCTION.helper_dir), str(INSTALLER.PRODUCTION.policy),
                      str(INSTALLER.PRODUCTION.inbox)):
-            for predecessor in ("2.1.6", "2.1.11", "2.1.12", "2.1.14", "2.1.15", "2.1.16", "2.1.17"):
+            for predecessor in ("2.1.6", "2.1.11", "2.1.12", "2.1.14", "2.1.15", "2.1.16", "2.1.17", "2.1.18"):
                 self.assertNotIn(predecessor, path)
 
     def test_package_binding_and_new_transient_class(self):

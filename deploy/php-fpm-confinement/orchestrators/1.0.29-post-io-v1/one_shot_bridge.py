@@ -518,6 +518,13 @@ def _parse_report(captured: bytes) -> dict[str, Any] | None:
         if result_names != expected_profiles[:len(result_names)]:
             return None
         statuses = [result["status"] for result in payload["profile_results"]]
+        # Historical report fields are inert: no waived result or annotation is accepted.
+        if (payload["owner_nginx_waiver"] is not False or payload["waived_profiles"] != []
+                or payload["gate_result"] == "PASS_WITH_OWNER_NGINX_WAIVER"
+                or any(result["owner_waiver"] is not None
+                       or result["status"] == "OWNER_NGINX_WAIVER"
+                       for result in payload["profile_results"])):
+            return None
         if waived_count > 1:
             return None
         strict_names = [result["profile"] for result in payload["profile_results"]

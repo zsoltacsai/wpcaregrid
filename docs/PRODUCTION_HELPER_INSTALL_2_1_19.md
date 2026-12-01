@@ -8,12 +8,15 @@ conflict, repaired or overwritten.
 The helper source keeps the 2.1.18 Phase 2B behavior and pins a versioned Gate 2 package. The
 functional acceptance change is narrow: package 1.0.29 binds the two exact complementary
 self-profile ptrace DENIED records emitted for one call under a stacked AppArmor label. The
-ptrace policy and cross-profile checks are unchanged. The shared `www-data` identity,
+ptrace policy and cross-profile checks are unchanged. Both audit records must fall within
+the call window expanded by 5 ms. No owner Nginx waiver is authorized or enabled;
+Gate 2 and cleanup require five strict verifier PASS results. The shared `www-data` identity,
 production-only roles and fail-closed target boundary remain unchanged:
 
 * 1.0.29 retains the policy rules from the 1.0.28 runtime profiles, including the isolated
   Phase 2B transient profile `wpcaregrid-php-cli-production-phase2b` and its exact restore-socket
-  contract. Package-version headers and pins identify 1.0.29. The acceptance harness (matrix,
+  contract. Nginx, FPM and build headers identify 1.0.29; deploy and Phase 2B
+  headers retain 1.0.25 provenance. Package pins identify 1.0.29. The acceptance harness (matrix,
   collector, fixtures, probe, verifier,
   rollback and fence tools) with **five exact profiles** in the pinned order
   `wpcaregrid-nginx`, `wpcaregrid-php-fpm-production`,
@@ -125,26 +128,26 @@ host/socket/AppArmor rehearsal.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `scripts/wpcaregrid-deploy-production-priv-2_1_19.py` | `17940e80122a91338cad1a8c8293d6ebb3a690752593055e5ee808af2b76c4f7` |
-| `scripts/deployment_backend_v2_1_19.py` | `78e499128808d2311617a88d9e6f6b892ac426b3599fa1439d28d7f6237dc7e6` |
+| `scripts/wpcaregrid-deploy-production-priv-2_1_19.py` | `f7f85bb94532f9a0d5b70a665ce1d1c30f2ad996a0852059c5f6ce92b8c87ef5` |
+| `scripts/deployment_backend_v2_1_19.py` | `ef233c47bc367b795660280f1e77019ca30a089f4b0ac994b022f135f21c517f` |
 | `scripts/deployment_transaction_v2_1_19.py` | `9116edec392eb620dfc32c35e67bd6395b88ad2de084cddaabf55e3acf6f6e7c` |
-| `scripts/deployment_environment_contract_2_1_19.py` | `6ec95c2ffd6c862594fdf31282d2c329d0b0d78594a95962092954e66b492044` |
+| `scripts/deployment_environment_contract_2_1_19.py` | `2e538583e96f3c633e9d6c30ff6fdffed29e056131c6c7a03ddce05acad64b36` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_19.py` | `b71efc134c095b4da204e74958eff46f2387b4e44857d28c3ef38491b257dfb5` |
-| `scripts/install_production_helper_2_1_19.py` | `eb6c1925f850188b44ceecd7f9175a54fec1ddc73e760e05a1b17c9fc4bda69f` |
-| `helper artifact digest` | `748467996d272651ec542830752002383fd4519dfd5b0edc524fa07cd008dc92` |
+| `scripts/production_deploy_controller_2_1_19.py` | `af2b074058c49875de6c2b54eddf7e47de4fab7368f2eef5ce5225ace8cd055b` |
+| `scripts/install_production_helper_2_1_19.py` | `063f62286b0b578e6f2a1c2cf077e7656917bd78eba169e5c7cca8143a304247` |
+| `helper artifact digest` | `6e6c45472f68ea3fd25db0b2e7d8e289fc4f27fe9409fdb646e25651308613f9` |
 
 ## Confinement package 1.0.29 pin
 
 | Value | Pinned |
 | --- | --- |
 | package version | `1.0.29` |
-| package tree | `869f9f8aa8f5fbfd97176dc6708d74082b90c424` |
-| `SHA256SUMS` SHA-256 | `30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1` |
+| package tree | `da5a5feea0a28be4e82fd60e3141ef882cdce1d3` |
+| `SHA256SUMS` SHA-256 | `38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174` |
 | installed files | 10 |
 | service roles | `production`, `nginx` |
 | transient roles | `production-deploy-cli`, `production-build-cli`, `production-phase2b-cli` |
-| binding SHA-256 | `a304975c2dd640b18072811ff4ba0376a011dec6428cca752c7f993df0e0857e` |
+| binding SHA-256 | `c0dccf756fbcfe9e46bc6381eb1bbaadac9c0438bff7f05e32dd871edbbe556b` |
 
 See [Confinement package 1.0.29](PHP_FPM_CONFINEMENT_GATE2_1_0_29.md) for the five-profile
 Gate 2 harness and its limits.

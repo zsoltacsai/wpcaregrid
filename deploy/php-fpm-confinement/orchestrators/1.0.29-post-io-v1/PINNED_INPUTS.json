@@ -1,19 +1,14 @@
 {
-  "acceptance_package_tree": "869f9f8aa8f5fbfd97176dc6708d74082b90c424",
+  "acceptance_package_tree": "da5a5feea0a28be4e82fd60e3141ef882cdce1d3",
   "acceptance_package_version": "1.0.29",
   "artifact_kind": "commit-pinned-acceptance-orchestrator-io-v1-lower-assurance-audit-coverage",
   "binding_json": "da756e0212ef8287d07d195498d702590260d74b2e1b9efa76f3e9d6fbed8cc3",
   "minimum_systemd_major": 249,
   "owner_nginx_waiver": {
-    "code": "OWNER_NGINX_WAIVER",
-    "hostname": "stg1.wpcaregrid.com",
-    "loaded_state": "enforce",
-    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
-    "profile": "wpcaregrid-nginx",
-    "profile_source_sha256": "9df2c8766a4715a6f9a3690cbc3699c667d17b2acae08961b1156752a98db983",
-    "verifier_rc": 6
+    "enabled": false,
+    "reason": "No owner waiver authorized for 1.0.29; five strict profile PASS results required"
   },
-  "package_sha256sums": "30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1",
+  "package_sha256sums": "38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174",
   "permission_normalize": {
     "mode_scope": "mode-bits-only",
     "report_schema": 1,
@@ -36,6 +31,6 @@
     "probe.py": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
     "rollback-order.py": "2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8",
     "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
-    "verify-acceptance.py": "edfb636c098e6b8a1018aa104cc481dcad4991eb88a0f62dade7fa4c4359fc7a"
+    "verify-acceptance.py": "651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac"
   }
 }

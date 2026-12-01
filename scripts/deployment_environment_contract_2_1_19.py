@@ -6,11 +6,11 @@ byte-identical because earlier helper manifests pin its hash. This module is
 used only by production helper 2.1.19 and only resolves the ``production``
 profile.
 
-Successor of ``deployment_environment_contract_2_1_17.py`` (unchanged and still bound to
-package 1.0.27 / PHP 8.5). Helper 2.1.19 binds the new side-by-side package 1.0.29
-(``docs/PHP_FPM_CONFINEMENT_GATE2_1_0_28.md``): the same production identity model plus a
-third transient class, ``production-phase2b-cli``, whose exact execute-only profile can reach
-only the isolated restore instance socket. Production
+Successor of ``deployment_environment_contract_2_1_18.py`` (unchanged and still bound to
+package 1.0.28 / PHP 8.5). Helper 2.1.19 binds the new side-by-side package 1.0.29
+(``docs/PHP_FPM_CONFINEMENT_GATE2_1_0_29.md``): the same production identity model and
+three transient classes, including ``production-phase2b-cli``, whose exact execute-only
+profile can reach only the isolated restore instance socket. Production
 still runs ``wpcaregrid-production-php8.5-fpm.service`` on
 ``/run/php/wpcaregrid-production-php8.5-fpm.sock`` (``php_version`` ``8.5``,
 ``/usr/sbin/php-fpm8.5``), and every transient production CLI class runs
@@ -33,8 +33,8 @@ Differences from the original contract:
 The confinement pin (``CONFINEMENT_PIN``) binds the immutable side-by-side
 Workstream B package **1.0.29**: its Git tree object, ``SHA256SUMS`` digest, the
 exact ten installed files, the two service roles and the three transient
-production CLI classes. Service role bindings are unchanged from 1.0.27; the third
-transient class adds the isolated Phase 2B rehearsal interpreter only. There is no
+production CLI classes. Service and transient role bindings are unchanged from 1.0.28;
+the Phase 2B rehearsal interpreter remains confined to the isolated restore instance. There is no
 unset/placeholder pin. A pin that does not
 exactly match this module still refuses with ``confinement_package_pin_invalid``.
 
@@ -129,8 +129,8 @@ class ConfinementPin:
 # hashes are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.29",
-    sha256sums_sha256="30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1",
-    package_tree="869f9f8aa8f5fbfd97176dc6708d74082b90c424",
+    sha256sums_sha256="38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174",
+    package_tree="da5a5feea0a28be4e82fd60e3141ef882cdce1d3",
     file_sha256=MappingProxyType({
         '/etc/apparmor.d/abstractions/wpcaregrid-php-fpm-common':
             'bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6',

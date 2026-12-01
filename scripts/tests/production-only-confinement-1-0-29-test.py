@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 PKG = ROOT / "deploy/php-fpm-confinement/1.0.29"
-BASE = "95c9817f02e4aa7dce922effdf8a967afedc3ce7"
+BASE = "a100bb2878d6f86e3071d1b19d6bda25dd2a691a"
 PROFILE_ORDER = [
     "wpcaregrid-nginx",
     "wpcaregrid-php-fpm-production",
@@ -154,8 +154,8 @@ class PackageTests(unittest.TestCase):
     def test_original_production_fpm_profile_denies_python_execution(self):
         profile = (PKG / "apparmor/wpcaregrid-php-fpm-production").read_text()
         self.assertEqual(profile.count("audit deny /usr/bin/python3 x,"), 1)
-        previous = ROOT / "deploy/php-fpm-confinement/1.0.27/apparmor/wpcaregrid-php-fpm-production"
-        self.assertNotIn("audit deny /usr/bin/python3 x,", previous.read_text())
+        previous = ROOT / "deploy/php-fpm-confinement/1.0.28/apparmor/wpcaregrid-php-fpm-production"
+        self.assertIn("audit deny /usr/bin/python3 x,", previous.read_text())
 
     def test_probe_derivation_accepts_digits_in_profile_names(self):
         derive = load("derive_1029_package", "deploy/php-fpm-confinement/1.0.29/acceptance/derive-probe-profile.py")
@@ -172,15 +172,15 @@ class PackageTests(unittest.TestCase):
     def test_existing_package_and_helper_bytes_are_untouched(self):
         changed = subprocess.run(
             ["git", "diff", "--name-only", BASE, "--",
-             "deploy/php-fpm-confinement/1.0.27",
-             "deploy/php-fpm-confinement/orchestrators/1.0.27-post-io-v1",
-             "deploy/php-fpm-confinement/permission-normalize/1.0.27",
-             "scripts/deployment_backend_v2_1_17.py", "scripts/deployment_transaction_v2_1_17.py",
-             "scripts/deployment_environment_contract_2_1_17.py",
-             "scripts/install_production_helper_2_1_17.py",
-             "scripts/production_deploy_controller_2_1_17.py",
-             "scripts/wpcaregrid-deploy-production-priv-2_1_17.py",
-             "deploy/release-manifests/production-deployment-helper-2.1.17.json"],
+             "deploy/php-fpm-confinement/1.0.28",
+             "deploy/php-fpm-confinement/orchestrators/1.0.28-post-io-v1",
+             "deploy/php-fpm-confinement/permission-normalize/1.0.28",
+             "scripts/deployment_backend_v2_1_18.py", "scripts/deployment_transaction_v2_1_18.py",
+             "scripts/deployment_environment_contract_2_1_18.py",
+             "scripts/install_production_helper_2_1_18.py",
+             "scripts/production_deploy_controller_2_1_18.py",
+             "scripts/wpcaregrid-deploy-production-priv-2_1_18.py",
+             "deploy/release-manifests/production-deployment-helper-2.1.18.json"],
             cwd=ROOT, text=True, capture_output=True, check=True).stdout
         self.assertEqual(changed, "")
 

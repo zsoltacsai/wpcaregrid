@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Production release packager and root-console orchestrator (helper 2.1.19).
 
-Successor of ``production_deploy_controller_2_1_17.py`` (unchanged, bound to package
-1.0.27); before it, ``production_deploy_controller_2_1_2.py`` (unchanged) and the
+Successor of ``production_deploy_controller_2_1_18.py`` (unchanged, bound to package
+1.0.28); before it, ``production_deploy_controller_2_1_2.py`` (unchanged) and the
 PHP 8.5 ``production_deploy_controller_2_1_5.py`` (unchanged). GO-13 splits the 2.1.2
 controller by identity; nothing in it uses sudo:
 
@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.19/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "748467996d272651ec542830752002383fd4519dfd5b0edc524fa07cd008dc92"
+HELPER_ARTIFACT_SHA256 = "6e6c45472f68ea3fd25db0b2e7d8e289fc4f27fe9409fdb646e25651308613f9"
 HELPER_VERSION = "2.1.19"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side Workstream B package 1.0.29 binding, as compiled by the helper's
@@ -55,12 +55,12 @@ HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # service/transient role binding. This controller never loads or edits the package.
 CONFINEMENT_SCHEMA = 3
 CONFINEMENT_PACKAGE_VERSION = "1.0.29"
-CONFINEMENT_SHA256SUMS_SHA256 = "30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1"
-CONFINEMENT_PACKAGE_TREE = "869f9f8aa8f5fbfd97176dc6708d74082b90c424"
+CONFINEMENT_SHA256SUMS_SHA256 = "38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174"
+CONFINEMENT_PACKAGE_TREE = "da5a5feea0a28be4e82fd60e3141ef882cdce1d3"
 CONFINEMENT_FILE_COUNT = 10
 CONFINEMENT_SERVICE_ROLES = ("production", "nginx")
 CONFINEMENT_TRANSIENT_ROLES = ("production-deploy-cli", "production-build-cli", "production-phase2b-cli")
-CONFINEMENT_BINDING_SHA256 = "a304975c2dd640b18072811ff4ba0376a011dec6428cca752c7f993df0e0857e"
+CONFINEMENT_BINDING_SHA256 = "c0dccf756fbcfe9e46bc6381eb1bbaadac9c0438bff7f05e32dd871edbbe556b"
 DELEGATION_VARIABLES = frozenset({
     "SUDO_UID", "SUDO_GID", "SUDO_USER", "SUDO_COMMAND", "SUDO_HOME", "PKEXEC_UID", "DOAS_USER",
 })
