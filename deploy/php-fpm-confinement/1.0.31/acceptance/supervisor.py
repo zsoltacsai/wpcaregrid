@@ -362,7 +362,10 @@ def kernel_proof(plan, probe, check, root, synthetic, audit, groups, layout=None
              'private_rprivate': synthetic, 'masked_roots': plan['masked_roots'],
              'namespace_plan_sha256': plan['plan_sha256'], 'live_target_observed': not synthetic, 'raw_baseline': base, 'raw_confined': result}
     if check['expect'] == 'deny':
-        require(result['errno'] in {errno.EACCES, errno.EPERM}, 'expected denial missing')
+        require(result['errno'] in {errno.EACCES, errno.EPERM},
+                'expected denial missing: %s %s %s errno=%s (%s) synthetic=%s uid0=%s resolved=%s' % (
+                    check['profile'], check['access'], check['path'], result['errno'],
+                    errno.errorcode.get(result['errno'], '?'), synthetic, root, resolved))
         proof['audit'] = audit.denial(check['profile'], result['pid'], resolved,
                                       check['access'], result['t0'], result['t1'], plan['boot_id'],
                                       operations={'exec'} if check['access']=='x' else {'open','file_perm'},
