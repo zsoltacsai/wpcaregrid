@@ -219,7 +219,7 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 109 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 120 tests, including actual static C syscalls, real AF_UNIX,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
 (production null-anchor HOLD, disposable-scope acceptance, rejection of test
 material in production scope, positive production parser, binding tampering,
@@ -336,6 +336,44 @@ ownership, and whether nginx (USR1 reopen chowns to the worker user) or logrotat
 (`create 0640 www-data adm`) can return them to `www-data` and break the next master restart,
 need a separate read-only host check and, if confirmed, a reviewed decision (log ownership
 contract or a profile change). The profile is unchanged here.
+
+### Hardlinked targets: every name proven, never assumed
+
+A path-based denial says nothing about another name of the same inode. Ubuntu
+26.04 (the VM image and the production target) ships rust-coreutils (uutils):
+`/usr/bin/id` -> `/usr/lib/cargo/bin/coreutils/id`, which is one of about 100
+hardlinks of `/usr/bin/coreutils`. The hosted full collection reached this as
+row 54 (`wpcaregrid-php-cli-production-build:exec-id`) and stopped with
+`hardlink alias`, which was correct but unproven either way.
+
+Now only the *final* existing regular target may have `st_nlink > 1` (any other
+hardlinked object still fails `hardlink alias`), and such a row is accepted only
+when all of the following hold:
+
+1. Root, in the host namespace, enumerates every name of the inode
+   (`hostproof.hardlink_names`): a walk of the one full-device mount of the
+   target's filesystem that never crosses into another device or another mount
+   point (`-xdev`), matching dev+ino, bounded to 120 s and 512 names. Exceeding
+   either bound, an unreadable directory, inode churn during the scan, or a name
+   count different from `st_nlink` (names not visible here) is a HOLD.
+2. The enumeration is stored in the row's A witness (`hardlinks`) and is bound to
+   it: dev, ino and nlink must equal both the A metadata and the host view; the
+   resolved target must be one of the names. It never comes from caller input.
+3. Deny rows only: every name other than the primary resolved target gets its
+   own synthetic B denial with the same profile, access and scope, through the
+   same `kernel_proof` machinery and with its own audit record (`B_aliases`).
+   A name that is not denied stops collection naming the row and the name. A
+   hardlinked **allow** target is a HOLD (nothing can be proven for names the
+   profile does not list).
+4. `verify_partition` recomputes the name list from the row evidence and
+   requires exactly one valid B proof per further name, no extra names, no
+   reused audit record.
+
+Time budget: in the pinned matrix only `/usr/bin/id` is a uutils target, used by
+three CLI profiles. About 100 names x 3 rows is roughly 300 extra synthetic B
+pairs at about 0.1 s each (the observed per-row rate), i.e. 30-40 s, plus three
+bounded scans of the root filesystem (a few seconds each). This stays well
+inside the unchanged 960 s plan window; the run records actual durations.
 
 ### Expected runtime (estimate, not measured)
 
