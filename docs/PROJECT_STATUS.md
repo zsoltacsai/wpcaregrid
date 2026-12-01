@@ -16,7 +16,7 @@ entries from the worker. Handled as `systemd_masked` with a recorded, recomputed
 target only, worker /proc must be a `subset=pid` procfs mount, the pinned unit
 must set `ProcSubset=pid`, the target must exist in the host /proc, and the
 synthetic B denial is mandatory. Covers `proc-sys-write` too. The remaining rows
-were reviewed and need no fixture change (README). Local suite: 126 tests pass.
+were reviewed and need no fixture change (README). Local suite: 126 tests pass (134 after later rounds).
 Not yet re-run on the hosted VM; C/DB stages not yet reached there.
 
 ## Update — 2026-12-01 (1.0.31 composite — hardlinked targets proven per name)
@@ -81,7 +81,7 @@ accepted only on the provable review VM and rejected in production scope. The
 production DB anchor stays **null** (HOLD). Mandatory non-absent fixture paths
 are created in the VM; socket DAC rows are classified honestly (`live` + separate
 `synthetic_b`/`socket_target`). Local suite: 92 tests pass; pins, receipt and
-1.0.30 preparation suites pass; actionlint/shellcheck clean. **No VM job has run.**
+1.0.30 preparation suites pass; actionlint/shellcheck clean. (Superseded: hosted VM jobs have since run; see the newest entries.)
 Static review found two blockers the first hosted run is expected to confirm:
 the collector requires a root FPM master but the reviewed unit runs `User=www-data`;
 and the reviewed units' `ProtectHome`/`InaccessiblePaths` hide required A-stage

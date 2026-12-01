@@ -135,6 +135,9 @@ def apply_check_amendments(result):
     for key, new in amendments['replace'].items():
         require(key in result, 'amended check absent: ' + key)
         old = result.pop(key)
+        require(old['expect'] == 'deny' and new['expect'] == 'allow' and
+                new['profile'] + ':' + new['id'] in amendments.get('allowed_replacements', []),
+                'check amendment is not a listed deny-to-allow replacement: ' + key)
         require(all(old[f] == new[f] for f in ('profile', 'path', 'access')) and
                 set(new) == {'profile', 'id', 'access', 'expect', 'path'},
                 'check amendment changes its target: ' + key)

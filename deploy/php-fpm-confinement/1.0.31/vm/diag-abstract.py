@@ -87,4 +87,10 @@ for label, text in sorted(VARIANTS.items()):
     for line in records[-6:]:
         print('   AVC', re.sub(r'\s+', ' ', line)[:400])
     print('   avc_records', len(records))
+    # Unfiltered: every AppArmor record since the call, whatever label form it carries.
+    rc, out, _ = run(['ausearch', '-m', 'AVC', '-ts', since, '--input-logs'])
+    every = [re.sub(r'\s+', ' ', l)[:300] for l in out.splitlines() if 'apparmor=' in l]
+    print('   unfiltered_apparmor_records', len(every))
+    for line in every[-8:]:
+        print('   ANY', line)
     run(['apparmor_parser', '--remove', label])

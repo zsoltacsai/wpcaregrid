@@ -111,6 +111,11 @@ class Audit:
                 if constraints is not None:
                     require(f.get('operation') in constraints, 'unrecognized audit operation')
                     for key,value in constraints[f['operation']].items():
+                        if key == '_any':
+                            # Alternatives: at least one (field, allowed-values) pair must match exactly.
+                            require(any(f.get(k) in v for k, v in value),
+                                    'audit field substitution: none of %s matched' % ([k for k, _ in value],))
+                            continue
                         require(f.get(key) in value if isinstance(value,(set,list,tuple)) else f.get(key)==value,
                                 'audit field substitution: %s=%r not in %r' % (
                                     key, f.get(key), sorted(value) if isinstance(value,(set,list,tuple)) else value))

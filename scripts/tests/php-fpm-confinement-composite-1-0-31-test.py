@@ -563,6 +563,36 @@ class BoundedProducers(unittest.TestCase):
         return {'missing':None,'objects':[{'path':'/','dev':os.makedev(8,1),'mode':0o40755,'nlink':2},
                            {'path':'/etc/canary','dev':os.makedev(8,1),'mode':0o100644,'nlink':1}]}
 
+    def test_abstract_constraint_accepts_either_field_but_never_neither(self):
+        name = 'wpcg-composite-' + 'c' * 64
+        base = ('type=AVC msg=audit(1796155744.082:1338): apparmor="DENIED" operation="connect" class="net" '
+                'profile="wpcaregrid-nginx" pid=17947 comm="nginx" family="unix" sock_type="stream" protocol=0 %s')
+        cons = {op: {'_any': [('addr', {'@' + name, name}), ('peer_addr', {'@' + name, name})]} for op in ('connect',)}
+        t = 1796155744082000000
+        def run(extra):
+            a = self.s.Audit.__new__(self.s.Audit)
+            a.records = [{'raw': base % extra}]; a.used = set(); a.drain = lambda: None
+            return a.denial('wpcaregrid-nginx', 17947, None, 'connect', t, t + 1000, 'b',
+                            operations={'connect'}, constraints=cons)
+        self.assertEqual(run('addr="@%s"' % name)['pid'], 17947)
+        self.assertEqual(run('addr=none peer_addr="@%s"' % name)['pid'], 17947)
+        self.assertEqual(run('peer_addr="@%s"' % name)['pid'], 17947)
+        for bad in ('addr=none', 'addr=none peer_addr="@other"', 'addr="@other" peer_addr="@' + name[:-1] + 'x"'):
+            with self.assertRaisesRegex(ValueError, 'audit field substitution'):
+                run(bad)
+
+    def test_amendment_replacement_must_be_a_listed_deny_to_allow_flip(self):
+        base = c.read_json(PKG / 'contract.json')
+        for mutate, reason in (
+                (lambda a: a.update(allowed_replacements=[]), 'not a listed deny-to-allow'),
+                (lambda a: a['replace']['wpcaregrid-nginx:other-domain-tls-denied'].update(expect='deny'),
+                 'not a listed deny-to-allow')):
+            doc = copy.deepcopy(base); mutate(doc['check_amendments'])
+            real = c.read_json
+            with patch.object(c, 'read_json', side_effect=lambda p: doc if str(p).endswith('contract.json') else real(p)):
+                with self.assertRaisesRegex(ValueError, reason):
+                    c.checks()
+
     def test_abstract_unix_denial_binds_run_name_through_peer_addr(self):
         name = 'wpcg-composite-' + 'a' * 64
         raw = ('type=AVC msg=audit(1796155744.082:1338): apparmor="DENIED" operation="connect" class="net" '
@@ -573,12 +603,12 @@ class BoundedProducers(unittest.TestCase):
             a = self.s.Audit.__new__(self.s.Audit)
             a.records = [{'raw': raw % peer}]; a.used = set(); a.drain = lambda: None
             return a
-        cons = {op: {'addr': {'none', '@' + name, name}, 'peer_addr': {'@' + name, name}} for op in ('connect', 'sendmsg')}
+        cons = {op: {'_any': [('addr', {'@' + name, name}), ('peer_addr', {'@' + name, name})]} for op in ('connect', 'sendmsg')}
         t = 1796155744082000000
         got = audit(name).denial('wpcaregrid-nginx', 17947, None, 'connect', t, t + 1000, 'b',
                                  operations={'connect', 'sendmsg'}, constraints=cons)
         self.assertEqual(got['pid'], 17947)
-        with self.assertRaisesRegex(ValueError, 'audit field substitution: peer_addr'):
+        with self.assertRaisesRegex(ValueError, 'audit field substitution: none of'):
             audit('wpcg-composite-' + 'b' * 64).denial('wpcaregrid-nginx', 17947, None, 'connect', t, t + 1000, 'b',
                                                        operations={'connect', 'sendmsg'}, constraints=cons)
 

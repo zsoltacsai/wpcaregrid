@@ -219,7 +219,7 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 126 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 134 tests, including actual static C syscalls, real AF_UNIX,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
 (production null-anchor HOLD, disposable-scope acceptance, rejection of test
 material in production scope, positive production parser, binding tampering,
@@ -340,6 +340,17 @@ and no other profile gains a signal path. `LINEAGE.json` `policy_files` pins are
 deliberately for exactly these five files; a test requires both self forms and nothing else.
 The probe now also reports a refused cleanup kill instead of waiting forever in `waitpid`.
 
+### Open blocker (hosted run): cli-build abstract-connect without an AppArmor record
+
+On the hosted Ubuntu 26.04 VM (kernel 7.0.0-43, apparmor_parser 5.0.2) the confined connect to the run's
+abstract unix socket from `wpcaregrid-php-cli-production-build` fails with EACCES at the `connect` step
+(socket creation succeeds) while no AppArmor record for that pid exists in auditd or the kernel journal,
+even after a bounded wait. The nginx/FPM profiles log the same shared deny. The row therefore stays HOLD.
+Nothing accepts a missing record. `vm/diag-abstract.py` (VM-only, never a verdict) loads throwaway profile
+variants and the renamed real profile to isolate the cause (`logs/diag-abstract.log`). Acceptable evidence if
+the kernel stays silent is a counterfactual policy test (same profile with only the abstract deny removed
+connects) and an Owner decision narrowing the row to "denied, not audit-attributed"; not a silent pass.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.
@@ -431,7 +442,7 @@ inside the unchanged 960 s plan window; the run records actual durations.
 
 ### Expected runtime (estimate, not measured)
 
-No VM job has run. Estimate per VM job: image download 1-2 min, boot and
+Estimate per VM job (the first hosted runs have since happened; step durations are recorded in the run status, and measured values supersede this estimate): image download 1-2 min, boot and
 cloud-init 1 min, snapshot apt install 3-6 min, MySQL initialization 1 min.
 Full collection: 179 static rows (each two namespace metadata walks with one
 getfacl per path component, one DAC child, and for non-absent rows two probe

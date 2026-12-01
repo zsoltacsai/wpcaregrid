@@ -285,6 +285,9 @@
   "cli_witness_namespace": "CLI profile rows run from a root console in the host namespace, not in a service unit: their A witness uses the observed production worker credentials in the host namespace. systemd_masked never applies to CLI rows (HOLD).",
   "check_amendments": {
     "owner_decision": "2026-12-01 Owner decision (PR #500): accept and document that wpcaregrid-nginx may read other domains' public TLS certificates. Ubuntu AppArmor 5 abstractions/nameservice includes ldapclient -> ssl_certs, which allows /etc/letsencrypt/archive/*/{cert,chain,fullchain}*.pem. The same abstraction is in wpcaregrid-php-fpm-production. Private keys (ssl_keys) are not included and stay denied. This relaxes the 1.0.30 matrix row other-domain-tls-denied; the immutable matrix copy is unchanged and this amendment is applied by checks().",
+    "allowed_replacements": [
+      "wpcaregrid-nginx:other-domain-public-certificate-readable"
+    ],
     "replace": {
       "wpcaregrid-nginx:other-domain-tls-denied": {
         "profile": "wpcaregrid-nginx",
