@@ -10,7 +10,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
-from composite import HERE, binding, canonical, digest, read_json, require, sha, identity
+from composite import HERE, binding, canonical, digest, enforce_label, read_json, require, sha, identity
 
 PREVIOUS = HERE.parent.parent / '1.0.30' / 'acceptance'
 
@@ -46,8 +46,8 @@ def service_roles(raw, matrix):
     other role process is a direct child of that master. No uid is assumed here."""
     result = {}
     for role, unit in matrix['role_units'].items():
-        label = matrix['role_profiles'][role] + ' (enforce)'
-        procs = [p for p in raw['processes'] if p['unit'] == unit and p['label'] == label]
+        profile = matrix['role_profiles'][role]
+        procs = [p for p in raw['processes'] if p['unit'] == unit and enforce_label(p['label'], profile)]
         pids = {p['pid'] for p in procs}
         masters = [p for p in procs if p['ppid'] not in pids]
         require(len(masters) == 1, 'missing exact confined master or worker: ' + role)
@@ -68,7 +68,7 @@ def validate_services(raw, matrix):
     binaries = {'nginx': '/usr/sbin/nginx', 'production': '/usr/sbin/php-fpm8.5'}
     for process in raw['processes']:
         roles = [role for role, profile in matrix['role_profiles'].items()
-                 if process['label'] == profile + ' (enforce)' and
+                 if enforce_label(process['label'], profile) and
                  process['unit'] == matrix['role_units'][role]]
         require(len(roles) == 1, 'COLLECTION_PREREQUISITE: clear transient/unclassified live process before freeze')
         role = roles[0]
@@ -100,7 +100,7 @@ def attest_service_masters(document, plan):
         observed = identity(found['master']['pid'])
         spec = expected[role]
         require(observed['start_ticks'] == found['master']['starttime'] and
-                observed['label'] == spec['profile'] + ' (enforce)' and observed['exe'] == spec['exe'] and
+                enforce_label(observed['label'], spec['profile']) and observed['exe'] == spec['exe'] and
                 observed['uids'] == spec['uids'] and observed['gids'] == spec['gids'] and
                 observed['cgroup'].strip() == '0::/system.slice/' + spec['unit'],
                 'observed master identity differs: ' + role)
@@ -124,7 +124,7 @@ def verify_service_masters(attestation, document, plan):
     for role, observed in attestation['masters'].items():
         spec = expected[role]
         require(observed['pid'] == roles[role]['master']['pid'] and observed['uids'] == spec['uids'] and
-                observed['gids'] == spec['gids'] and observed['label'] == spec['profile'] + ' (enforce)',
+                observed['gids'] == spec['gids'] and enforce_label(observed['label'], spec['profile']),
                 'master attestation substitution')
         if spec['zero_capabilities']:
             require(observed['uids'] != [0] * 4 and zero_caps(observed), 'master capability attestation')

@@ -1040,6 +1040,22 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
     SSH = {'profile': FPM, 'path': '/root/.ssh/id_ed25519', 'access': 'r', 'expect': 'deny'}
 
 
+
+    def test_enforce_label_accepts_only_direct_or_exact_unconfined_stack(self):
+        p = 'wpcaregrid-php-fpm-production'
+        self.assertTrue(c.enforce_label(p + ' (enforce)', p))
+        self.assertTrue(c.enforce_label('unconfined//&' + p + ' (enforce)', p))
+        for bad in (p + ' (complain)', 'unconfined//&' + p + ' (complain)', 'other//&' + p + ' (enforce)',
+                    'unconfined//&' + p + '//&x (enforce)', p + '//&unconfined (enforce)', 'unconfined',
+                    'wpcaregrid-nginx (enforce)', 'unconfined//&wpcaregrid-nginx (enforce)', p):
+            self.assertFalse(c.enforce_label(bad, p), bad)
+        self.assertEqual(c.enforce_profile('unconfined//&' + p + ' (enforce)'), p)
+        self.assertEqual(c.enforce_profile(p + ' (enforce)'), p)
+        for bad in ('unconfined (enforce)', 'a//&b (enforce)', 'unconfined//&a//&b (enforce)', p + ' (complain)', None):
+            self.assertIsNone(c.enforce_profile(bad), bad)
+        for name in ('composite.py', 'live-bridge.py', 'live-runtime.py', 'namespace-producer.py', 'supervisor.py'):
+            src = (ACCEPT / name).read_text()
+            self.assertNotRegex(src, r"\+ ?' \(enforce\)'", name)
     def test_synthetic_setup_fixes_umask_before_creating_objects(self):
         src = (ACCEPT / 'namespace-producer.py').read_text()
         body = src[src.index('def setup_namespace('):src.index('def synthetic_file(')]

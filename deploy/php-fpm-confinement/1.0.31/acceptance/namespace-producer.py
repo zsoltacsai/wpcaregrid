@@ -16,7 +16,7 @@ import stat
 import subprocess
 import sys
 import time
-from composite import (HERE, canonical, digest, exclusive_json, identity,
+from composite import (HERE, canonical, digest, enforce_label, exclusive_json, identity,
                        read_json, require, sha)
 
 MASKS = ['/etc', '/var', '/home', '/root', '/run', '/tmp', '/proc', '/sys', '/dev', '/mnt', '/media', '/srv', '/opt', '/usr']
@@ -121,7 +121,7 @@ def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, gr
 
 def attest_probe(pid, profile, namespace, probe_sha256, uid, gid, groups, expected_fds=None):
     observed = identity(pid)  # Supervisor retains the real host /proc view.
-    require(observed['label'] == ('unconfined' if profile is None else profile + ' (enforce)'),
+    require(observed['label'] == 'unconfined' if profile is None else enforce_label(observed['label'], profile),
             'wrong exact enforce label')
     require(observed['mnt_ns'] == namespace, 'probe escaped namespace')
     require(observed['uids'] == [uid] * 4 and observed['gids'] == [gid] * 4 and

@@ -9,7 +9,7 @@ import socket
 import stat
 import subprocess
 import time
-from composite import HERE, binding, digest, identity, require, sha
+from composite import HERE, binding, digest, enforce_label, identity, require, sha
 from hostproof import socket_identity
 from supervisor import call, line, namespace_module
 
@@ -418,7 +418,7 @@ def collect_database(plan, credential_fd, audit, groups):
             server=identity(pid)
             instance='wpcaregrid-production' + ('-restore' if name=='restore' else '')
             require(server['exe']=='/usr/sbin/mysqld' and
-                    server['label']=='wpcaregrid-mysql-'+('production-restore' if name=='restore' else 'production')+' (enforce)' and
+                    enforce_label(server['label'], 'wpcaregrid-mysql-'+('production-restore' if name=='restore' else 'production')) and
                     server['cgroup']=='0::/system.slice/mysql@'+instance+'.service\n',
                     'DB peer is not the exact confined instance')
             require(uid not in {0,33}, 'DB server has privileged or application UID')

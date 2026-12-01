@@ -29,6 +29,34 @@ DENIED = {errno.EACCES, errno.EPERM}
 HERE = Path(__file__).resolve().parent
 
 
+ENFORCE_SUFFIX = ' (enforce)'
+STACK_PREFIX = 'unconfined//&'
+
+
+def enforce_label(label, profile):
+    """Exact enforce label: the direct profile, or the exact unconfined//&profile stack.
+
+    Ubuntu kernels report "change_profile unprivileged unconfined converted to stacking" for
+    an unconfined task that transitions without MAC privilege (systemd AppArmorProfile= with
+    User=, and the probe after dropping capabilities). The two-element stack with unconfined
+    confines exactly as the profile. Packages 1.0.13-1.0.30 accept the same two forms; any
+    other stack, mode or name is refused.
+    """
+    return label in (profile + ENFORCE_SUFFIX, STACK_PREFIX + profile + ENFORCE_SUFFIX)
+
+
+def enforce_profile(label):
+    """Profile name of an exact enforce label (see enforce_label), else None."""
+    if not isinstance(label, str) or not label.endswith(ENFORCE_SUFFIX):
+        return None
+    name = label[:-len(ENFORCE_SUFFIX)]
+    if name.startswith(STACK_PREFIX):
+        name = name[len(STACK_PREFIX):]
+    if not name or '//' in name or '&' in name or ' ' in name or name == 'unconfined':
+        return None
+    return name
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -418,7 +446,7 @@ def verify_master(check, witness):
     role = next((r for r, v in spec.items() if v['profile'] == check['profile']), None)
     require(role is not None, 'master scope for a profile without reviewed master')
     expected, master = spec[role], witness['master']
-    require(master['label'] == check['profile'] + ' (enforce)' and master['exe'] == expected['exe'] and
+    require(enforce_label(master['label'], check['profile']) and master['exe'] == expected['exe'] and
             master['cgroup'].strip() == '0::/system.slice/' + expected['unit'] and
             master['uids'] == expected['uids'] and master['gids'] == expected['gids'],
             'observed master differs from reviewed unit')
@@ -531,7 +559,7 @@ def verify_nonabsent_coverage(rows, expected=None):
 
 def verify_row_masters(rows, plan, attestation):
     """Each master-scope row's master is exactly the attested master (pid + start)."""
-    masters = {v['label'].removesuffix(' (enforce)'): v for v in attestation['masters'].values()}
+    masters = {enforce_profile(v['label']): v for v in attestation['masters'].values()}
     expected = checks()
     for row in rows:
         if row['id'] in plan['master_scope_checks']:
@@ -634,7 +662,7 @@ def verify_kernel(proof, check, plan, synthetic):
     require(proof['binding'] == binding(plan), 'kernel proof replay')
     require(proof['synthetic'] is synthetic, 'synthetic/live substitution')
     require(proof['profile'] == check['profile'] and
-            proof['label'] == check['profile'] + ' (enforce)', 'wrong exact profile')
+            enforce_label(proof['label'], check['profile']), 'wrong exact profile')
     require(proof['profile_sha256'] == plan['profile_sha256'] and
             proof['loaded_profile_sha256'] == plan['loaded_profile_sha256'], 'wrong loaded policy')
     require(proof['uid'] == (0 if proof['uid0_probe'] else 33), 'wrong kernel probe uid')
@@ -729,7 +757,7 @@ def verify_candidate(plan, rows, cleanup, live=None):
                 require(ident_['uids'] == [33]*4 and ident_['gids'] == [33]*4 and
                         all(int(v,16)==0 for v in ident_['caps'].values()), 'C credentials/capabilities')
             require(base['identity']['label']=='unconfined' and
-                    conf['identity']['label']==profile+' (enforce)', 'C label mismatch')
+                    enforce_label(conf['identity']['label'], profile), 'C label mismatch')
             if ident == 'fd0':
                 require(base['errno']==0 and conf['errno'] in {0,1,13}, 'inherited FD calibration failed')
             else:
