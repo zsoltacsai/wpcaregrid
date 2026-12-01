@@ -528,6 +528,65 @@ def verify_systemd_mask(check, witness):
     return 'systemd_masked'
 
 
+def mask_mechanism(check, witness):
+    """How a service unit hides a target from its worker; None when nothing hides it.
+
+    inaccessible_path: InaccessiblePaths=/ProtectHome= inaccessible node.
+    procfs_subset_pid: ProcSubset=pid procfs, where non-PID /proc entries do not exist.
+    Derived from row evidence only; verify_partition recomputes it.
+    """
+    if masked_point(witness['pre']):
+        return 'inaccessible_path'
+    if check['path'].startswith('/proc/') and witness['pre']['missing'] is not None:
+        return 'procfs_subset_pid'
+    return None
+
+
+def verify_procfs_subset(check, witness):
+    """systemd_masked via ProcSubset=pid: never absence, never live. All required:
+
+    deny row of a service profile witnessed in its worker namespace; a non-PID
+    /proc target; the worker's /proc is a procfs mount with subset=pid on which the
+    target's top-level entry is missing; the SHA256-pinned reviewed unit sets
+    ProcSubset=pid (last assignment wins); the target exists in the host /proc,
+    unchanged around the call; the worker call saw ENOENT. The synthetic B literal
+    /proc pathname denial is enforced by verify_partition.
+    """
+    from hostproof import mounts, pinned_unit_proc_subset
+    require(check['expect'] == 'deny', 'procfs-subset allow/non-deny target: HOLD')
+    require(check['profile'] in service_profiles() and witness['namespace'] == 'worker',
+            'CLI rows run outside the unit namespace: procfs subset is not evidence (HOLD)')
+    parts = Path(check['path']).parts
+    require(len(parts) >= 3 and parts[1] == 'proc' and '..' not in parts, 'not a /proc target')
+    require(not parts[2].isdigit() and parts[2] not in {'self', 'thread-self'},
+            'PID procfs entry is not hidden by subset=pid: HOLD')
+    pre = witness['pre']
+    require(pre['objects'] and pre['objects'][-1]['path'] == '/proc' and pre['missing'] == '/proc/' + parts[2],
+            'procfs subset does not hide the target at /proc')
+    table = mounts(pre['alias_proof']['mountinfo'])
+    proc = [r for r in table if r['point'] == '/proc']
+    node = pre['objects'][-1]
+    require(proc and proc[-1]['fs'] == 'proc' and 'subset=pid' in proc[-1]['super'].split(',') and
+            proc[-1]['dev'] == f"{os.major(node['dev'])}:{os.minor(node['dev'])}",
+            'worker /proc is not a subset=pid procfs mount')
+    value, _ = pinned_unit_proc_subset(worker_unit(witness['worker']))
+    require(value == 'pid', 'reviewed unit does not set ProcSubset=pid: HOLD')
+    host = witness['host']['before']
+    require(host is not None and host == witness['host']['after'], 'host target changed around call')
+    require(host['missing'] is None and host['resolved'] == check['path'].rstrip('/') and host['objects'] and
+            host['objects'][-1]['path'] == host['resolved'], 'procfs target absent on host: HOLD')
+    require(witness['call']['errno'] == errno.ENOENT, 'procfs-subset target visible to worker')
+    return 'systemd_masked'
+
+
+def verify_unit_mask(check, witness):
+    mechanism = mask_mechanism(check, witness)
+    if mechanism == 'inaccessible_path':
+        return verify_systemd_mask(check, witness)
+    require(mechanism == 'procfs_subset_pid', 'no systemd mask mechanism')
+    return verify_procfs_subset(check, witness)
+
+
 def layout_of(witness):
     """Layout for synthetic B: host view for systemd-masked targets, witness view otherwise."""
     return witness['host']['before'] if masked_point(witness['pre']) else witness['pre']
@@ -588,18 +647,18 @@ def classify(check, witness, master_scope=False):
     result = call['errno']
     require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
     verify_hardlinks(check, witness)
-    mask = masked_point(witness['pre'])
+    mask = mask_mechanism(check, witness) is not None
     if master_scope:
         require(check['expect'] == 'deny', 'master scope allow: HOLD')
         verify_master(check, witness)
         if mask:
-            verify_systemd_mask(check, witness)
+            verify_unit_mask(check, witness)
         else:
             require(witness['pre']['missing'] is None and result in DENIED,
                     'master scope worker DAC must be denied on an existing object')
         return 'master_scope'
     if mask:
-        return verify_systemd_mask(check, witness)
+        return verify_unit_mask(check, witness)
     if result == 0:
         require(witness['pre']['missing'] is None, 'success on missing object')
         # A successful worker connect to a Unix socket is an honest live DAC
@@ -727,6 +786,7 @@ def verify_partition(plan, rows):
                 require(plan['start_ns'] <= extra['t0'] <= extra['t1'] <= plan['end_ns'], 'stale ' + name)
         if actual == 'absent':
             require(not row.get('B_aliases'), 'absent row carries hardlink B proofs')
+            require(row.get('mask_mechanism') is None, 'absent row carries a mask mechanism')
             require(row.get('B') is None, 'synthetic absence substituted for host absence')
             require(row.get('synthetic_b') is None and row.get('socket_target') is None,
                     'absent row carries B mode')
@@ -749,6 +809,8 @@ def verify_partition(plan, rows):
                 serial = row['B']['audit']['serial']
                 require(serial not in audit_serials, 'audit record reused')
                 audit_serials.add(serial)
+            mechanism = mask_mechanism(check, row['A']) if actual in {'systemd_masked', 'master_scope'} else None
+            require(row.get('mask_mechanism') == mechanism, 'systemd mask mechanism substitution')
             # Every further hardlink name of the target: its own synthetic B denial,
             # with the same profile, access and scope, and its own audit record.
             aliases = hardlink_aliases(check, row['A'])

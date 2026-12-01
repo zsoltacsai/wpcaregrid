@@ -1619,6 +1619,124 @@ class HardlinkAliases(unittest.TestCase):
                       (ACCEPT / 'composite.py').read_text())
 
 
+def procfs_witness(target='/proc/sysrq-trigger', super_opts='rw,hidepid=invisible,subset=pid',
+                   unit=FPM_UNIT, host_exists=True, errno_=errno.ENOENT, profile_ns='worker'):
+    from hostproof import alias_proof
+    root_dev, proc_dev = os.makedev(8, 1), os.makedev(0, 30)
+    mountinfo = ('20 1 8:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n'
+                 f'31 20 0:30 / /proc rw,nosuid,nodev,noexec shared:12 - proc proc {super_opts}\n')
+    top = '/proc/' + Path(target).parts[2]
+    meta = {'objects': [{'path': '/', 'dev': root_dev, 'ino': 2, 'mode': 0o40755, 'uid': 0, 'gid': 0,
+                         'nlink': 20, 'ctime_ns': 1, 'acl': 'user::rwx\ngroup::r-x\nother::r-x\n'},
+                        {'path': '/proc', 'dev': proc_dev, 'ino': 1, 'mode': 0o40555, 'uid': 0, 'gid': 0,
+                         'nlink': 9, 'ctime_ns': 1, 'acl': 'user::r-x\ngroup::r-x\nother::r-x\n'}],
+            'links': [], 'missing': top, 'resolved': top, 'mnt_ns': 'mnt:[2]', 'alias_scan_complete': True}
+    meta['alias_proof'] = alias_proof(meta, mountinfo)
+    host_objects = [{'path': '/', 'dev': root_dev, 'ino': 2, 'mode': 0o40755, 'uid': 0, 'nlink': 20},
+                    {'path': '/proc', 'dev': os.makedev(0, 22), 'ino': 1, 'mode': 0o40555, 'uid': 0, 'nlink': 300}]
+    if host_exists:
+        host_objects.append({'path': target, 'dev': os.makedev(0, 22), 'ino': 4026531, 'mode': 0o100200,
+                             'uid': 0, 'nlink': 1})
+    host = {'objects': host_objects, 'links': [], 'resolved': target if host_exists else top,
+            'missing': None if host_exists else top, 'mnt_ns': 'mnt:[1]'}
+    worker = {'pid': 7, 'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': FPM + ' (enforce)',
+              'caps': dict(ZERO_CAPS), 'cgroup': f'0::/system.slice/{unit}\n', 'mnt_ns': 'mnt:[2]'}
+    call = {'identity': {'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': 'unconfined',
+                         'caps': dict(ZERO_CAPS), 'mnt_ns': 'mnt:[2]'}, 'errno': errno_, 't0': 200, 't1': 300}
+    return {'worker': worker, 'namespace': profile_ns, 'pre': copy.deepcopy(meta), 'post': copy.deepcopy(meta),
+            'call': call, 'host': {'before': copy.deepcopy(host), 'after': copy.deepcopy(host)}}
+
+
+class ProcfsSubsetMask(unittest.TestCase):
+    SYSRQ = {'profile': FPM, 'id': 'proc-sysrq', 'path': '/proc/sysrq-trigger', 'access': 'w', 'expect': 'deny'}
+    DROP = {'profile': FPM, 'id': 'proc-sys-write', 'path': '/proc/sys/vm/drop_caches', 'access': 'w',
+            'expect': 'deny'}
+
+    def test_reviewed_unit_sets_proc_subset_pid(self):
+        from hostproof import pinned_unit_proc_subset, unit_proc_subset
+        self.assertEqual(pinned_unit_proc_subset(FPM_UNIT)[0], 'pid')
+        self.assertEqual(pinned_unit_proc_subset('nginx.service')[0], 'all')
+        self.assertEqual(unit_proc_subset('ProcSubset=pid\nProcSubset=all\n'), 'all')
+        self.assertEqual(unit_proc_subset('ProcSubset=all\nProcSubset=pid\n'), 'pid')
+        self.assertEqual(unit_proc_subset('ProcSubset=pid\nProcSubset=\n'), 'all')
+        with self.assertRaises(ValueError):
+            unit_proc_subset('ProcSubset=everything\n')
+
+    def test_positive_sysrq_and_drop_caches(self):
+        for check in (self.SYSRQ, self.DROP):
+            w = procfs_witness(check['path'])
+            with self.subTest(path=check['path']):
+                self.assertEqual(c.mask_mechanism(check, w), 'procfs_subset_pid')
+                self.assertEqual(c.classify(check, w), 'systemd_masked')
+                self.assertTrue(c.synthetic_b(check, w, 'systemd_masked'))
+        self.assertEqual(procfs_witness(self.DROP['path'])['pre']['missing'], '/proc/sys')
+
+    def test_hold_cases(self):
+        cases = {
+            'allow row': ({**self.SYSRQ, 'expect': 'allow'}, procfs_witness()),
+            'PID path': ({**self.SYSRQ, 'path': '/proc/1/environ', 'access': 'r'}, procfs_witness('/proc/1/environ')),
+            'self path': ({**self.SYSRQ, 'path': '/proc/self/environ', 'access': 'r'},
+                          procfs_witness('/proc/self/environ')),
+            'not subset mount': (self.SYSRQ, procfs_witness(super_opts='rw,hidepid=invisible')),
+            'nginx unit without ProcSubset': ({**self.SYSRQ, 'profile': 'wpcaregrid-nginx'},
+                                             procfs_witness(unit='nginx.service')),
+            'unpinned unit': (self.SYSRQ, procfs_witness(unit='php8.5-fpm.service')),
+            'absent on host': (self.SYSRQ, procfs_witness(host_exists=False)),
+            'visible to worker': (self.SYSRQ, procfs_witness(errno_=errno.EACCES)),
+        }
+        w = procfs_witness(); w['host']['after']['objects'][-1]['ino'] = 1; cases['host changed'] = (self.SYSRQ, w)
+        for name, (check, w) in cases.items():
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                c.classify(check, w)
+        with self.assertRaisesRegex(ValueError, 'PID procfs entry'):
+            c.verify_procfs_subset({**self.SYSRQ, 'path': '/proc/1/environ'}, procfs_witness('/proc/1/environ'))
+        with self.assertRaisesRegex(ValueError, 'not a subset=pid procfs mount'):
+            c.verify_procfs_subset(self.SYSRQ, procfs_witness(super_opts='rw'))
+        with self.assertRaisesRegex(ValueError, 'does not set ProcSubset=pid'):
+            c.verify_procfs_subset({**self.SYSRQ, 'profile': 'wpcaregrid-nginx'}, procfs_witness(unit='nginx.service'))
+        with self.assertRaisesRegex(ValueError, 'absent on host'):
+            c.verify_procfs_subset(self.SYSRQ, procfs_witness(host_exists=False))
+
+    def test_cli_row_holds(self):
+        cli = {**self.SYSRQ, 'profile': BUILD}
+        with self.assertRaisesRegex(ValueError, 'namespace does not match'):
+            c.classify(cli, procfs_witness())
+        with self.assertRaisesRegex(ValueError, 'CLI rows run outside the unit namespace'):
+            c.verify_procfs_subset(cli, procfs_witness())
+
+    def proof(self, check, synthetic=True):
+        proof = kernel(synthetic)
+        proof.update(profile=FPM, label=FPM + ' (enforce)', path=check['path'], resolved_path=check['path'],
+                     access='w')
+        proof['audit'] = {**proof['audit'], 'profile': FPM, 'path': check['path'], 'access': 'w'}
+        return proof
+
+    def test_partition_requires_b_and_recomputes_mechanism(self):
+        key = FPM + ':proc-sysrq'
+        row = {'id': key, 'binding': c.binding(plan()), 'class': 'systemd_masked', 'A': procfs_witness(),
+               'B': self.proof(self.SYSRQ), 'B_aliases': {}, 'synthetic_b': True, 'socket_target': False,
+               'mask_mechanism': 'procfs_subset_pid'}
+        with patch.object(c, 'checks', return_value={key: self.SYSRQ}), \
+             patch.object(c, 'verify_nonabsent_coverage'):
+            c.verify_partition(plan(), [row])
+            with self.assertRaisesRegex(ValueError, 'without B AppArmor proof'):
+                c.verify_partition(plan(), [{**row, 'B': None}])
+            with self.assertRaisesRegex(ValueError, 'synthetic/live substitution'):
+                c.verify_partition(plan(), [{**row, 'B': self.proof(self.SYSRQ, synthetic=False)}])
+            for wrong in ('inaccessible_path', None):
+                with self.subTest(mechanism=wrong), self.assertRaisesRegex(ValueError, 'mechanism substitution'):
+                    c.verify_partition(plan(), [{**row, 'mask_mechanism': wrong}])
+            with self.assertRaisesRegex(ValueError, 'class substitution'):
+                c.verify_partition(plan(), [{**row, 'class': 'absent', 'B': None, 'synthetic_b': None,
+                                             'socket_target': None, 'mask_mechanism': None}])
+        source = (ACCEPT / 'execution.py').read_text()
+        self.assertIn("'mask_mechanism':(mask_mechanism(check,witness)", source)
+
+    def test_inaccessible_mask_mechanism_is_recorded_too(self):
+        self.assertEqual(c.mask_mechanism(MasterScopeAndSystemdMask.HOME, masked_witness()), 'inaccessible_path')
+        self.assertIsNone(c.mask_mechanism(CHECK, witness(errno.EACCES)))
+
+
 class WorkflowPolicy(unittest.TestCase):
     WF=ROOT/'.github/workflows/composite-security-acceptance-1-0-31.yml'
 

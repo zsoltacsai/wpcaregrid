@@ -68,17 +68,48 @@ def unit_mask_directives(text):
     return sorted(set(result) | set(home))
 
 
-def pinned_unit_masks(unit):
-    """Directives recomputed from the pinned reviewed unit file(s), never caller input."""
+def pinned_unit_texts(unit):
+    """The pinned reviewed unit file(s) for a service unit, hash-checked; never caller input."""
     sources = __import__('composite').reviewed_contract()['systemd_mask_sources']
     require(unit in sources, 'no pinned reviewed unit for worker: ' + str(unit))
-    directives, files = [], {}
+    texts, files = [], {}
     for name, pin in sorted(sources[unit].items()):
         path = HERE.parent.parent / name
         require(sha(path) == pin, 'reviewed unit source changed: ' + name)
         files[name] = pin
-        directives.extend(unit_mask_directives(path.read_text()))
+        texts.append(path.read_text())
+    return texts, files
+
+
+def pinned_unit_masks(unit):
+    """Directives recomputed from the pinned reviewed unit file(s), never caller input."""
+    texts, files = pinned_unit_texts(unit)
+    directives = []
+    for text in texts:
+        directives.extend(unit_mask_directives(text))
     return sorted(set(directives)), files
+
+
+def unit_proc_subset(text, value='all'):
+    """systemd ProcSubset=: 'all' (default) or 'pid'; the last assignment wins."""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('#', ';', '[')):
+            continue
+        key, _, item = line.partition('=')
+        if key.strip() == 'ProcSubset':
+            item = item.strip()
+            value = item if item else 'all'
+            require(value in {'all', 'pid'}, 'unknown ProcSubset value: ' + value)
+    return value
+
+
+def pinned_unit_proc_subset(unit):
+    texts, files = pinned_unit_texts(unit)
+    value = 'all'
+    for text in texts:  # drop-ins in pinned order; later assignments win
+        value = unit_proc_subset(text, value)
+    return value, files
 
 
 def alias_proof(meta, text=None, empty_masks=None):

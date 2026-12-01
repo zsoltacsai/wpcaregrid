@@ -8,7 +8,7 @@ import subprocess
 import time
 from composite import (HERE, CONTRACT, DISPOSABLE_RESULT, VERSION, binding, checks, classify, collect_dac,
                        digest, exclusive_json, identity, read_json, require, sha,
-                       hardlink_aliases, layout_of, socket_target, synthetic_b, verify_candidate, worker_open)
+                       hardlink_aliases, layout_of, mask_mechanism, socket_target, synthetic_b, verify_candidate, worker_open)
 import dbanchor
 from hostproof import policy_snapshot, FrozenServices
 from supervisor import Audit, kernel_proof, namespace_module
@@ -161,6 +161,8 @@ def collect(config_path, output_path, credential_fd):
                         raise ValueError('hardlink alias not denied: '+key+' via '+name+': '+str(exc)) from None
             rows.append({'id':key,'binding':binding(plan),'class':category,'A':witness,'B':kernel,
                          'B_aliases':aliases,'synthetic_b':mode,
+                         'mask_mechanism':(mask_mechanism(check,witness)
+                                           if category in {'systemd_masked','master_scope'} else None),
                          'socket_target':None if category=='absent' else socket_target(witness)})
             exclusive_json(output/('row-'+str(len(rows))+'.json'),rows[-1])
         group_sets={tuple(identity(p['pid'])['groups']) for found in roles.values() for p in found['workers']}
