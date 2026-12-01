@@ -327,7 +327,7 @@ def kernel_proof(plan, probe, check, root, synthetic, audit, groups, layout=None
     result = call(plan, probe, check['profile'], check['path'], check['access'],
                   credentials, synthetic, audit, layout=layout)
     resolved = (layout['resolved'] if layout is not None and not check['path'].startswith('/proc/') else check['path'])
-    proof = {'binding': binding(plan), 'synthetic': synthetic, 'root_master': root,
+    proof = {'binding': binding(plan), 'synthetic': synthetic, 'uid0_probe': root,
              'profile': check['profile'], 'label': result['identity']['label'],
              'profile_sha256': plan['profile_sha256'], 'loaded_profile_sha256': plan['loaded_profile_sha256'],
              'uid': credentials[0], 'caps': result['identity']['caps']['CapEff'], 'fds': [0, 1, 2],

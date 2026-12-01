@@ -39,7 +39,7 @@ class KernelIntegration(unittest.TestCase):
                   'boot_id':Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                   'source_sha256':'a'*64,'tree_sha256':'b'*64,'profile_sha256':'c'*64,
                   'loaded_profile_sha256':digest(cls.policy),'probe_sha256':sha(cls.probe),
-                  'start_ns':now,'end_ns':now+120_000_000_000,'root_master_checks':__import__('composite').reviewed_contract()['root_master_checks'],
+                  'start_ns':now,'end_ns':now+120_000_000_000,'master_scope_checks':__import__('composite').reviewed_contract()['master_scope_checks'],
                   'masked_roots':namespace_module().MASKS}
         cls.plan['plan_sha256']=digest(cls.plan)
         cls.host_mounts=Path('/proc/self/mountinfo').read_bytes()

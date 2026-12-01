@@ -26,6 +26,52 @@ def mounts(text):
     return rows
 
 
+SYSTEMD_INACCESSIBLE_ROOTS = {'/systemd/inaccessible/' + kind
+                              for kind in ('dir', 'reg', 'fifo', 'sock', 'chr', 'blk')}
+
+
+def systemd_inaccessible(row):
+    """A read-only bind of systemd's fixed inaccessible node (InaccessiblePaths=/ProtectHome=).
+
+    Such a mount exposes only the empty mode-000 node under /run/systemd/inaccessible,
+    never another object, so it is not an alias of any probed target.
+    """
+    return row['root'] in SYSTEMD_INACCESSIBLE_ROOTS and 'ro' in row['options'].split(',')
+
+
+def unit_mask_directives(text):
+    """Inaccessible paths a reviewed unit file creates. Only InaccessiblePaths= and
+    ProtectHome=yes/true make paths inaccessible; read-only/tmpfs forms do not."""
+    result = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('#', ';', '[')):
+            continue
+        key, _, value = line.partition('=')
+        key, value = key.strip(), value.strip()
+        if key == 'InaccessiblePaths':
+            for item in value.split():
+                path = item.lstrip('-+')
+                require(path.startswith('/') and '..' not in Path(path).parts, 'unsafe unit directive path')
+                result.append(path.rstrip('/') or '/')
+        elif key == 'ProtectHome' and value.lower() in {'yes', 'true', '1', 'on'}:
+            result.extend(['/home', '/root', '/run/user'])
+    return sorted(set(result))
+
+
+def pinned_unit_masks(unit):
+    """Directives recomputed from the pinned reviewed unit file(s), never caller input."""
+    sources = __import__('composite').reviewed_contract()['systemd_mask_sources']
+    require(unit in sources, 'no pinned reviewed unit for worker: ' + str(unit))
+    directives, files = [], {}
+    for name, pin in sorted(sources[unit].items()):
+        path = HERE.parent.parent / name
+        require(sha(path) == pin, 'reviewed unit source changed: ' + name)
+        files[name] = pin
+        directives.extend(unit_mask_directives(path.read_text()))
+    return sorted(set(directives)), files
+
+
 def alias_proof(meta, text=None, empty_masks=None):
     """Bounded alternative: one full-root mount per device, no stacking/overlay.
 
@@ -45,7 +91,16 @@ def alias_proof(meta, text=None, empty_masks=None):
         owner = max(matches, key=lambda r: len(r['point']))
         device = f"{os.major(obj['dev'])}:{os.minor(obj['dev'])}"
         require(owner['dev'] == device, 'mount/stat mismatch')
-        aliases = [r for r in rows if r['dev'] == device]
+        if systemd_inaccessible(owner):
+            # Only the mask point itself may sit on a systemd inaccessible node, and
+            # only as the deepest existing object of a path that continues beneath it.
+            require(p == owner['point'] and obj['mode'] & 0o777 == 0 and obj['uid'] == 0 and
+                    meta['missing'] is not None and meta['missing'].startswith(p.rstrip('/') + '/'),
+                    'systemd inaccessible mask misuse')
+            observed.append({'path': p, 'mount_id': owner['id'], 'dev': device,
+                             'systemd_inaccessible_mask': owner['root']})
+            continue
+        aliases = [r for r in rows if r['dev'] == device and not systemd_inaccessible(r)]
         bases = [r for r in aliases if r['root'] == '/']
         if len(bases) != 1:
             require(owner['fs']=='tmpfs' and meta['missing'] is not None and

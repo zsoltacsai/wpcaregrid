@@ -13,9 +13,9 @@
   "check_classes": [
     "live",
     "masked",
-    "root_master",
+    "master_scope",
     "absent",
-    "live_allow_root"
+    "systemd_masked"
   ],
   "required_stages": [
     "A_live_DAC",
@@ -32,10 +32,60 @@
     "synthetic execute rules plus original PHP execution witnesses",
     "compiled-source versus kernel raw_data equality; unsupported exports reject"
   ],
-  "root_master_checks": [
+  "master_scope_checks": [
     "wpcaregrid-php-fpm-production:root-ssh",
     "wpcaregrid-php-fpm-production:shadow"
   ],
+  "master_scope": "Reviewed-unit master scope. The observed master must match service_masters exactly; for production FPM that is uid/gid 33 with zero inheritable/permitted/effective/ambient capabilities (a root or capable master fails). Rows also need the master DAC witness, a separate zero-capability root DAC witness in the host namespace, and a mandatory synthetic uid 0 B AppArmor denial.",
+  "service_masters": {
+    "nginx": {
+      "profile": "wpcaregrid-nginx",
+      "unit": "nginx.service",
+      "exe": "/usr/sbin/nginx",
+      "uids": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gids": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "zero_capabilities": false,
+      "source": "distribution nginx.service plus reviewed 1.0.30 drop-in: no User=, master stays root"
+    },
+    "production": {
+      "profile": "wpcaregrid-php-fpm-production",
+      "unit": "wpcaregrid-production-php8.5-fpm.service",
+      "exe": "/usr/sbin/php-fpm8.5",
+      "uids": [
+        33,
+        33,
+        33,
+        33
+      ],
+      "gids": [
+        33,
+        33,
+        33,
+        33
+      ],
+      "zero_capabilities": true,
+      "source": "reviewed 1.0.30 unit: User=www-data, Group=www-data, empty CapabilityBoundingSet="
+    }
+  },
+  "systemd_mask_sources": {
+    "nginx.service": {
+      "1.0.30/systemd/nginx.service.d/90-wpcaregrid-confinement.conf": "e78e529cdbc49ab58875e0bac0be59a204d39ebbd9cbc6e23c5e4771f2528816"
+    },
+    "wpcaregrid-production-php8.5-fpm.service": {
+      "1.0.30/systemd/wpcaregrid-production-php8.5-fpm.service": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc"
+    }
+  },
+  "systemd_masked": "Required or optional deny rows only; never absent, never live. Accepted only when the target exists in the host namespace, the worker namespace hides it behind a read-only systemd inaccessible mount exactly at an InaccessiblePaths=/ProtectHome= path of the pinned reviewed unit, and the synthetic B AppArmor denial succeeds. A masked allow row is HOLD.",
   "required_nonabsent_checks": [
     "wpcaregrid-nginx:public-production",
     "wpcaregrid-nginx:production-env-via-link",

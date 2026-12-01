@@ -8,7 +8,7 @@ import subprocess
 import time
 from composite import (HERE, CONTRACT, VERSION, binding, checks, classify, collect_dac,
                        digest, exclusive_json, identity, read_json, require, sha,
-                       socket_target, synthetic_b, verify_candidate, worker_open)
+                       layout_of, socket_target, synthetic_b, verify_candidate, worker_open)
 import dbanchor
 from hostproof import policy_snapshot, FrozenServices
 from supervisor import Audit, kernel_proof, namespace_module
@@ -61,7 +61,7 @@ def database_policy():
 def collect(config_path, output_path, credential_fd):
     require(os.geteuid()==0 and identity(os.getpid())['label']=='unconfined',
             'COLLECTION_PREREQUISITE: root unconfined supervisor required')
-    # Configuration cannot choose identities or root scope; source policy does.
+    # Configuration cannot choose identities or master scope; source policy does.
     # Nonce, boot, times, classifications, loaded hashes and results are observed.
     config=read_json(config_path)
     require(config == {}, 'collection config cannot supply identities or classifications')
@@ -88,7 +88,7 @@ def collect(config_path, output_path, credential_fd):
           'profile_sha256':digest({k:v for k,v in source.items() if k.startswith('apparmor/')}),
           'loaded_profile_sha256':digest(policy_before),'probe_sha256':sha(probe),
           'start_ns':now,'end_ns':now+960_000_000_000,'masked_roots':namespace_module().MASKS,
-          'root_master_checks':contract['root_master_checks'],'database':database,
+          'master_scope_checks':contract['master_scope_checks'],'database':database,
           'database_policy':db_anchor}
     plan['plan_sha256']=digest(plan)
     __import__('composite').validate_plan(plan)
@@ -101,33 +101,39 @@ def collect(config_path, output_path, credential_fd):
         inv_before=runtime.bridge().collect_inventory(plan)
         runtime.bridge().verify_inventory(inv_before,plan)
         live['original_services_before']=runtime.bridge().attest_original_services(inv_before,plan)
+        live['service_masters']=runtime.bridge().attest_service_masters(inv_before,plan)
         # Every selected master/worker must be an actual process in the complete
         # inventory, with an exact enforced service attachment.
         matrix=read_json(HERE/'legacy-matrix.json')
-        processes=inv_before['raw']['processes']
+        roles=runtime.bridge().service_roles(inv_before['raw'],matrix)
+        role_of={profile:role for role,profile in matrix['role_profiles'].items()}
+        host_ns=os.readlink('/proc/self/ns/mnt')
         frozen=FrozenServices(inv_before['raw'],matrix)
         frozen.acquire()
         for key,check in checks().items():
-            service_profile=(check['profile'] if check['profile'] in matrix['role_profiles'].values()
-                             else 'wpcaregrid-php-fpm-production')
-            workers=[p for p in processes if p['label']==service_profile+' (enforce)' and p['uids']==[33]*4]
-            require(workers,'missing actual worker')
-            worker=identity(workers[0]['pid'])
+            # CLI profiles have no service; their A witness uses the production worker.
+            role=role_of.get(check['profile'],'production')
+            worker=identity(roles[role]['workers'][0]['pid'])
             witness=collect_dac(check,worker['pid'],frozen)
-            root=key in plan['root_master_checks']
-            if root:
-                masters=[p for p in processes if p['label']==check['profile']+' (enforce)' and p['uids']==[0]*4]
-                require(len(masters)==1,'root scope requires one actual exact-profile root master')
-                master=identity(masters[0]['pid'])
-                witness['root_master']=master
-                witness['root_call']=worker_open(check['path'],check['access'],master)
-                require(master==identity(master['pid']),'root master churn')
-            category=classify(check,witness,root)
+            scoped=key in plan['master_scope_checks']
+            if scoped:
+                # Reviewed-unit master scope: the actual observed master (uid/gid 33,
+                # no capability for FPM) plus a separate zero-capability root DAC
+                # witness in the host namespace. B stays a synthetic uid 0 proof.
+                require(check['profile'] in role_of,'master scope without a service role')
+                master=identity(roles[role_of[check['profile']]]['master']['pid'])
+                witness['master']=master
+                witness['master_call']=worker_open(check['path'],check['access'],master)
+                witness['root_call']=worker_open(check['path'],check['access'],
+                                                 {'pid':None,'uids':[0]*4,'gids':[0]*4,'groups':[],
+                                                  'mnt_ns':host_ns})
+                require(master==identity(master['pid']),'master churn')
+            category=classify(check,witness,scoped)
             kernel=None
             mode=None
             if category!='absent':
                 mode=synthetic_b(check,witness,category)
-                kernel=kernel_proof(plan,probe,check,root,mode,audit,worker['groups'],witness['pre'])
+                kernel=kernel_proof(plan,probe,check,scoped,mode,audit,worker['groups'],layout_of(witness))
             if kernel is not None and not kernel['synthetic']:
                 expected=witness['pre']['objects'][-1]
                 require(kernel['raw_confined']['target_identity']==
@@ -137,7 +143,7 @@ def collect(config_path, output_path, credential_fd):
                          'synthetic_b':mode,
                          'socket_target':None if category=='absent' else socket_target(witness)})
             exclusive_json(output/('row-'+str(len(rows))+'.json'),rows[-1])
-        group_sets={tuple(identity(p['pid'])['groups']) for p in processes if p['uids']==[33]*4}
+        group_sets={tuple(identity(p['pid'])['groups']) for found in roles.values() for p in found['workers']}
         require(len(group_sets)==1,'live worker group sets differ; separate plans required')
         groups=list(next(iter(group_sets)))
         resources.frozen = frozen.snapshot()

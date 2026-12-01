@@ -181,6 +181,37 @@ def mandatory_paths():
     place('/var/log/mysql-wpcaregrid', owner=uid('mysql'), group=gid('mysql'), mode=0o750, directory=True)
 
 
+def masked_target_paths(matrix, realpath=os.path.realpath, exists=os.path.lexists):
+    """Deny targets hidden from their worker by a reviewed unit mask that are missing on
+    the host. systemd_masked is accepted only for an existing host object (never absence)."""
+    from composite import checks
+    from hostproof import pinned_unit_masks
+    units = {'wpcaregrid-nginx': 'nginx.service'}
+    missing = set()
+    for check in checks(matrix).values():
+        if check['expect'] != 'deny' or check['path'].startswith('/proc/'):
+            continue
+        directives, _ = pinned_unit_masks(units.get(check['profile'], 'wpcaregrid-production-php8.5-fpm.service'))
+        bare = realpath(check['path'].rstrip('/'))
+        if not exists(bare) and any(bare == d or bare.startswith(d + '/') for d in directives):
+            missing.add(bare + ('/' if check['path'].endswith('/') else ''))
+    return sorted(missing)
+
+
+def masked_targets(matrix):
+    """Create the missing masked deny targets as inert root-only canaries."""
+    created = masked_target_paths(matrix)
+    for target in created:
+        bare = target.rstrip('/')
+        Path(bare).parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        if target.endswith('/'):
+            place(bare, mode=0o700, directory=True)
+        else:
+            place(bare, INERT, mode=0o600)
+    log('masked_targets', created=created)
+    return created
+
+
 def install_roles():
     place('/etc/systemd/system/wpcaregrid-production-php8.5-fpm.service',
           source=PREDECESSOR / 'systemd/wpcaregrid-production-php8.5-fpm.service')
@@ -302,6 +333,7 @@ def main(argv=None):
     runtime_dirs()
     fixtures(matrix)
     mandatory_paths()
+    masked_targets(matrix)
     install_roles()
     load_profiles()
     mysql(spec)

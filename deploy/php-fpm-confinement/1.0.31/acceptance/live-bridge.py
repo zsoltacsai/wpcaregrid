@@ -37,8 +37,34 @@ def collect_inventory(plan, proc='/proc', cgroup='/sys/fs/cgroup'):
     return {'binding': binding(plan), 'raw': raw, 'raw_sha256': digest(raw)}
 
 
+def reviewed_masters():
+    return read_json(HERE.parent / 'contract.json')['service_masters']
+
+
+def service_roles(raw, matrix):
+    """Exactly one observed master per role (its parent is outside the role); every
+    other role process is a direct child of that master. No uid is assumed here."""
+    result = {}
+    for role, unit in matrix['role_units'].items():
+        label = matrix['role_profiles'][role] + ' (enforce)'
+        procs = [p for p in raw['processes'] if p['unit'] == unit and p['label'] == label]
+        pids = {p['pid'] for p in procs}
+        masters = [p for p in procs if p['ppid'] not in pids]
+        require(len(masters) == 1, 'missing exact confined master or worker: ' + role)
+        workers = [p for p in procs if p['ppid'] == masters[0]['pid']]
+        require(workers and len(workers) + 1 == len(procs),
+                'missing exact confined master or worker: ' + role)
+        result[role] = {'master': masters[0], 'workers': workers}
+    return result
+
+
 def validate_services(raw, matrix):
-    masters, workers = set(), set()
+    """Attachment of every process, then the reviewed master identity per role.
+
+    The reviewed 1.0.30 production unit runs its FPM master as www-data (uid/gid 33,
+    empty capability bounding set); nginx.service keeps a root master. The expected
+    identities are pinned in contract.service_masters, never supplied by a caller.
+    """
     binaries = {'nginx': '/usr/sbin/nginx', 'production': '/usr/sbin/php-fpm8.5'}
     for process in raw['processes']:
         roles = [role for role, profile in matrix['role_profiles'].items()
@@ -49,14 +75,55 @@ def validate_services(raw, matrix):
         require(process['exe'] == binaries[role], 'wrong live service executable')
         require(process['cgroup'] == '0::/system.slice/' + matrix['role_units'][role],
                 'wrong live service cgroup')
-        if process['uids'] == [0] * 4 and process['gids'] == [0] * 4:
-            masters.add(role)
-        else:
-            require(process['uids'] == [33] * 4 and process['gids'] == [33] * 4,
-                    'wrong live worker credentials')
-            workers.add(role)
-    require(masters == set(binaries) and workers == set(binaries),
-            'missing exact confined root master or worker')
+    expected = reviewed_masters()
+    roles = service_roles(raw, matrix)
+    require(set(roles) == set(binaries) == set(expected), 'missing exact confined master or worker')
+    for role, found in roles.items():
+        master, spec = found['master'], expected[role]
+        require(master['uids'] == spec['uids'] and master['gids'] == spec['gids'] and
+                master['exe'] == spec['exe'] and master['unit'] == spec['unit'],
+                'observed master differs from reviewed unit: ' + role)
+        for worker in found['workers']:
+            require(worker['uids'] == [33] * 4 and worker['gids'] == [33] * 4, 'wrong live worker credentials')
+    return roles
+
+
+def attest_service_masters(document, plan):
+    """Live /proc attestation of each observed master; zero capabilities where reviewed."""
+    from composite import zero_caps
+    require(document['binding'] == binding(plan), 'master attestation binding replay')
+    matrix = read_json(HERE / 'legacy-matrix.json')
+    roles = service_roles(document['raw'], matrix)
+    expected = reviewed_masters()
+    result = {}
+    for role, found in roles.items():
+        observed = identity(found['master']['pid'])
+        spec = expected[role]
+        require(observed['start_ticks'] == found['master']['starttime'] and
+                observed['label'] == spec['profile'] + ' (enforce)' and observed['exe'] == spec['exe'] and
+                observed['uids'] == spec['uids'] and observed['gids'] == spec['gids'] and
+                observed['cgroup'].strip() == '0::/system.slice/' + spec['unit'],
+                'observed master identity differs: ' + role)
+        if spec['zero_capabilities']:
+            require(observed['uids'] != [0] * 4 and zero_caps(observed),
+                    'reviewed unprivileged master is root or holds capabilities: ' + role)
+        result[role] = observed
+    return {'binding': binding(plan), 'masters': result}
+
+
+def verify_service_masters(attestation, document, plan):
+    from composite import zero_caps
+    require(attestation['binding'] == binding(plan), 'master attestation replay')
+    roles = service_roles(document['raw'], read_json(HERE / 'legacy-matrix.json'))
+    expected = reviewed_masters()
+    require(set(attestation['masters']) == set(roles) == set(expected), 'master attestation omission')
+    for role, observed in attestation['masters'].items():
+        spec = expected[role]
+        require(observed['pid'] == roles[role]['master']['pid'] and observed['uids'] == spec['uids'] and
+                observed['gids'] == spec['gids'] and observed['label'] == spec['profile'] + ' (enforce)',
+                'master attestation substitution')
+        if spec['zero_capabilities']:
+            require(observed['uids'] != [0] * 4 and zero_caps(observed), 'master capability attestation')
 
 
 def attest_original_services(document, plan):
