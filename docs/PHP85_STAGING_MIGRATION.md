@@ -16,9 +16,9 @@ The migration uses only the fixed profiles `/usr/bin/php8.4` and `/usr/bin/php8.
 
 The existing exact-SHA CI verifier, branch-tip check, deployment lock, protected DB backup, maintenance gate, scheduler lock/pause, queue drain, application health checks, and fail-closed recovery remain required. The profile switch is attempted only after the gate and scheduler pause are active and both queue workers are stopped. The helper rejects arbitrary profile names, paths, commands, Nginx changes, and Supervisor commands.
 
-## Current release-gate compatibility — blocking for staging
+## Historical release-gate compatibility status — staging remains blocked
 
-Protected primary `cab17e383d8f121a0b7bc4b05f47e270842ee289` has a successful exact-SHA CI run with 37/37 checks and all seven required contexts passing. This is repository validation only. It does not establish staging-host readiness, effective server configuration, successful deployment, or production readiness.
+At the time of this historical record, protected primary `cab17e383d8f121a0b7bc4b05f47e270842ee289` had a successful exact-SHA CI run with 37/37 checks, including the then-required seven contexts. This is repository validation only. It does not establish staging-host readiness, effective server configuration, successful deployment, or production readiness.
 
 PR #209 registers `MarketingOnlyReleaseGate` globally and removes the staging exemption. With the documented staging identity (`APP_ENV=production`, `CAREGRID_DEPLOYMENT_ENV=staging`), the exact three-value testing exemption cannot apply. Under the current gate, requests outside its explicit public marketing/legal/health allowlist return an empty 404 before route dispatch; authentication, Owner, Operator, account, and `/api/v1/connector/*` endpoints are among the denied routes. `invitation_beta` also does not grant backend access. The live staging configuration cache was not inspected for this documentation update, so this is the source-defined result for the documented configuration and must be verified against approved, sanitized host evidence before any operation.
 

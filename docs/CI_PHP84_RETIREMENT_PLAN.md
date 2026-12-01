@@ -12,7 +12,7 @@ The protected primary was `08cf12c1be9810a2be4afeb73dd335233830a2f5` when this c
 
 ## Protected check status at preparation time (historical)
 
-Ruleset [25300175](https://github.com/zsoltacsai/wpcaregrid/rules/25300175) was inspected and not modified. It currently requires:
+Ruleset [25300175](https://github.com/zsoltacsai/wpcaregrid/rules/25300175) was inspected and not modified. At preparation time it required:
 
 1. `Quality (lint, style, dependencies, build, secrets)`
 2. `Server tests (PHP 8.4, mysql)`

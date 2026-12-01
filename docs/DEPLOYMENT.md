@@ -288,7 +288,7 @@ Live restore is off (`BACKUP_RESTORE_ENABLED=false`) until the staging rehearsal
 
 ### Staging deployment
 
-Use the reviewed deployment controller and its co-located `scripts/verify-release-ci.py` from the same exact merged primary commit on the staging VPS only. The controller source SHA is an independently reviewed tool version: update it and both file hashes whenever the controller or CI verifier changes. The deployment target has its own exact-SHA push-CI gate. Prepare the two files from a trusted local clone at the exact source commit, transfer them into a private staging directory, verify both SHA-256 values there, and run the controller as `deploy` with `/var/www/wpcaregrid` as its working directory. Do not run the controller from the application checkout: it resolves `verify-release-ci.py` relative to its own file, and the live checkout may have an outdated or missing verifier. The controller still reads the scheduler wrapper and post-deployment receipt writer from the application checkout at their documented stages.
+Use the reviewed deployment controller and its co-located `scripts/verify-release-ci.py` from the same exact merged primary commit on the staging VPS only (except for the temporary reviewed-branch pin described below). The controller source SHA is an independently reviewed tool version: update it and both file hashes whenever the controller or CI verifier changes. The deployment target has its own exact-SHA push-CI gate. Prepare the two files from a trusted local clone at the exact source commit, transfer them into a private staging directory, verify both SHA-256 values there, and run the controller as `deploy` with `/var/www/wpcaregrid` as its working directory. Do not run the controller from the application checkout: it resolves `verify-release-ci.py` relative to its own file, and the live checkout may have an outdated or missing verifier. The controller still reads the scheduler wrapper and post-deployment receipt writer from the application checkout at their documented stages.
 
 The reviewed controller source commit is `53fa71dcd9e310ed6da868a1ad94ef40a631d0d1`. Its expected file hashes are:
 
@@ -333,10 +333,11 @@ A read-only inspection on 2026-12-01 found active repository ruleset `25300175`
 requiring the same six contexts: Quality, the three PHP 8.4 WordPress Connector
 contexts, Server PHP 8.5/MySQL, and Server SQLite/PHP 8.5. The ruleset was not
 changed by this work; verify its current contents again before a future release.
-This six-context check applies to `scripts/deploy-staging.sh`. Staging-next helper
-versions 1.4.10 and 1.4.11 retain the retired seven-context list and are frozen;
-do not use them for a new staging release until a separately reviewed successor
-matches the current CI policy.
+This six-context check applies to forward deployment and recovery tools that use
+the pinned verifier. Staging-next helper versions 1.4.6 through 1.4.11 and the
+unversioned staging-next backend retain the retired seven-context list and are
+frozen. No 1.4.12 successor is present; staging-next releases remain blocked until
+a separately reviewed successor matches the current CI policy.
 
 Rollback is a separate explicit operation, never an alternate forward-target mode:
 
@@ -355,9 +356,9 @@ The rollback target must be an ancestor of the currently deployed baseline and f
 The current verifier requires six contexts. A rollback target whose successful
 push run predates the PHP 8.5 SQLite gate or otherwise lacks any current context
 will be refused; recheck the approved rollback SHA against the current verifier
-before authorization. The receipt writer records the verifier's six-check count
-for current releases. A rollback to an older application SHA may use that
-release's older receipt writer, so `mandatory_checks` in a historical receipt is
+before authorization. The current receipt writer records a configured six-check
+count kept aligned with the verifier by test. A rollback to an older application SHA
+may use that release's older receipt writer, so `mandatory_checks` in a historical receipt is
 descriptive metadata; the exact CI job evidence accepted by the controller is
 authoritative.
 
