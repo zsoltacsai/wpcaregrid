@@ -107,7 +107,19 @@ class Audit:
                         require((mask == 'x' if access == 'x' else bool(mask) and set(mask) <= set(access)),
                                 'audit denied different access')
                 hits.append((i, f))
-        require(len(hits) in {1,2}, 'missing/ambiguous per-call kernel denial')
+        if len(hits) not in {1, 2}:
+            near = []
+            for record in self.records:
+                if 'apparmor=' not in record['raw']:
+                    continue
+                f = self.fields(record['raw'])
+                if t0 - 2 * 10**9 <= f['time_ns'] <= t1 + 2 * 10**9:
+                    near.append({k: f.get(k) for k in ('apparmor', 'operation', 'profile', 'pid', 'name',
+                                                       'requested_mask', 'denied_mask', 'info', 'time_ns')})
+            require(False, 'missing/ambiguous per-call kernel denial: hits=%d expected profile=%s pid=%s '
+                    'path=%s access=%s window=[%d,%d] records=%d nearby=%s' % (
+                        len(hits), profile, pid, path, access, t0, t1, len(self.records),
+                        json.dumps(near[-8:], sort_keys=True)))
         if len(hits)==2:
             fields=[f for _,f in hits]
             require(all(f.get('operation')=='ptrace' and f.get('requested_mask')==f.get('denied_mask')
