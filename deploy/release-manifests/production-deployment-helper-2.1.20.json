@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "profile": "production",
+  "helper_version": "2.1.20",
+  "compatibility_contract": "wpcaregrid-deployment-profile-v2.2",
+  "supersedes_helper_version": "2.1.19",
+  "release_review_policy": "V3.1",
+  "privileged_invocation": "root-console-direct",
+  "transfer_identity": "deploy",
+  "production_sudoers": null,
+  "entrypoint": "scripts/wpcaregrid-deploy-production-priv-2_1_20.py",
+  "backend": "scripts/deployment_backend_v2_1_20.py",
+  "transaction_module": "scripts/deployment_transaction_v2_1_20.py",
+  "release_review_policy_module": "scripts/release_review_policy_v3_1.py",
+  "environment_contract": "scripts/deployment_environment_contract_2_1_20.py",
+  "controller": "scripts/production_deploy_controller_2_1_20.py",
+  "root_installer": "scripts/install_production_helper_2_1_20.py",
+  "entrypoint_sha256": "64d64a2239b3bd79b14faf5a5141514f23f9d5d07fa50a534db336f9217c2b5f",
+  "backend_sha256": "7dba34523756180219c8001d4d07f6e2e880e737becfad19d8bde799f4b8dc31",
+  "transaction_module_sha256": "4234ad866a838fa9b4e0a9c27d8033af5ed65aff9b1fa01b6b0f86edde96ad53",
+  "environment_contract_sha256": "6750152d3ea24ce7a02e77445d71894f4af3a5fe77ec44baca9c01ec90801ed9",
+  "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
+  "controller_sha256": "8b8cb79880f186fb2b6ff7652bd9547b137c3c2eec19e60ca2d385f62374f43f",
+  "root_installer_sha256": "a441db3f09a58915ef57a4a1f4f91fc1a7d58bba047266fee75ed3d384912fbe",
+  "helper_artifact_sha256": "178c5e25ca03bebb1a41af4e9ca01454f4608009672c48ea9aa516e879e48e10",
+  "policy_schema": 2,
+  "php_fpm_confinement_pin": {
+    "schema": 3,
+    "package_version": "1.0.29",
+    "sha256sums_sha256": "38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174",
+    "package_tree": "da5a5feea0a28be4e82fd60e3141ef882cdce1d3",
+    "files": 10,
+    "services": [
+      "production",
+      "nginx"
+    ],
+    "transients": [
+      "production-deploy-cli",
+      "production-build-cli",
+      "production-phase2b-cli"
+    ],
+    "binding_sha256": "c0dccf756fbcfe9e46bc6381eb1bbaadac9c0438bff7f05e32dd871edbbe556b"
+  },
+  "phase_b_default": "DISABLED",
+  "phase2b_rehearsal": {
+    "trigger_pair": [
+      "2026_11_02_000002_create_transition_v2_requests_table",
+      "2026_11_02_000003_create_transition_history_events_table"
+    ],
+    "scope": "ISOLATED_RESTORE_SCHEMA_ONLY",
+    "profile": "wpcaregrid-php-cli-production-phase2b",
+    "socket": "/run/mysqld/wpcaregrid-production-restore.sock",
+    "credential_path": "root-owned production DB credentials file with optional rehearsal_admin entry plus the existing isolated credential; the transaction-scoped definer account password is generated per transaction and never persisted",
+    "target_boundary": "DBA_HANDOFF_REQUIRED unchanged; the pair is refused on the target before any migration argv"
+  },
+  "production_activation": "BLOCKED_UNTIL_CONFINEMENT_PIN_APPROVED_POLICY_AND_RECOVERY_EVIDENCE",
+  "php_runtime": {
+    "production": "8.5",
+    "production_unit": "wpcaregrid-production-php8.5-fpm.service",
+    "production_socket": "/run/php/wpcaregrid-production-php8.5-fpm.sock"
+  },
+  "coexists_with_helper_versions": [
+    "2.1.4",
+    "2.1.5",
+    "2.1.6",
+    "2.1.11",
+    "2.1.12",
+    "2.1.14",
+    "2.1.15",
+    "2.1.16",
+    "2.1.17",
+    "2.1.18",
+    "2.1.19"
+  ],
+  "bootstrap": {
+    "default": "DISABLED",
+    "operations": [
+      "bootstrap-plan",
+      "bootstrap-package",
+      "bootstrap-release",
+      "bootstrap-deploy"
+    ],
+    "scope": "BOUNDED_MUTATING_FIRST_INSTALL",
+    "accepted_current": "ABSENT_ONLY_AFTER_STRICT_GATE2_CLEANUP",
+    "mutation_authority": "ROOT_CONSOLE_AND_INDEPENDENTLY_PINNED_BOOTSTRAP_POLICY",
+    "preexisting_backup": "NOT_REQUIRED_FOR_INDEPENDENTLY_CONFIRMED_EMPTY_TARGET",
+    "recovery": "ACTUAL_POSTMUTATION_BACKUP_AND_VERIFIED_ISOLATED_RESTORE_BEFORE_CURRENT_PUBLICATION",
+    "http_acceptance": "CANONICAL_HOST_SNI_CONNECT_TO_LOOPBACK_8443_ORIGIN_443_404",
+    "fixture": "ROOT_AND_CURRENT_REMOVED_NO_AUTOMATIC_MANUFACTURE",
+    "mutex": "ROOT_DEPLOY_AND_DATABASE_TRANSACTION_LOCKS_NO_DATABASE_CACHE_MUTEX_DURING_BOOTSTRAP",
+    "target": "wpcg_prod_main",
+    "target_port": 3308
+  }
+}
