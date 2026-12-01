@@ -290,23 +290,23 @@ Live restore is off (`BACKUP_RESTORE_ENABLED=false`) until the staging rehearsal
 
 Use the reviewed deployment controller and its co-located `scripts/verify-release-ci.py` from the same exact merged primary commit on the staging VPS only. The controller source SHA is an independently reviewed tool version: update it and both file hashes whenever the controller or CI verifier changes. The deployment target has its own exact-SHA push-CI gate. Prepare the two files from a trusted local clone at the exact source commit, transfer them into a private staging directory, verify both SHA-256 values there, and run the controller as `deploy` with `/var/www/wpcaregrid` as its working directory. Do not run the controller from the application checkout: it resolves `verify-release-ci.py` relative to its own file, and the live checkout may have an outdated or missing verifier. The controller still reads the scheduler wrapper and post-deployment receipt writer from the application checkout at their documented stages.
 
-The reviewed controller source commit is `bfb456a32cc272d511d52eb20f9cea0db97e4d89`. Its expected file hashes are:
+The reviewed controller source commit is `53fa71dcd9e310ed6da868a1ad94ef40a631d0d1`. Its expected file hashes are:
 
-- `scripts/deploy-staging.sh`: `38294decd627cda0875a49a9fef3bc2c084602ce11c788334e646e3bc8401c97`
-- `scripts/verify-release-ci.py`: `698ee8c257d427977557365f2cb801c79459d25595219ab23fd0ae095f8a4450`
+- `scripts/deploy-staging.sh`: `56461f9f1ed552e9b7bc1a7e52d8d9c4fe0c0d6d496da1a9dd918e3ec22799ca`
+- `scripts/verify-release-ci.py`: `1006cf134a1e4afe05267aa089d5e71445ff3d4901fda540af13f3df98038ecf`
 
-`CONTROLLER_SOURCE_SHA` identifies only the commit used to extract the reviewed controller files. It is not the release target. At the later, separately approved deployment, set `DEPLOYMENT_TARGET_SHA` to the exact then-current primary-branch tip after its push CI has passed all seven mandatory jobs, including the MySQL process-concurrency gate. Never default the target to `CONTROLLER_SOURCE_SHA`; the target may change when this documentation PR or other work merges.
+`CONTROLLER_SOURCE_SHA` identifies only the commit used to extract the reviewed controller files. It is not the release target. At the later, separately approved deployment, set `DEPLOYMENT_TARGET_SHA` to the exact then-current primary-branch tip after its push CI has passed all six mandatory jobs, including the MySQL process-concurrency gate. Never default the target to `CONTROLLER_SOURCE_SHA`; the target may change when this documentation PR or other work merges.
 
 On a trusted workstation with the controller source commit available, extract the Git blobs without checkout filters, then verify the local copies:
 
 ```sh
-CONTROLLER_SOURCE_SHA=bfb456a32cc272d511d52eb20f9cea0db97e4d89
+CONTROLLER_SOURCE_SHA=53fa71dcd9e310ed6da868a1ad94ef40a631d0d1
 git cat-file -e "${CONTROLLER_SOURCE_SHA}^{commit}"
 git cat-file blob "${CONTROLLER_SOURCE_SHA}:scripts/deploy-staging.sh" > deploy-staging.sh
 git cat-file blob "${CONTROLLER_SOURCE_SHA}:scripts/verify-release-ci.py" > verify-release-ci.py
 printf '%s  %s\n' \
-  38294decd627cda0875a49a9fef3bc2c084602ce11c788334e646e3bc8401c97 deploy-staging.sh \
-  698ee8c257d427977557365f2cb801c79459d25595219ab23fd0ae095f8a4450 verify-release-ci.py \
+  56461f9f1ed552e9b7bc1a7e52d8d9c4fe0c0d6d496da1a9dd918e3ec22799ca deploy-staging.sh \
+  1006cf134a1e4afe05267aa089d5e71445ff3d4901fda540af13f3df98038ecf verify-release-ci.py \
   | sha256sum -c -
 ```
 
@@ -315,14 +315,14 @@ For the separately approved deployment preparation, create a new release-specifi
 The target SHA is supplied separately at deployment time. The following guard intentionally stops if that separately approved exact current branch tip has not been provided; do not substitute the controller source SHA:
 
 ```sh
-CONTROLLER_SOURCE_SHA=bfb456a32cc272d511d52eb20f9cea0db97e4d89
+CONTROLLER_SOURCE_SHA=53fa71dcd9e310ed6da868a1ad94ef40a631d0d1
 : "${DEPLOYMENT_TARGET_SHA:?Set this to the separately approved exact current primary-branch tip}"
 [[ "${DEPLOYMENT_TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 2
 cd /var/www/wpcaregrid
 bash "/home/deploy/private-deploy-controller/${CONTROLLER_SOURCE_SHA}/deploy-staging.sh" "${DEPLOYMENT_TARGET_SHA}"
 ```
 
-Forward deployment accepts only an exact 40-character SHA equal to the fetched tip of `claude/ecstatic-wozniak-oemyuf`. Before any backup or gate mutation, the controller requires a completed successful `push` run of `.github/workflows/ci.yml` attached to that exact SHA and verifies all seven mandatory jobs, including the MySQL process/concurrency step. The check uses unauthenticated read-only GitHub API requests and fails closed on missing, in-progress, canceled, failed, rate-limited, malformed or oversized evidence. PR-head CI, a parent SHA, an ancestor, or a feature-branch run cannot authorize a forward deploy. The script serializes concurrent deploys, rejects dirty or untracked repository state, and never runs `git clean` or resets local changes. `.env` and `storage/` are deployment data, not release files.
+Forward deployment accepts only an exact 40-character SHA equal to the fetched tip of `claude/ecstatic-wozniak-oemyuf`. Before any backup or gate mutation, the controller requires a completed successful `push` run of `.github/workflows/ci.yml` attached to that exact SHA and verifies all six mandatory jobs, including the MySQL process/concurrency step. The check uses unauthenticated read-only GitHub API requests and fails closed on missing, in-progress, canceled, failed, rate-limited, malformed or oversized evidence. PR-head CI, a parent SHA, an ancestor, or a feature-branch run cannot authorize a forward deploy. The script serializes concurrent deploys, rejects dirty or untracked repository state, and never runs `git clean` or resets local changes. `.env` and `storage/` are deployment data, not release files.
 
 Rollback is a separate explicit operation, never an alternate forward-target mode:
 
