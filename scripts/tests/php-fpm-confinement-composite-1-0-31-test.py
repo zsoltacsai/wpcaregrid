@@ -582,6 +582,19 @@ class BoundedProducers(unittest.TestCase):
             audit('wpcg-composite-' + 'b' * 64).denial('wpcaregrid-nginx', 17947, None, 'connect', t, t + 1000, 'b',
                                                        operations={'connect', 'sendmsg'}, constraints=cons)
 
+    def test_live_target_identity_drops_ctime_only_for_nsfs_links(self):
+        link = '/proc/%d/ns/mnt' % os.getpid()
+        self.assertEqual(set(self.s.live_target_identity(link, os.stat(link))), {'dev', 'ino'})
+        with tempfile.NamedTemporaryFile() as f:
+            self.assertEqual(set(self.s.live_target_identity(f.name, os.stat(f.name))), {'dev', 'ino', 'ctime_ns'})
+        for other in ('/proc/self/ns/mnt', '/proc/%d/ns/../status' % os.getpid(), '/proc/%d/nsx/mnt' % os.getpid()):
+            self.assertIsNone(self.s.NSFS_LINK.fullmatch(other), other)
+        with patch.object(self.s, 'NSFS_LINK') as pattern:
+            pattern.fullmatch.return_value = True
+            with tempfile.NamedTemporaryFile() as f:
+                with self.assertRaisesRegex(ValueError, 'not nsfs'):
+                    self.s.live_target_identity(f.name, os.stat(f.name))
+
     def test_no_alias_proof_is_derived_from_complete_mount_table(self):
         text='1 0 8:1 / / rw - ext4 /dev/vda1 rw\n'
         proof=self.h.alias_proof(self.meta(),text)

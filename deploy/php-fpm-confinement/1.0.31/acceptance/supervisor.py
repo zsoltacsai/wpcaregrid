@@ -172,6 +172,24 @@ def line(fd, audit, timeout=15):
                 return data.decode('ascii')
 
 
+NSFS_LINK = __import__('re').compile(r'/proc/[1-9][0-9]*/ns/(cgroup|ipc|mnt|net|pid|pid_for_children|time|time_for_children|user|uts)')
+NSFS_MAGIC = 0x6e736673
+
+
+def live_target_identity(target, st):
+    """dev/ino/ctime of a live target. A /proc/<pid>/ns/<type> link resolves to an nsfs inode
+    that the kernel may re-instantiate with a fresh ctime on each lookup (observed +1 ms
+    between two stats); its namespace identity is exactly dev+ino on nsfs, so ctime is
+    excluded only there, after the filesystem is confirmed to be nsfs."""
+    if NSFS_LINK.fullmatch(target):
+        buf = (ctypes.c_long * 16)()
+        libc = ctypes.CDLL(None, use_errno=True)
+        require(libc.statfs(target.encode(), buf) == 0 and buf[0] == NSFS_MAGIC,
+                'namespace link target is not nsfs')
+        return {'dev': st.st_dev, 'ino': st.st_ino}
+    return {'dev': st.st_dev, 'ino': st.st_ino, 'ctime_ns': st.st_ctime_ns}
+
+
 def protocol_json(text):
     """Parse one probe protocol line; a non-JSON line (e.g. SETUP_FAILED) is a named failure."""
     try:
@@ -282,9 +300,8 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
         if not synthetic and access in {'r', 'w', 'rw', 'x', 'link', 'dir'} and not target.startswith('/proc/self/'):
             host = os.stat(target)
             child = os.stat(f'/proc/{pid}/root' + target)
-            target_identity = {'dev':host.st_dev,'ino':host.st_ino,'ctime_ns':host.st_ctime_ns}
-            require((host.st_dev, host.st_ino, host.st_ctime_ns) ==
-                    (child.st_dev, child.st_ino, child.st_ctime_ns), 'live target changed by namespace')
+            target_identity = live_target_identity(target, host)
+            require(target_identity == live_target_identity(target, child), 'live target changed by namespace')
             require(os.readlink(f'/proc/{pid}/ns/net') == os.readlink('/proc/self/ns/net'),
                     'live probe network namespace differs')
         if synthetic:
@@ -328,7 +345,7 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
         require(plan['start_ns'] <= t0 <= t1 <= plan['end_ns'], 'run deadline')
         if target_identity is not None:
             after = os.stat(target)
-            now = {'dev':after.st_dev,'ino':after.st_ino,'ctime_ns':after.st_ctime_ns}
+            now = live_target_identity(target, after)
             require(target_identity == now,
                     'live target changed during syscall: %s %s profile=%s access=%s before=%s after=%s' % (
                         target, 'baseline' if baseline else 'confined', profile, access, target_identity, now))
