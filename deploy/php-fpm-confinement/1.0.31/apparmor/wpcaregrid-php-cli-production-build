@@ -62,7 +62,8 @@ profile wpcaregrid-php-cli-production-build flags=(attach_disconnected) {
   audit deny network inet dgram,
   audit deny network inet6 dgram,
   audit deny network netlink,
-  audit deny network (bind, listen, accept) inet stream,
+  # (Removed in 1.0.31: duplicate of `audit deny network inet stream` above; its permission subset quieted the audit
+  # record of the inet stream create denial, see the unix stream note above.)
   audit deny /run/mysqld/wpcaregrid-production.sock rwklm,
   audit deny /run/mysqld/wpcaregrid-production-restore.sock rwklm,
   audit deny /run/mysqld/mysqld.sock rwklm,

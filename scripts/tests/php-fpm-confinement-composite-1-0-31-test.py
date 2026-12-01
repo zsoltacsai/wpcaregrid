@@ -1211,6 +1211,8 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         text = (PKG / 'apparmor/wpcaregrid-php-cli-production-build').read_text()
         rules = [l.strip() for l in text.splitlines() if not l.strip().startswith('#')]
         self.assertNotIn('audit deny network (bind, listen, accept) unix stream,', rules)
+        self.assertNotIn('audit deny network (bind, listen, accept) inet stream,', rules)
+        self.assertIn('audit deny network inet stream,', rules)
         for need in ('audit deny unix (bind, listen, accept) type=stream,',
                      'audit deny unix (create) type=stream,'):
             self.assertIn(need, rules)
