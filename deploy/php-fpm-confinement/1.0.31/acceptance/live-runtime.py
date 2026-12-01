@@ -337,8 +337,9 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                             hit = audit.denial(profile,conf['pid'],None,operation,conf['t0'],conf['t1'],
                                                plan['boot_id'],constraints=constraints)
                         except ValueError as exc:
-                            raise ValueError('%s [C row %s:%s kind=%s baseline_errno=%s confined_errno=%s]' % (
-                                exc, profile, ident, kind, base['errno'], conf['errno'])) from None
+                            raise ValueError('%s [C row %s:%s kind=%s baseline_errno=%s confined_errno=%s baseline_step=%s confined_step=%s]' % (
+                                exc, profile, ident, kind, base['errno'], conf['errno'],
+                                base.get('step'), conf.get('step'))) from None
                 if before_socket:
                     require(before_socket == socket_identity(target), 'live socket changed')
                 rows[ident] = {'kind': kind, 'spec': spec, 'baseline': base, 'confined': conf,

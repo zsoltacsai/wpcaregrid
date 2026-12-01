@@ -33,6 +33,9 @@ static long long now(void) {
     if (clock_gettime(CLOCK_REALTIME, &t)) _exit(70);
     return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
 }
+/* Last syscall step reached by operation(); printed for diagnosis only (never used to decide). */
+static const char *g_step = "none";
+
 static int operation(const char *path, const char *mode) {
     int inherited_unix = !strncmp(mode, "unix:", 5);
     if (inherited_unix) mode += 5;
@@ -47,7 +50,7 @@ static int operation(const char *path, const char *mode) {
         return process_vm_readv(atoi(path + 1), &a, 1, &b, 1, 0) < 0 ? errno : 0;
     }
     if (!strcmp(mode, "connect") || !strcmp(mode, "scm") || !strncmp(mode, "banner:", 7)) {
-        int fd = inherited_unix ? 3 : socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); if (fd < 0) return errno;
+        g_step = "socket"; int fd = inherited_unix ? 3 : socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); if (fd < 0) return errno;
         struct timeval timeout = {3,0};
         setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
         setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout);
@@ -56,7 +59,7 @@ static int operation(const char *path, const char *mode) {
         strcpy(a.sun_path, path);
         if (path[0] == '@') a.sun_path[0] = 0;
         socklen_t address_length = path[0] == '@' ? offsetof(struct sockaddr_un,sun_path)+strlen(path) : sizeof a;
-        int rc = connect(fd, (struct sockaddr *)&a, address_length), e = rc ? errno : 0;
+        g_step = "connect"; int rc = connect(fd, (struct sockaddr *)&a, address_length), e = rc ? errno : 0;
         if (!rc && !strncmp(mode, "banner:", 7)) {
             char b[256]; size_t wanted = strlen(mode+7), got = 0;
             if (wanted > sizeof b) e = EINVAL;
@@ -170,7 +173,7 @@ int main(int argc, char **argv) {
         if (fd >= 0 && close(fd)) return 74;
     }
     long long t1 = now();
-    printf("{\"pid\":%ld,\"errno\":%d,\"t0\":%lld,\"t1\":%lld}\n",
-           (long)getpid(), error, t0, t1);
+    printf("{\"pid\":%ld,\"errno\":%d,\"t0\":%lld,\"t1\":%lld,\"step\":\"%s\"}\n",
+           (long)getpid(), error, t0, t1, g_step);
     return 0;
 }
