@@ -328,8 +328,10 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
         require(plan['start_ns'] <= t0 <= t1 <= plan['end_ns'], 'run deadline')
         if target_identity is not None:
             after = os.stat(target)
-            require(target_identity == {'dev':after.st_dev,'ino':after.st_ino,'ctime_ns':after.st_ctime_ns},
-                    'live target changed during syscall')
+            now = {'dev':after.st_dev,'ino':after.st_ino,'ctime_ns':after.st_ctime_ns}
+            require(target_identity == now,
+                    'live target changed during syscall: %s %s profile=%s access=%s before=%s after=%s' % (
+                        target, 'baseline' if baseline else 'confined', profile, access, target_identity, now))
         if calibration_child is not None:
             require(not Path(f'/proc/{calibration_child}').exists(), 'calibration child cleanup failed')
             result['child'] = calibration_child
