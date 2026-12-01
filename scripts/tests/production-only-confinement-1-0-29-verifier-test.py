@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import contextlib
+import io
+import tempfile
 import importlib.util
 import json
 import re
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -70,7 +74,7 @@ def capture_meta(profile: str, audit: str, confined: dict) -> dict:
     }
 
 
-def verify_all(profile=PHASE2B, *, mutate=None):
+def verify_all(profile=PHASE2B, *, mutate=None, legacy_matcher=False):
     module, matrix, baseline, confined, before, after, audit, ctx = base.synthetic_run(profile)
     state = {"matrix": MATRIX_TEXT, "baseline": baseline, "confined": confined,
              "before": before, "after": after, "audit": audit, "ctx": ctx}
@@ -78,8 +82,14 @@ def verify_all(profile=PHASE2B, *, mutate=None):
         mutate(state)
     meta = capture_meta(profile, state["audit"], state["confined"])
     sha = hashlib.sha256(state["audit"].encode("utf-8")).hexdigest()
-    verdict = module.verify(state["matrix"], profile, "post", state["baseline"], state["confined"],
-                            state["before"], state["after"], state["audit"], False, meta, sha)
+    def old_self_match(records, used, profile, boot, pid, t0, t1):
+        # 1.0.28 used this single-record matcher for self ptrace calls.
+        return module.window_hit(records, used, profile, boot, pid, t0, t1,
+                                 {"ptrace"}, peer=profile)
+    with patch.object(module, "ptrace_self_hit",
+                      old_self_match if legacy_matcher else module.ptrace_self_hit):
+        verdict = module.verify(state["matrix"], profile, "post", state["baseline"], state["confined"],
+                                state["before"], state["after"], state["audit"], False, meta, sha)
     return verdict, state
 
 
@@ -109,7 +119,7 @@ class FiveProfileVerifierTests(unittest.TestCase):
                 self.assertFalse(verdict.lower_assurance_candidate)
                 self.assertFalse(verdict.owner_waiver_candidate)
 
-    def _replace_one_self_ptrace_with_pair(self, state, masks):
+    def _replace_one_self_ptrace_with_pair(self, state, masks, *, stacked=False, mixed=False, denied_mismatch=False):
         profile = PHASE2B
         peer = f'{profile}-probe'
         lines = state["audit"].splitlines()
@@ -120,11 +130,24 @@ class FiveProfileVerifierTests(unittest.TestCase):
                 continue
             original = re.search(r'audit\((\d+\.\d+):(\d+)\)', message)
             self.assertIsNotNone(original)
+            seconds, fraction = original.group(1).split('.')
+            stamp_ns = int(seconds) * 10**9 + int(fraction.ljust(9, '0'))
+            call = next(row for row in state['confined']['results']
+                        if row['pid'] == 200 and row['t0'] <= stamp_ns <= row['t1'])
             replacement = []
             for offset, mask in enumerate(masks):
                 record = copy.deepcopy(entry)
-                changed = message.replace(original.group(0), f'audit({original.group(1)}:{int(original.group(2)) + offset + 100000})')
-                changed += f' requested_mask="{mask}" denied_mask="{mask}"'
+                # Companion is inside EPS=5ms, outside the 1ms leftover tolerance.
+                ts_ns = stamp_ns if offset == 0 else call['t1'] + 3_000_000
+                stamp = f"{ts_ns // 10**9}.{ts_ns % 10**9:09d}"
+                changed = message.replace(original.group(0), f'audit({stamp}:{int(original.group(2)) + offset + 100000})')
+                record['__REALTIME_TIMESTAMP'] = str(ts_ns // 1000)
+                if stacked or (mixed and offset):
+                    label = verifier.enforced_profile_peer_names(peer)[1]
+                    changed = changed.replace(f'profile="{peer}"', f'profile="{label}"')
+                    changed = changed.replace(f'peer="{peer}"', f'peer="{label}"')
+                denied = 'trace' if denied_mismatch and offset else mask
+                changed += f' requested_mask="{mask}" denied_mask="{denied}"'
                 record["MESSAGE"] = changed
                 replacement.append(json.dumps(record))
             lines[index:index + 1] = replacement
@@ -132,13 +155,34 @@ class FiveProfileVerifierTests(unittest.TestCase):
             return
         self.fail("synthetic run has no confined self-profile ptrace denial")
 
-    def test_stacked_self_ptrace_complementary_records_both_bind_the_call(self):
+    def test_complementary_pair_requires_new_matcher_outside_leftover_tolerance(self):
         for pair in (("read", "readby"), ("trace", "tracedby")):
-            with self.subTest(pair=pair):
-                verdict, _ = verify_all(mutate=lambda state, pair=pair: self._replace_one_self_ptrace_with_pair(
-                    state, pair))
-                self.assertEqual(verdict.failures, [])
-                self.assertEqual(verdict.unproven, [])
+            for stacked in (False, True):
+                with self.subTest(pair=pair, stacked=stacked):
+                    mutate = lambda state: self._replace_one_self_ptrace_with_pair(
+                        state, pair, stacked=stacked)
+                    verdict, _ = verify_all(mutate=mutate)
+                    self.assertEqual(verdict.failures, [])
+                    self.assertEqual(verdict.unproven, [])
+                    old, _ = verify_all(mutate=mutate, legacy_matcher=True)
+                    self.assertTrue(any("no check expected" in failure for failure in old.failures),
+                                    old.failures)
+
+    def test_pair_rejects_third_record_denied_mask_mismatch_and_mixed_labels(self):
+        for masks, options in (
+                (("read", "readby", "read"), {}),
+                (("read", "readby"), {"denied_mismatch": True}),
+                (("read", "readby"), {"mixed": True})):
+            with self.subTest(masks=masks, options=options):
+                verdict, _ = verify_all(mutate=lambda state: self._replace_one_self_ptrace_with_pair(
+                    state, masks, **options))
+                self.assertTrue(verdict.failures)
+                self.assertFalse(verdict.owner_waiver_candidate)
+
+    def test_owner_waiver_candidate_is_disabled_even_for_historical_shapes(self):
+        verdict = verifier.Verdict()
+        verdict.unproven = ['wpcaregrid-nginx:historical-optional']
+        self.assertFalse(verifier.owner_nginx_waiver_candidate('wpcaregrid-nginx', verdict, {}))
 
     def test_stacked_self_ptrace_duplicate_mask_fails_closed(self):
         verdict, _ = verify_all(mutate=lambda state: self._replace_one_self_ptrace_with_pair(
@@ -153,6 +197,30 @@ class FiveProfileVerifierTests(unittest.TestCase):
         self.assertTrue(verdict.failures)
         self.assertTrue(any("no AppArmor DENIED record binds" in failure or "audit-coverage" in failure
                             for failure in verdict.failures), verdict.failures)
+
+    def test_historical_waiver_acknowledgment_cannot_produce_waived_pass(self):
+        verdict, state = verify_all('wpcaregrid-nginx')
+        # Even a historical candidate object cannot activate a waived-PASS path in main.
+        verdict.owner_waiver_candidate = True
+        meta = capture_meta('wpcaregrid-nginx', state['audit'], state['confined'])
+        with tempfile.TemporaryDirectory() as td:
+            paths = []
+            for key, value in [('matrix', state['matrix']), ('baseline', state['baseline']),
+                               ('confined', state['confined']), ('before', state['before']),
+                               ('after', state['after']), ('audit', state['audit']), ('meta', meta)]:
+                path = Path(td) / key
+                path.write_text(value if isinstance(value, str) else json.dumps(value))
+                paths.append(str(path))
+            argv = [paths[0], 'wpcaregrid-nginx', 'post', *paths[1:],
+                    '--owner-nginx-waiver=historical-payload']
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with patch.object(verifier, 'verify', return_value=verdict), \
+                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                rc = verifier.main(argv)
+        self.assertEqual(rc, 1)
+        self.assertIn('owner_nginx_waiver_disabled', stderr.getvalue())
+        self.assertNotIn('OWNER_WAIVED_NGINX_AUDIT', stdout.getvalue())
+        self.assertNotIn('EVIDENCE-CONSISTENT', stdout.getvalue())
 
     def test_phase2b_inventory_permits_exactly_the_restore_socket_descriptor(self):
         verdict, _ = verify_all(mutate=lambda state: add_transient(state, RESTORE_SOCKET))

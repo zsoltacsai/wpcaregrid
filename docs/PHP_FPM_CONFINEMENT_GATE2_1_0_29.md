@@ -4,15 +4,20 @@ Package **1.0.29** is a source-only successor to immutable package 1.0.28. Its f
 fix recognizes the two exact, complementary AppArmor ptrace audit records that the kernel emits
 for one self-profile denial under a stacked label. It does not relax the ptrace policy or any
 cross-profile match. The production FPM Python-execution denial from 1.0.28 remains in place;
-profile source headers, matrix and binding are versioned for 1.0.29, while policy rules are
-retained.
+Nginx, FPM and build profile headers identify 1.0.29; deploy and Phase 2B CLI
+headers retain their 1.0.25 provenance. Matrix and binding identify 1.0.29. Policy rules
+remain unchanged from 1.0.28.
 
 The 2026-12-01 live 1.0.28 attempt stopped at the Nginx profile with HOLD because the verifier
 counted the complementary self-profile ptrace audit record as unexplained. Package 1.0.29 fixes
 that attribution defect only. No 1.0.29 package has been installed or accepted, and no 1.0.29
 Gate 2 evidence exists. The 1.0.28 attempt's owner waiver did not pass; its exact profile-source
 pin does not transfer to 1.0.29. The next run therefore requires a strict five-profile result
-unless a separately reviewed, explicitly approved waiver is added. Production remains inactive.
+with no owner waiver authorized or enabled for this candidate. Production remains inactive.
+
+This revision fixes candidate `d46cf95e57fd2e7eabb219c975d20a1841f4ce77`, based on
+`a100bb2878d6f86e3071d1b19d6bda25dd2a691a`. The final review/merge commit is
+the outer source pin; the earlier candidate commit is not an installation approval.
 
 ## Five exact profiles
 
@@ -30,9 +35,9 @@ is rejected by the bridge, and a four-profile PASS-shaped report is impossible.
 
 ## What changed in the acceptance harness
 
-* **Stacked-label ptrace audit pairing.** For a self-profile ptrace denial, the verifier consumes two records only when they have the exact same profile, peer, pid, boot and call window, their masks are exactly complementary (`read`/`readby` or `trace`/`tracedby`), and each denied mask equals its requested mask. A single record retains the old path. Duplicate, mismatched, extra or foreign records remain unexplained/missing evidence and cannot produce PASS. The ptrace deny rule is unchanged.
+* **Stacked-label ptrace audit pairing.** For a self-profile ptrace denial, the verifier consumes two records only when they have the exact same profile, peer, pid and boot, both within the call window expanded by 5 ms, their masks are exactly complementary (`read`/`readby` or `trace`/`tracedby`), and each denied mask equals its requested mask. A single record retains the old path. Duplicate, mismatched, extra or foreign records remain unexplained/missing evidence and cannot produce PASS. The ptrace deny rule is unchanged.
 
-* **Production FPM Python execution is denied.** The original service profile now explicitly denies executing `/usr/bin/python3`; Gate 2 continues to exercise this under the original FPM label, in addition to the derived probe profile. The denial is tested in the new package suite and must still compile/load and pass on the host.
+* **Production FPM Python execution is denied.** The original service profile retains the 1.0.28 explicit denial of executing `/usr/bin/python3`; Gate 2 continues to exercise this under the original FPM label, in addition to the derived probe profile. The denial is tested in the new package suite and must still compile/load and pass on the host.
 * **22 fixture status objects with views.** The fixture manifest now includes the shared
   `storage/framework/views` directory and a canary view file. The status set is exactly 22
   objects (16 files + 6 symlinks); every object must be present before the probes and removed
@@ -71,20 +76,20 @@ binds the exact 22-file package (8 directories plus the root) and the six-file r
 
 | Value | Pinned |
 | --- | --- |
-| package tree | `869f9f8aa8f5fbfd97176dc6708d74082b90c424` |
-| package `SHA256SUMS` SHA-256 | `30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1` |
+| package tree | `da5a5feea0a28be4e82fd60e3141ef882cdce1d3` |
+| package `SHA256SUMS` SHA-256 | `38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174` |
 | package `binding.json` SHA-256 | `da756e0212ef8287d07d195498d702590260d74b2e1b9efa76f3e9d6fbed8cc3` |
 | matrix SHA-256 | `623033ead26b53d87b0b6727100e1a22e40d7d03606480a72e32949a3b2537e5` |
-| verifier SHA-256 | `edfb636c098e6b8a1018aa104cc481dcad4991eb88a0f62dade7fa4c4359fc7a` |
+| verifier SHA-256 | `651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac` |
 | derive SHA-256 | `595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396` |
 | rollback SHA-256 | `2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8` |
 | fixtures SHA-256 | `e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd` |
-| runner tree | `533de74fe2451c33d2d74d4391454b75f9cf0136` |
-| runner `SHA256SUMS` SHA-256 | `1cbd0f53e4282c02b4a4273ae67d5e1628a4b1d8de54673426d5d08bb18fc52c` |
-| runner `acceptance-post.py` SHA-256 | `28afb0cb0b2dd7dc08b6cc29c7a3f2b07acdc5370a95f120bb0360115466958f` |
-| runner `one_shot_bridge.py` SHA-256 | `015442b0d671405449214b5f87b039685bc529a6c9fd8f6a94ab7b48a49e4076` |
-| permission stage `SHA256SUMS` SHA-256 | `2a40692d1678e6168b0849f11f35b5fc1841bb7d8564c76d478e61cb953f185e` |
-| helper 2.1.19 confinement binding SHA-256 | `a304975c2dd640b18072811ff4ba0376a011dec6428cca752c7f993df0e0857e` |
+| runner tree | `b2804e610b185d33382dcc2e68a5249d7adf5a15` |
+| runner `SHA256SUMS` SHA-256 | `4d7796cbfd0c38d648ec8ab0186d7b905cdbc17421441af766b204f4e23d2e3a` |
+| runner `acceptance-post.py` SHA-256 | `749c34c2b7d668ef738401f44d2a5de2c2606a4a7eb95023ec8aa077286ef103` |
+| runner `one_shot_bridge.py` SHA-256 | `c49db9945091e9e865402f82bc2bd3f0e2d23e4427abc3a57c53c3e7b782d34e` |
+| permission stage `SHA256SUMS` SHA-256 | `933d023bbdd6339a64c6840fc749d261a9df6cf58acd690dc00f25aa88e374f2` |
+| helper 2.1.19 confinement binding SHA-256 | `c0dccf756fbcfe9e46bc6381eb1bbaadac9c0438bff7f05e32dd871edbbe556b` |
 
 The runner's source-commit identity, not these digests, is the outer immutable pin. When
 staging on a host, verify the exact full commit SHA from the approved merge record first.

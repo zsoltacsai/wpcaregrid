@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Versioned production-only entrypoint (helper 2.1.19) for the 2.1.19 backend.
 
-Successor of helper 2.1.17 (unchanged and still installed alongside) and, before it,
+Successor of helper 2.1.18 (unchanged and still installed alongside) and, before it,
 helper 2.1.2 (unchanged, never installed in place) and the immutable PHP 8.5 helper
 2.1.4, which stays installed and untouched. Production privileged operations are
 invoked **directly by the Owner-controlled root console**. There is no production
@@ -10,7 +10,7 @@ invocation as well as any non-root real or effective identity. The existing ``de
 account is only the untrusted transfer identity named in the production policy.
 
 The release-review V3 admission, exact latest protected-primary SHA, artifact
-receipt and Phase B gates are those of backend 2.1.19 (unchanged from 2.1.17, plus
+receipt and Phase B gates are those of backend 2.1.19 (unchanged from 2.1.18, including
 the durable Phase 2B trigger-migration DBA handoff).
 """
 

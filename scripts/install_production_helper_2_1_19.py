@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Install the pinned production helper 2.1.19 without enabling its profile.
 
-Successor installer of ``install_production_helper_2_1_12.py`` (unchanged).
+Successor installer of ``install_production_helper_2_1_18.py`` (unchanged).
 GO-13 model:
 
 * No new users, groups or FPM UID. The existing ``deploy`` account is the
@@ -24,8 +24,8 @@ GO-13 model:
   inodes this run created. A partial installation is refused, a complete one is
   verified read-only.
 
-Helper 2.1.19 is the confinement-package successor of helper 2.1.17 and installs
-**alongside** it (and 2.1.4, 2.1.11, 2.1.12, 2.1.14, 2.1.15, 2.1.16): the 2.1.4, 2.1.11, 2.1.12, 2.1.14, 2.1.15, 2.1.16 and 2.1.17 directories, their policies and every
+Helper 2.1.19 is the confinement-package successor of helper 2.1.18 and installs
+**alongside** it (and 2.1.4, 2.1.11, 2.1.12, 2.1.14, 2.1.15, 2.1.16, 2.1.17): the 2.1.4, 2.1.11, 2.1.12, 2.1.14, 2.1.15, 2.1.16, 2.1.17 and 2.1.18 directories, their policies and every
 predecessor file are never read as a conflict, touched, repaired or overwritten. Only the
 2.1.19 targets (``.../production/2.1.19/``, ``production-v2.1.19.json`` and the 2.1.19
 private inbox) count for the install state: if any of them pre-exists the run refuses as
@@ -62,13 +62,13 @@ ENVIRONMENT_SOURCE = "deployment_environment_contract_2_1_19.py"
 REVIEW_POLICY_SOURCE = "release_review_policy_v3_1.py"
 CONTROLLER_SOURCE = "production_deploy_controller_2_1_19.py"
 
-ENTRY_SHA256 = "17940e80122a91338cad1a8c8293d6ebb3a690752593055e5ee808af2b76c4f7"
-BACKEND_SHA256 = "78e499128808d2311617a88d9e6f6b892ac426b3599fa1439d28d7f6237dc7e6"
+ENTRY_SHA256 = "f7f85bb94532f9a0d5b70a665ce1d1c30f2ad996a0852059c5f6ce92b8c87ef5"
+BACKEND_SHA256 = "ef233c47bc367b795660280f1e77019ca30a089f4b0ac994b022f135f21c517f"
 TRANSACTION_SHA256 = "9116edec392eb620dfc32c35e67bd6395b88ad2de084cddaabf55e3acf6f6e7c"
-ENVIRONMENT_SHA256 = "6ec95c2ffd6c862594fdf31282d2c329d0b0d78594a95962092954e66b492044"
+ENVIRONMENT_SHA256 = "2e538583e96f3c633e9d6c30ff6fdffed29e056131c6c7a03ddce05acad64b36"
 REVIEW_POLICY_SHA256 = "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f"
-HELPER_ARTIFACT_SHA256 = "748467996d272651ec542830752002383fd4519dfd5b0edc524fa07cd008dc92"
-CONTROLLER_SHA256 = "b71efc134c095b4da204e74958eff46f2387b4e44857d28c3ef38491b257dfb5"
+HELPER_ARTIFACT_SHA256 = "6e6c45472f68ea3fd25db0b2e7d8e289fc4f27fe9409fdb646e25651308613f9"
+CONTROLLER_SHA256 = "af2b074058c49875de6c2b54eddf7e47de4fab7368f2eef5ce5225ace8cd055b"
 
 # Exact side-by-side Workstream B package 1.0.29 binding, as compiled by
 # deployment_environment_contract_2_1_19.py (schema 3). The binding digest covers
@@ -76,12 +76,12 @@ CONTROLLER_SHA256 = "b71efc134c095b4da204e74958eff46f2387b4e44857d28c3ef38491b25
 # file hashes, both service role bindings and all three transient CLI role bindings.
 CONFINEMENT_SCHEMA = 3
 CONFINEMENT_PACKAGE_VERSION = "1.0.29"
-CONFINEMENT_SHA256SUMS_SHA256 = "30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1"
-CONFINEMENT_PACKAGE_TREE = "869f9f8aa8f5fbfd97176dc6708d74082b90c424"
+CONFINEMENT_SHA256SUMS_SHA256 = "38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174"
+CONFINEMENT_PACKAGE_TREE = "da5a5feea0a28be4e82fd60e3141ef882cdce1d3"
 CONFINEMENT_FILE_COUNT = 10
 CONFINEMENT_SERVICE_ROLES = ("production", "nginx")
 CONFINEMENT_TRANSIENT_ROLES = ("production-deploy-cli", "production-build-cli", "production-phase2b-cli")
-CONFINEMENT_BINDING_SHA256 = "a304975c2dd640b18072811ff4ba0376a011dec6428cca752c7f993df0e0857e"
+CONFINEMENT_BINDING_SHA256 = "c0dccf756fbcfe9e46bc6381eb1bbaadac9c0438bff7f05e32dd871edbbe556b"
 
 TRANSFER_USER = "deploy"
 STAGING_HELPER = "/usr/local/sbin/wpcaregrid-deploy-priv"

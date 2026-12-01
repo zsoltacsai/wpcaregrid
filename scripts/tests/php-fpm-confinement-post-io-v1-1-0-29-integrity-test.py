@@ -23,8 +23,16 @@ ROOT = Path(__file__).resolve().parents[2]
 PKG = ROOT / 'deploy/php-fpm-confinement/1.0.29'
 BUNDLE = ROOT / 'deploy/php-fpm-confinement/orchestrators/1.0.29-post-io-v1'
 STAGE = ROOT / 'deploy/php-fpm-confinement/permission-normalize/1.0.29'
-BASE = '95c9817f02e4aa7dce922effdf8a967afedc3ce7'
+BASE = 'a100bb2878d6f86e3071d1b19d6bda25dd2a691a'
 PREVIOUS = {
+    '1.0.28': {
+        'pkg': ROOT / 'deploy/php-fpm-confinement/1.0.28',
+        'pkg_tree': 'a4288ebd9ca4bd3c6a4583344a044253c1c99e18',
+        'bundle': ROOT / 'deploy/php-fpm-confinement/orchestrators/1.0.28-post-io-v1',
+        'bundle_tree': '27b72fc283a0b7412cb3f0ce9175ef8d97955c54',
+        'bundle_sums': 'e0eebba6d6abd9d72d3cbf3f1237ab2abb109569bdd5b8ea21afb2c41561cfd7',
+        'stage_sums': 'dea30c782662de7e879976bac8aa951c081f6173dde0d8891730544b6bee72ff',
+    },
     '1.0.25': {
         'pkg': ROOT / 'deploy/php-fpm-confinement/1.0.25',
         'pkg_tree': '20c48131464b2b283ae734a8c6d17317b21190de',
@@ -274,15 +282,15 @@ class Gate226RunnerIntegrityTests(unittest.TestCase):
                         previous['stage_sums'])
         changed = subprocess.run(
             ['git', 'diff', '--name-only', BASE, '--',
-             'deploy/php-fpm-confinement/1.0.27',
-             'deploy/php-fpm-confinement/orchestrators/1.0.27-post-io-v1',
-             'deploy/php-fpm-confinement/permission-normalize/1.0.27',
-             'scripts/deployment_backend_v2_1_17.py', 'scripts/deployment_transaction_v2_1_17.py',
-             'scripts/deployment_environment_contract_2_1_17.py',
-             'scripts/install_production_helper_2_1_17.py',
-             'scripts/production_deploy_controller_2_1_17.py',
-             'scripts/wpcaregrid-deploy-production-priv-2_1_17.py',
-             'deploy/release-manifests/production-deployment-helper-2.1.17.json'],
+             'deploy/php-fpm-confinement/1.0.28',
+             'deploy/php-fpm-confinement/orchestrators/1.0.28-post-io-v1',
+             'deploy/php-fpm-confinement/permission-normalize/1.0.28',
+             'scripts/deployment_backend_v2_1_18.py', 'scripts/deployment_transaction_v2_1_18.py',
+             'scripts/deployment_environment_contract_2_1_18.py',
+             'scripts/install_production_helper_2_1_18.py',
+             'scripts/production_deploy_controller_2_1_18.py',
+             'scripts/wpcaregrid-deploy-production-priv-2_1_18.py',
+             'deploy/release-manifests/production-deployment-helper-2.1.18.json'],
             cwd=ROOT, text=True, capture_output=True, check=True).stdout
         self.assertEqual(changed, '')
 
@@ -315,18 +323,28 @@ class Gate226RunnerIntegrityTests(unittest.TestCase):
         results[0] = profile_result('wpcaregrid-nginx', 'OWNER_NGINX_WAIVER', 6, 'none', {
             'code': 'OWNER_NGINX_WAIVER', 'profile': 'wpcaregrid-nginx',
             'hostname': 'stg1.wpcaregrid.com',
-            'machine_id_sha256': runner.NGINX_OWNER_WAIVER['machine_id_sha256'],
-            'profile_source_sha256': runner.NGINX_OWNER_WAIVER['profile_source_sha256'],
+            'machine_id_sha256': 'a' * 64,
+            'profile_source_sha256': 'b' * 64,
             'loaded_state': 'enforce', 'unproven': 2, 'missing': 3, 'captured': 7,
             'ack_sha256': 'd' * 64, 'applied': True, 'problems': [],
         })
         return results
 
-    def test_gate_accepts_five_strict_or_one_nginx_waiver_plus_four_strict(self):
+    def test_gate_requires_five_strict_and_rejects_historical_waiver(self):
         self.assertTrue(runner.gate_passes(self.strict_results()))
         self.assertTrue(runner.cleanup_is_eligible(self.strict_results(), ''))
-        self.assertTrue(runner.gate_passes(self.waived_results()))
-        self.assertTrue(runner.cleanup_is_eligible(self.waived_results(), ''))
+        self.assertFalse(runner.gate_passes(self.waived_results()))
+        self.assertFalse(runner.cleanup_is_eligible(self.waived_results(), ''))
+
+    def test_waiver_disabled_in_pins_and_forged_pass_rows(self):
+        pins = json.loads((BUNDLE / 'PINNED_INPUTS.json').read_text())
+        self.assertIs(pins['owner_nginx_waiver']['enabled'], False)
+        self.assertFalse(hasattr(runner, 'nginx_owner_waiver'))
+        for change in ({'verifier_rc': 6}, {'owner_waiver': {'applied': True}}):
+            rows = self.strict_results()
+            rows[0].update(change)
+            self.assertFalse(runner.gate_passes(rows))
+            self.assertFalse(runner.cleanup_is_eligible(rows, ''))
 
     def test_gate_rejects_four_profiles_reordering_duplicates_and_lower_assurance(self):
         strict = self.strict_results()
@@ -361,7 +379,7 @@ class Gate226RunnerIntegrityTests(unittest.TestCase):
         self.assertEqual(strict['strict_pass_profiles'], PROFILE_ORDER)
         waived = parsed(acceptance_report(self.waived_results(),
                                           gate_result='PASS_WITH_OWNER_NGINX_WAIVER'))
-        self.assertIsNotNone(waived)
+        self.assertIsNone(waived)
         lower_results = self.strict_results()
         lower_results[0] = profile_result('wpcaregrid-nginx', 'HOLD', 1, 'audit-coverage',
                                           lower=lower_record())

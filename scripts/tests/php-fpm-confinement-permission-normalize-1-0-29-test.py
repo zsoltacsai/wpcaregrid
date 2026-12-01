@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PKG = ROOT / "deploy/php-fpm-confinement/1.0.29"
 BUNDLE = ROOT / "deploy/php-fpm-confinement/orchestrators/1.0.29-post-io-v1"
 STAGE = ROOT / "deploy/php-fpm-confinement/permission-normalize/1.0.29"
-PREVIOUS_STAGE = ROOT / "deploy/php-fpm-confinement/permission-normalize/1.0.24"
-PREVIOUS_STAGE_SUMS = "ff8481800afc26072f75f7d9376f900f32c6aea82e3aabedef0a7b06f1773e14"
+PREVIOUS_STAGE = ROOT / "deploy/php-fpm-confinement/permission-normalize/1.0.28"
+PREVIOUS_STAGE_SUMS = "dea30c782662de7e879976bac8aa951c081f6173dde0d8891730544b6bee72ff"
 spec = importlib.util.spec_from_file_location("wpcg_permission_normalize_1029",
                                               STAGE / "normalize-permissions.py")
 normalizer = importlib.util.module_from_spec(spec)
@@ -64,11 +64,11 @@ class Gate226PermissionNormalizeTests(unittest.TestCase):
         self.assertEqual(len(PINS["package"]["dirs"]), 9)
         self.assertEqual(len(PINS["runner"]["files"]), 6)
         self.assertEqual(len(PINS["runner"]["dirs"]), 1)
-        self.assertEqual(PINS["package"]["tree"], "869f9f8aa8f5fbfd97176dc6708d74082b90c424")
+        self.assertEqual(PINS["package"]["tree"], "da5a5feea0a28be4e82fd60e3141ef882cdce1d3")
         self.assertEqual(PINS["package"]["sha256sums"],
-                         "30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1")
+                         "38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174")
 
-    def test_1_0_24_stage_is_byte_identical(self):
+    def test_immediate_1_0_28_stage_is_byte_identical(self):
         self.assertEqual(
             hashlib.sha256((PREVIOUS_STAGE / "SHA256SUMS").read_bytes()).hexdigest(),
             PREVIOUS_STAGE_SUMS)

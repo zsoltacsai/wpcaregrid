@@ -1,39 +1,10 @@
 #!/usr/bin/python3
-"""Run the primary-pinned 1.0.29 post acceptance with separated probe I/O, audit-capture
-provenance, an explicit audit-coverage aggregate cause, the 1.0.29 lower-assurance audit
-coverage HOLD (declared lexical symlink binding, missing child ptrace calibration record,
-prior-package evidence), the owner-relaxed RELAXED_AUDIT_CANDIDATE path, the narrowly
-pinned owner-approved Nginx audit waiver (OWNER_WAIVED_NGINX_AUDIT), bounded idempotent
-preflight self-repair, and collect-all preflight diagnostics. Requires a
-permission-normalization report.
+"""Source-only 1.0.29 five-profile Gate 2 runner.
 
-Lower-assurance audit coverage is NOT a relaxation, NOT a waiver and NOT a verifier PASS.
-The 1.0.29 verifier classifies a declared lexical symlink binding, a missing child
-``process_vm_readv`` calibration record whose baseline succeeded and whose confined call
-was denied, and declared prior-package evidence as LOWER_ASSURANCE_AUDIT_COVERAGE. It
-prints the exact reason set, the aggregate cause and an evidence-bound
-``--audit-coverage-ack`` payload, then exits 1. This runner never supplies that
-acknowledgment, never reclassifies the result and never reports it as PASS,
-PASS_RELAXED_AUDIT, PASS_WITH_OWNER_NGINX_WAIVER or OWNER_WAIVED_NGINX_AUDIT: the profile
-stays HOLD with the verifier's exact aggregate cause, the run stays HOLD, cleanup is not
-eligible and the acknowledgment is preserved for the Owner. The Nginx waiver path is
-skipped entirely for a lower-assurance result, matching the verifier's suppression.
-
-The Nginx waiver is NOT a general relaxation and NOT a verifier PASS. The 1.0.22 relaxed
-path needs zero UNPROVEN checks, which the Nginx profile can never satisfy on this
-production-only host (its declared optional staging/legacy routes are absent and the
-host's root-owned 0600 canaries are DAC-masked). The 1.0.29 verifier therefore
-classifies an explicit OWNER_NGINX_WAIVER_CANDIDATE only for the exact
-``wpcaregrid-nginx`` profile, only when every failure is an audit-gap line, only when
-every UNPROVEN check is one of that profile's own declared optional checks and only when
-no lower-assurance reason applies. When that evidence-bound acknowledgment is supplied
-the verifier returns rc=6 with an explicit OWNER_WAIVED_NGINX_AUDIT line, never rc=0 and
-never EVIDENCE-CONSISTENT. This runner supplies that acknowledgment automatically only
-when the observed host fingerprint matches every explicit pin below: hostname, SHA256 of
-``/etc/machine-id``, SHA256 of the installed ``/etc/apparmor.d/wpcaregrid-nginx`` source
-and the loaded ``wpcaregrid-nginx (enforce)`` state. Any mismatch or refusal leaves the
-ordinary non-PASS status and the ordinary gate behaviour unchanged (HOLD/UNPROVEN, no
-cleanup). Every other profile and every other host keeps strict/relaxed semantics."""
+Collect independent profile evidence while preserving lower-assurance HOLD causes.
+No owner Nginx waiver is authorized for this candidate. Only five strict verifier
+PASS results permit gate PASS and fixture cleanup.
+"""
 import argparse, hashlib, importlib.util, json, os, pathlib, re, secrets, shutil, signal, stat, subprocess, sys, time
 
 sys.dont_write_bytecode = True
@@ -41,8 +12,8 @@ PKG = pathlib.Path('/')
 ENVELOPE = pathlib.Path('/')
 ROUTE_CLOSURE_EVIDENCE = pathlib.Path('/')
 EXPECTED = {
- 'package_tree':'869f9f8aa8f5fbfd97176dc6708d74082b90c424',
- 'sums':'30c9987a84965614081b318902ea962fd4331c55aa3fbfa06cff75a1e34799b1',
+ 'package_tree':'da5a5feea0a28be4e82fd60e3141ef882cdce1d3',
+ 'sums':'38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174',
  'binding':'da756e0212ef8287d07d195498d702590260d74b2e1b9efa76f3e9d6fbed8cc3',
  'matrix':'623033ead26b53d87b0b6727100e1a22e40d7d03606480a72e32949a3b2537e5',
  'collector':'ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7',
@@ -50,7 +21,7 @@ EXPECTED = {
  'probe':'ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb',
  'sender':'76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac',
  'listener':'88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0',
- 'verifier':'edfb636c098e6b8a1018aa104cc481dcad4991eb88a0f62dade7fa4c4359fc7a',
+ 'verifier':'651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac',
  'fixtures':'e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd',
 }
 SENDER = pathlib.Path('/usr/local/libexec/wpcaregrid-php-fpm-harness/1.0.29/fd-sender.py')
@@ -75,36 +46,8 @@ SYSTEMD_APPEND_MIN_VERSION = 249
 AUDIT_CAPTURE_MAX_BYTES = 64 * 1024 * 1024
 SYSTEM_MANAGER_LABEL_PATH = pathlib.Path('/proc/1/attr/current')
 APPARMOR_DIR = pathlib.Path('/etc/apparmor.d')
-# Explicit, owner-approved Nginx waiver pins. These are the only values that can turn the Nginx
-# profile's verifier result into OWNER_NGINX_WAIVER. A complete waiver requires ALL of them to match;
-# a missing or unreadable observation is a mismatch, never a default. Source SHA-256 equals the
-# pinned package policy hash of the same install (preflight already refuses an installed/package
-# mismatch). Machine-id is hashed over the exact file bytes, i.e. what `sha256sum /etc/machine-id`
-# reports.
-NGINX_OWNER_WAIVER = {
-    'code': 'OWNER_NGINX_WAIVER',
-    'profile': 'wpcaregrid-nginx',
-    'hostname': 'stg1.wpcaregrid.com',
-    'machine_id_path': pathlib.Path('/etc/machine-id'),
-    'machine_id_sha256': '23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310',
-    'profile_source_path': pathlib.Path('/etc/apparmor.d/wpcaregrid-nginx'),
-    'profile_source_sha256': 'ca652813bb30b9a43b29e326fb868c9aad547dec40aa38309a0a0905d1731777',
-    'loaded_state': 'enforce',
-}
-WAIVER_ACK_PREFIX = '--owner-nginx-waiver='
-WAIVER_ACK_REQUIRED = 'OWNER_NGINX_WAIVER_REQUIRED=' + WAIVER_ACK_PREFIX
-WAIVER_ACKNOWLEDGED = 'OWNER_NGINX_WAIVER_ACKNOWLEDGMENT='
-WAIVER_PASS_LINE = 'OWNER_WAIVED_NGINX_AUDIT '
 BOOT_ID_PATTERN = r'(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
-WAIVER_ACK_PAYLOAD = re.compile(
-    r'[0-9a-f]{64}:' + BOOT_ID_PATTERN + r':(?:pre|post):wpcaregrid-nginx:[0-9a-f]{64}'
-    r':[a-z0-9][a-z0-9,:_./-]{0,8191}\Z')
-WAIVER_CANDIDATE_LINE = re.compile(
-    r'OWNER_NGINX_WAIVER_CANDIDATE unproven=(\d{1,6}) missing=(\d{1,6}) captured=(\d{1,6})\Z')
-# The closed refusal-code set is validated by the pinned bridge: candidate-only, host-pin,
-# machine-id-pin, profile-source-pin, profile-state-pin, candidate-output, ack-payload,
-# waiver-ack-mismatch, waiver-evidence.
-#
+# No owner Nginx waiver is authorized for 1.0.29.
 # 1.0.29 lower-assurance audit coverage. The pinned verifier prints exactly one candidate line
 # and one aggregate cause for a run whose every hard check passed but whose exact per-call
 # attribution is not claimed (declared lexical symlink binding, missing child ptrace
@@ -1453,65 +1396,6 @@ def capture_audit(name, evidence, boot, confined, verifier):
     return audit, meta_path
 
 
-def loaded_profile_state(label):
-    """Return 'enforce' or 'complain' for one loaded profile label, else None."""
-    try:
-        lines = pathlib.Path('/sys/kernel/security/apparmor/profiles').read_text(
-            errors='replace').splitlines()
-    except OSError:
-        return None
-    states = {line.strip() for line in lines}
-    for state in ('enforce', 'complain'):
-        if label + ' (' + state + ')' in states:
-            return state
-    return None
-
-
-def observed_waiver_pins():
-    """Read the four observations an Nginx waiver requires. Never guesses or defaults."""
-    observation = {'hostname': '', 'machine_id_sha256': '', 'profile_source_sha256': '',
-                   'loaded_state': 'unknown'}
-    try:
-        observation['hostname'] = subprocess.run(
-            ['/usr/bin/hostname', '-f'], stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, check=False).stdout.decode(errors='replace').strip()
-    except OSError:
-        observation['hostname'] = ''
-    for field, path in (('machine_id_sha256', NGINX_OWNER_WAIVER['machine_id_path']),
-                        ('profile_source_sha256', NGINX_OWNER_WAIVER['profile_source_path'])):
-        try:
-            observation[field] = sha(path)
-        except OSError:
-            observation[field] = ''
-    observation['loaded_state'] = loaded_profile_state(NGINX_OWNER_WAIVER['profile']) or 'unknown'
-    return observation
-
-
-def waiver_pin_problems(profile, verifier_rc, observation):
-    """The exact pin checks that fail for the Nginx waiver; empty means it may be applied.
-
-    ``verifier_rc`` must be the verifier's own non-PASS result that carried the
-    OWNER_NGINX_WAIVER_CANDIDATE line (1 = audit-gap-only failures, 3 = unproven-only). A strict
-    PASS (0), a 1.0.22 relaxed candidate (4), a relaxed pass (5) or the waiver code itself (6) can
-    never be re-classified here.
-    """
-    if not isinstance(observation, dict):
-        return ['candidate-only', 'host-pin', 'machine-id-pin', 'profile-source-pin',
-                'profile-state-pin']
-    problems = []
-    if profile != NGINX_OWNER_WAIVER['profile'] or verifier_rc not in (1, 3):
-        problems.append('candidate-only')
-    if observation.get('hostname') != NGINX_OWNER_WAIVER['hostname']:
-        problems.append('host-pin')
-    if observation.get('machine_id_sha256') != NGINX_OWNER_WAIVER['machine_id_sha256']:
-        problems.append('machine-id-pin')
-    if observation.get('profile_source_sha256') != NGINX_OWNER_WAIVER['profile_source_sha256']:
-        problems.append('profile-source-pin')
-    if observation.get('loaded_state') != NGINX_OWNER_WAIVER['loaded_state']:
-        problems.append('profile-state-pin')
-    return problems
-
-
 def read_verifier_output(path, cap=1_048_576):
     """Bounded text of one preserved verifier output file; empty when unreadable."""
     try:
@@ -1520,26 +1404,8 @@ def read_verifier_output(path, cap=1_048_576):
         return ''
 
 
-def candidate_counts(text):
-    """The verifier's own candidate counts, or None unless exactly one candidate line."""
-    matches = [WAIVER_CANDIDATE_LINE.fullmatch(line.strip()) for line in text.splitlines()]
-    matches = [match for match in matches if match is not None]
-    if len(matches) != 1:
-        return None
-    return (int(matches[0].group(1)), int(matches[0].group(2)), int(matches[0].group(3)))
-
-
-def ack_payload_from_stderr(text):
-    """Return the single exact --owner-nginx-waiver payload the verifier printed, else None."""
-    found = [line.strip()[len(WAIVER_ACK_REQUIRED):] for line in text.splitlines()
-             if line.strip().startswith(WAIVER_ACK_REQUIRED)]
-    if len(found) != 1 or not WAIVER_ACK_PAYLOAD.fullmatch(found[0]):
-        return None
-    return found[0]
-
-
-def verifier_argv(name, evidence, ack=None):
-    """The pinned verifier argv for one profile's preserved evidence, optionally owner-confirmed."""
+def verifier_argv(name, evidence):
+    """The pinned verifier argv for one profile's preserved evidence."""
     argv = ['/usr/bin/python3', '-B', str(PKG / 'acceptance/verify-acceptance.py'),
             str(PKG / 'acceptance/matrix.json'), name, 'post',
             str(evidence / (name + '-baseline.json')),
@@ -1548,69 +1414,7 @@ def verifier_argv(name, evidence, ack=None):
             str(evidence / (name + '-inventory-after.json')),
             str(evidence / (name + '-audit.jsonl')),
             str(evidence / (name + '-audit-meta.json'))]
-    if ack is not None:
-        argv.append(WAIVER_ACK_PREFIX + ack)
     return argv
-
-
-def nginx_owner_waiver(name, verifier_rc, evidence, observation=None):
-    """Apply the owner-approved, host-pinned Nginx waiver to one candidate result, or refuse.
-
-    The verifier has already classified the evidence: profile is nginx, every failure is an
-    audit-gap line and every UNPROVEN check is one of the Nginx profile's own declared optional
-    checks. This function adds the host binding (hostname, machine-id hash, installed profile hash,
-    loaded enforce state) and re-submits the verifier's own evidence-bound acknowledgment to the
-    same preserved evidence. It succeeds only on rc=6 with the verifier's explicit
-    OWNER_WAIVED_NGINX_AUDIT line. No probe re-runs, no record is reclassified, and nothing is
-    repaired. Returns ``{'applied': bool, 'problems': [code, ...], 'record': {...}}``; a refusal
-    keeps the profile's ordinary non-PASS status and therefore the ordinary gate behaviour.
-    """
-    observation = observed_waiver_pins() if observation is None else observation
-    if not isinstance(observation, dict):
-        observation = {}
-    record = {'code': NGINX_OWNER_WAIVER['code'], 'profile': name,
-              'hostname': str(observation.get('hostname', ''))[:255],
-              'machine_id_sha256': str(observation.get('machine_id_sha256', ''))[:64],
-              'profile_source_sha256': str(observation.get('profile_source_sha256', ''))[:64],
-              'loaded_state': str(observation.get('loaded_state', ''))[:16],
-              'unproven': 0, 'missing': 0, 'captured': 0, 'ack_sha256': ''}
-    problems = waiver_pin_problems(name, verifier_rc, observation)
-    counts = candidate_counts(read_verifier_output(evidence / (name + '-verifier.stdout')))
-    if counts is None:
-        problems.append('candidate-output')
-    else:
-        record['unproven'], record['missing'], record['captured'] = counts
-    payload = ack_payload_from_stderr(read_verifier_output(evidence / (name + '-verifier.stderr')))
-    if payload is None:
-        problems.append('ack-payload')
-    if problems:
-        return {'applied': False, 'problems': sorted(set(problems)), 'record': record}
-    # The acknowledgment is evidence-bound, so it is only valid for these exact bytes.
-    try:
-        confirmed = run(verifier_argv(name, evidence, ack=payload),
-                        out=evidence / (name + '-verifier-waiver.stdout'),
-                        err=evidence / (name + '-verifier-waiver.stderr'), timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return {'applied': False, 'problems': ['waiver-evidence'], 'record': record}
-    text = read_verifier_output(evidence / (name + '-verifier-waiver.stdout'))
-    acknowledged = any(line.startswith(WAIVER_ACKNOWLEDGED) for line in text.splitlines())
-    waived_pass = any(line.startswith(WAIVER_PASS_LINE) for line in text.splitlines())
-    strict_consistent = any(line.startswith('EVIDENCE-CONSISTENT') for line in text.splitlines())
-    if (confirmed.returncode != 6 or not acknowledged or not waived_pass or strict_consistent):
-        return {'applied': False, 'problems': ['waiver-ack-mismatch'], 'record': record}
-    record['ack_sha256'] = hashlib.sha256(payload.encode('utf-8')).hexdigest()
-    return {'applied': True, 'problems': [], 'record': record}
-
-
-def write_waiver_record(evidence, record):
-    """Persist the waiver decision next to the evidence; failure to write is not a pass."""
-    try:
-        path = evidence / 'nginx-owner-waiver.json'
-        path.write_text(json.dumps(record, sort_keys=True, separators=(',', ':')), encoding='utf-8')
-        os.chmod(path, 0o600)
-        return True
-    except OSError:
-        return False
 
 
 def profile_run(name,matrix_text,matrix,verifier,boot,evidence):
@@ -1714,27 +1518,6 @@ def profile_run(name,matrix_text,matrix,verifier,boot,evidence):
             # return code, inconsistent counts, malformed acknowledgment, ...) is never allowed to
             # fall through to PASS, UNPROVEN, relaxed or waiver classification.
             raise Hold('verifier')
-        if name==NGINX_OWNER_WAIVER['profile'] and vp.returncode in (1,3):
-            # The verifier classifies a Nginx candidate only when every failure is an audit-gap line
-            # and every UNPROVEN check is one of this profile's declared optional checks. A
-            # lower-assurance result never reaches here: the verifier suppresses the waiver for it.
-            set_phase(name+'.owner-nginx-waiver')
-            waiver=nginx_owner_waiver(name,vp.returncode,evidence)
-            if waiver['applied'] and not write_waiver_record(
-                    evidence,{**waiver['record'],'applied':True,'problems':[]}):
-                # A waived result is never reported without its written evidence record.
-                waiver['applied']=False
-                waiver['problems']=['waiver-evidence']
-            annotation={**waiver['record'],'applied':bool(waiver['applied']),
-                        'problems':list(waiver['problems'])}
-            if not waiver['applied']:
-                write_waiver_record(evidence,annotation)
-            result['owner_waiver']=annotation
-            if waiver['applied']:
-                result['status']='OWNER_NGINX_WAIVER'
-                result['verifier_rc']=6
-                result['failure_code']='none'
-                return result
         if vp.returncode==3:
             # The pinned verifier returns 3 only for an unproven-only verdict; its hard failures return 1 first.
             result['status']='UNPROVEN'
@@ -1797,11 +1580,6 @@ def collect_profile_results(matrix_text, matrix, verifier, boot, evidence, profi
         if item['status']=='RELAXED_AUDIT_CANDIDATE':
             relaxed_seen=True
             continue
-        if item['status']=='OWNER_NGINX_WAIVER':
-            # A host-pinned, owner-approved waiver counts as PASS for the revised gate only. It is
-            # recorded under its own status, continues to the next independent profile, and never
-            # suppresses an unproven/relaxed/lower-assurance result elsewhere.
-            continue
         if item['status']=='HOLD' and item.get('lower_assurance') is not None:
             # 1.0.29 lower-assurance audit coverage: exact aggregate cause preserved, result stays
             # HOLD, no acknowledgment is supplied, and the next independent profile is collected.
@@ -1822,34 +1600,17 @@ def collect_profile_results(matrix_text, matrix, verifier, boot, evidence, profi
 
 
 def gate_passes(results):
-    """The revised gate: five results, at most one waived and it must be the pinned Nginx profile.
-
-    No waiver is possible for any other profile, and a waived Nginx result still requires the other
-    four profiles to be strict verifier PASS. A 1.0.29 lower-assurance audit-coverage result is a
-    HOLD and can never be counted as a strict PASS or a waiver, even if a malformed result row
-    claimed a different status.
-    """
-    if len(results)!=len(PROFILES):
-        return False
-    if [item.get('profile') for item in results] != PROFILES:
-        return False
-    if any(item.get('lower_assurance') for item in results):
-        return False
-    waived=[item for item in results if item['status']=='OWNER_NGINX_WAIVER']
-    strict=[item for item in results if item['status']=='PASS']
-    if waived:
-        return (len(waived)==1 and waived[0]['profile']==NGINX_OWNER_WAIVER['profile']
-                and len(strict)==len(results)-1 and len(waived)+len(strict)==len(results))
-    return len(strict)==len(results)
+    """Only five ordered, strict verifier PASS results can satisfy Gate 2."""
+    return (len(results) == len(PROFILES)
+            and [item.get('profile') for item in results] == PROFILES
+            and all(item.get('status') == 'PASS' and item.get('verifier_rc') == 0
+                    and item.get('failure_code') == 'none'
+                    and not item.get('lower_assurance') and not item.get('owner_waiver')
+                    for item in results))
 
 
 def cleanup_is_eligible(results, failed):
-    """Cleanup requires five PASS results; one may be the exact pinned Nginx owner waiver.
-
-    A lower-assurance audit-coverage HOLD, a relaxed-audit candidate, an unproven result or any
-    other HOLD is never cleanup-eligible. A waived Nginx result is cleanup-eligible only together
-    with four strict verifier PASS results.
-    """
+    """Cleanup requires five strict PASS results and no failure."""
     return not failed and gate_passes(results)
 
 
@@ -1923,14 +1684,12 @@ def main(argv=None):
                 if not fixture_empty or not socket_absent: failed='fixture-zero-check'
     # Re-check at report time; do not reuse the pre-run absent value after a failed profile.
     socket_absent=sibling_gone()
-    waived=[item['profile'] for item in results if item['status']=='OWNER_NGINX_WAIVER']
+    waived=[]  # No waiver is authorized for this candidate.
     strict=[item['profile'] for item in results if item['status']=='PASS']
     audit_coverage=summarize_audit_coverage(results)
     gate_ok=bool(not failed and gate_passes(results) and fixture_empty and socket_absent)
     if not gate_ok:
         gate_result='HOLD'
-    elif waived:
-        gate_result='PASS_WITH_OWNER_NGINX_WAIVER'
     else:
         gate_result='PASS'
     report={'phase':'acceptance-post','rc':0 if gate_ok else 1,

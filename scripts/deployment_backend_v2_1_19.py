@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Production-only fail-closed immutable release backend (Phase A/B), helper 2.1.19.
 
-Successor of backend 2.1.17 (which stays byte-identical and unedited); 2.1.19 binds the
+Successor of backend 2.1.18 (which stays byte-identical and unedited); 2.1.19 binds the
 side-by-side confinement package 1.0.29 through
 ``deployment_environment_contract_2_1_19``. The pinned 2.1.13 Phase B SQL guard and 2.1.19
 DBA handoff are versioned in the paired transaction module. The PHP 8.5 production model,
-the shared ``www-data`` identity and the production-only roles are unchanged from 2.1.17.
+the shared ``www-data`` identity and the production-only roles are unchanged from 2.1.18.
 Release
 review admission (V3 records, exact-head report artifacts, the exact six-comment
 artifact-correction allowlist, exact latest protected-primary SHA and CI) is
