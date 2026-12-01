@@ -46,6 +46,7 @@ class Resources:
         require(os.path.isdir(parent) and not os.path.islink(parent), 'unsafe staging parent')
         path = str(Path(parent) / ('wpcg-composite-' + self.plan['run_id']))
         os.mkdir(path, 0o755)
+        os.chmod(path, 0o755)  # exact mode regardless of the caller's umask (VM runs with 077)
         self.track(path)
         return path
 
@@ -236,6 +237,7 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
     canary = home + '/canary'
     fd = os.open(canary, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, 0o644)
     resources.track(canary)
+    os.fchmod(fd, 0o644)
     os.write(fd, b'WPCG-FIXTURE-CANARY-v1\n')
     sender = same_uid_sender(resources, stage + '/scm.sock', fd, groups)
     abstract = 'wpcg-composite-' + plan['run_id']

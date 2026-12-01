@@ -1161,6 +1161,21 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
             allows = re.findall(r'^\s*signal \(send, receive\) peer=(\S+?),$', text, re.M)
             self.assertEqual(sorted(allows), sorted([path.name, 'unconfined//&' + path.name]), path.name)
 
+    def test_dynamic_stage_objects_have_exact_modes_under_a_restrictive_umask(self):
+        import importlib.util
+        spec_ = importlib.util.spec_from_file_location('live_runtime_modes', ACCEPT / 'live-runtime.py')
+        lr = importlib.util.module_from_spec(spec_)
+        sys.path.insert(0, str(ACCEPT)); spec_.loader.exec_module(lr)
+        old = os.umask(0o077)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                res = lr.Resources.__new__(lr.Resources); res.plan = {'run_id': 'a' * 64}; res.paths = []
+                path = res.directory(td)
+                self.assertEqual(os.stat(path).st_mode & 0o7777, 0o755)
+        finally:
+            os.umask(old)
+        self.assertIn('os.fchmod(fd, 0o644)', (ACCEPT / 'live-runtime.py').read_text())
+
     def test_probe_canary_length_matches_the_written_canary(self):
         import re
         written = re.search(r"os\.write\(fd, (b'WPCG-FIXTURE-CANARY-v1\\n')\)",
