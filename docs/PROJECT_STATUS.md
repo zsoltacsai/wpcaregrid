@@ -1,5 +1,18 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (1.0.31 composite — ProcSubset=pid as a systemd mask)
+
+Hosted full collection: 169/179 rows in 49 s including the hardlinked `id` rows;
+row 170 `wpcaregrid-php-fpm-production:proc-sysrq` stopped with `required target
+absent`, because the reviewed FPM unit's `ProcSubset=pid` hides non-PID /proc
+entries from the worker. Handled as `systemd_masked` with a recorded, recomputed
+`mask_mechanism: procfs_subset_pid`: deny + service profile + non-PID /proc
+target only, worker /proc must be a `subset=pid` procfs mount, the pinned unit
+must set `ProcSubset=pid`, the target must exist in the host /proc, and the
+synthetic B denial is mandatory. Covers `proc-sys-write` too. The remaining rows
+were reviewed and need no fixture change (README). Local suite: 126 tests pass.
+Not yet re-run on the hosted VM; C/DB stages not yet reached there.
+
 ## Update — 2026-12-01 (1.0.31 composite — hardlinked targets proven per name)
 
 The hosted full collection reached 53 rows and stopped at row 54

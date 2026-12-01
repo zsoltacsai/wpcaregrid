@@ -219,7 +219,7 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 120 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 126 tests, including actual static C syscalls, real AF_UNIX,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
 (production null-anchor HOLD, disposable-scope acceptance, rejection of test
 material in production scope, positive production parser, binding tampering,
@@ -336,6 +336,44 @@ ownership, and whether nginx (USR1 reopen chowns to the worker user) or logrotat
 (`create 0640 www-data adm`) can return them to `www-data` and break the next master restart,
 need a separate read-only host check and, if confirmed, a reviewed decision (log ownership
 contract or a profile change). The profile is unchanged here.
+
+### systemd_masked mechanism 2: ProcSubset=pid (procfs_subset_pid)
+
+The hosted full collection completed 169/179 rows in 49 s and stopped at
+`wpcaregrid-php-fpm-production:proc-sysrq` (`/proc/sysrq-trigger`, w, deny):
+`required target absent: HOLD`. The reviewed FPM unit sets `ProcSubset=pid`
+(with `ProtectProc=invisible`), so the worker's /proc is a `subset=pid` procfs on
+which non-PID entries (`sysrq-trigger`, `sys/...`) do not exist. That is systemd
+hiding, not absence on the host; `proc-sys-write` (`/proc/sys/vm/drop_caches`) is
+affected the same way.
+
+Both are still `systemd_masked`; each such row now records `mask_mechanism`
+(`inaccessible_path` or `procfs_subset_pid`), and `verify_partition` recomputes
+it from the row evidence. `procfs_subset_pid` is accepted only when all hold:
+a deny row of a service profile witnessed in its worker namespace (CLI rows and
+allow rows HOLD); a non-PID /proc target (numeric, `self` and `thread-self`
+entries HOLD); the deepest existing object is `/proc` and the target's top-level
+entry is the missing component; the worker mountinfo shows that `/proc` as a
+`proc` filesystem with `subset=pid`; the SHA256-pinned reviewed unit sets
+`ProcSubset=pid` (last assignment wins, empty resets to `all`, unknown values
+fail); the target exists in the host /proc unchanged around the call; the worker
+call saw ENOENT; and the synthetic B literal /proc pathname denial succeeds (the
+same mechanism the other /proc rows use). The nginx drop-in does not set
+`ProcSubset`, so nginx rows can never use this mechanism.
+
+Remaining rows reviewed for the next hosted run (no fixture gap found):
+FPM `fixture-control-plane` and `fixture-home` are `inaccessible_path` masks
+(`InaccessiblePaths=-/etc/wpcaregrid-deploy`, `ProtectHome=yes`) over existing
+fixtures, like the nginx and master-scope rows that already passed;
+`fixture-shadow`, `fixture-mysql-datadir` and `fixture-mysql-run` are visible
+root 0644 fixtures under `ProtectSystem=strict` and get live B denials from the
+FPM profile/common deny rules; `exec-php84-cli` is optional and `/usr/bin/php8.4`
+is not installed on Ubuntu 26.04, so it is an ordinary optional absent row
+(ENOENT with parent proof); the amended nginx certificate allow row and private
+key deny row use existing root 0644 fixtures (`add_fixture_files` provides
+`other.example/privkey1.pem`); the key denial is an implicit profile denial,
+which AppArmor audits in enforce mode. These are predictions until the hosted
+run confirms them; the C and DB stages have not yet been reached on the VM.
 
 ### Hardlinked targets: every name proven, never assumed
 
