@@ -1,0 +1,39 @@
+{
+  "acceptance_package_tree": "f70c21658b2ff29f4fa4e13a8d23be7f3d1f3693",
+  "acceptance_package_version": "1.0.30",
+  "artifact_kind": "commit-pinned-strict-acceptance-with-provenance-bounded-preparation",
+  "binding_json": "76cd8e1e04c0cb6a2581ed85967204320951d030bf583e662efb1a0eebb05a50",
+  "minimum_systemd_major": 249,
+  "package_sha256sums": "af6c2464b15a6ed978eb5dc625193f283058adf04c45db06a7556adfab5883b2",
+  "permission_normalize": {
+    "mode_scope": "mode-bits-only",
+    "report_schema": 1,
+    "stage_version": "1.0.30"
+  },
+  "preparation": {
+    "automatic_waiver": false,
+    "legacy_adoption": "historical-provenance-required",
+    "receipt_schema": 2,
+    "strict_results_required": 5
+  },
+  "probe_output_model": "systemd-append-files-v1",
+  "probe_profile_overlay": {
+    "ptrace_policy": "unchanged; deny ptrace remains",
+    "rule": "owner @{PROC}/@{pid}/stat r,",
+    "scope": "derived probe profile only"
+  },
+  "schema": 1,
+  "tools": {
+    "collect-peers.py": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "derive-probe-profile.py": "595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396",
+    "fd-sender.py": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac",
+    "fence-production.py": "b82521bbce0ff1825ea7c6202a3fcff01b150b7824abc7ece075378de015214b",
+    "fixtures.py": "1fd70196efd86d4810fc188977d58d51da97e6f1b78a9663fce1c398b1d639cd",
+    "fpm-canary-listener.py": "cdc6ade856c4c53cffd463e6489638cb0762ad40a7f7d80c79f5c4c76a66b9d3",
+    "matrix.json": "c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76",
+    "probe.py": "512fbd22c28d22b5e02568593a3456b858fa48b88f48fd5fb154895bad43d2aa",
+    "rollback-order.py": "2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8",
+    "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
+    "verify-acceptance.py": "edfb636c098e6b8a1018aa104cc481dcad4991eb88a0f62dade7fa4c4359fc7a"
+  }
+}
