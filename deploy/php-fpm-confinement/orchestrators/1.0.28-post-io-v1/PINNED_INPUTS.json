@@ -1,0 +1,41 @@
+{
+  "acceptance_package_tree": "a4288ebd9ca4bd3c6a4583344a044253c1c99e18",
+  "acceptance_package_version": "1.0.28",
+  "artifact_kind": "commit-pinned-acceptance-orchestrator-io-v1-lower-assurance-audit-coverage",
+  "binding_json": "8faa3b5adcd92d63c539d1cde1abbbdab11459c3e35cabeb35e9f74428e12639",
+  "minimum_systemd_major": 249,
+  "owner_nginx_waiver": {
+    "code": "OWNER_NGINX_WAIVER",
+    "hostname": "stg1.wpcaregrid.com",
+    "loaded_state": "enforce",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "profile": "wpcaregrid-nginx",
+    "profile_source_sha256": "9df2c8766a4715a6f9a3690cbc3699c667d17b2acae08961b1156752a98db983",
+    "verifier_rc": 6
+  },
+  "package_sha256sums": "916da2b803004f481b1d25e3e16de70f7b21c9047233a25e4c0efde7537b66cc",
+  "permission_normalize": {
+    "mode_scope": "mode-bits-only",
+    "report_schema": 1,
+    "stage_version": "1.0.28"
+  },
+  "probe_output_model": "systemd-append-files-v1",
+  "probe_profile_overlay": {
+    "ptrace_policy": "unchanged; deny ptrace remains",
+    "rule": "owner @{PROC}/@{pid}/stat r,",
+    "scope": "derived probe profile only"
+  },
+  "schema": 1,
+  "tools": {
+    "collect-peers.py": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "derive-probe-profile.py": "595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396",
+    "fd-sender.py": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac",
+    "fence-production.py": "b82521bbce0ff1825ea7c6202a3fcff01b150b7824abc7ece075378de015214b",
+    "fixtures.py": "e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd",
+    "matrix.json": "7bfa645eb4fc66e1907bdb1b0ab4208c409de778132b5a6ecaf48dadfa029a76",
+    "probe.py": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb",
+    "rollback-order.py": "2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8",
+    "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
+    "verify-acceptance.py": "d579618d3802e97baa60157fece37ab845b28d6046719a8c4f0de4c85973143d"
+  }
+}
