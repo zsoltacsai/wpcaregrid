@@ -78,7 +78,8 @@ class MySQLRecoveryRestore(unittest.TestCase):
             verify=T._verify_backup_sql
             real_popen = subprocess.Popen
             def observed_popen(args, **kwargs):
-                if args[0] != '/usr/bin/mysql':
+                if args[0] != '/usr/bin/mysql' or not any(
+                        arg.startswith('--defaults-file=') for arg in args[1:]):
                     return real_popen(args, **kwargs)
                 # Preserve the actual import; capture only a bounded error code.
                 diagnostic = tempfile.TemporaryFile()
