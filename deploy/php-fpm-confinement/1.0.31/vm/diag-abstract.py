@@ -127,6 +127,20 @@ for label, text in sorted(VARIANTS.items()):
                            '/usr/bin/python3', '-I', '-S', '-c', CLIENT_INET])
     time.sleep(1)
     recs2 = audit_for(label, since2)
-    ops2 = sorted({(re.search(r'operation="(\\w+)"', l) or [0, '?'])[1] for l in recs2})
+    ops2 = sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in recs2})
     print('   RESULT_INET %s -> %s avc=%d ops=%s' % (label, out2.strip() or err2[-80:], len(recs2), ops2))
+    if label in ('wpcg-diag-real', 'wpcg-loo-all'):
+        for fam in ('AF_INET', 'AF_INET6'):
+            for typ in ('SOCK_STREAM', 'SOCK_DGRAM'):
+                code = ("import socket,errno\ntry: socket.socket(socket.%s,socket.%s); print('ok')\n"
+                        "except OSError as e: print(errno.errorcode.get(e.errno,e.errno))\n") % (fam, typ)
+                since3 = time.strftime('%H:%M:%S', time.localtime(time.time() - 1))
+                rc3, out3, err3 = run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label,
+                                       '--', '/usr/bin/python3', '-I', '-S', '-c', code])
+                time.sleep(1)
+                lines = audit_for(label, since3)
+                print('   MATRIX %s %s %s -> %s avc=%d' % (label, fam, typ, out3.strip() or err3[-60:], len(lines)))
+                for l in lines[-2:]:
+                    m = re.search(r'operation="(\w+)".*?(family="\w+").*?(sock_type="\w+")', l)
+                    print('      ', re.sub(r'\s+', ' ', l)[:260] if not m else m.groups())
     run(['apparmor_parser', '--remove', label])
