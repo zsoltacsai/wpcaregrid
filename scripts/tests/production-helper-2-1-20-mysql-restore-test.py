@@ -67,6 +67,9 @@ class MySQLRecoveryRestore(unittest.TestCase):
             def defaults(credential,socket):
                 self.assertEqual(credential,admin);self.assertEqual(socket,T.PHASE2B_RESTORE_SOCKET)
                 fd=os.memfd_create('synthetic-ci-mysql',0)
+                # MySQL ignores world-writable option files, including memfd.
+                os.fchmod(fd,0o600)
+                self.assertEqual(os.fstat(fd).st_mode & 0o777, 0o600)
                 os.write(fd,('[client]\nprotocol=TCP\nhost='+host+'\nport='+port+'\nuser=root\npassword='+password+'\n').encode())
                 os.lseek(fd,0,os.SEEK_SET);return fd,'/proc/self/fd/'+str(fd)
             def cleanup(profile,policy,transaction_id):
