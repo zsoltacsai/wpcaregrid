@@ -273,6 +273,7 @@ jobs:
       - name: Production helper 2.1.20 bootstrap admission foundation tests
         run: |
           python3 scripts/tests/production-helper-2-1-20-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-20-first-install-test.py
           python3 scripts/tests/production-helper-2-1-20-full-test.py
           python3 scripts/tests/production-helper-2-1-20-coexistence-test.py
           python3 scripts/tests/production-helper-2-1-20-runtime-test.py

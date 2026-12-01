@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.20/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "cf1974cf197a479c6ac3a8e6500ad1bcfd2ba71eeef0830052b7749166cf3a39"
+HELPER_ARTIFACT_SHA256 = "06277af937180a9bde6c9d45507c1be3050ec88a64c76245ca772b67d483f3a2"
 HELPER_VERSION = "2.1.20"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side Workstream B package 1.0.29 binding, as compiled by the helper's
@@ -218,7 +218,8 @@ def _helper_process(argv):
     """Run the root-owned helper directly (never through sudo) with an empty environment."""
     try:
         result = subprocess.run(argv, cwd="/", env={}, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900, check=False)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=28_800 if len(argv) > 1 and argv[1] == "bootstrap-deploy" else 900, check=False)
     except subprocess.TimeoutExpired:
         raise ControllerHold("helper_timeout") from None
     except OSError:
@@ -265,7 +266,7 @@ def _latest_primary_sha():
     return fields[0]
 
 
-def _package_release(application_sha: str, base_sha: str, *, test_only: bool = False) -> tuple[Path, str]:
+def _package_release(application_sha: str, base_sha: str, *, test_only: bool = False, bootstrap: bool = False) -> tuple[Path, str]:
     if not SHA_RE.fullmatch(application_sha) or not SHA_RE.fullmatch(base_sha):
         raise ControllerHold("release_identity_invalid")
     nonce = f"{application_sha}-{os.getpid()}-{time.monotonic_ns()}"
@@ -413,7 +414,8 @@ def _package_release(application_sha: str, base_sha: str, *, test_only: bool = F
                 if name.startswith("public/build/")).encode()).hexdigest(),
         }
         canonical = "".join(f"{name}\0{digest}\n" for name, digest in sorted(hashes.items())).encode()
-        database_migrations = _database_migrations_between(base_sha, application_sha)
+        database_migrations = (_bootstrap_migrations(application_sha) if bootstrap else
+                               _database_migrations_between(base_sha, application_sha))
         manifest = {
             "schema": 1, "profile": PROFILE, "application_sha": application_sha,
             "base_application_sha": base_sha, "php_minimum": "8.4",
@@ -424,6 +426,8 @@ def _package_release(application_sha: str, base_sha: str, *, test_only: bool = F
             "frontend_build": frontend_build,
             "files_sha256": hashlib.sha256(canonical).hexdigest(),
         }
+        if bootstrap:
+            manifest["installation_mode"] = "BOOTSTRAP_EMPTY_V1"
         with tarfile.open(source_tar, mode="r:") as source, tarfile.open(temporary, mode="w:") as target:
             for member in source.getmembers():
                 if not member.isfile() or not _source_member_in_release(member.name):
@@ -476,7 +480,7 @@ def _package_release(application_sha: str, base_sha: str, *, test_only: bool = F
             pass
 
 
-def package(application_sha: str, base_sha: str) -> dict[str, object]:
+def package(application_sha: str, base_sha: str, *, bootstrap: bool = False) -> dict[str, object]:
     """Build and transfer one release archive as the untrusted ``deploy`` identity."""
     _verify_transfer_identity()
     _verify_transfer_paths()
@@ -489,7 +493,7 @@ def package(application_sha: str, base_sha: str) -> dict[str, object]:
     local_sha = _git(["rev-parse", f"refs/remotes/origin/{PRIMARY_BRANCH}"]).decode("ascii").strip()
     if local_sha != latest_sha:
         raise ControllerHold("primary_fetch_identity_mismatch")
-    archive, artifact_sha = _package_release(latest_sha, base_sha)
+    archive, artifact_sha = _package_release(latest_sha, base_sha, bootstrap=bootstrap)
     return {"result": "PASS", "reason": "release_archive_transferred", "application_sha": latest_sha,
             "base_application_sha": base_sha, "artifact_sha256": artifact_sha,
             "transfer_path": str(archive), "helper_version": HELPER_VERSION,
@@ -531,6 +535,30 @@ def release(application_sha: str, artifact_sha256: str) -> dict[str, object]:
     return _helper("deploy", application_sha, artifact_sha256)
 
 
+def _bootstrap_migrations(application_sha: str) -> list[dict[str, str]]:
+    raw = _git(["ls-tree", "-r", "--name-only", application_sha, "--", "database/migrations"], maximum=256_000)
+    names = raw.decode("ascii").splitlines()
+    result = []
+    for path in names:
+        if path == "database/migrations/.gitignore":
+            continue
+        if not re.fullmatch(r"database/migrations/[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+\.php", path):
+            raise ControllerHold("bootstrap_migration_inventory_invalid")
+        content = _git(["show", f"{application_sha}:{path}"], maximum=4_000_000)
+        result.append({"name": Path(path).stem, "sha256": hashlib.sha256(content).hexdigest()})
+    if not 0 < len(result) <= 512:
+        raise ControllerHold("bootstrap_migration_inventory_unbounded")
+    return sorted(result, key=lambda item: item["name"])
+
+
+def bootstrap_release(application_sha: str, artifact_sha256: str) -> dict[str, object]:
+    _require_root_console()
+    staged = _helper("stage", application_sha, artifact_sha256)
+    if staged.get("result") != "PASS":
+        return staged
+    return _helper("bootstrap-deploy", application_sha, artifact_sha256)
+
+
 def bootstrap_plan(application_sha: str) -> dict[str, object]:
     """Owner root console: inspect first-install readiness without upgrade preflight."""
     _require_root_console()
@@ -544,6 +572,10 @@ def main(argv=None) -> int:
     try:
         if len(args) == 3 and args[0] == "package" and SHA_RE.fullmatch(args[1]) and SHA_RE.fullmatch(args[2]):
             result = package(args[1], args[2])
+        elif len(args) == 2 and args[0] == "bootstrap-package" and SHA_RE.fullmatch(args[1]):
+            result = package(args[1], args[1], bootstrap=True)
+        elif len(args) == 3 and args[0] == "bootstrap-release" and SHA_RE.fullmatch(args[1]) and SHA256_RE.fullmatch(args[2]):
+            result = bootstrap_release(args[1], args[2])
         elif len(args) == 2 and args[0] == "bootstrap-plan" and SHA_RE.fullmatch(args[1]):
             result = bootstrap_plan(args[1])
         elif len(args) == 1 and args[0] == "preflight":

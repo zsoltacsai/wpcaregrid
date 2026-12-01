@@ -609,7 +609,7 @@ def _database_data_fingerprint(policy: DatabaseExecutionPolicy, *, database: str
 
 
 def database_fingerprint(policy: DatabaseExecutionPolicy, *, database: str,
-                          isolated: bool) -> dict[str, object]:
+                          isolated: bool, bootstrap: bool = False) -> dict[str, object]:
     """Return a content-free MySQL identity and canonical schema/ledger digests."""
     _require(re.fullmatch(re.escape(DATABASE) + r"(?:_(?:restore|rehearsal)_[0-9a-f]{32})?", database)
              is not None, "phase_b_database_name_invalid")
@@ -658,9 +658,22 @@ def database_fingerprint(policy: DatabaseExecutionPolicy, *, database: str,
         schema_hash.update(b"\0")
         schema_hash.update(query_result)
         schema_hash.update(b"\0")
-    ledger_raw = _mysql_query(policy, isolated=isolated,
-                              sql="SELECT migration FROM migrations ORDER BY migration",
-                              database=database, timeout=30.0, maximum=1_000_000)
+    # Bootstrap observes ledger ABSENCE explicitly. Never query a missing table
+    # or pretend that absence is an empty, already-created migrations ledger.
+    absent_ledger = False
+    if bootstrap:
+        count = _mysql_query(policy, isolated=isolated, database=database,
+            sql="SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='migrations'",
+            maximum=16)
+        _require(count in {b"0\n", b"1\n"}, "bootstrap_ledger_visibility_invalid")
+        absent_ledger = count == b"0\n"
+        if absent_ledger:
+            objects = _mysql_query(policy, isolated=isolated, database=database,
+                sql="SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()", maximum=16)
+            _require(objects == b"0\n", "bootstrap_nonempty_schema_without_ledger")
+    ledger_raw = (b"" if absent_ledger else _mysql_query(policy, isolated=isolated,
+        sql="SELECT migration FROM migrations ORDER BY migration",
+        database=database, timeout=30.0, maximum=1_000_000))
     try:
         migrations = tuple(line for line in ledger_raw.decode("ascii", "strict").splitlines() if line)
     except UnicodeError:
@@ -677,7 +690,7 @@ def database_fingerprint(policy: DatabaseExecutionPolicy, *, database: str,
             "AND t.TABLE_TYPE='BASE TABLE' ORDER BY t.TABLE_NAME",
         database=database, timeout=30.0, maximum=1_000_000,
     ).decode("ascii", "strict").splitlines()
-    _require(0 < len(table_rows) <= 256, "phase_b_table_set_unbounded")
+    _require((0 if bootstrap and absent_ledger else 1) <= len(table_rows) <= 256, "phase_b_table_set_unbounded")
     table_names = []
     for row in table_rows:
         fields = row.split("\t")
@@ -692,10 +705,10 @@ def database_fingerprint(policy: DatabaseExecutionPolicy, *, database: str,
         count_selects.append(
             "SELECT '" + name + "',COUNT(*) FROM `" + name + "`"
         )
-    counts_raw = _mysql_query(
+    counts_raw = (_mysql_query(
         policy, isolated=isolated, sql=" UNION ALL ".join(count_selects) + " ORDER BY 1",
         database=database, timeout=180.0, maximum=2_000_000,
-    )
+    ) if count_selects else b"")
     try:
         counts = []
         for row in counts_raw.decode("ascii", "strict").splitlines():
@@ -720,9 +733,10 @@ def database_fingerprint(policy: DatabaseExecutionPolicy, *, database: str,
         "mysql_uuid_sha256": uuid_digest,
         "schema_sha256": schema_hash.hexdigest(),
         "schema_components": schema_components,
-        "ledger_sha256": hashlib.sha256(ledger_raw).hexdigest(),
+        "ledger_sha256": hashlib.sha256(b"BOOTSTRAP_ABSENT_LEDGER_V1\0" if absent_ledger else ledger_raw).hexdigest(),
         "data_sha256": data_sha256,
         "migrations": migrations,
+        **({"ledger_presence": "ABSENT" if absent_ledger else "PRESENT"} if bootstrap else {}),
     }
 
 

@@ -36,7 +36,7 @@ TRANSACTION = ENTRYPOINT.parent / "deployment_transaction_v2_1_20.py"
 ENVIRONMENT_CONTRACT = ENTRYPOINT.parent / "deployment_environment_contract_2_1_20.py"
 REVIEW_POLICY = ENTRYPOINT.parent / "release_review_policy_v3_1.py"
 POLICY = Path("/etc/wpcaregrid-deploy/profiles/production-v2.1.20.json")
-OPERATIONS = ["bootstrap-plan", "authorize", "deploy", "preflight", "stage", "verify-install"]
+OPERATIONS = ["bootstrap-deploy", "bootstrap-plan", "authorize", "deploy", "preflight", "stage", "verify-install"]
 TRANSFER_USER = "deploy"
 ENVIRONMENT_MODULE_NAME = "_wpcg_deployment_environment_contract_2_1_20"
 # Variables set by privilege-delegation tools. Production has no delegated path.
@@ -175,7 +175,7 @@ def _parse_operation(argv: list[str]) -> tuple[str, str | None, str | None]:
         return operation, None, None
     if operation in {"authorize", "bootstrap-plan"} and len(argv) == 2 and SHA_RE.fullmatch(argv[1]):
         return operation, argv[1], None
-    if operation in {"stage", "deploy"} and len(argv) == 3 \
+    if operation in {"stage", "deploy", "bootstrap-deploy"} and len(argv) == 3 \
             and SHA_RE.fullmatch(argv[1]) and SHA256_RE.fullmatch(argv[2]):
         return operation, argv[1], argv[2]
     raise Refused("operation_not_allowed")
@@ -223,7 +223,7 @@ def _load_profile(argv: list[str]):
     policy_keys = set(contract_fields) | {
         "entrypoint_sha256", "backend_sha256", "transaction_module_sha256",
         "environment_contract_sha256", "release_review_policy_sha256",
-        "helper_artifact_sha256", "phase_b_policy_sha256", "operations",
+        "helper_artifact_sha256", "phase_b_policy_sha256", "bootstrap_policy_sha256", "operations",
     }
     if set(policy) != policy_keys:
         raise Refused("production_policy_schema_invalid")
@@ -256,6 +256,11 @@ def _load_profile(argv: list[str]):
         environment, helper_artifact_sha256=digest,
         phase_b_policy_sha256=phase_policy_sha256, expected_owner_uid=0,
     )
+    from dataclasses import replace
+    bootstrap_pin = policy.get("bootstrap_policy_sha256")
+    if bootstrap_pin is not None and (not isinstance(bootstrap_pin, str) or SHA256_RE.fullmatch(bootstrap_pin) is None):
+        raise Refused("bootstrap_policy_unpinned")
+    profile = replace(profile, bootstrap_policy_sha256=bootstrap_pin)
     return backend, profile, operation, app_sha, artifact_sha
 
 
@@ -289,7 +294,8 @@ def main(argv=None) -> int:
                                             application_sha=app_sha, artifact_sha256=artifact_sha)
         else:
             result = backend.deploy_release(profile, invoking_uid=uid,
-                                            application_sha=app_sha, artifact_sha256=artifact_sha)
+                                            application_sha=app_sha, artifact_sha256=artifact_sha,
+                                            bootstrap=operation == "bootstrap-deploy")
         if hasattr(result, "status"):
             payload = {"result": result.status, "reason": result.reason,
                        "application_sha": result.application_sha, "previous_sha": result.previous_sha,

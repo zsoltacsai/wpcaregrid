@@ -62,13 +62,13 @@ ENVIRONMENT_SOURCE = "deployment_environment_contract_2_1_20.py"
 REVIEW_POLICY_SOURCE = "release_review_policy_v3_1.py"
 CONTROLLER_SOURCE = "production_deploy_controller_2_1_20.py"
 
-ENTRY_SHA256 = "bd954d43ee5cc583eb3b80100021604525062f722c63f0b066eb3a75f6b2e12e"
-BACKEND_SHA256 = "d46f48ea406984b6122b2fed168f2fc65997a1721f4820a067c13dcfbb6b57ed"
-TRANSACTION_SHA256 = "7e62dc8567d0b058901e217157979a3df55321f2bb1cfd9c505ff68bb0cc2ce3"
+ENTRY_SHA256 = "268c01da8b20797dbedbc85d8caf24a012a5f53cac6f7d3c1a36823f11d70cbb"
+BACKEND_SHA256 = "2e203590894e2970546d2b16c7c9207b7216b73538c70f0f7e295b303868a0ac"
+TRANSACTION_SHA256 = "65f4291218f91a44beda0ae1cff978901dcf0edb9e2220c125fbc18f79a8ac89"
 ENVIRONMENT_SHA256 = "37ff0dc2b6baf4060e2109d9950503b803c5a01f3dcbb779da6418d14cf9feab"
 REVIEW_POLICY_SHA256 = "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f"
-HELPER_ARTIFACT_SHA256 = "cf1974cf197a479c6ac3a8e6500ad1bcfd2ba71eeef0830052b7749166cf3a39"
-CONTROLLER_SHA256 = "a2df2b6795b45c20368b487cdc00072af0d6ea8609d0594ed7160472e7d16f50"
+HELPER_ARTIFACT_SHA256 = "06277af937180a9bde6c9d45507c1be3050ec88a64c76245ca772b67d483f3a2"
+CONTROLLER_SHA256 = "1abb04fc1319d04b766d1a402379e77d2271769bb7c03fcfec69969349377a43"
 
 # Exact side-by-side Workstream B package 1.0.29 binding, as compiled by
 # deployment_environment_contract_2_1_20.py (schema 3). The binding digest covers
@@ -86,7 +86,7 @@ CONFINEMENT_BINDING_SHA256 = "a304975c2dd640b18072811ff4ba0376a011dec6428cca752c
 TRANSFER_USER = "deploy"
 STAGING_HELPER = "/usr/local/sbin/wpcaregrid-deploy-priv"
 PRODUCTION_HELPER_ROOT = "/usr/local/libexec/wpcaregrid-deploy/production"
-OPERATIONS = ("bootstrap-plan", "authorize", "deploy", "preflight", "stage", "verify-install")
+OPERATIONS = ("bootstrap-deploy", "bootstrap-plan", "authorize", "deploy", "preflight", "stage", "verify-install")
 DELEGATION_VARIABLES = frozenset({
     "SUDO_UID", "SUDO_GID", "SUDO_USER", "SUDO_COMMAND", "SUDO_HOME", "PKEXEC_UID", "DOAS_USER",
 })
@@ -111,7 +111,7 @@ POLICY_KEYS = frozenset({
     "schema", "profile", "enabled", *ENVIRONMENT_FIELDS,
     "entrypoint_sha256", "backend_sha256", "transaction_module_sha256",
     "environment_contract_sha256", "release_review_policy_sha256",
-    "helper_artifact_sha256", "phase_b_policy_sha256", "operations",
+    "helper_artifact_sha256", "phase_b_policy_sha256", "bootstrap_policy_sha256", "operations",
 })
 
 SOURCE_HASHES = {
@@ -522,6 +522,7 @@ def _disabled_policy() -> bytes:
         "release_review_policy_sha256": REVIEW_POLICY_SHA256,
         "helper_artifact_sha256": HELPER_ARTIFACT_SHA256,
         "phase_b_policy_sha256": None,
+        "bootstrap_policy_sha256": None,
         "operations": list(OPERATIONS),
     }
     values["privileged_invocation"] = "root-console-direct"
