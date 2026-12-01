@@ -785,6 +785,48 @@ class TargetBoundaryTests(unittest.TestCase):
 class BackendRehearsalIntegrationTests(unittest.TestCase):
     """The backend loop reaches the pair and verifier only on the isolated schema."""
 
+    def test_verifier_only_release_accepts_valid_distinct_definer_before_target_work(self):
+        profile = SimpleNamespace(
+            state_dir=Path("/synthetic-state"), phase_b_policy_file=Path("/synthetic/policy.json"),
+            phase_b_policy_sha256="f" * 64,
+        )
+        policy = SimpleNamespace(credentials={"target": {"username": "wpcg_prod_app"}})
+        verifier = [{"name": BACKEND.PHASE2B_DEFINER_VERIFIER_MIGRATION, "sha256": "d" * 64}]
+        with mock.patch.object(BACKEND, "_load_phase_b_policy", return_value=policy), \
+                mock.patch.object(BACKEND, "_phase2b_expected_definer",
+                                  return_value="wpcg_prod_trigger@localhost") as definer, \
+                mock.patch.object(BACKEND, "_verify_phase_b_fences",
+                                  side_effect=BACKEND.DeployRefused("stop-after-preflight")) as fences, \
+                mock.patch.object(BACKEND, "database_fingerprint") as fingerprint, \
+                mock.patch.object(BACKEND, "create_database_backup") as backup:
+            with self.assertRaisesRegex(BACKEND.DeployRefused, "stop-after-preflight"):
+                BACKEND._prepare_phase_b_database(
+                    profile, Path("/release"), previous_sha="b" * 40,
+                    application_sha="a" * 40, artifact_sha256="c" * 64, migrations=verifier)
+        definer.assert_called_once_with(profile)
+        fences.assert_called_once_with(profile, policy)
+        fingerprint.assert_not_called()
+        backup.assert_not_called()
+
+    def test_unrelated_migration_does_not_read_or_require_phase2b_definer(self):
+        profile = SimpleNamespace(
+            state_dir=Path("/synthetic-state"), phase_b_policy_file=Path("/synthetic/policy.json"),
+            phase_b_policy_sha256="f" * 64,
+        )
+        policy = SimpleNamespace(credentials={"target": {"username": "wpcg_prod_app"}})
+        unrelated = [{"name": "2026_11_16_000001_unrelated_migration", "sha256": "e" * 64}]
+        with mock.patch.object(BACKEND, "_load_phase_b_policy", return_value=policy), \
+                mock.patch.object(BACKEND, "_phase2b_expected_definer",
+                                  side_effect=AssertionError("unrelated migration required a definer")) as definer, \
+                mock.patch.object(BACKEND, "_verify_phase_b_fences",
+                                  side_effect=BACKEND.DeployRefused("stop-after-preflight")) as fences:
+            with self.assertRaisesRegex(BACKEND.DeployRefused, "stop-after-preflight"):
+                BACKEND._prepare_phase_b_database(
+                    profile, Path("/release"), previous_sha="b" * 40,
+                    application_sha="a" * 40, artifact_sha256="c" * 64, migrations=unrelated)
+        definer.assert_not_called()
+        fences.assert_called_once_with(profile, policy)
+
     def test_verifier_only_release_preflights_definer_before_backup_or_target_ddl(self):
         profile = SimpleNamespace(
             state_dir=Path("/synthetic-state"), phase_b_policy_file=Path("/synthetic/policy.json"),
