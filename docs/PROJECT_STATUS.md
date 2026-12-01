@@ -1,5 +1,13 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-01 (Gate 2 1.0.27 log fixture collision fix — source only)
+
+- **Base and branch:** exact base `4fb91b01df2767f2bf240132bde26d1b9ec56cea` (`t3/confinement-gate2-1-0-26`); implementation branch `t3/confinement-gate2-1-0-27`. Earlier versions remain immutable. No live host, actual `php-fpm.log`, install, profile load, acceptance run, activation, push, or PR was touched.
+- **Fix:** package 1.0.27 moves the synthetic fixture file and exactly four required deny checks to `/var/log/wpcaregrid-production/wpcg-fixture-php-fpm-log`. IDs and deny semantics are preserved. AppArmor profiles, FPM config, and systemd units are byte-identical to 1.0.26; the matrix retains 22 fixture status objects.
+- **Pins:** package tree `43c91e757441e32adbb12f6ef92b33ebb6c66a40`, package `SHA256SUMS` `a7e4d77a44c32dea3d590d00874b1fde18d8cc9ce717e01b6093dfa878212b21`, binding `d2f4fc679b9505daea3562a330350b865aac79bb1e2b5615f1d83cf6b776b465`; runner tree `060c96909e745fdfb91d82c0ec04b08916a81ff1`, runner sums `c4e369bc280516b57f983a4f31e7b82ad4f8b6db90407ed9d84c9fb514fd0fbc`. Helper 2.1.17 binds the new package.
+- **Gate status:** offline tests do not establish live kernel/journal/socket behavior or Gate 2 PASS. Gate 2 PASS is not claimed; production activation remains blocked by the existing policy.
+- **Validation:** new 1.0.27 package/verifier/runner/permission suites passed (9+8+13+13); helper 2.1.17 full/coexistence/runtime/Phase 2B suites passed (8+4+5+35). 1.0.26 package/verifier/runner/permission and helper 2.1.16 full/coexistence/runtime/Phase 2B regression suites passed (8+8+13+13+8+4+5+35).
+
 ## Update — 2026-11-30 (Gate 2 1.0.26 five-profile acceptance — source only)
 
 - **Base:** `a995bb7d60ebae33f38a7e8644a4614094682b71` (`t3/restore-pair-verifier-2-1-15-review-fixes`, the exact 1.0.25 + helper 2.1.15 candidate). Branch `t3/confinement-gate2-1-0-26`. Package 1.0.25, helper 2.1.15, package 1.0.24, helper 2.1.14 and every earlier artifact are byte-unchanged. No host/VPS/SSH/secret/DB/evidence/staging operation; no install, profile load, probe, acceptance, activation or live run; no push or PR.

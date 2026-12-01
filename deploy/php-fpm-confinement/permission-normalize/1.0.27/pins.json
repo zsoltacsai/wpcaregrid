@@ -1,0 +1,143 @@
+{
+  "package": {
+    "dirs": {
+      "": "0755",
+      "acceptance": "0755",
+      "apparmor": "0755",
+      "apparmor/abstractions": "0755",
+      "php-fpm": "0755",
+      "php-fpm/production": "0755",
+      "php-fpm/production/pool.d": "0755",
+      "systemd": "0755",
+      "systemd/nginx.service.d": "0755"
+    },
+    "files": {
+      "SHA256SUMS": {
+        "mode": "0644",
+        "sha256": "a7e4d77a44c32dea3d590d00874b1fde18d8cc9ce717e01b6093dfa878212b21"
+      },
+      "acceptance/collect-peers.py": {
+        "mode": "0644",
+        "sha256": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7"
+      },
+      "acceptance/derive-probe-profile.py": {
+        "mode": "0755",
+        "sha256": "595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396"
+      },
+      "acceptance/fd-sender.py": {
+        "mode": "0644",
+        "sha256": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac"
+      },
+      "acceptance/fence-production.py": {
+        "mode": "0644",
+        "sha256": "b82521bbce0ff1825ea7c6202a3fcff01b150b7824abc7ece075378de015214b"
+      },
+      "acceptance/fixtures.py": {
+        "mode": "0644",
+        "sha256": "e5cc5ee6dc8c60549bb4b8acd63ab6a22487e3edf288b67d1e3bc640191e8ebd"
+      },
+      "acceptance/matrix.json": {
+        "mode": "0644",
+        "sha256": "b99b87b3ca83442c542d8b8d90a350139f55ca484024537ca11435cb3a6f264d"
+      },
+      "acceptance/probe.py": {
+        "mode": "0755",
+        "sha256": "ec3d283e24c4d332e9376d1f2142c031593989534fb0e70be65be6e192ad35eb"
+      },
+      "acceptance/rollback-order.py": {
+        "mode": "0644",
+        "sha256": "2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8"
+      },
+      "acceptance/sibling-listener.py": {
+        "mode": "0644",
+        "sha256": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0"
+      },
+      "acceptance/verify-acceptance.py": {
+        "mode": "0644",
+        "sha256": "d579618d3802e97baa60157fece37ab845b28d6046719a8c4f0de4c85973143d"
+      },
+      "apparmor/abstractions/wpcaregrid-php-fpm-common": {
+        "mode": "0644",
+        "sha256": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6"
+      },
+      "apparmor/wpcaregrid-nginx": {
+        "mode": "0644",
+        "sha256": "ca652813bb30b9a43b29e326fb868c9aad547dec40aa38309a0a0905d1731777"
+      },
+      "apparmor/wpcaregrid-php-cli-production-build": {
+        "mode": "0644",
+        "sha256": "005f32e54f3f42accfba5e8a52e68992105dee321e255b7977bdc94d61ca02fb"
+      },
+      "apparmor/wpcaregrid-php-cli-production-deploy": {
+        "mode": "0644",
+        "sha256": "f5ecb2e02c025d5d33544494e808c15bfef0adb98a71a8c448abd03a084de2ca"
+      },
+      "apparmor/wpcaregrid-php-cli-production-phase2b": {
+        "mode": "0644",
+        "sha256": "a85b7ca74de6ee372f3e12f96c459fd70c864ec6f32af2e1b737b2b83121949c"
+      },
+      "apparmor/wpcaregrid-php-fpm-production": {
+        "mode": "0644",
+        "sha256": "ef9eaa32c9ba5188c55d636a63351d991f819b67cb3fb8c28bb84fefe9cabf67"
+      },
+      "binding.json": {
+        "mode": "0644",
+        "sha256": "d2f4fc679b9505daea3562a330350b865aac79bb1e2b5615f1d83cf6b776b465"
+      },
+      "php-fpm/production/php-fpm.conf": {
+        "mode": "0644",
+        "sha256": "ea60818bdb5f20b7030596100c2d1f3fc582dc5145bb7b506d58e27d5de94d2a"
+      },
+      "php-fpm/production/pool.d/wpcaregrid-production.conf": {
+        "mode": "0644",
+        "sha256": "bb3d595b00efba81c317b3e855b1158bade325b4cb1e00523db13dd94b85e64c"
+      },
+      "systemd/nginx.service.d/90-wpcaregrid-confinement.conf": {
+        "mode": "0644",
+        "sha256": "e78e529cdbc49ab58875e0bac0be59a204d39ebbd9cbc6e23c5e4771f2528816"
+      },
+      "systemd/wpcaregrid-production-php8.5-fpm.service": {
+        "mode": "0644",
+        "sha256": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc"
+      }
+    },
+    "sha256sums": "a7e4d77a44c32dea3d590d00874b1fde18d8cc9ce717e01b6093dfa878212b21",
+    "tree": "43c91e757441e32adbb12f6ef92b33ebb6c66a40",
+    "version": "1.0.27"
+  },
+  "runner": {
+    "dirs": {
+      "": "0755"
+    },
+    "files": {
+      "PINNED_INPUTS.json": {
+        "mode": "0644",
+        "sha256": "89c63833bc050f8a120eb4905429fbf72f46766bfb6b9caadfa4012047ed278f"
+      },
+      "README.md": {
+        "mode": "0644",
+        "sha256": "b495f1816aac199c11b115a1bf8769f70245e374b5a22a28f6c74062582b69a4"
+      },
+      "SHA256SUMS": {
+        "mode": "0644",
+        "sha256": "c4e369bc280516b57f983a4f31e7b82ad4f8b6db90407ed9d84c9fb514fd0fbc"
+      },
+      "acceptance-post.py": {
+        "mode": "0755",
+        "sha256": "67ee8141dd1032f651681e485025269e7b95a43181a8f71715ccd2e92296833d"
+      },
+      "one_shot_bridge.py": {
+        "mode": "0755",
+        "sha256": "015442b0d671405449214b5f87b039685bc529a6c9fd8f6a94ab7b48a49e4076"
+      },
+      "pty_io.py": {
+        "mode": "0644",
+        "sha256": "bf09ca097894c1b15ba63f1c1367803eb69fe41c0faed5ad872f33f07ba926f9"
+      }
+    },
+    "sha256sums": "c4e369bc280516b57f983a4f31e7b82ad4f8b6db90407ed9d84c9fb514fd0fbc",
+    "tree": "060c96909e745fdfb91d82c0ec04b08916a81ff1",
+    "version": "1.0.27-post-io-v1"
+  },
+  "schema": 1
+}
