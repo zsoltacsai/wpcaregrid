@@ -33,6 +33,10 @@ jobs:
           persist-credentials: false
       - name: Verify source pins and offline contracts
         run: |
+          python3 -m py_compile \
+            deploy/php-fpm-confinement/1.0.31/acceptance/composite.py \
+            deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py \
+            deploy/php-fpm-confinement/1.0.31/acceptance/execution.py
           python3 scripts/check-composite-1-0-31-pins.py
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
           bash -n deploy/php-fpm-confinement/1.0.31/vm/host-run.sh
