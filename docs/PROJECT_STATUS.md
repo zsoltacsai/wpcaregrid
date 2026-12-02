@@ -1,5 +1,59 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 final verifier blocker — capability witness digest key set)
+
+- **Measured artifact.** `/tmp/wpcg-full-3e` (head
+  `3e176a9875e1b8b72d47bcdfa9514c32d6cee1c6`) passed provision, the seccomp chain, every
+  static A/B row, the dynamic C phase, the DB stage, both inventories, thaw, cleanup and
+  `audit.finish()`, then failed at `acceptance/composite.py:1248`
+  `verify_seccomp_run_witness(live.get('seccomp'), plan)` → line 206
+  `capability_sha256 != digest(material)`.
+- **Root cause.** The measured kernel can dump the loaded filter (`available=true`). The producer seals
+  the nine measured fields (`filter_sha256`, `instructions`, `available`, `errno`, `cause`,
+  `before_request`, `kernel_release`, `kernel_config`, `config_conflict`) and attaches `loaded_sha256`
+  **after** the digest; `execution.py` then adds `binding`. The verifier removed only
+  `capability_sha256`/`binding` from the whole witness, so it recomputed the digest **with**
+  `loaded_sha256`. Retained `seccomp-capability.json`: claimed
+  `ce38a6972a0169e86ddafa23a74eb7c3d29b13712cb8b42c5702bbfa49c0fa61`; verifier digest
+  `46ddc4448f22127fd8063289f10ad09f28238d6ea8870351e71df604e2d39f7f`; the same digest without
+  `loaded_sha256` equals the claim. The fallback shape has no `loaded_sha256` key, which is why only a
+  dumping kernel reached this.
+- **Fix.** `seccomp.CAPABILITY_FIELDS` / `capability_document()` / `seal_capability()` /
+  `capability_material()` are now the single producer and verifier projection. The verifier refuses
+  missing fields before the digest, recomputes it from that projection, and then requires the exact shape
+  of the measured mode. `loaded_sha256` stays outside the digest and is independently pinned to the
+  filter; an unknown field, a caller-supplied digest, a substituted `loaded_sha256` or an extra field on
+  the fallback shape is refused. The dynamic row verifier is now the named `verify_dynamic_row()` used by
+  `verify_candidate`.
+- **Retained-evidence replay.** `verify_partition` OK; `verify_cleanup` OK;
+  `verify_seccomp_run_witness` OK; **383/383** dynamic rows OK through `verify_dynamic_row` (including the
+  three real seccomp rows); `verify_owned_transients` OK; `verify_database` OK; retained audit
+  **960/960** `wpcaregrid-` denials used, zero unexplained. The inventory pair, service/original
+  attestations, policy snapshots and thaw already ran in `collect()` before the failure but were not
+  persisted, so they cannot be re-executed from this artifact.
+- **Reproduction gap closed for the next run.** `collect()` now writes `verifier-input.json` — the exact
+  `{plan, rows, cleanup, live}` passed to `verify_candidate` — **before** verification. It carries no
+  result token; `evidence.json`/`result.json` remain success-only, and
+  `runner.py --verify verifier-input.json` replays a failed transaction.
+- **Tests.** Producer-sealed fixtures (not hand-built digest dictionaries), a real
+  `dump_capability()` round-trip, the old loaded-inclusive projection rejected as a regression, missing,
+  extra and `loaded_sha256` substitutions, and the dynamic-row extraction: composite source suite
+  **200 tests** (198 pass, 2 capability-gated skips); helper 2.1.21
+  bootstrap/first-install/review-regression/full/coexistence/runtime and Phase 2B suites pass; pins
+  checker OK; shell syntax OK.
+- **Pins (propagated in dependency order).** package tree
+  `7b0bf1f7c8d62a1305b330de35404755ade367eb`, `SHA256SUMS`
+  `fec7643d9c9afc9cce588fce3595f2171755a947d8f5277a0601206f24a0a34a`, binding
+  `d39baf46e937196cd88b190e0acee895007102ea2fc4e751c6ccd00af607a764`, helper artifact
+  `3f7b0d8f1e1515f3bcfb3e670a49ea345ca008b997be000bf116efd98e1eca73`; environment contract
+  `3c6a52a3d4c4d2dc8a75f2a7a46c7f39edb6339f55588281b8349d94ef202898`, controller
+  `bcf76ddf07fbce91774591202cf8794e19298139a41b64f0d91818bc7bdf4846`, installer
+  `e96ad25fa2e27c3428fd00504617f9f12bf63f5639c11a328f9629f1f3bd7e3c`. Deployment
+  consumption stays disabled, the production DB anchor stays null and
+  `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Remaining gate.** A fresh hosted VM run must pass provision → seccomp-chain → full collect,
+  including this verifier. No host, VM, merge or deployment was touched in this iteration.
+
 ## Update — 2026-12-02 (PR #500 final-audit blocker — unexplained AppArmor denial)
 
 - **Measured artifact.** `/tmp/wpcg-full-859` (head `859a876bffd7fb7982b70fd5a15d86a234ab12a6`)
@@ -51,46 +105,6 @@
 - **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect
   (including the final verifier); then independent concrete review, a reviewed production DB anchor
   and explicit Owner acceptance. No merge, no deployment consumer and no live host were touched.
-
-## Update — 2026-12-02 (PR #500 final verifier blocker — capability witness digest key set)
-
-- **Measured artifact.** `/tmp/wpcg-full-3e` (head
-  `3e176a9875e1b8b72d47bcdfa9514c32d6cee1c6`) passed provision, the seccomp chain, every
-  static A/B row, the dynamic C phase, the DB stage, both inventories, thaw, cleanup and
-  `audit.finish()`, then failed at `acceptance/composite.py:1248`
-  `verify_seccomp_run_witness(live.get('seccomp'), plan)` → line 206
-  `capability_sha256 != digest(material)`.
-- **Root cause.** The measured kernel can dump the loaded filter (`available=true`). The producer seals
-  the nine measured fields (`filter_sha256`, `instructions`, `available`, `errno`, `cause`,
-  `before_request`, `kernel_release`, `kernel_config`, `config_conflict`) and attaches `loaded_sha256`
-  **after** the digest; `execution.py` then adds `binding`. The verifier removed only
-  `capability_sha256`/`binding` from the whole witness, so it recomputed the digest **with**
-  `loaded_sha256`. Retained `seccomp-capability.json`: claimed
-  `ce38a6972a0169e86ddafa23a74eb7c3d29b13712cb8b42c5702bbfa49c0fa61`; verifier digest
-  `46ddc4448f22127fd8063289f10ad09f28238d6ea8870351e71df604e2d39f7f`; the same digest without
-  `loaded_sha256` equals the claim. The fallback shape has no `loaded_sha256` key, which is why only a
-  dumping kernel reached this.
-- **Fix.** `seccomp.CAPABILITY_FIELDS` / `capability_document()` / `seal_capability()` /
-  `capability_material()` are now the single producer and verifier projection. The verifier refuses
-  missing fields before the digest, recomputes it from that projection, and then requires the exact shape
-  of the measured mode. `loaded_sha256` stays outside the digest and is independently pinned to the
-  filter; an unknown field, a caller-supplied digest, a substituted `loaded_sha256` or an extra field on
-  the fallback shape is refused. The dynamic row verifier is now the named `verify_dynamic_row()` used by
-  `verify_candidate`.
-- **Retained-evidence replay.** `verify_partition` OK; `verify_cleanup` OK;
-  `verify_seccomp_run_witness` OK; **383/383** dynamic rows OK through `verify_dynamic_row` (including the
-  three real seccomp rows); `verify_owned_transients` OK; `verify_database` OK; retained audit
-  **960/960** `wpcaregrid-` denials used, zero unexplained. The inventory pair, service/original
-  attestations, policy snapshots and thaw already ran in `collect()` before the failure but were not
-  persisted, so they cannot be re-executed from this artifact.
-- **Reproduction gap closed for the next run.** `collect()` now writes `verifier-input.json` — the exact
-  `{plan, rows, cleanup, live}` passed to `verify_candidate` — **before** verification. It carries no
-  result token; `evidence.json`/`result.json` remain success-only, and
-  `runner.py --verify verifier-input.json` replays a failed transaction.
-- **Tests.** Producer-sealed fixtures (not hand-built digest dictionaries), a real
-  `dump_capability()` round-trip, the old loaded-inclusive projection rejected as a regression, missing,
-  extra and `loaded_sha256` substitutions, and the dynamic-row extraction. Helper 2.1.21 pins are
-  propagated after the final package bytes.
 
 ## Update — 2026-12-02 (PR #500 after-inventory blocker — our own SCM sender lifetime)
 
