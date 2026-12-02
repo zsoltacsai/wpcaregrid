@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.21/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "731591b4bdc2067d7b770c5a922eb7b93148dcc96f6456746a82141c529a3ad7"
+HELPER_ARTIFACT_SHA256 = "44edfff58244fb998697f81fa5e5d85132cc9873326986615718f2b5f6ea1a69"
 HELPER_VERSION = "2.1.21"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side confinement binding, as compiled by the helper's schema-3
@@ -56,8 +56,8 @@ HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # boundary. This controller never loads or edits the package.
 CONFINEMENT_SCHEMA = 3
 CONFINEMENT_PACKAGE_VERSION = "1.0.31"
-CONFINEMENT_SHA256SUMS_SHA256 = "14e62a2827dd2f86d6e2918a680c38a9d86fe4676c55e6129c6322ddb7f1c921"
-CONFINEMENT_PACKAGE_TREE = "ac347aedd1c3415cd55c102314185f984c32ba36"
+CONFINEMENT_SHA256SUMS_SHA256 = "fad26fe49dc904f7157f61a6b9f283725d5dd7a8f4ddddc29a9bd9decedfa7f5"
+CONFINEMENT_PACKAGE_TREE = "22a3fb09e635f2ee9ad9e273a3c6d0db9d672502"
 CONFINEMENT_SERVICE_SOURCE = {
     "package_version": "1.0.30",
     "package_sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
@@ -72,7 +72,7 @@ CONFINEMENT_SERVICE_SOURCE = {
 CONFINEMENT_FILE_COUNT = 10
 CONFINEMENT_SERVICE_ROLES = ("production", "nginx")
 CONFINEMENT_TRANSIENT_ROLES = ("production-deploy-cli", "production-build-cli", "production-phase2b-cli")
-CONFINEMENT_BINDING_SHA256 = "8ead5129d3c6590372147b01fb6e267f9e460ec6c2f13335d53225becd50d078"
+CONFINEMENT_BINDING_SHA256 = "a70b76bbb6e49746514b7660099f21571e237cdec627ce71c6db8747e6695556"
 CONFINEMENT_CONSUMPTION = "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR"
 SECCOMP_FILTER_PATH = "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf"
 SECCOMP_FILTER_SHA256 = "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d"

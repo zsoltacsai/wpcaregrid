@@ -2985,5 +2985,201 @@ class SeccompNetlink(unittest.TestCase):
             self.assertEqual(run.returncode,2)
 
 
+class OriginalPhpDatabaseWitness(unittest.TestCase):
+    """Measured artifact /tmp/wpcg-full-ae: the DB stage read a blank stdout line.
+
+    ``php8.5 -n -d extension=pdo -d extension=pdo_mysql`` refuses the MySQL driver
+    because ``pdo_mysql`` resolves ``mysqlnd_*`` from a shared ``mysqlnd`` module that
+    ``-n`` no longer loads. PHP CLI writes that startup warning to *stdout* as a
+    leading blank line plus ``Warning: PHP Startup: ... in Unknown on line 0``, so
+    the ready frame read ``"\\n"`` and JSON failed at "line 2 column 1".
+    """
+    WARNING = (b"\nWarning: PHP Startup: Unable to load dynamic library 'pdo_mysql' "
+               b"(tried: /usr/lib/php/20250925/pdo_mysql.so (/usr/lib/php/20250925/"
+               b"pdo_mysql.so: undefined symbol: mysqlnd_get_client_info)) in Unknown "
+               b"on line 0\n")
+
+    @staticmethod
+    def runtime():
+        spec = importlib.util.spec_from_file_location('composite_witness_runtime',
+                                                      ACCEPT / 'live-runtime.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    class Silent:
+        """A never-readable stand-in for supervisor.Audit (no rows in these tests)."""
+        def __init__(self):
+            import socket
+            self._pair = socket.socketpair()
+            self.sock = self._pair[0]
+
+        def drain(self):
+            return None
+
+    def test_argv_loads_the_shared_mysql_modules_in_dependency_order(self):
+        module = self.runtime()
+        argv = module.php_argv('CODE')
+        self.assertEqual(argv[:2], ['/usr/bin/php8.5', '-n'])
+        self.assertIn('display_errors=stderr', argv)
+        self.assertEqual(argv[-2:], ['-r', 'CODE'])
+        self.assertEqual(module.PHP_MODULES, ('pdo', 'mysqlnd', 'pdo_mysql'))
+        defines = [argv[i + 1] for i, value in enumerate(argv) if value == '-d']
+        self.assertEqual(defines, ['display_errors=stderr', 'extension=pdo',
+                                   'extension=mysqlnd', 'extension=pdo_mysql'])
+        self.assertLess(argv.index('extension=pdo'), argv.index('extension=mysqlnd'))
+        self.assertLess(argv.index('extension=mysqlnd'), argv.index('extension=pdo_mysql'))
+        # The measured failing argv must not come back.
+        source = (ACCEPT / 'live-runtime.py').read_text()
+        self.assertNotIn("'-d','extension=pdo','-d','extension=pdo_mysql'", source)
+        self.assertIn("PHP_MODULES = ('pdo', 'mysqlnd', 'pdo_mysql')", source)
+        self.assertIn('"drivers"=>PDO::getAvailableDrivers()', source)
+
+    def test_the_measured_blank_startup_line_is_exactly_the_old_failure(self):
+        # The artifact's JSONDecodeError, reproduced from the measured bytes.
+        with self.assertRaises(json.JSONDecodeError) as caught:
+            json.loads(b"\n".decode('ascii'))
+        self.assertIn('line 2 column 1 (char 1)', str(caught.exception))
+        # The reviewed reader names the cause instead of leaking a decoder traceback.
+        module = self.runtime()
+        out_r, out_w = os.pipe()
+        err_r, err_w = os.pipe()
+        self.addCleanup(os.close, out_w)
+        self.addCleanup(os.close, err_r)
+        os.write(out_w, self.WARNING)
+        process = SimpleNamespace(stdout=SimpleNamespace(fileno=lambda: out_r))
+        capture = module.WitnessStderr(err_r, {'socket': '/s', 'user': 'wpcg_composite_vm',
+                                               'password': 'wpcg-composite-vm-disposable-test-only'})
+        audit = self.Silent()
+        self.addCleanup(audit._pair[0].close)
+        self.addCleanup(audit._pair[1].close)
+        with self.assertRaisesRegex(ValueError, 'ready frame is not one ASCII JSON line'):
+            module.witness_frame(process, capture, audit, 'ready')
+        os.close(out_r)
+
+    def test_witness_stderr_is_bounded_hashed_and_credential_free(self):
+        module = self.runtime()
+        user, password = 'wpcg_composite_vm', 'wpcg-composite-vm-disposable-test-only'
+        err_r, err_w = os.pipe()
+        self.addCleanup(os.close, err_r)
+        self.addCleanup(os.close, err_w)
+        head = b'padding ' * 480  # 3840 bytes, inside the kept bound
+        tail = (b"\nFatal error: PDO->__construct('/run/mysqld/x.sock', "
+                b"'wpcg_composite_'..., Object(SensitiveParameterValue)) password=" +
+                password.encode() + b"\n")
+        payload = head + tail + b'beyond-the-bound ' * 20
+        self.assertGreater(len(payload), module.WITNESS_STDERR_KEEP)
+        self.assertLess(len(payload), 65536)
+        os.write(err_w, payload)
+        capture = module.WitnessStderr(err_r, {'socket': '/s', 'user': user, 'password': password})
+        for _ in range(1000):
+            capture.drain()
+            if capture.bytes >= len(payload):
+                break
+        self.assertEqual(capture.bytes, len(payload))
+        self.assertEqual(len(capture.kept), module.WITNESS_STDERR_KEEP)
+        self.assertEqual(capture.hash.hexdigest(), hashlib.sha256(payload).hexdigest())
+        report = capture.report()
+        self.assertIn('stderr_sha256=' + hashlib.sha256(payload).hexdigest(), report)
+        self.assertIn('stderr_bytes=%d' % len(payload), report)
+        self.assertIn('<redacted>', report)
+        for secret in (user, password):
+            self.assertNotIn(secret, report)
+            for length in range(len(secret), 7, -1):
+                self.assertNotIn(secret[:length], report)
+        self.assertLess(len(report), 4096)
+
+    @staticmethod
+    def database_live():
+        p = plan()
+        p['database'] = {
+            name: {'uuid': '11111111-2222-3333-4444-55555555555%d' % index,
+                   'executable_sha256': 'b' * 64}
+            for index, name in enumerate(('production', 'restore'))}
+        p['plan_sha256'] = c.digest({k: v for k, v in p.items() if k != 'plan_sha256'})
+
+        def ident(pid, label):
+            return {'pid': pid, 'start_ticks': 1, 'uids': [33] * 4, 'gids': [33] * 4,
+                    'groups': [33],
+                    'caps': {k: '0000000000000000' for k in
+                             ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')},
+                    'label': label, 'mnt_ns': 'mnt:[2]', 'cgroup': '0::/x\n',
+                    'no_new_privs': 1, 'exe': '/usr/bin/php8.5'}
+
+        def call(pid, label, uuid):
+            return {'identity': ident(pid, label), 'executable_sha256': 'a' * 64,
+                    'argv_sha256': 'c' * 64, 'modules': ['pdo', 'mysqlnd', 'pdo_mysql'],
+                    't0': p['start_ns'] + 1, 't1': p['start_ns'] + 2, 'synthetic': False,
+                    'result': {'pid': pid, 'uuid': uuid, 'php': '8.5.4',
+                               'drivers': ['mysql']}}
+
+        dbs = {}
+        for index, name in enumerate(('production', 'restore')):
+            profile = ('wpcaregrid-php-cli-production-deploy' if name == 'production'
+                       else 'wpcaregrid-php-cli-production-phase2b')
+            uuid = p['database'][name]['uuid']
+            dbs[name] = {'socket': {'path': '/' + name, 'dev': 1, 'ino': 2, 'ctime_ns': 3,
+                                    'uid': 999, 'gid': 999, 'mode': 0o140777},
+                         'server': ident(999, 'wpcaregrid-mysql-' + name + ' (enforce)'),
+                         'server_sha256': 'b' * 64,
+                         'baseline': call(100 + index, 'unconfined', uuid),
+                         'confined': call(200 + index, profile + ' (enforce)', uuid)}
+        dbs['build_exec'] = call(300, 'wpcaregrid-php-cli-production-build (enforce)', None)
+        live = {'database': {'binding': c.binding(p), 'synthetic': False, 'databases': dbs}}
+        return p, live
+
+    def test_verifier_accepts_the_measured_db_shape(self):
+        p, live = self.database_live()
+        self.assertIsNone(c.verify_database(p, live))
+
+    def test_verifier_rejects_every_database_substitution(self):
+        def db(live, name):
+            return live['database']['databases'][name]
+
+        cases = {
+            'synthetic': lambda live: live['database'].update(synthetic=True),
+            'binding': lambda live: live['database'].update(binding='0' * 64),
+            'omission': lambda live: live['database']['databases'].pop('build_exec'),
+            'label': lambda live: db(live, 'restore')['confined']['identity']
+                                  .update(label='unconfined (enforce)'),
+            'credentials': lambda live: db(live, 'production')['baseline']['identity']
+                                        .update(uids=[0, 33, 33, 33]),
+            'capability': lambda live: db(live, 'production')['confined']['identity']['caps']
+                                       .update(CapEff='0000000000000001'),
+            'pid': lambda live: db(live, 'production')['baseline']['result'].update(pid=999),
+            'stale': lambda live: db(live, 'production')['confined'].update(t0=0, t1=0),
+            'driver': lambda live: db(live, 'restore')['confined']['result'].update(drivers=[]),
+            'version': lambda live: db(live, 'restore')['confined']['result'].update(php='8.4.0'),
+            'executable': lambda live: db(live, 'production')['confined']
+                                       .update(executable_sha256='d' * 64),
+            'uuid': lambda live: db(live, 'production')['confined']['result']
+                                 .update(uuid='11111111-2222-3333-4444-555555555552'),
+            'server': lambda live: db(live, 'restore').update(server_sha256='d' * 64),
+            'build-uuid': lambda live: db(live, 'build_exec')['result']
+                                       .update(uuid='11111111-2222-3333-4444-555555555551'),
+            'build-label': lambda live: db(live, 'build_exec')['identity'].update(label='unconfined'),
+        }
+        for label, mutate in cases.items():
+            p, live = self.database_live()
+            mutate(live)
+            with self.assertRaises(ValueError, msg=label):
+                c.verify_database(p, live)
+
+    def test_provisioner_preflights_the_same_argv_before_the_integration(self):
+        source = (ACCEPT / 'vm-provision.py').read_text()
+        self.assertIn('    services(matrix)\n    database_preflight(spec)\n', source)
+        self.assertIn('module.php_argv(module.PHP_WITNESS)', source)
+        self.assertIn('module.WitnessStderr(process.stderr.fileno(), config)', source)
+        self.assertIn("'SQLSTATE[HY000] [2002]'", source)
+        self.assertIn("'SQLSTATE[HY000] [2003]'", source)
+        self.assertIn("require(result.get('uuid') == spec['database'][name]['uuid']", source)
+        self.assertIn("'mysql' in (result.get('drivers') or [])", source)
+        self.assertIn("log('database_preflight', instance=name, uuid=result['uuid'], "
+                      "php=result.get('php'),", source)
+        # The preflight may never pass the fixture credential to argv or to the logger.
+        self.assertNotIn('database_preflight', ''.join(
+            line for line in source.splitlines() if 'password' in line))
+
+
 if __name__ == '__main__':
     unittest.main()

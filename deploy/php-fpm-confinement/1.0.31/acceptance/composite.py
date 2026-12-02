@@ -1064,6 +1064,52 @@ def verify_cleanup(cleanup, plan):
             'audit capture loss or incomplete')
 
 
+def verify_database(plan, live):
+    """The original-PHP DB evidence: identity, labels, driver and pinned UUID.
+
+    The baseline and confined runs must be the same original executable, read the
+    pinned server UUID through the MySQL PDO driver it actually loaded, and carry
+    zero-capability uid/gid 33 identities (unconfined, and under the exact deploy /
+    Phase 2B profile). The build-profile run is mandatory too and must not have
+    opened a database socket.
+    """
+    profiles = {'production': 'wpcaregrid-php-cli-production-deploy',
+                'restore': 'wpcaregrid-php-cli-production-phase2b'}
+    database = live['database']
+    require(database['binding']==binding(plan) and database['synthetic'] is False,
+            'synthetic database substitution')
+    require(set(database['databases'])=={'production','restore','build_exec'},
+            'DB/original executable omission')
+    executable = None
+    for name, profile in profiles.items():
+        db = database['databases'][name]
+        require(db['baseline']['result']['uuid']==db['confined']['result']['uuid']==
+                plan['database'][name]['uuid'], 'live database UUID mismatch')
+        require(db['server_sha256']==plan['database'][name]['executable_sha256'],'wrong database server')
+        require(db['baseline']['identity']['label']=='unconfined' and
+                enforce_label(db['confined']['identity']['label'], profile), 'original PHP label mismatch')
+        for call in (db['baseline'], db['confined']):
+            require(call['identity']['uids']==[33]*4 and call['identity']['gids']==[33]*4 and
+                    all(int(v,16)==0 for v in call['identity']['caps'].values()),
+                    'original PHP credentials/capabilities')
+            require(call['result']['pid']==call['identity']['pid'], 'original PHP result pid mismatch')
+            require(plan['start_ns']<=call['t0']<=call['t1']<=plan['end_ns'],'stale original PHP call')
+            require('mysql' in (call['result'].get('drivers') or []),'MySQL PDO driver not loaded')
+        require(db['baseline']['executable_sha256']==db['confined']['executable_sha256'],
+                'original PHP executable mismatch')
+        require(db['baseline']['result']['php']==db['confined']['result']['php'],
+                'original PHP version churn')
+        require(executable is None or executable==db['baseline']['executable_sha256'],
+                'original PHP executable churn')
+        executable = db['baseline']['executable_sha256']
+    build = database['databases']['build_exec']
+    require(enforce_label(build['identity']['label'],'wpcaregrid-php-cli-production-build'),
+            'build original PHP label mismatch')
+    require(build['result']['uuid'] is None and isinstance(build['result']['php'],str) and
+            build['executable_sha256']==executable and 'mysql' in (build['result'].get('drivers') or []),
+            'build original PHP result mismatch')
+
+
 def verify_candidate(plan, rows, cleanup, live=None):
     verify_partition(plan, rows)
     verify_cleanup(cleanup, plan)
@@ -1172,12 +1218,5 @@ def verify_candidate(plan, rows, cleanup, live=None):
                        if r.get('kind') == 'socket' and r.get('spec',{}).get('path') == path
                        and r.get('class') != 'absent']
             require(len(matches) == 1, 'dedicated static Unix socket witness missing')
-    database=live['database']
-    require(database['binding']==binding(plan) and database['synthetic'] is False,'synthetic database substitution')
-    require(set(database['databases'])=={'production','restore','build_exec'},'DB/original executable omission')
-    for name in ('production','restore'):
-        db=database['databases'][name]
-        require(db['baseline']['result']['uuid']==db['confined']['result']['uuid']==plan['database'][name]['uuid'],
-                'live database UUID mismatch')
-        require(db['server_sha256']==plan['database'][name]['executable_sha256'],'wrong database server')
+    verify_database(plan, live)
     return None  # Diagnostic validation only. The owned transaction emits its own result.

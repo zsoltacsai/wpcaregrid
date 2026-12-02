@@ -1,9 +1,11 @@
 """Live C producer. Dynamic coverage is derived from the pinned predecessor catalog."""
 import array
+import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import stat
@@ -11,7 +13,7 @@ import subprocess
 import time
 from composite import HERE, binding, digest, enforce_label, identity, peer_labels, require, sha
 from hostproof import socket_identity
-from supervisor import call, line, namespace_module
+from supervisor import call, namespace_module
 
 
 def bridge():
@@ -429,39 +431,169 @@ if ($c["socket"] !== null) {
   $p = new PDO("mysql:unix_socket=".$c["socket"], $c["user"], $c["password"], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
   $u = $p->query("SELECT @@server_uuid")->fetchColumn();
 } else $u = null;
-echo json_encode(["pid"=>getmypid(),"uuid"=>$u,"php"=>PHP_VERSION])."\n"; flush();
+echo json_encode(["pid"=>getmypid(),"uuid"=>$u,"php"=>PHP_VERSION,
+                  "drivers"=>PDO::getAvailableDrivers()])."\n"; flush();
 if (fgetc($in) !== "X") exit(77);
 '''
+
+PHP_EXECUTABLE = '/usr/bin/php8.5'
+# Ubuntu 26.04 ships PDO core, mysqlnd and the MySQL PDO driver as three separate
+# shared modules, and `-n` removes every mods-available ini. Each dependency must
+# therefore be named explicitly and in dependency order: pdo_mysql resolves
+# mysqlnd_* symbols from an already loaded mysqlnd. Measured on the pinned image
+# (php8.5-cli 8.5.4-0ubuntu1), `-n -d extension=pdo -d extension=pdo_mysql`
+# refuses the driver with "undefined symbol: mysqlnd_get_client_info".
+PHP_MODULES = ('pdo', 'mysqlnd', 'pdo_mysql')
+WITNESS_FRAME_LIMIT = 65536
+WITNESS_STDERR_KEEP = 4096
+WITNESS_TIMEOUT = 15
+
+
+def php_argv(witness):
+    """The one original-PHP argv, shared with the VM provisioner so it cannot drift.
+
+    `display_errors=stderr` keeps the protocol stream reserved for frames. PHP CLI
+    otherwise writes startup diagnostics to *stdout* as a leading blank line plus
+    `Warning: PHP Startup: ... in Unknown on line 0` (measured on 8.5.4): the blank
+    line was read as the ready frame and rejected at "line 2 column 1".
+    """
+    argv = [PHP_EXECUTABLE, '-n', '-d', 'display_errors=stderr']
+    for module in PHP_MODULES:
+        argv += ['-d', 'extension=' + module]
+    return argv + ['-r', witness]
+
+
+def redacted(data, secrets):
+    """Replace every secret and every still-recognisable prefix of one.
+
+    PHP already prints the SQL password as ``SensitiveParameterValue``, but a
+    function's arguments are shortened rather than hidden (measured: the user
+    appears as ``wpcg_composite_...``), so masking whole secrets alone would
+    leave a usable prefix behind. Prefixes shorter than 8 characters are not
+    masked: they are not a credential and would corrupt unrelated text.
+    """
+    text = data.decode('ascii', 'replace')
+    for secret in sorted(secrets, key=len, reverse=True):
+        for length in range(len(secret), 7, -1):
+            text = text.replace(secret[:length], '<redacted>')
+    return text
+
+
+def exposes_secret(text, secrets):
+    return any(secret[:length] in text
+               for secret in secrets for length in range(len(secret), 7, -1))
+
+
+class WitnessStderr:
+    """Bounded, credential-redacted stderr of one original PHP process.
+
+    Nothing is stored unredacted: the configured user and password are replaced
+    before any byte is exposed, only the first WITNESS_STDERR_KEEP bytes are kept
+    and every byte is hashed so a truncated excerpt still reports a full digest.
+    Draining continues past the bound so the child can never block on a full pipe.
+    """
+    def __init__(self, fd, config):
+        self.fd = fd
+        self.secrets = [str(config[key]) for key in ('user', 'password') if config.get(key)]
+        self.hash = hashlib.sha256()
+        self.bytes = 0
+        self.kept = bytearray()
+        os.set_blocking(fd, False)
+
+    def drain(self):
+        while True:
+            try:
+                chunk = os.read(self.fd, 4096)
+            except BlockingIOError:
+                return
+            except InterruptedError:
+                continue
+            if not chunk:
+                return
+            self.hash.update(chunk)
+            self.bytes += len(chunk)
+            if len(self.kept) < WITNESS_STDERR_KEEP:
+                self.kept += chunk[:WITNESS_STDERR_KEEP - len(self.kept)]
+
+    def report(self, stdout=b''):
+        text = redacted(bytes(self.kept), self.secrets)
+        require(not exposes_secret(text, self.secrets), 'credential in witness diagnostics')
+        out = redacted(stdout, self.secrets)
+        require(not exposes_secret(out, self.secrets), 'credential in witness diagnostics')
+        return ('stderr_bytes=%d stderr_sha256=%s stderr=%r stdout=%r'
+                % (self.bytes, self.hash.hexdigest(), text[-800:], out[-800:]))
+
+
+def witness_frame(process, capture, audit, what):
+    """Read exactly one ASCII JSON object line from the protocol stream."""
+    fd = process.stdout.fileno()
+    data = b''
+    deadline = time.monotonic() + WITNESS_TIMEOUT
+    while True:
+        require(time.monotonic() < deadline,
+                'original PHP %s frame timeout: %s' % (what, capture.report()))
+        ready, _, _ = select.select([fd, capture.fd, audit.sock], [], [],
+                                    min(.1, max(0, deadline - time.monotonic())))
+        if audit.sock in ready:
+            audit.drain()
+        if capture.fd in ready:
+            capture.drain()
+        if fd in ready:
+            byte = os.read(fd, 1)
+            require(byte, 'original PHP exited before the %s frame: %s' % (what, capture.report()))
+            data += byte
+            require(len(data) <= WITNESS_FRAME_LIMIT, 'oversize original PHP %s frame' % what)
+            if byte == b'\n':
+                try:
+                    frame = json.loads(data.decode('ascii'))
+                except (UnicodeDecodeError, ValueError):
+                    raise ValueError('original PHP %s frame is not one ASCII JSON line: %s'
+                                     % (what, capture.report(data))) from None
+                require(isinstance(frame, dict), 'original PHP %s frame is not an object' % what)
+                return frame
 
 
 def original_php(plan, profile, config, audit, groups, baseline=False):
     ns = namespace_module()
-    executable = '/usr/bin/php8.5'
+    executable = PHP_EXECUTABLE
+    argv = php_argv(PHP_WITNESS)
     pinned = sha(executable)
+    secrets = [str(config[key]) for key in ('user', 'password') if config.get(key)]
+    # The SQL password reaches PHP on stdin only; no argv/plan/artifact may carry it.
+    require(not any(secret in part for secret in secrets for part in argv),
+            'DB credential in original PHP argv')
     def prepare():
         transition = os.open('/proc/self/attr/exec', os.O_WRONLY | os.O_CLOEXEC)
         # Reuse the exact drop sequence; os.execve supplies fixed original argv.
         original = os.execve
-        def execute(path, argv, env):
-            original(path, [path,'-n','-d','extension=pdo','-d','extension=pdo_mysql','-r',PHP_WITNESS], env)
+        def execute(path, ignored, env):
+            original(path, argv, env)
         os.execve = execute
         ns.drop_and_exec(transition, None if baseline else profile, executable, '/', 'r', 33,33,groups)
     process = subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, preexec_fn=prepare, close_fds=True)
+    capture = WitnessStderr(process.stderr.fileno(), config)
     try:
-        ready = json.loads(line(process.stdout.fileno(),audit))
-        require(ready['ready'] is True and ready['pid'] == process.pid, 'original PHP not ready')
+        ready = witness_frame(process, capture, audit, 'ready')
+        require(ready.get('ready') is True and ready.get('pid') == process.pid,
+                'original PHP not ready: ' + json.dumps(ready)[:200])
         actual = ns.attest_probe(process.pid, None if baseline else profile,
                                 os.readlink('/proc/self/ns/mnt'), pinned,33,33,groups)
         t0=time.time_ns()
         process.stdin.write(b'G'+json.dumps(config,separators=(',',':')).encode()+b'\n'); process.stdin.flush()
-        result=json.loads(line(process.stdout.fileno(),audit))
-        require(result['pid'] == process.pid and sha(executable) == pinned, 'original PHP executable churn')
+        result = witness_frame(process, capture, audit, 'result')
+        require(result.get('pid') == process.pid and sha(executable) == pinned, 'original PHP executable churn')
+        require('mysql' in result.get('drivers') or [], 'PDO mysql driver not loaded: '
+                + json.dumps(result.get('drivers'))[:200])
         require(identity(process.pid) == actual, 'PHP identity churn')
         process.stdin.write(b'X');process.stdin.flush()
-        require(process.wait(timeout=10)==0, 'PHP witness failed')
-        return {'identity':actual,'executable_sha256':pinned,'argv_sha256':digest(PHP_WITNESS),
-                't0':t0,'t1':time.time_ns(),'result':result,'synthetic':False}
+        code = process.wait(timeout=10)
+        capture.drain()
+        require(code == 0, 'original PHP witness exited %d: %s' % (code, capture.report()))
+        require(capture.bytes == 0, 'original PHP wrote diagnostics: ' + capture.report())
+        return {'identity':actual,'executable_sha256':pinned,'argv_sha256':digest(argv[1:]),
+                'modules':list(PHP_MODULES),'t0':t0,'t1':time.time_ns(),'result':result,
+                'synthetic':False}
     finally:
         if process.poll() is None: process.kill();process.wait()
         process.stdin.close();process.stdout.close();process.stderr.close()

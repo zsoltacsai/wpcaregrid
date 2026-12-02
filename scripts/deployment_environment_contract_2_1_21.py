@@ -268,8 +268,8 @@ class ConfinementPin:
 # per-file hash are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.31",
-    sha256sums_sha256="14e62a2827dd2f86d6e2918a680c38a9d86fe4676c55e6129c6322ddb7f1c921",
-    package_tree="ac347aedd1c3415cd55c102314185f984c32ba36",
+    sha256sums_sha256="fad26fe49dc904f7157f61a6b9f283725d5dd7a8f4ddddc29a9bd9decedfa7f5",
+    package_tree="22a3fb09e635f2ee9ad9e273a3c6d0db9d672502",
     service_source_package_version=SERVICE_SOURCE_PACKAGE_VERSION,
     service_source_sha256sums_sha256=SERVICE_SOURCE_SHA256SUMS_SHA256,
     service_source_package_tree=SERVICE_SOURCE_PACKAGE_TREE,

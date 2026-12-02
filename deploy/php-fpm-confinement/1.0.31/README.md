@@ -127,10 +127,16 @@ The DB bridge connects to the actual production and restore socket paths,
 observes socket metadata and SO_PEERCRED, requires exact mysqld executables,
 enforce labels and instance cgroups, and checks server identity stability.
 Original PHP 8.5 processes are externally attested before release, then query
-`@@server_uuid` unconfined and under the exact deploy/Phase2B profiles. Both must
-match the reviewed expected UUID and executable hash. Build-profile original PHP
-execution is mandatory too. Credentials come only from an already-open FD and
-are never written to evidence, argv or plan. No .env is opened.
+`@@server_uuid` unconfined and under the exact deploy/Phase2B profiles through
+`pdo` + `mysqlnd` + `pdo_mysql`, loaded in that order because Ubuntu ships all
+three as separate shared modules and `-n` drops every mods-available ini. Both must
+match the reviewed expected UUID and executable hash and must report the `mysql`
+PDO driver it actually loaded. Build-profile original PHP execution is mandatory
+too. Credentials come only from an already-open FD and are never written to
+evidence, argv, plan or any diagnostic; the witness runs with
+`display_errors=stderr`, so stdout carries protocol frames only and every stderr
+byte is read, bounded, hashed and printed only through a prefix-masking redactor.
+No .env is opened.
 
 Cleanup records process disappearance, scans for surviving run namespaces,
 queries transient units, verifies listener inode disappearance, removes only
@@ -564,6 +570,48 @@ step timeout. `host-run.sh` fails the job on any nonzero `seccomp-chain` step.
 Deployment consumption stays disabled and the production DB anchor stays null until independent review and
 fresh live evidence exist; this source change alone is not acceptance.
 
+### Measured blocker: the original-PHP DB witness argv (2026-12-02)
+
+The first hosted run that reached the DB stage (artifact `/tmp/wpcg-full-ae`, commit `ae23aad1`) failed after
+55 s in `execution.collect → live-runtime.collect_database → live-runtime.original_php` with a bare
+`json.decoder.JSONDecodeError: Expecting value: line 2 column 1 (char 1)` from the **baseline** (unconfined)
+ready frame. The seccomp chain and the whole dynamic phase passed in the same run.
+
+Root cause, reproduced against the pinned `php8.5-cli 8.5.4-0ubuntu1` from the pinned snapshot: the argv
+loaded `pdo` and `pdo_mysql` but not the shared `mysqlnd` extension those two depend on. PHP CLI reports the
+refusal as
+
+```text
+\nWarning: PHP Startup: Unable to load dynamic library 'pdo_mysql' (... undefined symbol: mysqlnd_get_client_info) in Unknown on line 0
+```
+
+with a **leading blank line**, and it writes that diagnostic to **stdout** because CLI `display_errors`
+defaults to `1`. The blank line was read as the ready frame; `json.loads("\n")` fails at line 2, column 1.
+The same defect would have failed the stage even if the frame were skipped: `new PDO()` then throws
+`PDOException: could not find driver`.
+
+Three changes, each measured locally against that binary:
+
+1. One `php_argv()` builder loads `pdo`, `mysqlnd`, `pdo_mysql` in dependency order, and the provisioner and
+   the collector both use it, so the list cannot drift. The result frame now also reports
+   `PDO::getAvailableDrivers()`, which must contain `mysql`; the verifier checks that for all three runs.
+2. `display_errors=stderr` moves every PHP diagnostic off the protocol stream. Stdout is again exactly one
+   JSON frame per line, and the run now fails if PHP writes **anything** to stderr (previously stderr was
+   piped and never read at all).
+3. The ready/result frame reader no longer produces a raw decoder traceback: a non-JSON line, early exit or
+   timeout fails with the frame name, the byte count, the SHA-256 of the full stderr and a bounded
+   (4 KiB, tail 800 B) excerpt. The excerpt passes through a redactor that masks the configured user and
+   password and every prefix of them of at least 8 characters, because PHP shortens function arguments in a
+   stack trace (`wpcg_composite_...`) even though it prints the password itself as
+   `SensitiveParameterValue`. A leaked prefix is a hard failure, not a message.
+
+`vm-provision.py` now also runs the same argv, under the same `setpriv` credential/capability drop and as
+www-data, against both test instances before the DB policy is written. It requires the pinned server UUID,
+the loaded `mysql` driver, an empty stderr and exit 0, retrying only a not-yet-listening server
+(`SQLSTATE[HY000] [2002]`/`[2003]`). That proves the module order, the socket DAC and the fixture login at
+provision time instead of 55 s into the integration step; the owned transaction still proves the confined
+run, the peer identity and the UUID match.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.
@@ -612,8 +660,9 @@ is not installed on Ubuntu 26.04, so it is an ordinary optional absent row
 (ENOENT with parent proof); the amended nginx certificate allow row and private
 key deny row use existing root 0644 fixtures (`add_fixture_files` provides
 `other.example/privkey1.pem`); the key denial is an implicit profile denial,
-which AppArmor audits in enforce mode. These are predictions until the hosted
-run confirms them; the C and DB stages have not yet been reached on the VM.
+which AppArmor audits in enforce mode. These predictions hold for the static rows;
+the seccomp chain and the full dynamic C phase now pass on the hosted VM, and the DB
+stage was reached and fixed (measured blocker section above).
 
 ### Hardlinked targets: every name proven, never assumed
 

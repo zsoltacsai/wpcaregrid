@@ -1,5 +1,67 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 DB stage blocker — the original-PHP witness argv, fixed and preflighted)
+
+- **Measured artifact.** `/tmp/wpcg-full-ae` (head `ae23aad1`) reached the DB stage for
+  the first time: `execution.collect` → `live-runtime.collect_database` →
+  `live-runtime.original_php` failed 55 s into the integration step with
+  `json.decoder.JSONDecodeError: Expecting value: line 2 column 1 (char 1)` on the
+  **baseline** (unconfined) ready frame. In the same run the seccomp chain and the
+  whole dynamic C phase passed (provision rc=0, seccomp-chain rc=0, status
+  `provision0 seccomp-chain0 integration1`).
+- **Root cause (reproduced on the pinned binary).** The witness argv was
+  `php8.5 -n -d extension=pdo -d extension=pdo_mysql -r <code>`. Ubuntu 26.04 ships
+  `pdo`, `mysqlnd` and `pdo_mysql` as three separate shared modules, and `-n` drops
+  every mods-available ini, so `pdo_mysql` could not resolve its `mysqlnd_*` symbols.
+  PHP CLI reports startup errors through `display_errors`, whose CLI default is `1`,
+  so the diagnostic went to **stdout** as a leading blank line followed by
+  `Warning: PHP Startup: Unable to load dynamic library 'pdo_mysql' (... undefined
+  symbol: mysqlnd_get_client_info) in Unknown on line 0`. `line()` therefore returned
+  `"\n"` and `json.loads` failed at line 2, column 1. Skipping the frame would not
+  have helped: `new PDO()` then throws `PDOException: could not find driver`.
+  Verified locally with `php8.5-cli 8.5.4-0ubuntu1` (+`php8.5-common`, `php8.5-mysql`)
+  extracted from the pinned snapshot `20261115T000000Z`.
+- **Fix (package 1.0.31, source only).** One `php_argv()` builder loads `pdo`,
+  `mysqlnd`, `pdo_mysql` in dependency order and is shared by the collector and the
+  provisioner; the witness runs with `display_errors=stderr`, so stdout carries
+  protocol frames only; the result frame reports `PDO::getAvailableDrivers()` and
+  `mysql` is required; the frame reader fails with the frame name, byte count, full
+  stderr SHA-256 and a bounded (4 KiB kept, 800 B excerpt) redacted diagnostic instead
+  of a decoder traceback; a run that writes **anything** to stderr now fails
+  (previously stderr was piped and never read); the credential redactor masks the
+  configured user and password and every ≥8-character prefix of them, because PHP
+  shortens stack-trace arguments (`wpcg_composite_...`) while printing the password
+  itself as `SensitiveParameterValue`. `verify_candidate` now also requires the
+  baseline/confined labels, zero-capability uid/gid 33 identities, result-PID
+  agreement, call windows, one shared PHP executable and the loaded MySQL driver for
+  production, restore and build.
+- **Fail-fast addition.** `vm-provision.py` runs the same `php_argv()` under the same
+  `setpriv` credential/capability drop as www-data, against both test instances,
+  before writing the DB policy: pinned UUID, `mysql` driver, empty stderr, exit 0,
+  retrying only `SQLSTATE[HY000] [2002]/[2003]`. A module-order, socket-DAC or fixture
+  login fault now fails at provision instead of 55 s into the integration step.
+- **Local proof executed on this host** (no VM, no AppArmor, no host change): the
+  fixed argv produced a clean ready frame, `{"uuid":null,"php":"8.5.4","drivers":
+  ["mysql"]}`, exit 0 and zero stderr bytes; the pre-fix argv now fails at the result
+  frame with `mysqlnd_get_client_info` + `could not find driver` and no credential
+  bytes; a failing socket connect produced the bounded, hashed, redacted report.
+- **Pins:** package tree `22a3fb09e635f2ee9ad9e273a3c6d0db9d672502`, `SHA256SUMS`
+  `fad26fe49dc904f7157f61a6b9f283725d5dd7a8f4ddddc29a9bd9decedfa7f5`, binding
+  `a70b76bbb6e49746514b7660099f21571e237cdec627ce71c6db8747e6695556`, helper artifact
+  `44edfff58244fb998697f81fa5e5d85132cc9873326986615718f2b5f6ea1a69` (supersedes
+  `ac347aed…`, `14e62a28…`, `8ead5129…`, `731591b4…`). `deployment_consumption_enabled`
+  stays false, the production DB anchor stays null and `SECURITY_REMEDIATION_ENABLED`
+  stays false.
+- **Validation:** composite source suite 175 tests OK (1 capability skip; 4 new
+  regressions: measured startup-warning shape, module order, bounded/redacted
+  diagnostics, provision preflight ordering); helper 2.1.21 full/runtime/coexistence/
+  bootstrap/first-install/review-regression/mysql-restore and Phase 2B suites OK; pins
+  checker OK; `bash -n` on both VM scripts.
+- **Remaining gates:** a fresh hosted VM run must now pass provision → seccomp-chain →
+  full collect (DB stage included); then independent concrete review, a reviewed
+  production DB anchor for real DB identity, and explicit Owner acceptance. No merge, no
+  deployment consumer and no live host were touched.
+
 ## Update — 2026-12-02 (PR #500 VM gate blocker — PHP cannot be the syscall witness)
 
 - **Measured root cause, second artifact.** VM artifact `/tmp/wpcg-primitives-286`

@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import pwd
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -366,6 +367,91 @@ def witness_probe_preflight(rule):
             pass
 
 
+def database_preflight(spec):
+    """Prove the fixture SQL account and the original-PHP protocol before the DB stage.
+
+    Measured artifact /tmp/wpcg-full-ae: the first DB-stage run failed 55 s into the
+    integration transaction because the reviewed argv loaded ``pdo`` and
+    ``pdo_mysql`` but not their shared ``mysqlnd`` dependency, so PHP printed a
+    startup warning on stdout and the ready frame was unreadable. The owned DB stage
+    now fails with its own bounded diagnostic, and this preflight fails at provision
+    instead of 55 s later: it runs the *same* ``live-runtime.php_argv()`` (never a
+    copy) under the same setpriv credential/capability drop the chain uses, with no
+    filter and no profile, as www-data, and requires the pinned server UUID from
+    both test instances. It proves the shared-module order, the loaded MySQL PDO
+    driver, the socket DAC and the fixture login; the owned transaction still
+    proves the confined run.
+    """
+    spec_module = importlib.util.spec_from_file_location('wpcg_db_preflight',
+                                                        HERE / 'live-runtime.py')
+    module = importlib.util.module_from_spec(spec_module)
+    spec_module.loader.exec_module(module)
+    prefix = ['/usr/bin/setpriv', '--bounding-set=-all', '--inh-caps=-all',
+              '--ambient-caps=-all', '--reuid', 'www-data', '--regid', 'www-data',
+              '--init-groups', '--']
+
+    class Quiet:
+        """The preflight keeps no audit capture; this socket never becomes readable."""
+        def __init__(self):
+            self.sock, self._peer = socket.socketpair()
+
+        def drain(self):
+            return None
+
+    audit = Quiet()
+
+    def witness(config):
+        process = subprocess.Popen([*prefix, *module.php_argv(module.PHP_WITNESS)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, close_fds=True)
+        capture = module.WitnessStderr(process.stderr.fileno(), config)
+        try:
+            ready = module.witness_frame(process, capture, audit, 'ready')
+            require(ready.get('ready') is True and ready.get('pid') == process.pid,
+                    'provision original PHP not ready: ' + json.dumps(ready)[:200])
+            process.stdin.write(b'G' + json.dumps(config, separators=(',', ':')).encode() + b'\n')
+            process.stdin.flush()
+            result = module.witness_frame(process, capture, audit, 'result')
+            require(result.get('pid') == process.pid, 'provision original PHP result pid mismatch')
+            process.stdin.write(b'X')
+            process.stdin.flush()
+            code = process.wait(timeout=30)
+            capture.drain()
+            require(code == 0, 'provision original PHP witness exited %d: %s' % (code, capture.report()))
+            require(capture.bytes == 0, 'provision original PHP wrote diagnostics: ' + capture.report())
+            return result
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            for stream in (process.stdin, process.stdout, process.stderr):
+                stream.close()
+
+    for name in ('production', 'restore'):
+        path = '/run/mysqld/wpcaregrid-production' + ('-restore' if name == 'restore' else '') + '.sock'
+        config = {'socket': path, 'user': TEST_DB_USER, 'password': TEST_DB_PASSWORD}
+        deadline = time.monotonic() + 120
+        while True:
+            try:
+                result = witness(config)
+                break
+            except ValueError as exc:
+                # Only a not-yet-listening server is retried; an authentication,
+                # driver or protocol failure is a hard provision failure at once.
+                if 'SQLSTATE[HY000] [2002]' not in str(exc) and 'SQLSTATE[HY000] [2003]' not in str(exc):
+                    raise
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(2)
+        require(result.get('uuid') == spec['database'][name]['uuid'],
+                'test MySQL %s reports UUID %r, not the pinned %r'
+                % (name, result.get('uuid'), spec['database'][name]['uuid']))
+        require('mysql' in (result.get('drivers') or []),
+                'MySQL PDO driver not loaded: ' + json.dumps(result.get('drivers')))
+        log('database_preflight', instance=name, uuid=result['uuid'], php=result.get('php'),
+            drivers=result.get('drivers'))
+
+
 def load_profiles():
     policy = PACKAGE / 'apparmor'
     names = sorted(p.name for p in policy.iterdir() if p.is_file())
@@ -471,6 +557,7 @@ def main(argv=None):
     load_profiles()
     mysql(spec)
     services(matrix)
+    database_preflight(spec)
     write_policy(spec, host, env)
     from hostproof import policy_snapshot
     snapshot = policy_snapshot()
