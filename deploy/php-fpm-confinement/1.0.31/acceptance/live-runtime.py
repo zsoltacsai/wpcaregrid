@@ -291,6 +291,17 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                                       lambda: dynamic_call(plan,probe,profile,target,operation,groups,audit,False))
                 allow = kind == 'control' or spec.get('expect') == 'allow'
                 hit = None
+                composite = __import__('composite')
+                unmediated = (kind == 'net' and not allow and base['errno'] == conf['errno'] == 0 and
+                              composite.inherited_socket_applies(spec))
+                if unmediated:
+                    create = composite.inherited_create_ident(catalog, spec)
+                    require(create is not None, 'inherited-socket row without unique create row: ' + ident)
+                    rows[ident] = {'kind': kind, 'spec': spec, 'baseline': base, 'confined': conf,
+                                   'audit': None, 'baseline_masked_by_kernel': False,
+                                   'socket_identity': None, 'inherited_unmediated': True,
+                                   'create_ident': create}
+                    continue
                 if allow:
                     require(base['errno'] == conf['errno'] == 0, 'dynamic allow failed: ' + ident)
                 else:

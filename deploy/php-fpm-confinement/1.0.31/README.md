@@ -324,6 +324,22 @@ with its fixture), so a private-key leak would still HOLD. The immutable 1.0.30 
 AppArmor profiles are unchanged. An amendment must keep the replaced row's profile/path/access,
 additions must be exact deny rows, and an empty owner decision is refused.
 
+### Owner decision (2026-12-02): inet bind/connect on the harness-created socket
+
+The hosted C stage reached `wpcaregrid-php-cli-production-build:net:inet-stream-bind` and the confined
+`bind()` succeeded (errno 0, no audit record). A VM diagnostic (`vm/diag-abstract.py`, kernel 7.0.0-43,
+apparmor_parser 5.0.2) tried no rule, subset, bind-only, quiet and all-operations rules, with and without
+`audit`: `bind=ok avc=0` every time. The kernel evaluates post-creation inet operations against the label
+the socket was created with (the unconfined supervisor), not the caller's profile, so no profile rule can
+deny `bind`/`connect` on a socket the harness itself opened and passed in.
+
+The Owner chose option 1: for `AF_INET`/`AF_INET6` `bind`/`connect` action rows (`contract.json`
+`inherited_socket_amendment`), a successful confined call is accepted only when the baseline also succeeded,
+no audit record is claimed, and the same profile's `create` row for the same family and type is a denied,
+audit-attributed row. The verifier recomputes this and refuses a row without that create proof. Inherited
+unconfined-created sockets are outside AppArmor protection; the protection is the denied creation, and the
+helper passes no inherited sockets to children (`close_fds`). `AF_UNIX` and `AF_NETLINK` rows are unchanged.
+
 ### Owner-approved profile change (2026-12-01): self signals under the converted stack
 
 The first hosted C stage found that the calibration child's cleanup `kill` was denied:

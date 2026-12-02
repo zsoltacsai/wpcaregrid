@@ -594,6 +594,25 @@ class BoundedProducers(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     c.checks()
 
+    def test_inherited_socket_amendment_is_narrow(self):
+        deny = lambda f, a: {'expect': 'deny', 'family': f, 'action': a, 'type': 'SOCK_STREAM'}
+        self.assertTrue(c.inherited_socket_applies(deny('AF_INET', 'bind')))
+        self.assertTrue(c.inherited_socket_applies(deny('AF_INET6', 'connect')))
+        self.assertFalse(c.inherited_socket_applies(deny('AF_INET', 'create')))
+        self.assertFalse(c.inherited_socket_applies(deny('AF_UNIX', 'bind')))
+        self.assertFalse(c.inherited_socket_applies(dict(deny('AF_INET', 'bind'), expect='allow')))
+        cat = {'a': {'kind': 'net', 'spec': deny('AF_INET', 'create')},
+               'b': {'kind': 'net', 'spec': deny('AF_INET', 'bind')}}
+        self.assertEqual(c.inherited_create_ident(cat, cat['b']['spec']), 'a')
+        cat['c'] = {'kind': 'net', 'spec': deny('AF_INET', 'create')}
+        self.assertIsNone(c.inherited_create_ident(cat, cat['b']['spec']))
+        base = c.read_json(PKG / 'contract.json')
+        doc = copy.deepcopy(base); doc['inherited_socket_amendment']['owner_decision'] = ''
+        real = c.read_json
+        with patch.object(c, 'read_json', side_effect=lambda p: doc if str(p).endswith('contract.json') else real(p)):
+            with self.assertRaisesRegex(ValueError, 'without owner decision'):
+                c.inherited_socket_applies(deny('AF_INET', 'bind'))
+
     def test_abstract_unix_denial_binds_run_name_through_peer_addr(self):
         name = 'wpcg-composite-' + 'a' * 64
         raw = ('type=AVC msg=audit(1796155744.082:1338): apparmor="DENIED" operation="connect" class="net" '

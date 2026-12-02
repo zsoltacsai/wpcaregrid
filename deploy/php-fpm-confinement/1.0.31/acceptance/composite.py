@@ -152,6 +152,23 @@ def apply_check_amendments(result):
         result[new_key] = dict(new)
 
 
+def inherited_socket_applies(spec):
+    """Owner-decided: AF_INET/AF_INET6 bind/connect on the harness-created socket is not
+    mediated by the caller's profile; such a row is accepted only with its create row."""
+    rule = read_json(HERE.parent / 'contract.json')['inherited_socket_amendment']
+    require(isinstance(rule.get('owner_decision'), str) and rule['owner_decision'],
+            'inherited-socket amendment without owner decision')
+    return (spec.get('expect') == 'deny' and spec.get('family') in rule['families'] and
+            spec.get('action') in rule['actions'])
+
+
+def inherited_create_ident(catalog, spec):
+    found = [i for i, e in catalog.items() if e['kind'] == 'net' and
+             e['spec'].get('action') == 'create' and e['spec'].get('expect') == 'deny' and
+             e['spec'].get('family') == spec['family'] and e['spec'].get('type') == spec['type']]
+    return found[0] if len(found) == 1 else None
+
+
 def identity(pid):
     base = Path('/proc') / str(pid)
     status = {}
@@ -945,6 +962,16 @@ def verify_candidate(plan, rows, cleanup, live=None):
                 require(base['errno']==0 or
                         catalog.get(ident,{}).get('kind')=='peer-vm' and base['errno']==errno.EFAULT or
                         row.get('baseline_masked_by_kernel') is True, 'C baseline unreachable')
+                if row.get('inherited_unmediated') is True:
+                    spec_ = catalog[ident]['spec']
+                    create_ = row.get('create_ident')
+                    created = values.get(create_) if isinstance(create_, str) else None
+                    require(catalog[ident]['kind'] == 'net' and not allow and inherited_socket_applies(spec_) and
+                            create_ == inherited_create_ident(catalog, spec_) and created is not None and
+                            base['errno'] == conf['errno'] == 0 and row['audit'] is None and
+                            created['confined']['errno'] in DENIED and created['audit'] is not None,
+                            'inherited-socket row lacks denied create proof: ' + ident)
+                    continue
                 require(conf['errno']==0 if allow else conf['errno'] in DENIED, 'C syscall outcome')
             if conf['errno'] in DENIED and row.get('baseline_masked_by_kernel') is True:
                 # Kernel refusal before AppArmor for both calls; no audit record may be claimed.
