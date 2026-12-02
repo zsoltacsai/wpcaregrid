@@ -496,8 +496,8 @@ filter succeeding (so the denial is not AppArmor), an unconfined filtered chain 
 `AF_UNIX` still succeeds, the `i386` and x32 kill branches with unfiltered controls, an AppArmor denial record
 for the reviewed `/etc/shadow*` fixture (`/etc/shadow-wpcg-fixture`, root:root `0644`, so only the profile deny
 can refuse it) from the same pid, and the absence of any netlink record. For every executed chain it reads
-`/proc/<pid>/status` twice: in the PHP handshake window and again while the task is held stopped for the filter
-request. Both readings must be identical and must show `Uid`/`Gid` four times 33, exactly the `www-data`
+`/proc/<pid>/status` twice: in the witness handshake window and again while the task is held stopped for the
+filter request. Both readings must be identical and must show `Uid`/`Gid` four times 33, exactly the `www-data`
 account's reviewed supplementary groups (`[33]`, re-derived with `getgrouplist` rather than assumed) and all
 five capability sets zero; `NoNewPrivs` must be 1 on every filtered chain. The two required-evidence keys
 `setpriv_credential_drop_reaches_the_exact_uid_gid_groups` and
@@ -506,22 +506,60 @@ the real `Popen` pid so the journal `_PID=` lookup cannot silently query the wro
 installs the pinned filter at the contract path, checks its SHA256, and checks that `setpriv --help` advertises
 the pinned option set before use.
 
-#### PHP probe constants and stage diagnostics
+#### Syscall witness: the pinned static probe bound over the reviewed PHP path
 
-Artifact `/tmp/wpcg-primitives-8f` (`8f5b467c`) reached `seccomp_dump_capability available=true` and then failed
-the filtered profile chain with `chain exited 255` and empty stderr 1.5 s after the PHP handshake. PHP's sockets
-extension registers only `AF_UNIX`/`AF_INET`/`AF_INET6`/`AF_PACKET` (`php-src ext/sockets/sockets_arginfo.h`,
-`register_sockets_symbols`), never `AF_NETLINK`; the symbolic constant in the `-r` probe raised an uncaught
-`Error` exactly at the post-handshake statement, and `display_errors=0`/`log_errors=0` printed nothing before
-the 255 exit. The probes now pass the domain numerically (`AF_NETLINK == 16`, re-measured against the kernel
-before any argv) and PHP errors go to stderr while the expected denials stay `@`-suppressed. The unfiltered
-control probe also reports its pid now (it previously printed only the result line, which the handshake reader
-rejected). Every stage logs `seccomp_chain_stage`, and a failure carries the stage, argv, pid, rc, full stdout,
-bounded stderr and the pid's bounded audit records into `seccomp_chain_failed`. Pipe reads have a wall-clock
-bound, so a silent probe can no longer consume the whole step timeout. The provisioner executes the same probe
-source unfiltered as root before the chain and requires `NETLINK=0 SHADOW=0`, so a PHP-level fault fails at
-provision with the visible PHP error instead of at the chain. `host-run.sh` fails the job on any nonzero
-`seccomp-chain` step.
+Artifact `/tmp/wpcg-primitives-8f` (`8f5b467c`) reached `seccomp_dump_capability available=true` and then
+failed the filtered profile chain with `chain exited 255` and empty stderr 1.5 s after the PHP handshake,
+because the PHP probe named `AF_NETLINK`, a constant the sockets extension never registers. Commit
+`2861bda8` passed the domain numerically (`16`) and the next artifact (`/tmp/wpcg-primitives-286`) failed the
+provision smoke before any syscall:
+
+```text
+Fatal error: Uncaught ValueError: socket_create(): Argument #1 ($domain) must be one of
+AF_UNIX, AF_PACKET, AF_INET6, or AF_INET
+```
+
+That is the architectural boundary, not another constant bug: PHP's `socket_create()` validates the domain
+against the sockets extension's own registered `AF_*` symbols in userspace and raises `ValueError` before
+`socket(2)` is ever issued. No numeric value outside that set can reach the kernel through PHP, so PHP cannot
+be this syscall witness and no PHP error-mode change can fix it. `vm/seccomp-chain.py` therefore uses the
+pinned static `acceptance/probe.c` (the probe the acceptance supervisor already uses for its real
+`net:16:3:0` row) as the witness. Its source SHA-256 is pinned in `contract.json`
+(`seccomp_netlink_denial.witness`) and re-derived before every build.
+
+The literal production argv is unchanged. The chain child first makes a private, recursively private mount
+namespace, then binds the compiled witness **over `/usr/bin/php8.5`** before `exec`:
+
+```text
+setpriv --seccomp-filter <pinned> --no-new-privs \
+--bounding-set=-all --inh-caps=-all --ambient-caps=-all \
+--reuid www-data --regid www-data --init-groups -- \
+/usr/bin/aa-exec -p <profile> -- /usr/bin/php8.5 /0 net:16:3:0
+```
+
+so the exact AppArmor profile and reviewed executable path stay the binding under test while the bytes at the
+path are the witness. The evidence is measured, never assumed: `/proc/<pid>/exe` must resolve to
+`/usr/bin/php8.5` and hash to the compiled witness, the chain mount namespace must differ from the host's, and
+the host `/usr/bin/php8.5` must hash to the untouched PHP before and after the run. The witness itself blocks
+on an explicit `G` byte (the acceptance protocol), so no sleep is needed and the credential/capability/filter
+attestation all happens before the syscall is released. The witness also refuses to run with any nonzero
+effective/permitted/inheritable capability or mismatched real/effective uid, which adds an in-process check
+to the `/proc` readings.
+
+The witness is the only substituted executable and it is not reachable as an arbitrary exec: it is compiled
+by the owned transaction from the pinned source with `cc -O2 -Wall -Wextra -Werror -static`, verified to have
+no `PT_INTERP` segment, mode 0755 under `/run/wpcg-seccomp-witness`, and its digest is recorded. No FFI is
+enabled, no PHP code is evaluated, and no caller-supplied path is executed.
+
+The same compiled witness and protocol is the provision smoke. `vm-provision.py` compiles the source with the
+same `prepare_witness()` and runs `netlink` and the `/etc/shadow*` fixture read under the same `setpriv`
+credential/capability drop, without the filter or a profile, and requires errno 0 for both with uid/gid 33.
+A witness fault therefore fails at provision with the mode, stdout and bounded stderr instead of later in the
+chain. The filtered chain then requires `EPERM` for AF_NETLINK, `EACCES` plus an audit record for the fixture
+and no record for the netlink pid, exactly as before. Every stage logs `seccomp_chain_stage`; a failure
+carries the stage, argv, pid, rc, full stdout, bounded stderr and the pid's bounded audit records into
+`seccomp_chain_failed`. Pipe reads have a wall-clock bound, so a silent probe can no longer consume the whole
+step timeout. `host-run.sh` fails the job on any nonzero `seccomp-chain` step.
 
 Deployment consumption stays disabled and the production DB anchor stays null until independent review and
 fresh live evidence exist; this source change alone is not acceptance.

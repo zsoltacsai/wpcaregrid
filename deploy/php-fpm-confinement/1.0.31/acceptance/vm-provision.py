@@ -296,47 +296,74 @@ def install_seccomp():
     require(all(option in help_text for option in required_options),
             'setpriv does not advertise the pinned options: ' +
             ', '.join(o for o in required_options if o not in help_text))
-    sockets = run(['/usr/bin/php8.5', '-d', 'display_errors=0', '-r',
-                   'exit(function_exists("socket_create") ? 0 : 1);'], check=False, timeout=60)
-    require(sockets.returncode == 0,
-            'php8.5 lacks ext-sockets; the VM seccomp chain probe cannot run')
-    php_probe_preflight(rule)
+    witness_probe_preflight(rule)
     log('seccomp_installed', path=str(target), sha256=rule['filter_sha256'],
         instructions=rule['filter_instructions'])
 
 
-def php_probe_preflight(rule):
-    """Run the chain's exact PHP probe unfiltered, so a PHP fault fails here.
+def witness_probe_preflight(rule):
+    """Compile and smoke the chain's real syscall witness, unfiltered, as www-data.
 
-    Artifact /tmp/wpcg-primitives-8f failed the filtered chain with an
-    unexplained ``exit 255`` because the probe named AF_NETLINK, a constant the
-    sockets extension does not register. The provisioner now executes the same
-    probe source (imported from the chain module, never copied) unfiltered as
-    root, with PHP errors visible, and requires the exact measured output: the
-    pid handshake plus ``NETLINK=0 SHADOW=0``.
+    Artifacts 8f5b467c and 2861bda8 measured that PHP cannot make this syscall at
+    all: ``socket_create()`` validates the domain against the sockets extension's
+    own AF_* symbols and raises ValueError before ``socket(2)``. The chain's
+    witness is therefore the pinned static ``acceptance/probe.c``. The provisioner
+    compiles the very same source with the same ``prepare_witness()`` the chain
+    uses, then runs it under the same setpriv credential/capability drop without
+    the filter or a profile and requires the exact unfiltered control: AF_NETLINK
+    create succeeds (errno 0 at the ``socket`` step) and the DAC-readable
+    /etc/shadow* fixture can be opened by uid 33. A witness fault fails here with
+    the full stdout/stderr and the mode that failed, never later in the chain.
     """
-    spec = importlib.util.spec_from_file_location('wpcg_seccomp_chain_probe', VM / 'seccomp-chain.py')
+    spec = importlib.util.spec_from_file_location('wpcg_seccomp_chain_witness', VM / 'seccomp-chain.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    require(module.witness_spec() == rule['witness'],
+            'chain witness contract differs from the provisioned seccomp contract')
     fixture = Path(module.AUDIT_FIXTURE)
     info = fixture.stat()
     require(fixture.is_file() and not fixture.is_symlink() and info.st_uid == 0
             and info.st_gid == 0 and info.st_mode & 0o004 and not info.st_mode & 0o022,
             'shadow fixture is not the reviewed root-owned world-readable file: ' + module.AUDIT_FIXTURE)
-    require(module.AF_NETLINK_DOMAIN == 16,
-            'chain probe AF_NETLINK domain is not the pinned 16')
-    proc = run(['/usr/bin/php8.5', '-d', module.PHP_ERRORS[0], '-d', module.PHP_ERRORS[1],
-                '-r', module.PROFILE_CODE], check=False, timeout=60)
-    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    require(proc.returncode == 0,
-            'php seccomp chain probe failed unfiltered: rc=%s stderr=%r' % (
-                proc.returncode, proc.stderr[-2000:]))
-    require(len(lines) == 2 and lines[0].startswith('PID='),
-            'php seccomp chain probe did not report its pid: %r' % lines)
-    require(lines[1].split() == ['NETLINK=0', 'SHADOW=0'],
-            'php seccomp chain probe did not measure the unfiltered control: %r' % lines[1])
-    log('php_probe_preflight', af_netlink_domain=module.AF_NETLINK_DOMAIN,
-        audit_fixture=module.AUDIT_FIXTURE, stdout=lines)
+    workdir = Path('/run/wpcg-seccomp-witness-preflight')
+    require(not workdir.exists(), 'stale witness preflight directory: ' + str(workdir))
+    workdir.mkdir(mode=0o755)
+    built = None
+    try:
+        built = module.prepare_witness(workdir)
+        require(built['source_sha256'] == rule['witness']['source_sha256'],
+                'compiled witness source digest differs from the contract')
+        require(built['static'] is True, 'witness preflight binary is not static')
+        prefix = ['/usr/bin/setpriv', *module.credential_drop()]
+        results = {}
+        for mode in ('netlink', 'shadow'):
+            smoke = module.direct_witness(built['binary'], prefix, mode)
+            require(smoke['rc'] == 0,
+                    'witness smoke (%s) exited %s: %r' % (mode, smoke['rc'], smoke['stderr'][-2000:]))
+            ready = smoke['ready']
+            require(ready.get('uid') == 33 and ready.get('gid') == 33,
+                    'witness smoke (%s) identity is %r:%r, not the reviewed 33:33' % (
+                        mode, ready.get('uid'), ready.get('gid')))
+            result = smoke['result']
+            require(result.get('errno') == 0,
+                    'witness smoke (%s) did not reach its unfiltered control: %r'
+                    % (mode, result))
+            results[mode] = result
+        require(results['netlink'].get('step') == 'socket',
+                'witness smoke did not reach the socket step: %r' % results['netlink'])
+        log('witness_probe_preflight', source=built['source'], source_sha256=built['source_sha256'],
+            binary_sha256=built['binary_sha256'], static=built['static'],
+            netlink=results['netlink'], shadow=results['shadow'])
+    finally:
+        if built is not None:
+            try:
+                Path(built['binary']).unlink()
+            except FileNotFoundError:
+                pass
+        try:
+            workdir.rmdir()
+        except OSError:
+            pass
 
 
 def load_profiles():

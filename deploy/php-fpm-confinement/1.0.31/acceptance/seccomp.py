@@ -138,7 +138,30 @@ def rule():
             util_linux['capability_syntax'].startswith('--bounding-set=-all --inh-caps=-all '
                                                        '--ambient-caps=-all'),
             'seccomp capability syntax is undocumented')
+    witness = doc.get('witness')
+    require(isinstance(witness, dict), 'seccomp contract lacks the syscall witness')
+    require(witness.get('source') == 'acceptance/probe.c' and
+            re.fullmatch('[a-f0-9]{64}', witness.get('source_sha256') or '') is not None,
+            'seccomp witness source pin changed')
+    require(sha(PACKAGE / witness['source']) == witness['source_sha256'],
+            'seccomp witness source differs from its contract digest')
+    require(witness.get('mount_path') == '/usr/bin/php8.5' and
+            witness.get('netlink_domain') == 16 and
+            witness.get('private_mount_namespace') is True,
+            'seccomp witness chain binding changed')
+    require(witness.get('compile') == ['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-static'],
+            'seccomp witness compile flags changed')
+    require(witness.get('argv') == {
+        'netlink': ['/0', 'net:16:3:0'],
+        'unix': ['/0', 'net:1:1:0'],
+        'shadow': ['/etc/shadow-wpcg-fixture', 'r'],
+    }, 'seccomp witness argv changed')
     return doc
+
+
+def witness():
+    """The pinned static syscall witness and its reviewed chain binding."""
+    return rule()['witness']
 
 
 def credential_identity():

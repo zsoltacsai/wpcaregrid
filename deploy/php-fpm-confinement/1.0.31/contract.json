@@ -395,6 +395,36 @@
       "setpriv_credential_drop_zeroes_every_capability_set"
     ],
     "enforcement_boundary": "The pinned filter is installed by the same root setpriv invocation that drops credentials with --reuid/--regid/--init-groups, clears every capability set with --bounding-set=-all/--inh-caps=-all/--ambient-caps=-all and then execs aa-exec in the production root-console chain, and by the collector's launcher in the disposable VM. There is no PAM stage under the filter: measured on the pinned image, libpam's setcred audit record calls audit_open(), the AF_NETLINK socket is refused with EPERM, and runuser exits 'failed to establish user credentials: System error'. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter, a credential drop that is not the exact FPM identity (uid/gid, reviewed supplementary groups or any nonzero capability set), or any AppArmor record for the denied call HOLDs.",
+    "witness": {
+      "source": "acceptance/probe.c",
+      "source_sha256": "0a4a7e90b0d807f440c3e4670267ad6b1a78a0d35c7108fddd818e87897d1b8a",
+      "mount_path": "/usr/bin/php8.5",
+      "netlink_domain": 16,
+      "private_mount_namespace": true,
+      "compile": [
+        "cc",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-static"
+      ],
+      "argv": {
+        "netlink": [
+          "/0",
+          "net:16:3:0"
+        ],
+        "unix": [
+          "/0",
+          "net:1:1:0"
+        ],
+        "shadow": [
+          "/etc/shadow-wpcg-fixture",
+          "r"
+        ]
+      },
+      "decision": "PHP cannot be the syscall witness: ext/sockets validates socket_create()'s domain against its own registered AF_* symbol set in userspace and raises ValueError before socket(2) is issued, so neither AF_NETLINK nor the numeric 16 can reach the kernel through PHP (measured artifacts 8f5b467c and 2861bda8). The witness is the already reviewed static acceptance probe acceptance/probe.c, whose net:16:3:0 row issues socket(AF_NETLINK=16, SOCK_RAW=3, 0). The chain child makes a private, recursively private mount namespace and binds the compiled witness over /usr/bin/php8.5 before exec, so the literal production argv, the exact AppArmor profile and the reviewed executable path are unchanged while the bytes at the path are the witness. /proc/<pid>/exe must resolve to /usr/bin/php8.5 and hash to the witness, the host /usr/bin/php8.5 must stay byte-identical, and the same compiled witness+protocol is the provision smoke under the same setpriv credential drop. No FFI, no arbitrary executable and no additional PHP surface is introduced."
+    },
     "attestation": {
       "primary": "ptrace_get_filter",
       "primary_requires": [

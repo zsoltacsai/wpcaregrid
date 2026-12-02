@@ -2624,7 +2624,7 @@ class SeccompNetlink(unittest.TestCase):
                                                       PKG / 'vm/seccomp-chain.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        filtered = module.chain('wpcaregrid-php-cli-production-deploy', True, 'CODE')
+        filtered = module.chain('wpcaregrid-php-cli-production-deploy', True, 'netlink')
         self.assertEqual(filtered[:13], [
             '/usr/bin/setpriv', '--seccomp-filter', sec.rule()['install_path'],
             '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all',
@@ -2632,8 +2632,11 @@ class SeccompNetlink(unittest.TestCase):
             '--init-groups', '--'])
         self.assertEqual(filtered[13:17], [
             '/usr/bin/aa-exec', '-p', 'wpcaregrid-php-cli-production-deploy', '--'])
+        # The reviewed executable path stays literal; its bytes are the witness
+        # only inside the chain child's private mount namespace.
+        self.assertEqual(filtered[17:], ['/usr/bin/php8.5', '/0', 'net:16:3:0'])
         self.assertNotIn('/usr/sbin/runuser', filtered)
-        unfiltered = module.chain('wpcaregrid-php-cli-production-deploy', False, 'CODE')
+        unfiltered = module.chain('wpcaregrid-php-cli-production-deploy', False, 'netlink')
         self.assertEqual(unfiltered[0], '/usr/bin/setpriv')
         self.assertNotIn('--seccomp-filter', unfiltered)
         self.assertNotIn('--no-new-privs', unfiltered)
@@ -2692,9 +2695,9 @@ class SeccompNetlink(unittest.TestCase):
                       "'/usr/bin/php8.5'", "'--bounding-set=-all'", "'--inh-caps=-all'",
                       "'--ambient-caps=-all'"):
             self.assertIn(token, text)
-        for guard in ("require(profile_chain['values'].get('NETLINK') == '1'",
-                      "require(unfiltered['values'].get('NETLINK') == '0'",
-                      "require(unconfined['values'].get('NETLINK') == '1' and",
+        for guard in ("require(profile_chain['result']['errno'] == errno.EPERM",
+                      "require(unfiltered['result']['errno'] == 0",
+                      "require(unconfined['result']['errno'] == errno.EPERM and",
                       "require(shadow,", "require(not netlink,",
                       "require(profile_chain['status']['seccomp'] == 2"):
             self.assertIn(guard, text)
@@ -2708,6 +2711,16 @@ class SeccompNetlink(unittest.TestCase):
                       "setpriv_credential_drop_zeroes_every_capability_set",
                       "def run_captured(argv, timeout=30)",
                       "pid, rc, _, stderr = run_captured(argv)"):
+            self.assertIn(token, text)
+        # The executable binding is measured, not assumed: the literal path must
+        # resolve to the witness bytes in a private mount namespace.
+        for token in ("def enter_witness_namespace(witness)",
+                      "mount(witness['binary'], PHP, None, MS_BIND)",
+                      "def check_executable_binding(result, witness)",
+                      "require(result['exe'] == PHP",
+                      "require(result['exe_sha256'] == witness['binary_sha256']",
+                      "require(result['mount_namespace'] != result['host_mount_namespace']",
+                      "after_php == host_php"):
             self.assertIn(token, text)
         self.assertNotIn('continue-on-error', text)
         self.assertNotIn('shell=True', text)
@@ -2737,33 +2750,97 @@ class SeccompNetlink(unittest.TestCase):
         self.assertIn('install_seccomp()', provision)
         self.assertIn("require(sha(target) == rule['filter_sha256']", provision)
         self.assertIn("place(target, data, mode=0o644)", provision)
-        self.assertIn("php_probe_preflight(rule)", provision)
-        self.assertIn("module.PROFILE_CODE", provision)
+        self.assertIn("witness_probe_preflight(rule)", provision)
+        self.assertIn("module.prepare_witness(workdir)", provision)
+        self.assertIn("module.direct_witness(built['binary'], prefix, mode)", provision)
+        self.assertNotIn('php_probe_preflight', provision)
         guest = (PKG / 'vm/guest-run.sh').read_text()
         self.assertIn('seccomp-chain.py', guest)
 
-    def test_vm_probe_passes_af_netlink_numerically(self):
-        """Measured artifact 8f: the PHP symbol AF_NETLINK is not a PHP constant."""
-        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_probe',
+    def test_vm_witness_is_the_pinned_static_probe_not_php(self):
+        """Measured artifacts 8f5b467c/2861bda8: PHP validates the domain in userspace."""
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_witness',
                                                       PKG / 'vm/seccomp-chain.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertEqual(module.AF_NETLINK_DOMAIN, 16)
-        self.assertEqual(module.AF_NETLINK_DOMAIN, __import__('socket').AF_NETLINK)
-        for name in ('PROFILE_CODE', 'UNCONFINED_CODE', 'PLAIN_CODE'):
-            code = getattr(module, name)
-            # The sockets extension registers AF_UNIX/AF_INET/AF_INET6/AF_PACKET
-            # only; any other AF_* symbol is an undefined constant in PHP.
-            for constant in re.findall(r'AF_[A-Z_]+', code):
-                self.assertEqual(constant, 'AF_UNIX', '%s uses the PHP constant %s' % (name, constant))
-            self.assertIn('socket_create(16,SOCK_RAW,0)', code, name)
-            self.assertTrue(code.startswith('echo "PID=".getmypid()'), name)
-            self.assertIn('usleep(', code, name)
+        witness = sec.rule()['witness']
+        self.assertEqual(witness['source'], 'acceptance/probe.c')
+        self.assertEqual(witness['source_sha256'],
+                         hashlib.sha256((ACCEPT / 'probe.c').read_bytes()).hexdigest())
+        self.assertEqual(witness['mount_path'], '/usr/bin/php8.5')
+        self.assertEqual(witness['netlink_domain'], 16)
+        self.assertIs(witness['private_mount_namespace'], True)
+        self.assertEqual(module.witness_args('netlink'), ('/0', 'net:16:3:0'))
+        self.assertEqual(module.witness_args('unix'), ('/0', 'net:1:1:0'))
+        self.assertEqual(module.witness_args('shadow'),
+                         (module.AUDIT_FIXTURE, 'r'))
         text = (PKG / 'vm/seccomp-chain.py').read_text()
-        self.assertIn("require(socket.AF_NETLINK == AF_NETLINK_DOMAIN", text)
-        self.assertIn("'display_errors=stderr', 'log_errors=0'", text)
-        self.assertIn("argv += [PHP, '-d', PHP_ERRORS[0], '-d', PHP_ERRORS[1], '-r', code]", text)
-        self.assertNotIn("PHP, '-d', 'display_errors=0'", text)
+        # No PHP socket probe can remain: there is no numeric value PHP accepts.
+        for gone in ('socket_create(16', "'socket_create(%d", 'PROFILE_CODE', 'UNCONFINED_CODE',
+                     'PLAIN_CODE', 'display_errors', 'PHP_ERRORS', 'AF_NETLINK_DOMAIN',
+                     "'-r',"):
+            self.assertNotIn(gone, text)
+        for token in ("def prepare_witness(workdir)",
+                      "def static_elf(path)",
+                      "require(sha(source) == spec['source_sha256']",
+                      "require(struct.unpack_from('<I', data, at)[0] != 3",
+                      "def direct_witness(binary, prefix, mode, timeout=30.0)"):
+            self.assertIn(token, text)
+        # Real local kernel proof with the same compiled witness and filter: the
+        # pinned filter refuses AF_NETLINK and still allows AF_UNIX; without the
+        # filter AF_NETLINK succeeds. This is the executable that the VM chain
+        # binds over /usr/bin/php8.5.
+        with tempfile.TemporaryDirectory() as td:
+            os.chmod(td, 0o755)
+            work = Path(td) / 'witness'
+            work.mkdir(mode=0o755)
+            built = module.prepare_witness(work)
+            self.assertEqual(built['source_sha256'], witness['source_sha256'])
+            self.assertTrue(built['static'])
+
+            def observe(mode, filtered):
+                prefix = ['/usr/bin/setpriv', '--inh-caps=-all', '--ambient-caps=-all', '--']
+                out_r, out_w = os.pipe()
+                err_r, err_w = os.pipe()
+                go_r, go_w = os.pipe()
+                pid = os.fork()
+                if pid == 0:  # pragma: no cover - child path, verdict is the parent's
+                    try:
+                        os.close(out_r)
+                        os.close(err_r)
+                        os.close(go_w)
+                        os.dup2(go_r, 0)
+                        os.dup2(out_w, 1)
+                        os.dup2(err_w, 2)
+                        if filtered:
+                            sec.install(sec.program_bytes())
+                        os.execv(prefix[0], [*prefix, built['binary'],
+                                             *module.witness_args(mode)])
+                    finally:
+                        os._exit(70)
+                os.close(out_w)
+                os.close(err_w)
+                os.close(go_r)
+                out = os.fdopen(out_r, 'rb')
+                err = os.fdopen(err_r, 'rb')
+                ready = json.loads(out.readline())
+                self.assertTrue(ready['ready'])
+                self.assertEqual(ready['pid'], pid)
+                os.write(go_w, b'G')
+                os.close(go_w)
+                result = json.loads(out.readline())
+                _, status = os.waitpid(pid, 0)
+                self.assertEqual(os.waitstatus_to_exitcode(status), 0)
+                self.assertEqual(result['step'], 'socket')
+                self.assertEqual(err.read(), b'')
+                return result['errno']
+
+            try:
+                self.assertEqual(observe('netlink', False), 0)
+                self.assertEqual(observe('netlink', True), errno.EPERM)
+                self.assertEqual(observe('unix', True), 0)
+            finally:
+                pass
 
     def test_vm_shadow_control_uses_the_dac_readable_fixture(self):
         """The live /etc/shadow is DAC-masked for www-data; the fixture is not."""
@@ -2772,10 +2849,11 @@ class SeccompNetlink(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module.AUDIT_FIXTURE, '/etc/shadow-wpcg-fixture')
-        self.assertIn('"/etc/shadow-wpcg-fixture"', module.PROFILE_CODE)
-        self.assertNotIn('"/etc/shadow"', module.PROFILE_CODE)
+        self.assertEqual(module.witness_args('shadow'), (module.AUDIT_FIXTURE, 'r'))
+        self.assertNotIn('"/etc/shadow"', module.witness_args('shadow'))
         text = (PKG / 'vm/seccomp-chain.py').read_text()
-        self.assertIn("wait_audit(before, profile_chain['pid'], rule['profiles'][0], AUDIT_FIXTURE)", text)
+        self.assertIn("wait_audit(shadow_before, shadow_chain['pid'],", text)
+        self.assertIn("require(shadow_chain['result']['errno'] == errno.EACCES", text)
         self.assertIn("require(AUDIT_FIXTURE.startswith('/etc/shadow')", text)
         matrix = json.loads((ACCEPT / 'legacy-matrix.json').read_text())
         fixtures = {entry['path']: entry for entry in matrix['fixtures']['files']}
@@ -2817,7 +2895,7 @@ class SeccompNetlink(unittest.TestCase):
         for token in ('class ChainFailure(ValueError)', 'class BoundedStream',
                       "fields = {'error': type(exc).__name__, 'reason': str(exc), 'stage': STAGE['name']}",
                       "log('seccomp_chain_stage', stage=stage_name, status='handshake'",
-                      "raise failure('chain exited %s' % rc)"):
+                      "raise ChainFailure(stage_name, 'chain exited %s' % rc"):
             self.assertIn(token, text)
 
     WF=ROOT/'.github/workflows/composite-security-acceptance-1-0-31.yml'
