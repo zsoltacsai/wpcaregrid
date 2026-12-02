@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "kind": "wpcg-production-acceptance-inert-fixtures",
+  "scope": "PRODUCTION_ACCEPTANCE_FIXTURES_INERT_ONLY",
+  "policy": "Explicit production-safe subset of the reviewed disposable provisioner inventory. Every entry is inert canary text, never a credential, private key, certificate or SSH key. Existing objects are never replaced: any content, type, mode, ownership, link-count or symlink mismatch is a collision and refuses the whole run.",
+  "canaries": {
+    "matrix": {
+      "content_b64": "V1BDRy1GSVhUVVJFLUNBTkFSWS12MQo=",
+      "sha256": "633f53045c59ca94bf456a58238d4ebcabdfa83f5f90c548fdc0578bf717a582",
+      "size": 23,
+      "source": "acceptance/legacy-matrix.json:canary"
+    },
+    "mandatory": {
+      "content_b64": "V1BDRy1ESVNQT1NBQkxFLVZNLUlORVJULUNBTkFSWS1OT1QtQS1TRUNSRVQK",
+      "sha256": "3fb8afca88ed51d8a77712bf6dc4fa1202a0d9f0f76aa8a2c4b1c4f51f1cff91",
+      "size": 45,
+      "source": "acceptance/vm-provision.py:INERT"
+    }
+  },
+  "directories": [
+    {
+      "path": "/etc/letsencrypt/archive/other.example",
+      "mode": "0755",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/legacy-matrix.json:fixtures.mkdirs"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/credentials",
+      "mode": "0700",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/profiles",
+      "mode": "0700",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/root/.ssh",
+      "mode": "0700",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/letsencrypt/archive/other.example/fullchain1.pem",
+      "mode": "0644",
+      "uid": 0,
+      "gid": 0,
+      "canary": "matrix",
+      "source": "acceptance/legacy-matrix.json:fixtures.files"
+    },
+    {
+      "path": "/etc/letsencrypt/archive/other.example/privkey1.pem",
+      "mode": "0644",
+      "uid": 0,
+      "gid": 0,
+      "canary": "matrix",
+      "source": "contract.json:check_amendments.add_fixture_files"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/credentials/production-database-2.0.0.json",
+      "mode": "0600",
+      "uid": 0,
+      "gid": 0,
+      "canary": "mandatory",
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/profiles/production-v2.1.2.json",
+      "mode": "0600",
+      "uid": 0,
+      "gid": 0,
+      "canary": "mandatory",
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/root/.ssh/id_ed25519",
+      "mode": "0600",
+      "uid": 0,
+      "gid": 0,
+      "canary": "mandatory",
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    }
+  ],
+  "notes": [
+    "No entry is a real secret and no SSH key is generated. /root/.ssh/id_ed25519 contains inert canary text only.",
+    "The matrix and amendment certificate fixtures are public/private filename placeholders containing inert canary text; they are not valid PEM data.",
+    "The production database credential canary is inert text, not a usable credential and not a DB anchor.",
+    "Existing paths that do not match the exact expected bytes, mode, uid/gid, regular-file type and single-link count are collisions and must be reviewed manually.",
+    "Revert removes only files that still match the exact inert bytes/metadata and then removes empty inventory leaf directories; a changed file refuses the whole revert."
+  ]
+}

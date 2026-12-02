@@ -184,6 +184,12 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-chain.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-guard-probe.c",
             "deploy/php-fpm-confinement/1.0.31/acceptance/vm-provision.py",
+            # Exact per-scope DB unit/cgroup binding and the inert production
+            # fixture inventory (source only; no host mutation).
+            "deploy/php-fpm-confinement/1.0.31/acceptance/dbanchor.py",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.py",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.json",
+            "deploy/php-fpm-confinement/1.0.31/vm/systemd/mysql@.service",
             "deploy/php-fpm-confinement/1.0.31/LINEAGE.json",
             "deploy/php-fpm-confinement/1.0.31/apparmor/wpcaregrid-php-cli-production-build",
             "deploy/php-fpm-confinement/1.0.31/apparmor/wpcaregrid-php-cli-production-deploy",

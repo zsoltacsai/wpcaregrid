@@ -1180,6 +1180,13 @@ def verify_database(plan, live):
         require(db['baseline']['result']['uuid']==db['confined']['result']['uuid']==
                 plan['database'][name]['uuid'], 'live database UUID mismatch')
         require(db['server_sha256']==plan['database'][name]['executable_sha256'],'wrong database server')
+        # The exact source-pinned unit path, not the instance name and not a suffix.
+        require(isinstance(db['server'].get('cgroup'),str) and db['server']['cgroup'].endswith('\n') and
+                db['server']['cgroup'].count('\n')==1 and
+                db['server']['cgroup'][:-1]==plan['database'][name]['cgroup'],
+                'live database cgroup mismatch')
+        require(plan['database'][name]['cgroup'].rsplit('/',1)[-1]==plan['database'][name]['unit'],
+                'database service binding mismatch')
         require(db['baseline']['identity']['label']=='unconfined' and
                 enforce_label(db['confined']['identity']['label'], profile), 'original PHP label mismatch')
         for call in (db['baseline'], db['confined']):

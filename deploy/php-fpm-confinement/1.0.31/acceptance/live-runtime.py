@@ -665,6 +665,25 @@ def original_php(plan, profile, config, audit, groups, baseline=False):
         process.stdin.close();process.stdout.close();process.stderr.close()
 
 
+def verify_db_peer_cgroup(observed, expected, unit):
+    """The DB peer must be the exact source-pinned unit, not a suffix match.
+
+    ``observed`` is the raw ``/proc/<pid>/cgroup`` line the kernel reported for
+    the peer that accepted the socket connection. The pinned value is the full
+    ``0::/system.slice/.../<unit>`` line without the trailing newline. Both the
+    exact path and the unit at its tail must agree; system-mysql.slice
+    (PRODUCTION) and system.slice (DISPOSABLE_TEST_ONLY) are never interchangeable.
+    """
+    require(isinstance(observed, str) and observed.endswith('\n') and observed.count('\n') == 1,
+            'DB peer cgroup line malformed')
+    require(isinstance(expected, str) and
+            __import__('re').fullmatch(r'0::/system\.slice/(?:[A-Za-z0-9@_.-]+/)*'
+                                       r'mysql@wpcaregrid-production(?:-restore)?\.service', expected),
+            'DB policy cgroup pin malformed')
+    require(expected.rsplit('/', 1)[-1] == unit, 'DB cgroup/unit binding mismatch')
+    require(observed[:-1] == expected, 'DB peer cgroup is not the exact bound unit')
+
+
 def collect_database(plan, credential_fd, audit, groups):
     # Credentials are read from an already-open descriptor. They are never put in
     # argv, plan, artifacts or error messages. No .env or host secret is opened.
@@ -689,10 +708,10 @@ def collect_database(plan, credential_fd, audit, groups):
             import struct
             pid,uid,gid=struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
             server=identity(pid)
-            instance='wpcaregrid-production' + ('-restore' if name=='restore' else '')
+            bound=plan['database'][name]
+            verify_db_peer_cgroup(server['cgroup'], bound['cgroup'], bound['unit'])
             require(server['exe']=='/usr/sbin/mysqld' and
-                    enforce_label(server['label'], 'wpcaregrid-mysql-'+('production-restore' if name=='restore' else 'production')) and
-                    server['cgroup']=='0::/system.slice/mysql@'+instance+'.service\n',
+                    enforce_label(server['label'], 'wpcaregrid-mysql-'+('production-restore' if name=='restore' else 'production')),
                     'DB peer is not the exact confined instance')
             require(uid not in {0,33}, 'DB server has privileged or application UID')
             require(uid == server['uids'][1] and gid == server['gids'][1], 'DB peer identity mismatch')

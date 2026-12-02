@@ -9,7 +9,9 @@ import json
 import os
 import re
 from pathlib import Path
+import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -25,6 +27,21 @@ ACCEPT = PKG / 'acceptance'
 sys.path.insert(0, str(ACCEPT))
 import composite as c
 import seccomp as sec
+
+
+PRODUCTION_CGROUP = '0::/system.slice/system-mysql.slice/'
+
+
+def db_unit(name):
+    return ('mysql@wpcaregrid-production-restore.service' if name == 'restore'
+            else 'mysql@wpcaregrid-production.service')
+
+
+def db_identity(name, uuid, executable='a' * 64, *, unit=None, cgroup=None):
+    unit = db_unit(name) if unit is None else unit
+    if cgroup is None:
+        cgroup = PRODUCTION_CGROUP + unit
+    return {'uuid': uuid, 'executable_sha256': executable, 'unit': unit, 'cgroup': cgroup}
 
 
 def plan():
@@ -1170,8 +1187,8 @@ class HardenedAdmission(unittest.TestCase):
 
     def test_production_database_manifest_positive_parser(self):
         import dbanchor
-        database={'production':{'uuid':'11111111-2222-3333-4444-555555555555','executable_sha256':'a'*64},
-                  'restore':{'uuid':'11111111-2222-3333-4444-666666666666','executable_sha256':'a'*64}}
+        database={'production':db_identity('production','11111111-2222-3333-4444-555555555555'),
+                  'restore':db_identity('restore','11111111-2222-3333-4444-666666666666')}
         with tempfile.TemporaryDirectory() as td, patch.object(dbanchor,'trusted_chain') as chain:
             path=Path(td)/'policy'
             path.write_text(json.dumps({'database':database,'provenance':'host receipt R-1'}))
@@ -1183,10 +1200,63 @@ class HardenedAdmission(unittest.TestCase):
             chain.assert_called_once()
             for bad in ({**database,'extra':{}},
                         {**database,'restore':{**database['restore'],'uuid':'not-a-uuid'}},
-                        {**database,'production':{**database['production'],'executable_sha256':'A'*64}}):
+                        {**database,'production':{**database['production'],'executable_sha256':'A'*64}},
+                        {**database,'production':{**database['production'],'unit':'mysql@other.service'}},
+                        {**database,'production':{k:v for k,v in database['production'].items() if k!='cgroup'}},
+                        {**database,'production':{**database['production'],'cgroup':'0::/system.slice/mysql@wpcaregrid-production.service'}},
+                        {**database,'production':{**database['production'],
+                                                  'cgroup':database['production']['cgroup']+'/extra'}},
+                        {**database,'production':{**database['production'],
+                                                  'cgroup':PRODUCTION_CGROUP+'mysql@wpcaregrid-production-restore.service'}}):
                 path.write_text(json.dumps({'database':bad,'provenance':'host receipt R-1'}))
                 with self.assertRaisesRegex(ValueError,'DB policy'):
                     dbanchor.production({**anchor,'sha256':c.sha(path)})
+
+    def test_db_peer_cgroup_is_exact_and_scope_specific(self):
+        import execution
+        runtime = execution.load_runtime()
+        unit = 'mysql@wpcaregrid-production.service'
+        production = '0::/system.slice/system-mysql.slice/mysql@wpcaregrid-production.service'
+        disposable = '0::/system.slice/mysql@wpcaregrid-production.service'
+        runtime.verify_db_peer_cgroup(production + '\n', production, unit)
+        runtime.verify_db_peer_cgroup(disposable + '\n', disposable, unit)
+        for observed, expected, bound_unit in (
+                (disposable + '\n', production, unit),          # cross-scope path
+                (production + '\n', production + '/extra', unit),
+                (production + '\n', production, 'mysql@wpcaregrid-production-restore.service'),
+                (production, production, unit),                 # missing newline
+                (production + '\n/trailing\n', production, unit)):
+            with self.subTest(observed=observed, expected=expected):
+                with self.assertRaises(ValueError):
+                    runtime.verify_db_peer_cgroup(observed, expected, bound_unit)
+
+    def test_production_binding_is_the_measured_vendor_slice(self):
+        import dbanchor
+        self.assertEqual(dbanchor.PRODUCTION_CGROUP_PREFIX,
+                         '0::/system.slice/system-mysql.slice/')
+        for name in ('production', 'restore'):
+            self.assertEqual(dbanchor.PRODUCTION_BINDINGS[name]['unit'], db_unit(name))
+            self.assertEqual(dbanchor.PRODUCTION_BINDINGS[name]['cgroup'],
+                             '0::/system.slice/system-mysql.slice/' + db_unit(name))
+            self.assertNotIn('0::/system.slice/mysql@', dbanchor.PRODUCTION_BINDINGS[name]['cgroup'])
+
+    def test_database_identity_requires_exact_unit_and_cgroup(self):
+        import dbanchor
+        good = {name: db_identity(name, '11111111-2222-3333-4444-55555555555%d' % index)
+                for index, name in enumerate(('production', 'restore'))}
+        dbanchor.identities(good, dbanchor.PRODUCTION_BINDINGS)
+        cases = []
+        for name in ('production', 'restore'):
+            cases.extend((
+                {**good, name: {k: v for k, v in good[name].items() if k != 'cgroup'}},
+                {**good, name: {**good[name], 'unit': 'mysql@other.service'}},
+                {**good, name: {**good[name], 'cgroup': good[name]['cgroup'] + '/extra'}},
+                {**good, name: {**good[name], 'cgroup':
+                                '0::/system.slice/mysql@' + good[name]['unit']}},
+            ))
+        for bad in cases:
+            with self.assertRaises(ValueError):
+                dbanchor.identities(bad, dbanchor.PRODUCTION_BINDINGS)
 
     def test_trusted_chain_rejects_writable_symlink_and_nonroot(self):
         import dbanchor
@@ -1227,6 +1297,12 @@ class HardenedAdmission(unittest.TestCase):
             self.assertTrue(record['provenance'].startswith('DISPOSABLE_TEST_ONLY:'))
             self.assertEqual({k:v['uuid'] for k,v in database.items()},
                              {k:v['uuid'] for k,v in spec['database'].items()})
+            for name in ('production','restore'):
+                self.assertEqual(database[name]['unit'],spec['database'][name]['unit'])
+                self.assertEqual(database[name]['cgroup'],spec['database'][name]['cgroup'])
+                self.assertEqual(database[name]['cgroup'],
+                                 '0::/system.slice/'+spec['database'][name]['unit'])
+                self.assertNotIn('system-mysql.slice',database[name]['cgroup'])
             # Environment not proven: the same file HOLDs.
             with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
                 dbanchor.resolve(contract,'b'*64,environment_probe=lambda s:(_ for _ in ()).throw(ValueError('virt=none')),
@@ -1256,6 +1332,14 @@ class HardenedAdmission(unittest.TestCase):
                 'provisioner hash':lambda d:d['disposable_binding'].update(provisioner_sha256='c'*64),
                 'apt snapshot':lambda d:d['disposable_binding'].update(apt_snapshot='20200101T000000Z'),
                 'UUID differs':lambda d:d['database']['restore'].update(uuid='00000000-0000-0000-0000-000000000000'),
+                'production cgroup path':lambda d:d['database']['production'].update(
+                    cgroup='0::/system.slice/system-mysql.slice/mysql@wpcaregrid-production.service'),
+                'cgroup suffix':lambda d:d['database']['restore'].update(
+                    cgroup=d['database']['restore']['cgroup']+'/extra'),
+                'unit differs':lambda d:d['database']['production'].update(
+                    unit='mysql@wpcaregrid-production-restore.service'),
+                'cgroup/unit mismatch':lambda d:d['database']['production'].update(
+                    cgroup='0::/system.slice/mysql@wpcaregrid-production-restore.service'),
                 'artifact set':lambda d:d['disposable_binding']['service_artifacts'].pop(spec['mysqld']),
                 'schema':lambda d:d.update(extra=True),
             }
@@ -1299,6 +1383,11 @@ class HardenedAdmission(unittest.TestCase):
                       (PKG/'SHA256SUMS').read_text().splitlines())+'\n')
         self.assertIn(spec['mysqld'],spec['service_artifacts'])
         self.assertEqual(policy['path'],'/etc/wpcaregrid-deploy/composite-db-policy.json')
+        for name,unit in (('production','mysql@wpcaregrid-production.service'),
+                          ('restore','mysql@wpcaregrid-production-restore.service')):
+            self.assertEqual(spec['database'][name]['unit'],unit)
+            self.assertEqual(spec['database'][name]['cgroup'],'0::/system.slice/'+unit)
+        self.assertNotIn('system-mysql.slice',json.dumps(spec['database']))
 
     def test_provisioner_refuses_before_any_change_outside_disposable_vm(self):
         spec_=importlib.util.spec_from_file_location('vm_provision_test',ACCEPT/'vm-provision.py')
@@ -3510,17 +3599,17 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
     def database_live(cls):
         p = plan()
         p['database'] = {
-            name: {'uuid': '11111111-2222-3333-4444-55555555555%d' % index,
-                   'executable_sha256': 'b' * 64}
+            name: db_identity(name, '11111111-2222-3333-4444-55555555555%d' % index,
+                              executable='b' * 64)
             for index, name in enumerate(('production', 'restore'))}
         p['plan_sha256'] = c.digest({k: v for k, v in p.items() if k != 'plan_sha256'})
 
-        def ident(pid, label):
+        def ident(pid, label, cgroup='0::/x\n'):
             return {'pid': pid, 'start_ticks': 1, 'uids': [33] * 4, 'gids': [33] * 4,
                     'groups': [33],
                     'caps': {k: '0000000000000000' for k in
                              ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')},
-                    'label': label, 'mnt_ns': 'mnt:[2]', 'cgroup': '0::/x\n',
+                    'label': label, 'mnt_ns': 'mnt:[2]', 'cgroup': cgroup,
                     'no_new_privs': 1, 'exe': '/usr/bin/php8.5'}
 
         def call(pid, label, uuid):
@@ -3538,7 +3627,8 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
             uuid = p['database'][name]['uuid']
             dbs[name] = {'socket': {'path': '/' + name, 'dev': 1, 'ino': 2, 'ctime_ns': 3,
                                     'uid': 999, 'gid': 999, 'mode': 0o140777},
-                         'server': ident(999, 'wpcaregrid-mysql-' + name + ' (enforce)'),
+                         'server': ident(999, 'wpcaregrid-mysql-' + name + ' (enforce)',
+                                         p['database'][name]['cgroup'] + '\n'),
                          'server_sha256': 'b' * 64,
                          'baseline': call(100 + index, 'unconfined', uuid),
                          'confined': call(200 + index, profile + ' (enforce)', uuid)}
@@ -3573,6 +3663,14 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
             'uuid': lambda live: db(live, 'production')['confined']['result']
                                  .update(uuid='11111111-2222-3333-4444-555555555552'),
             'server': lambda live: db(live, 'restore').update(server_sha256='d' * 64),
+            'cgroup': lambda live: db(live, 'production')['server'].update(
+                cgroup='0::/system.slice/mysql@wpcaregrid-production.service\n'),
+            'cgroup-suffix': lambda live: db(live, 'restore')['server'].update(
+                cgroup=p['database']['restore']['cgroup'] + '/extra\n'),
+            'cgroup-newline': lambda live: db(live, 'production')['server'].update(
+                cgroup=p['database']['production']['cgroup']),
+            'unit-tail': lambda live: p['database']['production'].update(
+                unit='mysql@wpcaregrid-production-restore.service'),
             'build-uuid': lambda live: db(live, 'build_exec')['result']
                                        .update(uuid='11111111-2222-3333-4444-555555555551'),
             'build-label': lambda live: db(live, 'build_exec')['identity'].update(label='unconfined'),
@@ -3611,6 +3709,184 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
         # The preflight may never pass the fixture credential to argv or to the logger.
         self.assertNotIn('database_preflight', ''.join(
             line for line in source.splitlines() if 'password' in line))
+
+
+class ProductionFixtures(unittest.TestCase):
+    """The inert production-acceptance fixture inventory is explicit and reversible."""
+
+    @staticmethod
+    def module():
+        spec = importlib.util.spec_from_file_location(
+            'composite_production_fixtures', ACCEPT / 'production-fixtures.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @staticmethod
+    def sandbox(td):
+        root = Path(td)
+        for relative in ('etc/letsencrypt/archive', 'etc/wpcaregrid-deploy', 'root'):
+            (root / relative).mkdir(parents=True, exist_ok=True)
+        return root
+
+    def test_inventory_is_the_reviewed_provisioner_safe_subset(self):
+        module = self.module()
+        document = module.load_inventory()
+        spec = importlib.util.spec_from_file_location('fixture_vm_provision', ACCEPT / 'vm-provision.py')
+        vm = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vm)
+        matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
+        contract = c.reviewed_contract()
+        self.assertEqual(document['_canary_bytes']['matrix'], matrix['canary'].encode())
+        self.assertEqual(document['_canary_bytes']['mandatory'], vm.INERT)
+        self.assertNotIn(b'PRIVATE KEY', b''.join(document['_canary_bytes'].values()))
+        self.assertNotIn(b'ssh-', b''.join(document['_canary_bytes'].values()))
+        matrix_dirs = {entry['path']: entry for entry in matrix['fixtures']['mkdirs']}
+        matrix_files = {entry['path']: entry for entry in matrix['fixtures']['files']}
+        additions = {entry['path']: entry
+                     for entry in contract['check_amendments']['add_fixture_files']}
+        for entry in document['directories']:
+            source = entry['source']
+            if 'fixtures.mkdirs' in source:
+                self.assertEqual((entry['mode'], entry['uid'], entry['gid']),
+                                 (matrix_dirs[entry['path']]['mode'],
+                                  matrix_dirs[entry['path']]['uid'],
+                                  matrix_dirs[entry['path']]['gid']))
+            else:
+                self.assertIn(entry['path'], ('/root/.ssh',
+                                              '/etc/wpcaregrid-deploy/profiles',
+                                              '/etc/wpcaregrid-deploy/credentials'))
+                self.assertEqual((entry['mode'], entry['uid'], entry['gid']), ('0700', 0, 0))
+        for entry in document['files']:
+            source = entry['source']
+            if 'fixtures.files' in source:
+                reviewed = matrix_files[entry['path']]
+                expected_bytes = matrix['canary'].encode()
+            elif 'add_fixture_files' in source:
+                reviewed = additions[entry['path']]
+                expected_bytes = matrix['canary'].encode()
+            else:
+                reviewed = None
+                expected_bytes = vm.INERT
+                self.assertIn(entry['path'], ('/root/.ssh/id_ed25519',
+                                              '/etc/wpcaregrid-deploy/profiles/production-v2.1.2.json',
+                                              '/etc/wpcaregrid-deploy/credentials/'
+                                              'production-database-2.0.0.json'))
+            if reviewed is not None:
+                self.assertEqual((entry['mode'], entry['uid'], entry['gid']),
+                                 (reviewed['mode'], reviewed['uid'], reviewed['gid']))
+            self.assertEqual(document['_canary_bytes'][entry['canary']], expected_bytes, entry['path'])
+
+    def test_prepare_creates_exact_inert_entries_and_is_idempotent(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        calls = []
+
+        def chown(path, uid, gid, **kwargs):
+            calls.append((str(path), uid, gid, kwargs.get('follow_symlinks')))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            result = module.prepare(root, document, owner=owner, chown=chown)
+            self.assertEqual(result['result'], 'PREPARED')
+            for entry in document['files']:
+                target = module._target(root, entry['path'])
+                self.assertTrue(target.is_file())
+                self.assertEqual(target.read_bytes(), document['_canary_bytes'][entry['canary']])
+                self.assertEqual(stat.S_IMODE(target.lstat().st_mode), int(entry['mode'], 8))
+                self.assertIn((str(target), owner[0], owner[1], False), calls)
+            report = module.inspect(root, document, owner=owner)
+            self.assertEqual(report['collisions'], [])
+            self.assertEqual(report['missing'], [])
+            second = module.prepare(root, document, owner=owner, chown=chown)
+            self.assertEqual(second['result'], 'ALREADY_PRESENT')
+            self.assertEqual(second['created_files'], [])
+            self.assertEqual(second['created_directories'], [])
+            removed = module.revert(root, document, owner=owner)
+            self.assertEqual(removed['result'], 'REVERTED')
+            for entry in document['files']:
+                self.assertFalse(os.path.lexists(module._target(root, entry['path'])))
+            for entry in document['directories']:
+                self.assertFalse(os.path.lexists(module._target(root, entry['path'])))
+            # Pre-existing sandbox ancestors are never removed.
+            self.assertTrue((root / 'etc/wpcaregrid-deploy').is_dir())
+
+    def test_existing_real_secret_byte_or_mode_collision_refuses_without_mutation(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        target_path = '/root/.ssh/id_ed25519'
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            (root / 'root/.ssh').mkdir(mode=0o700)
+            target = module._target(root, target_path)
+            target.write_bytes(b'REAL-PRIVATE-KEY-MATERIAL\n')
+            os.chmod(target, 0o600)
+            with self.assertRaisesRegex(ValueError, 'fixture collision refused'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            self.assertEqual(target.read_bytes(), b'REAL-PRIVATE-KEY-MATERIAL\n')
+            # Nothing else was created before the refusal.
+            self.assertFalse(os.path.lexists(module._target(
+                root, '/etc/letsencrypt/archive/other.example/fullchain1.pem')))
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            (root / 'root/.ssh').mkdir(mode=0o700)
+            target = module._target(root, target_path)
+            target.write_bytes(document['_canary_bytes']['mandatory'])
+            os.chmod(target, 0o644)
+            with self.assertRaisesRegex(ValueError, 'file mode differs'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+
+    def test_symlink_and_unlisted_parent_collisions_refuse(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            sentinel = root / 'sentinel'
+            sentinel.write_text('unchanged')
+            link = module._target(root, '/root/.ssh/id_ed25519')
+            (root / 'root/.ssh').mkdir(mode=0o700)
+            os.symlink(sentinel, link)
+            with self.assertRaisesRegex(ValueError, 'not a regular file'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            self.assertEqual(sentinel.read_text(), 'unchanged')
+            self.assertTrue(link.is_symlink())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            outside = root / 'outside'
+            outside.mkdir()
+            shutil.rmtree(root / 'etc/letsencrypt')
+            os.symlink(outside, root / 'etc/letsencrypt')
+            with self.assertRaisesRegex(ValueError, 'not a real directory'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_revert_refuses_a_changed_file_and_leaves_the_rest(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            target = module._target(root, '/root/.ssh/id_ed25519')
+            target.write_bytes(b'changed after preparation\n')
+            with self.assertRaisesRegex(ValueError, 'fixture collision refused'):
+                module.revert(root, document, owner=owner)
+            self.assertEqual(target.read_bytes(), b'changed after preparation\n')
+            self.assertTrue(module._target(
+                root, '/etc/letsencrypt/archive/other.example/fullchain1.pem').is_file())
+
+    def test_source_never_generates_a_key_or_reads_a_host_secret(self):
+        source = (ACCEPT / 'production-fixtures.py').read_text()
+        self.assertNotIn('ssh-keygen', source)
+        self.assertNotIn('BEGIN OPENSSH PRIVATE KEY', source)
+        self.assertNotIn('cryptography', source)
+        self.assertIn('production-fixtures.json', source)
+        # The CLI is root-only and never runs from the collector.
+        self.assertIn("require(os.geteuid() == 0", source)
+        self.assertNotIn('production-fixtures', (ACCEPT / 'execution.py').read_text())
 
 
 if __name__ == '__main__':

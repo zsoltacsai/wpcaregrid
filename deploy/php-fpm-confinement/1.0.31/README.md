@@ -319,6 +319,45 @@ package provides it.
   in this scope is test evidence only, never production or Owner acceptance.
   A hypervisor that forges the DMI identity is outside this bound.
 
+Every DB identity carries `uuid`, `executable_sha256`, `unit` and `cgroup`. The
+collector compares the peer's raw `/proc/<pid>/cgroup` line to the full pinned
+value byte-for-byte (one trailing newline); there is no suffix, prefix or
+alternate-slice match. The scopes never share a path:
+
+* **PRODUCTION** binds `mysql@wpcaregrid-production.service` and
+  `mysql@wpcaregrid-production-restore.service` under
+  `0::/system.slice/system-mysql.slice/`, the measured vendor
+  `Slice=system-mysql.slice` path. These exact values are source constants in
+  `acceptance/dbanchor.py`, not caller input.
+* **DISPOSABLE_TEST_ONLY** binds `0::/system.slice/mysql@<instance>.service`
+  from `contract.json`, matching the VM unit's explicit `Slice=system.slice`.
+
+A production policy carrying the disposable path, or a disposable policy
+carrying the production path, is rejected before any SQL call.
+
+### Production-acceptance inert fixture inventory
+
+`acceptance/production-fixtures.json` is the explicit production-safe subset of
+the reviewed `vm-provision.py` / matrix fixtures: the missing
+`/root/.ssh/id_ed25519`, the legacy profile/credential canaries and the
+`other.example` public/private certificate placeholders. Every payload is inert
+canary text; this never generates a real SSH key or certificate and never
+copies a real credential. Existing objects are never replaced: any type,
+symlink, byte, size, mode, uid/gid or link-count mismatch is a collision and
+refuses the whole run before the first write.
+
+Source-only commands (root console, read-only first; no host action is implied
+by this repository):
+
+```sh
+python3 deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.py --check
+python3 deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.py --prepare
+python3 deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.py --revert
+```
+
+`--revert` removes only files that still match the exact inert bytes/metadata,
+then only empty inventory leaf directories. It refuses if any file changed.
+
 ### Owner-decided check amendment (2026-12-01): other domains' public certificates
 
 The first hosted full collection found that `wpcaregrid-nginx` can read

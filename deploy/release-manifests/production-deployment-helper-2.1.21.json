@@ -18,17 +18,17 @@
   "entrypoint_sha256": "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e",
   "backend_sha256": "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96",
   "transaction_module_sha256": "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68",
-  "environment_contract_sha256": "ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc",
+  "environment_contract_sha256": "43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c",
   "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
-  "controller_sha256": "50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db",
-  "root_installer_sha256": "ec7d72dcd388bd89020d571cc6a03d9f936268400123fc100ec78ee4fada6c32",
-  "helper_artifact_sha256": "1e8f0252c758dd22992d8303dc463459880029c5b1c0d3b42d011524359844bc",
+  "controller_sha256": "a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f",
+  "root_installer_sha256": "1e6a2619f9cfc65cc0266cc4d928d8bdabcbe0bfd4d90ff2053e90401a91db41",
+  "helper_artifact_sha256": "3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4",
   "policy_schema": 2,
   "php_fpm_confinement_pin": {
     "schema": 3,
     "package_version": "1.0.31",
-    "sha256sums_sha256": "9a107e9093d4d66901dae2eb8186f18af3e33628d1954517bde5c76c56ff38c3",
-    "package_tree": "b4785c3c887bb16f26fb17b25e0806f69d7ff8ff",
+    "sha256sums_sha256": "ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2",
+    "package_tree": "78204be14430c4a0b4de782f297ddc2364f6ae3f",
     "files": 10,
     "service_source": {
       "package_version": "1.0.30",
@@ -50,7 +50,7 @@
       "production-build-cli",
       "production-phase2b-cli"
     ],
-    "binding_sha256": "4b2d84a8d9f319cdd349f08bce3ad5e6479c9ea4881f6e50081049fc32d5774e",
+    "binding_sha256": "7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87",
     "consumption": "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR",
     "seccomp": {
       "arch": "x86_64",

@@ -1,5 +1,52 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (production proof preparation — exact per-scope DB cgroup binding + inert fixture inventory)
+
+- **Measured conflict fixed in source, not by weakening the check.** The real
+  production MySQL instances run under the vendor `Slice=system-mysql.slice`, so their
+  measured cgroup is
+  `0::/system.slice/system-mysql.slice/mysql@<instance>.service`; the disposable VM
+  deliberately replaces the unit with `Slice=system.slice` and runs under
+  `0::/system.slice/mysql@<instance>.service`. The collector no longer hardcodes the
+  VM spelling and no longer derives an expected path from the instance name.
+- **Exact DB service binding.** Each DB identity now carries `uuid`,
+  `executable_sha256`, `unit` and `cgroup`. `acceptance/dbanchor.py` pins the production
+  unit/cgroup constants (`system-mysql.slice`) and the contract pins the disposable
+  unit/cgroup (`system.slice`). The collector and `composite.verify_database()` compare
+  the peer's raw `/proc/<pid>/cgroup` line byte-for-byte (exactly one trailing newline)
+  against the plan value; there is no suffix, prefix or alternate-slice acceptance. A
+  production policy with the VM path, or a VM policy with the production path, is
+  rejected before SQL. VM separation and the measured host identity are unchanged.
+- **Production anchor still null; SQL still unverified.** No `/etc/wpcaregrid-deploy/
+  composite-db-policy.json` was installed, no UUID/receipt was pinned, and no SQL
+  credential was requested or used. `contract.database_policy.sha256`/`provenance`
+  remain null, `deployment_consumption_enabled=false`, `owner_acceptance=null`.
+- **Inert fixture inventory added.** `acceptance/production-fixtures.json` is the
+  explicit production-safe subset of the reviewed `vm-provision.py` / matrix fixtures:
+  `/root/.ssh/id_ed25519`, the legacy profile/credential canaries and the
+  `other.example` public/private certificate placeholders. Every payload is the
+  reviewed inert canary text, never a real key or credential.
+  `acceptance/production-fixtures.py` supports root-only `--check`, `--prepare` and
+  `--revert`; the whole inventory is preflighted and any type/symlink/byte/size/mode/
+  uid/gid/link-count collision refuses before the first write. Revert removes only
+  exact inert files and empty inventory leaf directories. **No host fixture was
+  created by this task.**
+- **Pins (propagated in dependency order).** package tree
+  `78204be14430c4a0b4de782f297ddc2364f6ae3f`, `SHA256SUMS`
+  `ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2`, contract
+  `4de4127529ddf54bdb0529d93a7bfd01a080f934e2ab50e9d668d6f21fb1874d`, binding
+  `7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87`, helper artifact
+  `3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4`; environment
+  contract `43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c`,
+  controller `a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f`,
+  installer `1e6a2619f9cfc65cc0266cc4d928d8bdabcbe0bfd4d90ff2053e90401a91db41`.
+  Cutover bundle `SHA256SUMS`
+  `9009f66a8839a97da1a9f74d50ed519c23b99a628856887f0c1af10f938c8f93`.
+- **Tests.** Composite source suite 210 tests (208 pass, 2 capability-gated skips);
+  helper 2.1.21 full/runtime/bootstrap/first-install/coexistence/review-regression and
+  Phase 2B suites; cutover source suite 19 tests; composite pins checker OK. No host
+  was touched and no privilege was used.
+
 ## Update — 2026-12-02 (production installability — 1.0.31 cutover path, exact VM head, measured host gap)
 
 - **Successful hosted VM (exact head).** Check suite `126928480373` on exact head

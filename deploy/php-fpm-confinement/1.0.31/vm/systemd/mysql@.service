@@ -1,7 +1,10 @@
 # DISPOSABLE_TEST_ONLY -- test MySQL instance template for the composite 1.0.31 review VM.
 # Installed only by acceptance/vm-provision.py inside the disposable QEMU/KVM VM. Never a
-# production unit. Slice=system.slice gives the exact cgroup the collector requires:
-# 0::/system.slice/mysql@<instance>.service. The AppArmor label comes from the drop-in.
+# production unit. Slice=system.slice gives the exact disposable cgroup pinned in
+# contract.json: 0::/system.slice/mysql@<instance>.service. Production binds the measured
+# vendor path 0::/system.slice/system-mysql.slice/mysql@<instance>.service in
+# acceptance/dbanchor.py; the two scopes are never interchangeable. The AppArmor label
+# comes from the drop-in.
 [Unit]
 Description=WP CareGrid disposable review-VM test MySQL %i (DISPOSABLE_TEST_ONLY)
 After=network.target

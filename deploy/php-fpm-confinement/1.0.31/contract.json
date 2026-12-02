@@ -222,7 +222,7 @@
     "path": "/etc/wpcaregrid-deploy/composite-db-policy.json",
     "sha256": null,
     "provenance": null,
-    "production_scope": "HOLD: production anchor stays null until a separately reviewed host policy receipt is pinned in a new source revision. Once set, only this scope is consulted and DISPOSABLE_TEST_ONLY material is rejected.",
+    "production_scope": "HOLD: production anchor stays null until a separately reviewed host policy receipt is pinned in a new source revision. Once set, only this scope is consulted and DISPOSABLE_TEST_ONLY material is rejected. The source-pinned production service binding is mysql@<instance>.service under 0::/system.slice/system-mysql.slice/ (the measured vendor Slice=system-mysql.slice path); it is never accepted under the disposable system.slice path.",
     "disposable_test_anchor": {
       "scope": "DISPOSABLE_TEST_ONLY",
       "authority": "acceptance/vm-provision.py running as root inside the disposable QEMU/KVM review VM. Never the collector, never caller config, never a production receipt.",
@@ -243,12 +243,14 @@
           "uuid": "6f1c2a40-5b7e-4c1d-9a2e-0d3b4c5e6f71",
           "label": "wpcaregrid-mysql-production",
           "unit": "mysql@wpcaregrid-production.service",
+          "cgroup": "0::/system.slice/mysql@wpcaregrid-production.service",
           "socket": "/run/mysqld/wpcaregrid-production.sock"
         },
         "restore": {
           "uuid": "6f1c2a40-5b7e-4c1d-9a2e-0d3b4c5e6f72",
           "label": "wpcaregrid-mysql-production-restore",
           "unit": "mysql@wpcaregrid-production-restore.service",
+          "cgroup": "0::/system.slice/mysql@wpcaregrid-production-restore.service",
           "socket": "/run/mysqld/wpcaregrid-production-restore.sock"
         }
       },
