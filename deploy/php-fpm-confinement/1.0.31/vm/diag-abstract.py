@@ -169,12 +169,12 @@ for label, text in sorted(VARIANTS.items()):
         pb = subprocess.run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label, '--',
                              '/usr/bin/python3', '-I', '-S', '-c', BIND_CLIENT],
                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
-                            pass_fds=(), preexec_fn=lambda: os.dup2(pre.fileno(), 3))
+                            pass_fds=(3,), preexec_fn=lambda: os.dup2(pre.fileno(), 3))
         pre.close(); time.sleep(0.6)
         with open('/var/log/audit/audit.log', 'rb') as fh:
             fh.seek(off); new = fh.read().decode('utf-8', 'replace')
         bl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
-        print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr[-80:]), len(bl),
+        print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr.strip().splitlines()[-1][:160] if (pb.stdout.strip() or pb.stderr.strip()) else 'no-output'), len(bl),
               sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in bl})))
     if label in ('wpcg-diag-real', 'wpcg-loo-all'):
         for fam in ('AF_INET', 'AF_INET6'):
