@@ -544,8 +544,14 @@ def main(argv=None):
     os.umask(0o022)  # guest-run.sh uses 077 for its own output; service files need 022
     contract = read_json(PACKAGE / 'contract.json')
     spec = contract['database_policy']['disposable_test_anchor']
-    require(contract['database_policy']['sha256'] is None and contract['database_policy']['provenance'] is None,
-            'production anchor present: the disposable provisioner refuses to run')
+    # The pinned production anchor is a trust root, not a switch: the disposable
+    # scope is selected by the positive VM proof below, so a pinned anchor must
+    # not disable this acceptance harness. This provisioner writes the one policy
+    # path the collector reads, so it fails closed rather than overwrite an
+    # existing receipt: a machine that already holds a policy file is never
+    # treated as a fresh disposable VM.
+    require(not os.path.lexists(contract['database_policy']['path']),
+            'DB policy path already present: the disposable provisioner refuses to overwrite it')
     env = proof(spec)  # nothing is changed before the VM is proven disposable
     host = read_json(args.host_attestation)
     require(host.get('dmi_product_serial') == env['product_serial'], 'host attestation from another VM run')

@@ -1,15 +1,18 @@
 """Database identity trust anchors for the composite collector. No admission authority.
 
-Two scopes exist. Neither is selected by caller configuration (collect() still
-requires config == {}), and the collector never writes or derives a policy:
+Two mutually exclusive scopes exist. Neither is selected by caller configuration
+(collect() still requires config == {}), and the collector never writes or
+derives a policy. The scope is selected by the observed machine, never by the
+contract's production anchor being set or unset:
 
 PRODUCTION
     contract.database_policy.sha256/provenance pinned in reviewed source from a
-    separately reviewed root-console host policy receipt. Both are pinned now,
-    so this scope is the only one consulted and anything carrying the
-    DISPOSABLE_TEST_ONLY mark is rejected. Collection still HOLDs unless the
-    exact file and bytes are present on this host; the pin is a trust root, not
-    an acceptance, consumption or Owner-approval flag.
+    separately reviewed root-console host policy receipt. This is the only scope
+    consulted on a machine that is not the positively proven disposable review
+    VM, and anything carrying the DISPOSABLE_TEST_ONLY mark is rejected.
+    Collection still HOLDs unless the exact file and bytes are present on this
+    host; the pin is a trust root, not an acceptance, consumption or
+    Owner-approval flag.
 
     The exact production systemd unit and cgroup are source-pinned below to the
     measured reviewed host path: the vendor ``mysql@.service`` sets
@@ -19,21 +22,23 @@ PRODUCTION
     is accepted.
 
 DISPOSABLE_TEST_ONLY
-    Consulted only while the production anchor is null. The current contract
-    pins the production anchor, so this scope is never consulted and the VM
-    provisioner refuses before changing the VM. Retained as the reviewed
-    test-only definition. When it was reachable, the running machine had to
-    prove it was the disposable QEMU/KVM review VM: KVM virtualization plus the
-    fixed DMI chassis asset tag and a per-run DMI serial nonce that the host
-    launcher passes to QEMU. The policy is written by the VM provisioner (root)
-    and is bound to the pinned cloud image checksum, the pinned apt snapshot, the
-    provisioner's own source hash and the re-hashed test service artifacts. Its
-    provenance is prefix + digest(binding); the UUIDs, units and cgroups are
-    fixed in source (the VM unit replaces the vendor unit with
-    ``Slice=system.slice``). This is a test authority for the disposable VM only
-    and is never a production receipt. A hypervisor that deliberately forges the
-    DMI identity is outside this bound; such a host also lacks the source-pinned
-    test artifacts.
+    Selected only on a machine that positively proves it is the disposable
+    QEMU/KVM review VM: KVM virtualization plus the fixed DMI chassis asset tag
+    and a per-run DMI serial nonce that the host launcher passes to QEMU. Pinning
+    the production anchor does not disable this scope: the pin is the production
+    trust root, not a switch, and the disposable acceptance harness stays a peer
+    of the production path rather than a fallback for a null anchor. Every
+    non-VM machine selects PRODUCTION above, so a production host never consults
+    this scope, and the VM never consults the production receipt. The policy is
+    written by the VM provisioner (root), which never overwrites an existing
+    policy receipt, and is bound to the pinned cloud image checksum, the pinned
+    apt snapshot, the provisioner's own source hash and the re-hashed test
+    service artifacts. Its provenance is prefix + digest(binding); the UUIDs,
+    units and cgroups are fixed in source (the VM unit replaces the vendor unit
+    with ``Slice=system.slice``). This is a test authority for the disposable VM
+    only and is never a production receipt. A hypervisor that deliberately forges
+    the DMI identity is outside this bound; such a host also lacks the
+    source-pinned test artifacts.
 """
 import json
 from pathlib import Path
@@ -213,14 +218,24 @@ def disposable(spec, path, provisioner_sha256, env, artifact_hash=sha):
 
 
 def resolve(contract, provisioner_sha256, environment_probe=environment, artifact_hash=sha):
+    """Select exactly one scope from the observed machine, never from caller input.
+
+    A machine that positively proves it is the disposable review VM resolves the
+    DISPOSABLE_TEST_ONLY policy only, whether or not the contract pins a
+    production anchor. Every other machine resolves the pinned PRODUCTION anchor
+    only. A failed environment proof is the expected outcome on a production
+    host, so it falls through to PRODUCTION instead of being reported as a
+    missing anchor; a malformed ``disposable_test_anchor`` definition is still a
+    hard contract error.
+    """
     anchor = contract['database_policy']
-    if anchor.get('sha256') is not None or anchor.get('provenance') is not None:
-        # A production anchor exists: the disposable scope is never consulted.
-        return production(anchor)
-    spec = disposable_spec(anchor)
-    try:
-        env = environment_probe(spec)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        raise ValueError(MISSING + ' (production anchor null; disposable test scope not proven: ' +
-                         str(exc) + ')') from None
-    return disposable(spec, anchor['path'], provisioner_sha256, env, artifact_hash)
+    require(isinstance(anchor, dict), MISSING)
+    if 'disposable_test_anchor' in anchor:
+        spec = disposable_spec(anchor)
+        try:
+            env = environment_probe(spec)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            env = None
+        if env is not None:
+            return disposable(spec, anchor['path'], provisioner_sha256, env, artifact_hash)
+    return production(anchor)

@@ -303,26 +303,28 @@ package provides it.
 
 * **PRODUCTION** — `database_policy.sha256`/`provenance` now pin the separately
   reviewed root-console host receipt (`stg1.wpcaregrid.com`, measured
-  `2026-12-02T22:40:03Z`). Collection still HOLDs unless the exact file is
-  present on an unbroken root-owned non-writable chain, every byte matches the
-  pinned SHA-256, the schema is exactly `{database, provenance}`, the provenance
-  equals the pin and both instance identities match the source-pinned
-  unit/cgroup binding. Only this scope is consulted and any
-  `DISPOSABLE_TEST_ONLY` provenance or policy content is rejected. The pin is
-  not a result, consumption approval or Owner acceptance.
-* **DISPOSABLE_TEST_ONLY** — consulted only while the production anchor is null.
-  Because the anchor is now pinned, this scope is never consulted and
-  `vm-provision.py` refuses before changing the VM. While it was reachable, the
-  machine had to positively prove it was the review VM: `systemd-detect-virt
-  --vm` = `kvm`, DMI chassis asset tag `WPCG-DISPOSABLE-TEST-ONLY` and serial
-  `WPCG-DISPOSABLE-<32 hex nonce>`. The provisioner (root, not the collector)
-  writes `/etc/wpcaregrid-deploy/composite-db-policy.json` (root 0644, root-owned
-  non-writable non-symlink chain) with a binding of image URL/SHA256, apt
-  snapshot, the provisioner's pinned source hash, the DMI serial and SHA256 of
-  every listed test service artifact. Provenance is the fixed prefix plus the
-  binding digest; UUIDs are fixed in source; the server executable must equal the
-  bound `/usr/sbin/mysqld`. `result.json` records `database_anchor_scope`. A pass
-  in this scope is test evidence only, never production or Owner acceptance.
+  `2026-12-02T22:40:03Z`). This is the only scope selected on a machine that does
+  not positively prove it is the disposable review VM. Collection still HOLDs
+  unless the exact file is present on an unbroken root-owned non-writable chain,
+  every byte matches the pinned SHA-256, the schema is exactly `{database,
+  provenance}`, the provenance equals the pin and both instance identities match
+  the source-pinned unit/cgroup binding. Any `DISPOSABLE_TEST_ONLY` provenance or
+  policy content is rejected. The pin is not a result, consumption approval or
+  Owner acceptance.
+* **DISPOSABLE_TEST_ONLY** — selected only by the positive review-VM proof:
+  `systemd-detect-virt --vm` = `kvm`, DMI chassis asset tag
+  `WPCG-DISPOSABLE-TEST-ONLY` and serial `WPCG-DISPOSABLE-<32 hex nonce>`. The
+  scope is a peer of production, not a fallback for a null anchor: pinning the
+  production anchor never disables the disposable acceptance harness, and a
+  non-VM machine never reaches this scope. The provisioner (root, not the
+  collector) refuses to run if `/etc/wpcaregrid-deploy/composite-db-policy.json`
+  already exists, then writes it (root 0644, root-owned non-writable
+  non-symlink chain) with a binding of image URL/SHA256, apt snapshot, the
+  provisioner's pinned source hash, the DMI serial and SHA256 of every listed
+  test service artifact. Provenance is the fixed prefix plus the binding digest;
+  UUIDs are fixed in source; the server executable must equal the bound
+  `/usr/sbin/mysqld`. `result.json` records `database_anchor_scope`. A pass in
+  this scope is test evidence only, never production or Owner acceptance.
   A hypervisor that forges the DMI identity is outside this bound.
 
 Every DB identity carries `uuid`, `executable_sha256`, `unit` and `cgroup`. The

@@ -1,5 +1,63 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (disposable VM scope is a peer of the pinned production anchor)
+
+- **Measured CI failure, not infrastructure flake.** GitHub run `46989860461`,
+  job `143857102015`, artifact `15663044746`
+  (`composite-1-0-31-vm-primitives`) on exact head `73ecee54`. The host log
+  shows `qemu_rc=0 seconds=22 boot_silent=0`: the VM booted and shut down
+  cleanly. The retained artifact's `status` has `provision.rc=1`,
+  `provision.seconds=0` and `integration.not_started=provision_failed`; its
+  `logs/provision.log` contains the exact exception:
+  `{"error": "ValueError", "event": "provision_failed", "reason": "production
+  anchor present: the disposable provisioner refuses to run"}`.
+- **Cause.** Pinning the measured production anchor (73ecee54) tripped the
+  anchor-null precondition in `acceptance/vm-provision.py`, and
+  `dbanchor.resolve()` selected PRODUCTION first whenever
+  `database_policy.sha256`/`provenance` were set. That made the disposable
+  anchor a fallback for a null production pin instead of a separate authority,
+  so the disposable gate could never provision or collect again.
+- **Fix (source, scope separation preserved).** The used scope is now selected
+  by the observed machine only: the positive disposable-VM proof (KVM plus the
+  fixed DMI asset tag and per-run serial nonce) selects `DISPOSABLE_TEST_ONLY`;
+  every other machine selects the pinned `PRODUCTION` anchor. Pinning is a
+  production trust root, not a switch, and no caller input can choose a scope
+  (`collect()` still requires `config == {}`). The provisioner no longer
+  refuses on a pinned anchor; it fails closed if
+  `/etc/wpcaregrid-deploy/composite-db-policy.json` already exists (a real
+  receipt is never overwritten) and still requires the positive VM proof before
+  any mutation. PRODUCTION rejects `DISPOSABLE_TEST_ONLY` provenance/content
+  and `consumer_admission()` still admits only a PRODUCTION-scoped result;
+  `runtime_enabled=false`, `deployment_consumption_enabled=false`,
+  `owner_acceptance=null`, `live_acceptance=NOT_RUN` are unchanged.
+- **Regression.** The source suite now proves the exact failure is fixed: a
+  contract with the pinned anchor plus a proven VM environment resolves the
+  disposable policy and never calls `production()`, the same contract without
+  the VM proof resolves production only, and a malformed disposable definition
+  is still a hard error. Provisioner regressions prove the pinned contract
+  reaches the proof step and that an existing policy receipt is refused before
+  any mutation. 213 tests (211 pass, 2 capability-gated skips); cutover 19;
+  helper 2.1.21 full 13, coexistence 5, first-install 14, bootstrap 8, runtime,
+  review-regression 10; Phase 2B rehearsal 38.
+- **Pins (propagated in dependency order).** package tree
+  `1292c57c22431aad335589366fc782e1ee2863ae`, `SHA256SUMS`
+  `1c3671f2fc2b157481f49bfb25db0089b6bf8c355bdf159f904890c1bcd2536c`, contract
+  `ef765f59dfeca946d57c47e9558e2b65d1a7bdf42c072469034e772d0d7366bd`, binding
+  `1556e8bf7920b6fee447cd58ae6c0db6c56fc3dce9956fb8e9940594c853625f`, helper
+  artifact `9ba8c04ca9a9ab16ed5f1c1ae38b687f6428372c6f5cb3b2eaff04d32c1aae4d`;
+  environment contract
+  `ade80c0ac7ed21a23cb67fbe7cdf8519fefd6ead9528222f6c07228b9531a4fe`,
+  controller `1d96bdebfc82f812de82584964c8f3b578e635423d85606a4053637fdb2f691d`,
+  installer `946bd9c712d286fef05c2801bcc6b0d635ba88a743fa492c79f98baf8b55201b`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `cf99f15dd6f7e551a3b1cacd87a898842d74bcd01ff58e640698c8cc196c5a6d`.
+- **Remaining gates.** The exact-head hosted run (`source`, `vm-primitives`,
+  `vm-full-collect`) still has to pass on this revision; the disposable result
+  is `DISPOSABLE_TEST_ONLY` test evidence and never production or Owner
+  acceptance. Live production collection still requires the exact root-console
+  receipt on an unbroken trusted chain plus independent review. No host was
+  touched, no privilege was used and no collector was run in this task.
+
 ## Update — 2026-12-02 (production proof preparation — measured DB policy pinned; fixture parent resolved)
 
 - **Measured DB policy verified, not guessed.** The root-console artifact

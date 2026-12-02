@@ -46,7 +46,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.21/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d"
+HELPER_ARTIFACT_SHA256 = "9ba8c04ca9a9ab16ed5f1c1ae38b687f6428372c6f5cb3b2eaff04d32c1aae4d"
 HELPER_VERSION = "2.1.21"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side confinement binding, as compiled by the helper's schema-3
@@ -56,8 +56,8 @@ HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # boundary. This controller never loads or edits the package.
 CONFINEMENT_SCHEMA = 3
 CONFINEMENT_PACKAGE_VERSION = "1.0.31"
-CONFINEMENT_SHA256SUMS_SHA256 = "3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62"
-CONFINEMENT_PACKAGE_TREE = "35c29f65f39310da041064a565f98db4867f30d1"
+CONFINEMENT_SHA256SUMS_SHA256 = "1c3671f2fc2b157481f49bfb25db0089b6bf8c355bdf159f904890c1bcd2536c"
+CONFINEMENT_PACKAGE_TREE = "1292c57c22431aad335589366fc782e1ee2863ae"
 CONFINEMENT_SERVICE_SOURCE = {
     "package_version": "1.0.30",
     "package_sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
@@ -72,7 +72,7 @@ CONFINEMENT_SERVICE_SOURCE = {
 CONFINEMENT_FILE_COUNT = 10
 CONFINEMENT_SERVICE_ROLES = ("production", "nginx")
 CONFINEMENT_TRANSIENT_ROLES = ("production-deploy-cli", "production-build-cli", "production-phase2b-cli")
-CONFINEMENT_BINDING_SHA256 = "102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59"
+CONFINEMENT_BINDING_SHA256 = "1556e8bf7920b6fee447cd58ae6c0db6c56fc3dce9956fb8e9940594c853625f"
 CONFINEMENT_CONSUMPTION = "BLOCKED_PENDING_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE"
 SECCOMP_FILTER_PATH = "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf"
 SECCOMP_FILTER_SHA256 = "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d"

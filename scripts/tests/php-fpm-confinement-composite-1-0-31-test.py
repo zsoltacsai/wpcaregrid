@@ -1164,7 +1164,7 @@ class HardenedAdmission(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'required target absent'):
                 c.classify(check,witness(errno.ENOENT,check['path']))
 
-    def test_production_anchor_is_pinned_and_disposable_scope_is_never_consulted(self):
+    def test_production_anchor_is_pinned_and_used_on_every_non_vm_machine(self):
         import dbanchor
         contract=c.reviewed_contract()
         anchor=contract['database_policy']
@@ -1176,9 +1176,11 @@ class HardenedAdmission(unittest.TestCase):
              patch.object(dbanchor,'sha',return_value=anchor['sha256']), \
              patch.object(dbanchor,'read_json',
                           return_value={'database':database,'provenance':anchor['provenance']}):
+            # A production host fails the disposable proof; that is the expected
+            # outcome and must select the pinned production anchor.
             result,record=dbanchor.resolve(contract,'unused',
-                                           environment_probe=lambda spec:self.fail(
-                                               'disposable environment consulted'))
+                                           environment_probe=lambda spec:(_ for _ in ()).throw(
+                                               ValueError('not the disposable review VM')))
         self.assertEqual(result,database)
         self.assertEqual(record['scope'],dbanchor.SCOPE_PRODUCTION)
         self.assertEqual(record['sha256'],DB_ANCHOR_SHA256)
@@ -1187,6 +1189,41 @@ class HardenedAdmission(unittest.TestCase):
         self.assertFalse(contract['deployment_consumption_enabled'])
         self.assertIsNone(contract['owner_acceptance'])
         self.assertEqual(contract['live_acceptance'],'NOT_RUN')
+
+    def test_pinned_production_anchor_does_not_disable_the_disposable_scope(self):
+        # Regression for the hosted vm-primitives failure at 73ecee54: the
+        # provisioner refused with 'production anchor present' after the
+        # production anchor was pinned, so the disposable CI gate could never
+        # run. Scope is now chosen by the observed machine, not by the pin.
+        with tempfile.TemporaryDirectory() as td:
+            dbanchor,spec,contract,env,hasher,path,artifacts,doc=self.disposable_fixture(td)
+            pinned=copy.deepcopy(contract)
+            pinned['database_policy']['sha256']=DB_ANCHOR_SHA256
+            pinned['database_policy']['provenance']=DB_ANCHOR_PROVENANCE
+            with patch.object(dbanchor,'production') as production, \
+                 patch.object(dbanchor,'trusted_chain') as chain:
+                database,record=dbanchor.resolve(pinned,'b'*64,environment_probe=lambda s:env,
+                                                 artifact_hash=hasher)
+                production.assert_not_called()
+                chain.assert_called_once()
+            self.assertEqual(record['scope'],dbanchor.SCOPE_DISPOSABLE)
+            self.assertTrue(record['provenance'].startswith('DISPOSABLE_TEST_ONLY:'))
+            self.assertEqual({k:v['uuid'] for k,v in database.items()},
+                             {k:v['uuid'] for k,v in spec['database'].items()})
+            # The same pinned contract on a machine without the VM proof must
+            # select production only, never the disposable file.
+            with patch.object(dbanchor,'production',side_effect=ValueError('PRODUCTION_ONLY')) as production:
+                with self.assertRaisesRegex(ValueError,'PRODUCTION_ONLY'):
+                    dbanchor.resolve(pinned,'b'*64,
+                                     environment_probe=lambda s:(_ for _ in ()).throw(ValueError('virt=none')),
+                                     artifact_hash=hasher)
+                production.assert_called_once()
+            # A malformed disposable definition stays a hard contract error even
+            # when the production anchor is pinned; it is never silently skipped.
+            broken=copy.deepcopy(pinned)
+            broken['database_policy']['disposable_test_anchor']['scope']='PRODUCTION'
+            with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
+                dbanchor.resolve(broken,'b'*64,environment_probe=lambda s:env,artifact_hash=hasher)
 
     def test_database_manifest_wrong_hash_and_provenance(self):
         import dbanchor
@@ -1321,18 +1358,19 @@ class HardenedAdmission(unittest.TestCase):
                                  artifact_hash=hasher)
 
     def test_disposable_anchor_rejected_in_production_scope(self):
+        not_vm=lambda s: (_ for _ in ()).throw(ValueError('not the disposable review VM'))
         with tempfile.TemporaryDirectory() as td:
             dbanchor,spec,contract,env,hasher,path,artifacts,doc=self.disposable_fixture(td)
             production={**contract['database_policy'],'sha256':c.sha(path),'provenance':doc['provenance']}
             with patch.object(dbanchor,'trusted_chain'):
                 with self.assertRaisesRegex(ValueError,'disposable test provenance cannot be a production anchor'):
                     dbanchor.resolve({'database_policy':production},'b'*64,
-                                     environment_probe=lambda s:env,artifact_hash=hasher)
+                                     environment_probe=not_vm,artifact_hash=hasher)
                 # Even under a neutral production provenance, the marked file is rejected.
                 neutral={**production,'provenance':'host receipt R-1'}
                 with self.assertRaisesRegex(ValueError,'rejected in production scope'):
                     dbanchor.resolve({'database_policy':neutral},'b'*64,
-                                     environment_probe=lambda s:env,artifact_hash=hasher)
+                                     environment_probe=not_vm,artifact_hash=hasher)
 
     def test_disposable_binding_tampering_rejected(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1401,16 +1439,40 @@ class HardenedAdmission(unittest.TestCase):
             self.assertEqual(spec['database'][name]['cgroup'],'0::/system.slice/'+unit)
         self.assertNotIn('system-mysql.slice',json.dumps(spec['database']))
 
-    def test_provisioner_refuses_before_any_change_when_production_anchor_is_pinned(self):
+    def test_provisioner_accepts_the_pinned_contract_inside_the_proven_disposable_vm(self):
         spec_=importlib.util.spec_from_file_location('vm_provision_test',ACCEPT/'vm-provision.py')
         vm=importlib.util.module_from_spec(spec_);spec_.loader.exec_module(vm)
-        # The production anchor is now pinned, so the disposable provisioner
-        # refuses at its first contract check; it must never reach a mutation.
+        # Regression for the hosted vm-primitives failure at 73ecee54: pinning
+        # the production DB anchor made the disposable provisioner refuse before
+        # any step, so the VM gate never reached provisioning. The pin is a
+        # production trust root, not a switch; the guard now runs after the
+        # contract is read and the proof is still the first action.
+        reached=[]
         with patch.object(vm.os,'geteuid',return_value=0), \
+             patch.object(vm.os.path,'lexists',return_value=False), \
+             patch.object(vm,'read_json',return_value=c.reviewed_contract()), \
+             patch.object(vm,'proof',side_effect=lambda spec:reached.append('proof') or
+                          (_ for _ in ()).throw(RuntimeError('stopped after proof'))), \
+             patch.object(vm,'apt_install',side_effect=AssertionError('mutated before proof')), \
+             patch.object(vm,'place',side_effect=AssertionError('mutated before proof')), \
+             patch.object(vm,'run',side_effect=AssertionError('mutated before proof')):
+            with self.assertRaisesRegex(RuntimeError,'stopped after proof'):
+                vm.main(['--host-attestation','/nonexistent'])
+        self.assertEqual(reached,['proof'])
+
+    def test_provisioner_refuses_to_overwrite_an_existing_policy_receipt(self):
+        spec_=importlib.util.spec_from_file_location('vm_provision_overwrite',ACCEPT/'vm-provision.py')
+        vm=importlib.util.module_from_spec(spec_);spec_.loader.exec_module(vm)
+        # The only path the collector reads must never be replaced: an existing
+        # policy file (production receipt or not) stops the run before the proof.
+        with patch.object(vm.os,'geteuid',return_value=0), \
+             patch.object(vm.os.path,'lexists',return_value=True), \
+             patch.object(vm,'read_json',return_value=c.reviewed_contract()), \
+             patch.object(vm,'proof',side_effect=AssertionError('proved before refusal')), \
              patch.object(vm,'apt_install',side_effect=AssertionError('changed before refusal')), \
              patch.object(vm,'place',side_effect=AssertionError('changed before refusal')), \
              patch.object(vm,'run',side_effect=AssertionError('changed before refusal')):
-            with self.assertRaisesRegex(ValueError,'production anchor present'):
+            with self.assertRaisesRegex(ValueError,'refuses to overwrite'):
                 vm.main(['--host-attestation','/nonexistent'])
 
     def test_provisioner_creates_every_required_nonabsent_path(self):
