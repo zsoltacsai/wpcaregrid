@@ -108,6 +108,22 @@ for gname, idx in GROUPS.items():
     idx = [j for j in idx if j < len(rule_lines)]
     VARIANTS['wpcg-add-' + gname] = add_text('wpcg-add-' + gname, idx)
 
+# Bind on an inherited (unconfined-created) inet socket vs. create on a fresh one, per candidate rule text.
+BIND_CLIENT = ("import socket,errno\n"
+               "s=socket.socket(fileno=3)\n"
+               "try: s.bind(('127.0.0.1',0)); print('bind=ok')\n"
+               "except OSError as e: print('bind=%s'%errno.errorcode.get(e.errno,e.errno))\n")
+BIND_RULES = {
+    'none': '',
+    'subset': '  audit deny network (bind, listen, accept) inet stream,\n',
+    'bind-only': '  audit deny network (bind) inet stream,\n',
+    'quiet-subset': '  deny network (bind, listen, accept) inet stream,\n',
+    'subset-all-ops': '  audit deny network (bind, listen, accept, connect, send, receive) inet stream,\n',
+    'new-form': '  audit deny inet stream (bind, listen, accept),\n',
+}
+for bname, brule in BIND_RULES.items():
+    VARIANTS['wpcg-bind-' + bname] = BASE % ('wpcg-bind-' + bname) + brule + '}\n'
+
 name = 'wpcg-diag-' + os.urandom(8).hex()
 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 listener.bind('\0' + name); listener.listen(8)
@@ -146,6 +162,20 @@ for label, text in sorted(VARIANTS.items()):
     recs2 = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
     ops2 = sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in recs2})
     print('   RESULT_INET %s -> %s avc=%d ops=%s' % (label, out2.strip() or err2[-80:], len(recs2), ops2))
+    if label.startswith('wpcg-bind-'):
+        off = Path('/var/log/audit/audit.log').stat().st_size
+        pre = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # created unconfined, like the harness
+        pre.set_inheritable(True)
+        pb = subprocess.run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label, '--',
+                             '/usr/bin/python3', '-I', '-S', '-c', BIND_CLIENT],
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+                            pass_fds=(), preexec_fn=lambda: os.dup2(pre.fileno(), 3))
+        pre.close(); time.sleep(0.6)
+        with open('/var/log/audit/audit.log', 'rb') as fh:
+            fh.seek(off); new = fh.read().decode('utf-8', 'replace')
+        bl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
+        print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr[-80:]), len(bl),
+              sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in bl})))
     if label in ('wpcg-diag-real', 'wpcg-loo-all'):
         for fam in ('AF_INET', 'AF_INET6'):
             for typ in ('SOCK_STREAM', 'SOCK_DGRAM'):
