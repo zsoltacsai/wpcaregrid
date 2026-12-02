@@ -120,7 +120,61 @@ def checks(matrix=None):
             result[key] = {'profile': profile, **check}
     if matrix_is_reviewed:
         apply_check_amendments(result)
+        validate_netlink_amendment(matrix)
     return result
+
+
+def validate_netlink_amendment(matrix):
+    """Bind the Owner-approved Netlink exception to exactly three CLI profiles and rows."""
+    effective = netlink_amended_matrix(matrix)
+    profiles = effective['profiles']
+    for name in ('wpcaregrid-php-cli-production-build',
+                 'wpcaregrid-php-cli-production-deploy',
+                 'wpcaregrid-php-cli-production-phase2b'):
+        rows = [row for row in profiles[name]['network_checks']
+                if row.get('family') == 'AF_NETLINK' and row.get('type') == 'SOCK_RAW']
+        expected = {'create': 'allow', 'bind': 'deny', 'connect': 'deny',
+                    'send': 'deny', 'receive': 'deny'}
+        require({row.get('action'): row.get('expect') for row in rows} == expected,
+                'Netlink amendment rows differ from Owner decision: ' + name)
+
+
+def netlink_amended_matrix(matrix):
+    """Return the immutable predecessor matrix with the explicitly approved Netlink rows applied."""
+    rule = read_json(HERE.parent / 'contract.json').get('netlink_socket_amendment')
+    require(isinstance(rule, dict) and isinstance(rule.get('owner_decision'), str) and
+            rule['owner_decision'] and rule.get('family') == 'AF_NETLINK' and
+            rule.get('type') == 'SOCK_RAW' and rule.get('allowed_action') == 'create' and
+            rule.get('denied_actions') == ['bind', 'connect', 'send', 'receive'] and
+            rule.get('required_audit') is True,
+            'missing/invalid Owner Netlink socket amendment')
+    profiles = {
+        'production-build-cli': 'wpcaregrid-php-cli-production-build',
+        'production-deploy-cli': 'wpcaregrid-php-cli-production-deploy',
+        'production-phase2b-cli': 'wpcaregrid-php-cli-production-phase2b',
+    }
+    require(set(rule.get('profile_roles', [])) == set(profiles),
+            'Netlink amendment profile scope changed')
+    effective = json.loads(json.dumps(matrix))
+    for role, name in profiles.items():
+        spec = effective['profiles'].get(name)
+        require(spec is not None and spec.get('profile_role') == role,
+                'Netlink amendment profile missing: ' + name)
+        rows = spec.get('network_checks', [])
+        create = [row for row in rows
+                if row.get('family') == rule['family'] and row.get('type') == rule['type']]
+        require(len(create) == 1 and create[0].get('action') == 'create' and
+                create[0].get('id') == 'netlink-raw-create' and create[0].get('expect') == 'deny',
+                'immutable Netlink create row changed: ' + name)
+        create[0]['expect'] = 'allow'
+        index = rows.index(create[0]) + 1
+        additions = [{'action': action, 'expect': 'deny', 'family': rule['family'],
+                      'id': 'netlink-raw-' + action, 'type': rule['type']}
+                     for action in rule['denied_actions']]
+        require(not any(row.get('id') in {item['id'] for item in additions} for row in rows),
+                'Netlink amendment row collision: ' + name)
+        rows[index:index] = additions
+    return effective
 
 
 def apply_check_amendments(result):

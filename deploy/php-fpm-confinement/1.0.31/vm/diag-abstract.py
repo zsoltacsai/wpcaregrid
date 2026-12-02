@@ -67,9 +67,14 @@ for p in sorted(features.rglob('*')):
 
 # The real cli-build profile with only its name changed, plus exec rights for python.
 real = (POLICY / 'wpcaregrid-php-cli-production-build').read_text()
-real = real.replace('profile wpcaregrid-php-cli-production-build', 'profile wpcg-diag-real', 1)
+real = real.replace('profile wpcaregrid-php-cli-production-build', 'profile wpcg-diag-real-build', 1)
 real = real.rstrip().rstrip('}') + '  /usr/bin/python3* rix,\n  /usr/lib/python3*/** mr,\n}\n'
-VARIANTS['wpcg-diag-real'] = real
+VARIANTS['wpcg-diag-real-build'] = real
+for profile_name in ('wpcaregrid-php-cli-production-deploy', 'wpcaregrid-php-cli-production-phase2b'):
+    source = (POLICY / profile_name).read_text()
+    label = 'wpcg-diag-real-' + profile_name.rsplit('-', 1)[-1]
+    source = source.replace('profile ' + profile_name, 'profile ' + label, 1)
+    VARIANTS[label] = source.rstrip().rstrip('}') + '  /usr/bin/python3* rix,\n  /usr/lib/python3*/** mr,\n}\n'
 
 # Leave-one-out over every unix/network rule of the real cli-build profile and of the shared
 # abstraction: which rule makes the abstract connect / socket create silent?
@@ -94,19 +99,33 @@ for i in range(len(rule_lines)):
     VARIANTS['wpcg-loo-%02d' % i] = loo_text('wpcg-loo-%02d' % i, i)
 
 # Additive groups on top of the empty base profile: which rule family silences the inet create record?
-def add_text(label, indices):
-    body = ''.join('  %s\n' % rule_lines[j] for j in indices)
+def add_text(label, rules):
+    body = ''.join('  %s,\n' % rule.rstrip(',') for rule in rules)
     return BASE % label + body + '}\n'
 
 
 GROUPS = {
-    'a-raw-packet': [0, 1, 2], 'b-inet': [12], 'c-inet-stream': [14], 'd-inet-all': list(range(12, 19)),
-    'e-unix-network': [5, 6, 10], 'f-netlink': [18], 'g-inet-plus-raw': [0, 1, 2, 12, 14],
-    'h-unix-form': [3, 4, 7, 8, 9, 11, 19],
+    # Candidate forms are intentionally explicit: several are absent from the current real
+    # profile, but these groups test their effect in isolation on the empty base profile.
+    'a-raw-packet': ['deny network inet raw,', 'deny network inet6 raw,', 'deny network packet,'],
+    'b-inet': ['audit deny network inet,'],
+    'c-inet-stream': ['audit deny network inet stream,'],
+    'd-inet-all': ['audit deny network inet,', 'audit deny network inet stream,',
+                   'audit deny network inet dgram,', 'audit deny network inet6,',
+                   'audit deny network inet6 stream,', 'audit deny network inet6 dgram,'],
+    'e-unix-network': ['audit deny network unix dgram,', 'audit deny network unix seqpacket,',
+                       'audit deny network unix stream,'],
+    'f-netlink': ['audit deny network netlink,'],
+    'g-inet-plus-raw': ['deny network inet raw,', 'deny network inet6 raw,', 'deny network packet,',
+                        'audit deny network inet,', 'audit deny network inet stream,'],
+    'h-unix-form': ['audit deny unix (connect, send, receive) peer=(addr=@**),',
+                    'audit deny unix (bind, listen, accept) addr=@**,',
+                    'audit deny unix type=dgram,', 'audit deny unix type=seqpacket,',
+                    'audit deny unix type=raw,', 'audit deny network netlink,',
+                    'audit deny unix (bind, listen, accept) type=stream,'],
 }
-for gname, idx in GROUPS.items():
-    idx = [j for j in idx if j < len(rule_lines)]
-    VARIANTS['wpcg-add-' + gname] = add_text('wpcg-add-' + gname, idx)
+for gname, rules in GROUPS.items():
+    VARIANTS['wpcg-add-' + gname] = add_text('wpcg-add-' + gname, rules)
 
 # Bind on an inherited (unconfined-created) inet socket vs. create on a fresh one, per candidate rule text.
 BIND_CLIENT = ("import socket,errno\n"
@@ -165,11 +184,27 @@ print('== listener abstract name', name)
 for label, text in sorted(VARIANTS.items()):
     with tempfile.NamedTemporaryFile('w', suffix='.profile', delete=False) as f:
         f.write(text)
-    rc, out, err = run(['apparmor_parser', '--replace', '--skip-cache', '-I', str(POLICY), f.name])
-    print('== variant', label, 'parser_rc', rc, err[:300])
+    rc, out, err = run(['apparmor_parser', '--replace', '--skip-cache',
+                        '--warn=rule-not-enforced', '--warn=rule-downgraded',
+                        '-I', str(POLICY), f.name])
+    print('== variant', label, 'parser_rc', rc, (err or out)[:500])
     os.unlink(f.name)
     if rc != 0:
         continue
+    # Preserve the parser's expanded policy text so the tested rules can be checked against
+    # the actual include expansion. --preprocess emits source text; -S is a binary-cache option.
+    with tempfile.NamedTemporaryFile('w', suffix='.profile', delete=False) as pf:
+        pf.write(text)
+    prc, pout, perr = run(['apparmor_parser', '--preprocess',
+                           '--warn=rule-not-enforced', '--warn=rule-downgraded',
+                           '-I', str(POLICY), pf.name])
+    expanded = pout or perr
+    expanded_rules = [line.strip() for line in expanded.splitlines()
+                      if re.search(r'\b(network|unix)\b', line) and
+                      re.match(r'^\s*(audit\s+)?(deny\s+)?(network|unix)\b', line)]
+    print('   POLICY_PREPROCESS', label, 'rc', prc,
+          'network_rules=' + ' | '.join(expanded_rules)[:1200])
+    os.unlink(pf.name)
     since = time.strftime('%H:%M:%S', time.localtime(time.time() - 1))
     rc, out, err = run(['aa-exec', '-p', label, '--', '/usr/bin/python3', '-c', CLIENT, name], user=33, group=33) \
         if False else run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label, '--',
@@ -224,7 +259,30 @@ for label, text in sorted(VARIANTS.items()):
             ul = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
             print('   UNIXCREATE %s %s %s -> %s avc=%d ops=%s' % (label, fam, typ, out3.strip() or err3[-60:], len(ul),
                   sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in ul})))
-    if label in ('wpcg-diag-real', 'wpcg-loo-all'):
+    if label.startswith(('wpcg-nl-', 'wpcg-diag-real-')):
+        for action in ('create', 'bind', 'connect', 'send', 'receive'):
+            code = ("import socket,struct,errno,sys\n"
+                    "try:\n s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,0)\n"
+                    " if sys.argv[1]=='bind': s.bind((0,0))\n"
+                    " elif sys.argv[1]=='connect': s.connect((0,0))\n"
+                    " elif sys.argv[1]=='send':\n"
+                    "  msg=struct.pack('=IHHII',32,18,0x301,1,0)+struct.pack('=BBHiII',0,0,0,0,0,0); s.sendto(msg,(0,0))\n"
+                    " elif sys.argv[1]=='receive':\n"
+                    "  try: s.recvfrom(256,socket.MSG_DONTWAIT)\n"
+                    "  except BlockingIOError: pass\n"
+                    " print(sys.argv[1]+'=ok')\n"
+                    "except OSError as e: print(sys.argv[1]+'='+errno.errorcode.get(e.errno,str(e.errno)))\n")
+            off = Path('/var/log/audit/audit.log').stat().st_size
+            rc4, out4, err4 = run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups',
+                                   'aa-exec', '-p', label, '--', '/usr/bin/python3', '-I', '-S', '-c', code, action])
+            time.sleep(0.6)
+            with open('/var/log/audit/audit.log', 'rb') as fh:
+                fh.seek(off); new = fh.read().decode('utf-8', 'replace')
+            nl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
+            ops4 = sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in nl})
+            print('   NETLINK %s %s -> %s avc=%d ops=%s' % (label, action, out4.strip() or err4[-80:], len(nl), ops4))
+    if label in ('wpcg-diag-real-build', 'wpcg-diag-real-deploy',
+                 'wpcg-diag-real-phase2b', 'wpcg-loo-all'):
         for fam in ('AF_INET', 'AF_INET6'):
             for typ in ('SOCK_STREAM', 'SOCK_DGRAM'):
                 code = ("import socket,errno\ntry: socket.socket(socket.%s,socket.%s); print('ok')\n"

@@ -108,6 +108,23 @@ class Catalog(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     c.checks()
 
+    def test_owner_netlink_amendment_is_limited_to_cli_post_create_actions(self):
+        matrix = c.netlink_amended_matrix(c.read_json(ACCEPT / 'legacy-matrix.json'))
+        contract = c.reviewed_contract()['netlink_socket_amendment']
+        self.assertIn('Owner decision', contract['owner_decision'])
+        self.assertEqual(contract['denied_actions'], ['bind', 'connect', 'send', 'receive'])
+        for profile in ('wpcaregrid-php-cli-production-build',
+                        'wpcaregrid-php-cli-production-deploy',
+                        'wpcaregrid-php-cli-production-phase2b'):
+            rows = {row['action']: row for row in matrix['profiles'][profile]['network_checks']
+                    if row['family'] == 'AF_NETLINK' and row['type'] == 'SOCK_RAW'}
+            self.assertEqual(set(rows), {'create', 'bind', 'connect', 'send', 'receive'})
+            self.assertEqual(rows['create']['expect'], 'allow')
+            self.assertTrue(all(rows[action]['expect'] == 'deny'
+                                for action in ('bind', 'connect', 'send', 'receive')))
+        self.assertEqual(len(c.checks()), sum(len(s['checks']) for s in matrix['profiles'].values()) +
+                         len(c.reviewed_contract()['check_amendments']['add']))
+
     def test_all_live_false_and_optional_entries_retained(self):
         matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
         expected = sum(len(s['checks']) for s in matrix['profiles'].values())
@@ -442,6 +459,15 @@ class LiveInventoryBridge(unittest.TestCase):
         for entries in catalog.values():
             self.assertIn('abstract-connect', entries)
             self.assertTrue(any(key.startswith('peer:') for key in entries))
+        for profile in ('wpcaregrid-php-cli-production-build',
+                        'wpcaregrid-php-cli-production-deploy',
+                        'wpcaregrid-php-cli-production-phase2b'):
+            rows = {entry['spec']['action']: entry['spec'] for key, entry in catalog[profile].items()
+                    if key.startswith('net:netlink-raw-')}
+            self.assertEqual(set(rows), {'create', 'bind', 'connect', 'send', 'receive'})
+            self.assertEqual(rows['create']['expect'], 'allow')
+            self.assertTrue(all(rows[action]['expect'] == 'deny'
+                                for action in ('bind', 'connect', 'send', 'receive')))
 
 
 class RealStaticProbe(unittest.TestCase):
@@ -1236,8 +1262,9 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         for need in ('audit deny unix (bind, listen, accept) type=stream,',
                      'audit deny unix (create) type=stream,'):
             self.assertIn(need, rules)
-        for rule in rules:
-            self.assertFalse(re.match(r'^(network|unix)\b', rule), 'cli-build must grant no unix/network: ' + rule)
+        grants = [rule for rule in rules if re.match(r'^(network|unix)\b', rule)]
+        self.assertEqual(grants, ['network netlink raw,'])
+        self.assertIn('audit deny network (bind, connect, send, receive) netlink raw,', rules)
 
     def test_probe_canary_length_matches_the_written_canary(self):
         import re

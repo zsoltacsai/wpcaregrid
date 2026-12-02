@@ -385,6 +385,23 @@ implicit default deny of an allowlist profile and `audit deny network netlink` /
 cli-build profile grants no inet/inet6/network at all, so the six explicit `audit deny network inet*` lines were
 removed from that profile only (access unchanged: the implicit deny applies); the pin and a test were updated.
 
+### Owner decision: AF_NETLINK raw post-create boundary
+
+The hosted full-collection run on 2026-12-02 showed that `AF_NETLINK/SOCK_RAW` creation succeeds on the pinned
+Ubuntu 26.04 / kernel 7.0.0-43 / AppArmor 5.0.2 stack, including under each tested candidate `network netlink`
+deny form. The collector correctly failed the old `netlink-raw-create` denial expectation; the audit stream had
+no Netlink denial to attribute. Owner decision for PR #500: permit raw Netlink socket creation only in the three
+production CLI profiles so the probe can create the socket inside the confined process, then require
+`bind`, `connect`, `send`, and `receive` to fail and match an AppArmor audit record. The profiles explicitly
+allow `network netlink raw` creation and audit-deny those four operations. The matrix contains one allow row
+and four independently audited denial rows per CLI profile. This is a narrow exception to the former claim that
+all socket creation is denied; no Internet, packet, or Unix network access is granted by this amendment.
+
+The VM diagnostic now tests all five operations against the isolated candidate rules and all three renamed CLI
+profiles, emits parser enforcement warnings and expanded network rules, and uses text-defined additive groups
+instead of indexes into a changing rule list. The source-only tests do not establish that the kernel enforces
+the new post-create denials. The hosted disposable-VM run remains required before this amendment is evidenced.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

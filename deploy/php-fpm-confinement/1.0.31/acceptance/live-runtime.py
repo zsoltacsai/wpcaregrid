@@ -150,7 +150,7 @@ def dynamic_operation(kind, spec, ident, env):
         return '@' + env['abstract'], 'connect'
     if kind == 'net':
         family = getattr(socket, spec['family']); type_ = getattr(socket, spec['type'])
-        action = {'create': 0, 'bind': 1, 'connect': 2}[spec['action']]
+        action = {'create': 0, 'bind': 1, 'connect': 2, 'send': 3, 'receive': 4}[spec['action']]
         port = env['ports'].get(spec['family'], 0) if action == 2 else 0
         return '/' + str(port), f'net:{family}:{type_}:{action}'
     if kind == 'peer':
@@ -186,6 +186,10 @@ def dynamic_call(plan,probe,profile,target,operation,groups,audit,baseline):
                         network_socket=channel)
     if operation.startswith('net:') and not operation.endswith(':0'):
         _,family,type_,_=operation.split(':')
+        # Netlink needs the socket created under the confined profile so these rows
+        # prove post-create mediation, rather than behavior on an inherited socket.
+        if int(family) == socket.AF_NETLINK:
+            return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline)
         # Distinct bounded action witness: create is tested separately. The
         # supervisor supplies one observed unbound socket, so bind/connect reaches
         # that syscall even when the exact profile denies socket creation.
@@ -337,8 +341,11 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                         # Action rows use an attested preopened socket. A create
                         # denial is never accepted as a bind/connect witness.
                         action=spec['action']
+                        operation_names = (('sendmsg', 'socket_sendmsg') if action == 'send' else
+                                           ('recvmsg', 'socket_recvmsg') if action == 'receive' else
+                                           (action, 'socket_' + action))
                         constraints={op:{'family':family,'sock_type':spec['type'].removeprefix('SOCK_').lower()}
-                                     for op in (action,'socket_'+action)}
+                                     for op in operation_names}
                     if masked_peer:
                         # The kernel refused the unconfined baseline too (non-dumpable peer or
                         # ptrace/Yama), before any LSM hook: no AppArmor record exists for either

@@ -58,7 +58,8 @@ profile wpcaregrid-php-cli-production-build flags=(attach_disconnected) {
   # (1.0.31: the explicit `audit deny network inet*` rules were removed. On Ubuntu 26.04 / AppArmor 5 an explicit
   # `audit deny network inet` leaves no audit record for the create denial, whereas the implicit default deny
   # of this allowlist profile (it grants no inet/inet6 at all) is audited; access is unchanged.)
-  audit deny network netlink,
+  network netlink raw,
+  audit deny network (bind, connect, send, receive) netlink raw,
   # (Removed in 1.0.31: duplicate of `audit deny network inet stream` above; its permission subset quieted the audit
   # record of the inet stream create denial, see the unix stream note above.)
   audit deny /run/mysqld/wpcaregrid-production.sock rwklm,

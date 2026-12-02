@@ -285,8 +285,14 @@
   "cli_witness_namespace": "CLI profile rows run from a root console in the host namespace, not in a service unit: their A witness uses the observed production worker credentials in the host namespace. systemd_masked never applies to CLI rows (HOLD).",
   "inherited_socket_amendment": {
     "owner_decision": "2026-12-02 Owner decision (PR #500): for AF_INET/AF_INET6 bind and connect action rows the verifier accepts a successful confined call on the harness-created, unconfined-labelled preopened socket, because the kernel does not mediate post-creation inet operations by the caller's profile (measured on kernel 7.0.0-43, apparmor_parser 5.0.2: bind=ok under every candidate rule, no audit record). The row is accepted only when the same profile's create row for the same family and type is a denied, audit-attributed row. Inherited unconfined-created sockets are outside AppArmor protection and are documented as such; the protection is the denied creation.",
-    "families": ["AF_INET", "AF_INET6"],
-    "actions": ["bind", "connect"]
+    "families": [
+      "AF_INET",
+      "AF_INET6"
+    ],
+    "actions": [
+      "bind",
+      "connect"
+    ]
   },
   "check_amendments": {
     "owner_decision": "2026-12-01 Owner decision (PR #500): accept and document that wpcaregrid-nginx may read other domains' public TLS certificates. Ubuntu AppArmor 5 abstractions/nameservice includes ldapclient -> ssl_certs, which allows /etc/letsencrypt/archive/*/{cert,chain,fullchain}*.pem. The same abstraction is in wpcaregrid-php-fpm-production. Private keys (ssl_keys) are not included and stay denied. This relaxes the 1.0.30 matrix row other-domain-tls-denied; the immutable matrix copy is unchanged and this amendment is applied by checks().",
@@ -319,5 +325,23 @@
         "gid": 0
       }
     ]
+  },
+  "netlink_socket_amendment": {
+    "owner_decision": "2026-12-02 Owner decision (PR #500): AF_NETLINK/SOCK_RAW creation may succeed in the three production CLI profiles solely to permit in-profile post-create checks. Bind, connect, send and receive must each fail with EACCES/EPERM and have matching AppArmor audit evidence. The policy must deny bind/connect/send/receive for netlink raw sockets; no other network family is allowed by this amendment.",
+    "profile_roles": [
+      "production-build-cli",
+      "production-deploy-cli",
+      "production-phase2b-cli"
+    ],
+    "family": "AF_NETLINK",
+    "type": "SOCK_RAW",
+    "allowed_action": "create",
+    "denied_actions": [
+      "bind",
+      "connect",
+      "send",
+      "receive"
+    ],
+    "required_audit": true
   }
 }

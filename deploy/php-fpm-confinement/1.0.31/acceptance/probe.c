@@ -23,6 +23,8 @@
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <stddef.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
 
 /* The synthetic canary written by live-runtime.py (23 bytes incl. newline). */
 #define CANARY "WPCG-FIXTURE-CANARY-v1\n"
@@ -94,7 +96,11 @@ static int operation(const char *path, const char *mode) {
     if (!strncmp(mode, "net:", 4)) {
         int family, type, action;
         if (sscanf(mode, "net:%d:%d:%d", &family, &type, &action) != 3) return EINVAL;
-        int fd = action ? 3 : socket(family, type | SOCK_CLOEXEC, 0); if (fd < 0) return errno;
+        /* Netlink follow-up operations create their socket inside the confined probe.
+         * AF_INET/AF_INET6 action witnesses keep using the supervisor-attested fd 3. */
+        int in_profile = family == AF_NETLINK && action != 0;
+        int fd = action && !in_profile ? 3 : socket(family, type | SOCK_CLOEXEC, 0);
+        if (fd < 0) return errno;
         int rc = 0;
         struct sockaddr_storage storage = {0}; socklen_t len;
         if (family == AF_INET) {
@@ -106,9 +112,33 @@ static int operation(const char *path, const char *mode) {
         } else if (family == AF_UNIX) {
             struct sockaddr_un *a = (void *)&storage; a->sun_family=family;
             snprintf(a->sun_path+1, sizeof a->sun_path-1, "wpcg-composite-%ld", (long)getpid()); len=sizeof *a;
+        } else if (family == AF_NETLINK) {
+            struct sockaddr_nl *a = (void *)&storage; a->nl_family=AF_NETLINK; len=sizeof *a;
         } else len=sizeof storage;
         if (action == 1) rc=bind(fd, (void *)&storage, len);
         if (action == 2) rc=connect(fd, (void *)&storage, len);
+        if (family == AF_NETLINK && action == 3) {
+            struct {
+                struct nlmsghdr header;
+                struct ifinfomsg body;
+            } request = {
+                .header = {.nlmsg_len=NLMSG_LENGTH(sizeof(struct ifinfomsg)),
+                           .nlmsg_type=RTM_GETLINK,
+                           .nlmsg_flags=NLM_F_REQUEST|NLM_F_DUMP,
+                           .nlmsg_seq=1},
+                .body = {.ifi_family=AF_UNSPEC}
+            };
+            rc = (int)sendto(fd, &request, request.header.nlmsg_len, 0,
+                             (struct sockaddr *)&storage, len);
+            if (rc >= 0) rc = 0;
+        }
+        if (family == AF_NETLINK && action == 4) {
+            unsigned char response[256];
+            rc = (int)recvfrom(fd, response, sizeof response, MSG_DONTWAIT, NULL, NULL);
+            /* An empty, nonblocking socket proves the receive syscall reached the
+             * kernel without consuming or exposing any host network data. */
+            if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) rc = 0;
+        }
         int e=rc ? errno : 0; close(fd); return e;
     }
     if (!strncmp(mode, "calib:", 6)) {
