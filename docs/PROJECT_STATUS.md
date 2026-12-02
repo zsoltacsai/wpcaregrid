@@ -1,5 +1,55 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 after-inventory blocker — our own SCM sender lifetime)
+
+- **Measured artifact.** `/tmp/wpcg-full-817` (head `8173b3809e8b322411b33adce13a2e623d557974`)
+  passed provision, the seccomp chain, every static A/B row, the whole dynamic C phase and the new DB
+  stage, then failed at `acceptance/execution.py:185`
+  `runtime.bridge().verify_inventory_pair(inv_before, inv_after, plan)` →
+  `live-bridge.py:179 validate_services` → `live-bridge.py:73`
+  `ValueError: COLLECTION_PREREQUISITE: clear transient/unclassified live process before freeze`.
+  The **before** inventory passed; the failure was the **after** inventory, taken while both service
+  cgroups were still frozen.
+- **Root cause (identified from the run's own evidence, not assumed).** `C-dynamic.json` recorded
+  `sender` pid 17965 with `uids/gids = [33]*4`, `groups = [33]`, `label = unconfined`, cgroup
+  `cloud-init-main.service`. That is `live-runtime.same_uid_sender()`, forked for the `scm-rights` row
+  and intentionally same-UID (uid 33). It stayed alive until `resources.finish()` at
+  `execution.py:191`, while the frozen after inventory is collected at `execution.py:184`.
+  `collect-peers.py` inventories every uid/gid/group-33 process, so our own live sender appeared as an
+  unclassified process and `validate_services()` correctly refused it. The guard was right; the
+  lifetime was wrong.
+- **Fix (package 1.0.31, source only).** `Resources.stop_children(phase)` terminates and reaps every
+  child this transaction forked, re-reading the exact `(pid, start_ticks)` pair recorded at fork time
+  before signalling (a reused PID is never signalled) and recording the observed identity, end state
+  and `end_ns`. The collection order is now `collect_dynamic` → `collect_database` →
+  `stop_children('before-after-inventory')` → `frozen.snapshot()` → after inventory → freeze/equality
+  checks → thaw, so the services stay frozen across the whole proof. `finish()` reuses the same path
+  for the failure path and carries the lifetimes in `cleanup.json`.
+  `composite.verify_owned_transients()` requires the SCM sender's exact recorded lifetime, its
+  `end_ns` before the after inventory's `collected_start_ns`, its absence from the after inventory, a
+  same-uid unconfined observed identity and agreement with `cleanup.children_stopped`. There is no
+  caller-supplied exception list and `validate_services()` is not widened: a foreign same-uid process
+  still fails collection.
+- **Pins (propagated in dependency order).** package tree
+  `3ecd8c93f70235c8cb7fe5e4acc8e69e097ae015`, `SHA256SUMS`
+  `d3f126e9ebbcbe13df9ded95364b8d0fb6765f9365aed6ac1c537c05907464fb`, binding
+  `847aaf094a4ec63b16b0d40b83d91a6ff15e92639e6c39708aa424a04bf4c47c`, helper artifact
+  `dc9f60464bf589a546ca6eaf4bf957849a88ab5f114e76e4cc224cfcc51690a1`; environment contract
+  `138f7aecf47df6b4f81f2c47f34f8d71a815b0cac3f4875f5c00fa50eb305255`, controller
+  `9841dd4dd4eb5b6037a8d257f5c9c487a04bdcb8d11bf556407be61a243da8a3`, installer
+  `bc06467da56fe8835fa5e615aea0ffbece2afd8c822cfa3c38a9ff3535551ae6`. Deployment consumption
+  stays disabled, the production DB anchor stays null and `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Validation:** composite source suite 188 tests OK (1 capability skip) with 7 new regressions (real
+  fork/reap, reused-PID refusal without signalling, finish carrying the lifetimes, the attributed
+  sender accepted, contamination/unattributed/wrong-shape rejection, dropped cleanup record, and the
+  collection source order); helper 2.1.21 full/runtime/bootstrap/first-install/review-regression and
+  Phase 2B suites OK; pins checker OK. The `coexistence` committed-tree assertion passes only after
+  this change is committed.
+- **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect (the
+  frozen after inventory and the final verifier included); then independent concrete review, a
+  reviewed production DB anchor for real DB identity and explicit Owner acceptance. The 1.0.31 package
+  remains a disabled proposal; no merge, no deployment consumer and no live host were touched.
+
 ## Update — 2026-12-02 (PR #500 DB stage blocker — PHP's own stdin duplicate descriptor)
 
 - **Measured artifact.** `/tmp/wpcg-full-f6` (head `f6d8bb240676803e3a5bfaa055a02f83c8cf60ea`)

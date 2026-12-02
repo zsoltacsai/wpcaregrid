@@ -9,8 +9,10 @@ import json
 import os
 import re
 from pathlib import Path
+import signal
 import subprocess
 import sys
+import time
 sys.dont_write_bytecode = True
 import tempfile
 from types import SimpleNamespace
@@ -510,6 +512,138 @@ class LiveInventoryBridge(unittest.TestCase):
                     if key.startswith('net:netlink-raw-')}
             self.assertEqual(set(rows), {'create'})
             self.assertEqual(rows['create']['expect'], 'deny')
+
+
+class OwnedTransients(unittest.TestCase):
+    """The SCM sender is our own transient: end it before the frozen inventory."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('composite_live_runtime_test',
+                                                      ACCEPT / 'live-runtime.py')
+        cls.live = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.live)
+
+    def resources(self):
+        resources = object.__new__(self.live.Resources)
+        resources.plan = plan()
+        resources.paths, resources.sockets, resources.socket_inodes = [], [], []
+        resources.children, resources.stopped = [], []
+        resources.mount_before = Path('/proc/self/mountinfo').read_text()
+        resources.fds_before, resources.unit_before = {}, []
+        return resources
+
+    @staticmethod
+    def start_ticks(pid):
+        return int(Path('/proc/%d/stat' % pid).read_text().rsplit(')', 1)[1].split()[19])
+
+    @classmethod
+    def fake_identity(cls, pid):
+        # The host running these source tests has no AppArmor LSM, so /proc/PID/attr/current
+        # is unreadable here. Only the recorded (pid, start_ticks) lifetime matters.
+        return {'pid': pid, 'start_ticks': cls.start_ticks(pid), 'uids': [33] * 4,
+                'gids': [33] * 4, 'groups': [33], 'label': 'unconfined'}
+
+    def transient(self):
+        sender = {'pid': 10, 'start_ticks': 20, 'uids': [33] * 4, 'gids': [33] * 4,
+                  'groups': [33], 'label': 'unconfined'}
+        return {'pid': 10, 'start_ticks': 20, 'phase': 'before-after-inventory',
+                'end': 'terminated', 'end_ns': 500, 'identity': dict(sender)}, sender
+
+    def live_document(self):
+        record, sender = self.transient()
+        return {'children_stopped': [record], 'dynamic': {'sender': sender},
+                'after': {'raw': {'collected_start_ns': 600,
+                                  'processes': [{'pid': 1, 'starttime': 5}]}}}
+
+    def test_stop_children_reaps_the_recorded_child_and_keeps_the_identity(self):
+        if not hasattr(os, 'fork'):
+            self.skipTest('POSIX fork required')
+        resources = self.resources()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                time.sleep(60)
+            finally:
+                os._exit(0)
+        resources.children.append((pid, self.start_ticks(pid)))
+        with patch.object(self.live, 'identity', side_effect=self.fake_identity):
+            stopped = resources.stop_children('before-after-inventory')
+        self.assertEqual([r['pid'] for r in stopped], [pid])
+        self.assertEqual(stopped[0]['end'], 'terminated')
+        self.assertEqual(stopped[0]['identity']['pid'], pid)
+        self.assertEqual(stopped[0]['identity']['start_ticks'], stopped[0]['start_ticks'])
+        self.assertEqual(resources.children, [])
+        self.assertEqual(resources.stopped, stopped)
+        self.assertEqual(resources.stop_children('before-after-inventory'), [])
+
+    def test_reused_pid_is_never_signalled(self):
+        if not hasattr(os, 'fork'):
+            self.skipTest('POSIX fork required')
+        resources = self.resources()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                time.sleep(60)
+            finally:
+                os._exit(0)
+        try:
+            resources.children.append((pid, self.start_ticks(pid) + 1))
+            with patch.object(self.live, 'identity', side_effect=self.fake_identity):
+                with self.assertRaisesRegex(ValueError, 'PID reused'):
+                    resources.stop_children('before-after-inventory')
+            self.assertEqual(os.waitpid(pid, os.WNOHANG), (0, 0))
+        finally:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+
+    def test_finish_carries_the_stopped_lifetimes(self):
+        resources = self.resources()
+        with patch.object(self.live.Resources, 'units', return_value=[]), \
+             patch.object(self.live.Resources, 'fds', return_value={}):
+            cleanup = resources.finish(True)
+        self.assertEqual(cleanup['children_stopped'], [])
+        self.assertTrue(cleanup['audit_capture_complete'])
+
+    def test_verifier_accepts_the_attributed_sender(self):
+        live = self.live_document()
+        c.verify_owned_transients({'children_stopped': list(live['children_stopped'])}, live)
+
+    def test_verifier_rejects_contamination_or_unattributed_lifetime(self):
+        for mutate, message in (
+                (lambda live: live.update(children_stopped=[]), 'not recorded'),
+                (lambda live: live['children_stopped'][0].update(end_ns=700), 'alive at the after-inventory'),
+                (lambda live: live['after']['raw']['processes'].append({'pid': 10, 'starttime': 20}),
+                 'present in the after-inventory'),
+                (lambda live: live['dynamic'].update(sender={'pid': 11, 'start_ticks': 21}),
+                 'not attributed'),
+                (lambda live: live['children_stopped'][0].update(phase='cleanup'),
+                 'not attributed'),
+                (lambda live: live['children_stopped'][0].pop('end'), 'record shape'),
+                (lambda live: live['children_stopped'][0].update(
+                    identity={'pid': 10, 'start_ticks': 20, 'uids': [0] * 4, 'gids': [0] * 4,
+                              'label': 'unconfined'}), 'identity differs from the recorded SCM sender')):
+            with self.subTest(message=message):
+                live = self.live_document()
+                mutate(live)
+                with self.assertRaisesRegex(ValueError, message):
+                    c.verify_owned_transients({'children_stopped': list(live['children_stopped'])}, live)
+
+    def test_verifier_rejects_cleanup_that_drops_the_lifetime(self):
+        live = self.live_document()
+        with self.assertRaisesRegex(ValueError, 'cleanup did not carry'):
+            c.verify_owned_transients({'children_stopped': []}, live)
+
+    def test_source_ends_owned_children_before_the_frozen_after_inventory(self):
+        execution = (ACCEPT / 'execution.py').read_text()
+        stop = execution.index("resources.stop_children('before-after-inventory')")
+        self.assertLess(execution.index("runtime.collect_database(plan,credential_fd,audit,groups)"), stop)
+        self.assertLess(stop, execution.index("inv_after=runtime.bridge().collect_inventory(plan)"))
+        self.assertLess(execution.index("inv_after=runtime.bridge().collect_inventory(plan)"),
+                        execution.index("live['thaw']=frozen.release()"))
+        self.assertLess(execution.index("live['frozen_services']=frozen.snapshot()"),
+                        execution.index("inv_after=runtime.bridge().collect_inventory(plan)"))
+        self.assertIn("'children_stopped': self.stopped", (ACCEPT / 'live-runtime.py').read_text())
 
 
 class RealStaticProbe(unittest.TestCase):

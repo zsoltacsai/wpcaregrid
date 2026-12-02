@@ -646,6 +646,53 @@ Local proof (no VM, no AppArmor, no host change): the old `fopen("php://stdin")`
 `stdin=true`, exit 0 and zero stderr bytes. The full DB stage and final verifier still require the hosted VM
 run because they depend on the confined mysqld peers.
 
+### Measured blocker: our own SCM sender in the frozen after-inventory (2026-12-02)
+
+The next hosted run (artifact `/tmp/wpcg-full-817`, head `8173b380`) passed provision and the seccomp
+chain, passed the whole static A/B phase and the dynamic C phase, passed the new DB stage, and then
+failed at `execution.py:185`:
+
+```text
+execution.collect -> runtime.bridge().verify_inventory_pair(inv_before, inv_after, plan)
+  live-bridge.py:179 validate_services(raw, matrix)
+    live-bridge.py:73 ValueError: COLLECTION_PREREQUISITE: clear transient/unclassified live process before freeze
+```
+
+The **before** inventory passed. The failure was the **after** inventory, which is taken while the two
+service cgroups are still frozen and must equal the before inventory exactly. `collect-peers.py`
+inventories every process with real/effective/saved/fs filesystem UID 33, GID 33 or supplementary group
+33 (and every service-cgroup member), so the offending process was identifiable from the run's own
+evidence: `C-dynamic.json` recorded `sender` pid 17965, `uids=[33,33,33,33]`, `gids=[33,33,33,33]`,
+`groups=[33]`, `label=unconfined`, cgroup `cloud-init-main.service`, forked by `same_uid_sender()` for the
+`scm-rights` row. That SCM_RIGHTS channel must be a same-UID peer, so it necessarily has uid 33.
+
+Root cause: the sender was kept alive until `resources.finish()` at `execution.py:191`, but the frozen
+after inventory is collected at `execution.py:184`. A live uid-33 process that belongs to neither
+reviewed service is exactly what `validate_services()` must reject, so the guard was right and the
+lifetime was wrong.
+
+Fix, without widening the guard:
+
+1. `Resources.stop_children(phase)` ends and reaps every child this transaction forked before the frozen
+   after-inventory. Each entry re-reads the exact `(pid, start_ticks)` pair recorded at fork time before
+   signalling, so a reused PID is never signalled, and records the observed identity, the end state and
+   `end_ns` as evidence. `finish()` reuses the same path for the failure path and carries the recorded
+   lifetimes in `cleanup.json`; nothing is killed that this supervisor did not fork.
+2. The collection order is explicit: `collect_dynamic` → `collect_database` → `stop_children(
+   'before-after-inventory')` → `frozen.snapshot()` → after inventory → freeze/equality checks → thaw.
+   The services stay frozen across the whole sequence, so the after inventory still proves no service
+   churn.
+3. `composite.verify_owned_transients()` (called from `verify_candidate`) requires the recorded SCM
+   sender's exact lifetime, `end_ns` before the after inventory's `collected_start_ns`, absence of that
+   `(pid, start_ticks)` from the after inventory, a same-uid unconfined observed identity, and agreement
+   between `live.children_stopped` and `cleanup.children_stopped`. There is no caller-supplied exception
+   list: a foreign same-uid process still fails `validate_services()`.
+
+The static source tests cover the real fork/reap (a reused PID is refused, never signalled), the verifier
+substitutions (missing lifetime, live-at-inventory, present-in-inventory, unattributed sender, wrong
+shape/identity, dropped cleanup record) and the source order. The after inventory in the hosted VM is the
+remaining proof, because only the VM has the frozen service cgroups and the same-uid collector.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

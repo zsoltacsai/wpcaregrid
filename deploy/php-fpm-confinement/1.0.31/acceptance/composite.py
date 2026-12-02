@@ -1139,6 +1139,51 @@ def verify_database(plan, live):
     verify_witness_descriptors(build.get('descriptors'))
 
 
+def verify_owned_transients(cleanup, live):
+    """The transaction's own transient witnesses end before the frozen inventory.
+
+    The collector inventories every uid/gid/group-33 process and every service
+    cgroup member, so the same-uid SCM sender this transaction forks would appear
+    in the frozen after-inventory as an unclassified process and correctly fail
+    collection. It must therefore be ended first, and the evidence must say which
+    exact process ended and when. No exception list is accepted: only the recorded
+    (pid, start_ticks) pair of our own child is ever signalled, so a foreign
+    same-uid process still has no way through validate_services().
+    """
+    stopped = live.get('children_stopped')
+    require(isinstance(stopped, list) and stopped, 'owned transient lifetime not recorded')
+    after = live['after']['raw']
+    sender = live['dynamic']['sender']
+    sender_records = [r for r in stopped if isinstance(r, dict) and
+                      r.get('pid') == sender['pid'] and r.get('start_ticks') == sender['start_ticks']]
+    require(len(sender_records) == 1 and sender_records[0].get('phase') == 'before-after-inventory',
+            'SCM sender lifetime not attributed to the frozen inventory')
+    require(sender_records[0].get('identity') in (None, sender),
+            'stopped process identity differs from the recorded SCM sender')
+    for record in stopped:
+        require(isinstance(record, dict) and
+                set(record) == {'pid', 'start_ticks', 'phase', 'end', 'end_ns', 'identity'},
+                'owned transient record shape')
+        require(type(record['pid']) is int and type(record['start_ticks']) is int and
+                type(record['end_ns']) is int and record['pid'] > 0 and record['start_ticks'] > 0,
+                'owned transient record invalid')
+        require(record['phase'] == 'before-after-inventory', 'owned transient ended outside the freeze')
+        require(record['end'] in {'terminated', 'exited'}, 'owned transient end state unknown')
+        require(record['end_ns'] <= after['collected_start_ns'],
+                'owned transient alive at the after-inventory')
+        observed = record['identity']
+        require(observed is None or (observed.get('pid') == record['pid'] and
+                observed.get('start_ticks') == record['start_ticks'] and
+                observed.get('uids') == [33] * 4 and observed.get('gids') == [33] * 4 and
+                observed.get('label') == 'unconfined'),
+                'stopped process is not the recorded same-uid transient')
+        require(all(p['pid'] != record['pid'] or p['starttime'] != record['start_ticks']
+                    for p in after['processes']), 'owned transient present in the after-inventory')
+    recorded = [r for r in cleanup.get('children_stopped', [])
+                if isinstance(r, dict) and r.get('phase') == 'before-after-inventory']
+    require(recorded == stopped, 'cleanup did not carry the owned transient lifetimes')
+
+
 def verify_candidate(plan, rows, cleanup, live=None):
     verify_partition(plan, rows)
     verify_cleanup(cleanup, plan)
@@ -1150,6 +1195,7 @@ def verify_candidate(plan, rows, cleanup, live=None):
     runtime = load_runtime()
     require(live['binding'] == binding(plan), 'live C binding replay')
     runtime.bridge().verify_inventory_pair(live['before'], live['after'], plan)
+    verify_owned_transients(cleanup, live)
     runtime.bridge().verify_service_masters(live['service_masters'], live['before'], plan)
     verify_row_masters(rows, plan, live['service_masters'])
     originals=live['original_services_before']

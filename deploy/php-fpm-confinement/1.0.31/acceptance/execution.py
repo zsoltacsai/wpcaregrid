@@ -180,6 +180,13 @@ def collect(config_path, output_path, credential_fd):
         exclusive_json(output/'C-dynamic.json',live['dynamic'])
         live['database']=runtime.collect_database(plan,credential_fd,audit,groups)
         exclusive_json(output/'C-database.json',live['database'])
+        # The SCM sender and any other forked witness are transients of this
+        # transaction, not services. End and reap them while the freeze still
+        # holds, so the frozen after-inventory contains exactly the reviewed
+        # services and equals the before inventory. Only the exact recorded
+        # (pid, start_ticks) pairs are stopped; a foreign same-uid process still
+        # fails validate_services().
+        live['children_stopped']=resources.stop_children('before-after-inventory')
         live['frozen_services']=frozen.snapshot()
         inv_after=runtime.bridge().collect_inventory(plan)
         runtime.bridge().verify_inventory_pair(inv_before,inv_after,plan)

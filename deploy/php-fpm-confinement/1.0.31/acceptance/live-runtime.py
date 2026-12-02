@@ -25,6 +25,7 @@ def bridge():
 class Resources:
     def __init__(self, plan):
         self.plan, self.paths, self.sockets, self.children, self.socket_inodes = plan, [], [], [], []
+        self.stopped = []
         self.mount_before = Path('/proc/self/mountinfo').read_text()
         self.fds_before = self.fds()
         self.unit_before = self.units()
@@ -63,16 +64,51 @@ class Resources:
         self.socket_inodes.append(os.fstat(s.fileno()).st_ino)
         return s
 
+    def _stop_owned_child(self, pid, ticks, phase):
+        """Terminate and reap one child this transaction forked.
+
+        The (pid, start_ticks) pair recorded at fork time is re-read before the
+        signal, so a reused PID is never signalled, and the observed identity is
+        kept as evidence of which process ended and when.
+        """
+        observed = None
+        reaped, _ = os.waitpid(pid, os.WNOHANG)
+        if reaped == 0:
+            observed = identity(pid)
+            require(observed['start_ticks'] == ticks, 'owned child PID reused before ' + phase)
+            os.kill(pid, signal.SIGTERM)
+            deadline = time.monotonic() + 5
+            while True:
+                reaped, _ = os.waitpid(pid, os.WNOHANG)
+                if reaped:
+                    break
+                require(time.monotonic() < deadline, 'owned child cleanup timeout: ' + phase)
+                # No blocking wait: audit is not collected by a worker thread.
+                select.select([], [], [], .01)
+        require(reaped == pid, 'owned child reaping mismatch')
+        return {'pid': pid, 'start_ticks': ticks, 'phase': phase,
+                'end': 'terminated' if observed is not None else 'exited',
+                'end_ns': time.time_ns(), 'identity': observed}
+
+    def stop_children(self, phase):
+        """End every child this supervisor forked, before the frozen after-inventory.
+
+        The collector only inventories services and same-uid peers, so a live
+        transient witness of ours would be an unclassified process in the after
+        inventory and would (correctly) fail collection. Ending it first keeps the
+        frozen inventory equal to the before inventory without teaching the
+        validator to ignore any caller-named process: only the exact (pid,
+        start_ticks) pairs this supervisor recorded are signalled.
+        """
+        stopped = []
+        while self.children:
+            pid, ticks = self.children.pop(0)
+            stopped.append(self._stop_owned_child(pid, ticks, phase))
+        self.stopped.extend(stopped)
+        return stopped
+
     def finish(self, audit_complete):
-        for pid, ticks in self.children:
-            if Path(f'/proc/{pid}').exists():
-                require(identity(pid)['start_ticks'] == ticks, 'cleanup PID reused')
-                os.kill(pid, signal.SIGTERM)
-                deadline = time.monotonic() + 5
-                while os.waitpid(pid, os.WNOHANG)[0] == 0:
-                    require(time.monotonic() < deadline, 'sender cleanup timeout')
-                    # No blocking wait: audit is not collected by a worker thread.
-                    __import__('select').select([], [], [], .01)
+        self.stop_children('cleanup')
         for s in self.sockets:
             s.close()
         removed = []
@@ -101,6 +137,7 @@ class Resources:
                 'mounts_remaining': namespace_remaining, 'sockets_remaining': sockets_remaining,
                 'staging_remaining': [p for p in removed if os.path.lexists(p)],
                 'removed_paths': removed, 'audit_loss': 0, 'audit_capture_complete': audit_complete,
+                'children_stopped': self.stopped,
                 'fds_before': self.fds_before, 'fds_after': self.fds()}
 
 
