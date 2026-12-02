@@ -248,6 +248,40 @@ class AttestationTests(unittest.TestCase):
                 CUT.loaded_policy_dirs = original_loaded
                 CUT.compile_policy = original_compile
 
+    def test_loaded_raw_reads_kernel_securityfs_symlink(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            policy = pathlib.Path(temporary) / 'policy'
+            profile = policy / 'profiles' / 'wpcaregrid-nginx.168'
+            rawdir = policy / 'raw_data' / '176'
+            profile.mkdir(parents=True)
+            rawdir.mkdir(parents=True)
+            (rawdir / 'raw_data').write_bytes(b'compiled-policy')
+            (profile / 'raw_data').symlink_to('../../raw_data/176/raw_data')
+            original_base = CUT.APPARMOR_POLICY_BASE
+            CUT.APPARMOR_POLICY_BASE = policy
+            try:
+                self.assertEqual(CUT.read_loaded_raw(profile), b'compiled-policy')
+            finally:
+                CUT.APPARMOR_POLICY_BASE = original_base
+
+    def test_loaded_raw_refuses_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            policy = pathlib.Path(temporary) / 'policy'
+            profile = policy / 'profiles' / 'wpcaregrid-nginx.168'
+            profile.mkdir(parents=True)
+            outside = pathlib.Path(temporary) / 'outside'
+            outside.mkdir()
+            (outside / 'raw_data').write_bytes(b'foreign')
+            (profile / 'raw_data').symlink_to('../../../outside/raw_data')
+            original_base = CUT.APPARMOR_POLICY_BASE
+            CUT.APPARMOR_POLICY_BASE = policy
+            try:
+                with self.assertRaises(CUT.CutoverRefused) as caught:
+                    CUT.read_loaded_raw(profile)
+                self.assertEqual(caught.exception.code, 'policy-export-unreadable')
+            finally:
+                CUT.APPARMOR_POLICY_BASE = original_base
+
     def test_cli_guard_labels_are_exact_and_stack_aware(self):
         self.assertTrue(CUT.allowed_label('wpcaregrid-nginx (enforce)', 'wpcaregrid-nginx'))
         self.assertTrue(CUT.allowed_label('unconfined//&wpcaregrid-nginx (enforce)',

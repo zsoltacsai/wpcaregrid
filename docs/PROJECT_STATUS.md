@@ -37,7 +37,7 @@
   `ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc`, controller
   `50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db`, installer
   `ec7d72dcd388bd89020d571cc6a03d9f936268400123fc100ec78ee4fada6c32`. Cutover bundle
-  `SHA256SUMS` `c573e4814ab9ca49ca145409a86bb8934f6e7f43214fe11477b2e3d53c5c78a0`.
+  `SHA256SUMS` `e361ccc301638515940fc63d9e112c125706bdd378e6b1978276ea55dcd82881`.
   Deployment consumption stays disabled, the production DB anchor stays null and
   `SECURITY_REMEDIATION_ENABLED` stays false.
 - **Tests.** Cutover source suite 16 tests (pins, 1.0.30 service source, previous-state map,

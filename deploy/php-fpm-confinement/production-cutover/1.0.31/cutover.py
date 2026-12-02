@@ -84,6 +84,7 @@ NGINX_PROFILE = 'wpcaregrid-nginx'
 FPM_UNIT = SERVICE_UNITS['production']
 NGINX_UNIT = SERVICE_UNITS['nginx']
 APPARMOR_POLICY_ROOT = pathlib.Path('/sys/kernel/security/apparmor/policy/profiles')
+APPARMOR_POLICY_BASE = pathlib.Path('/sys/kernel/security/apparmor/policy')
 APPARMOR_PROFILES = pathlib.Path('/sys/kernel/security/apparmor/profiles')
 PARSER = '/usr/sbin/apparmor_parser'
 SYSTEMCTL = '/usr/bin/systemctl'
@@ -421,6 +422,30 @@ def loaded_policy_dirs() -> dict:
     return found
 
 
+def read_loaded_raw(directory: pathlib.Path) -> bytes:
+    """Read the loaded policy blob, following the kernel's securityfs symlink.
+
+    Recent AppArmor kernels expose ``<profile>/raw_data`` as a symlink into
+    ``policy/raw_data/<id>/raw_data``. The target is resolved only inside the
+    kernel policy tree; any other target is refused. On older kernels
+    ``raw_data`` is already a regular file and is read without following links.
+    """
+    path = directory / 'raw_data'
+    if not path.is_symlink():
+        return read_bytes_nofollow(path)
+    try:
+        target = os.readlink(path)
+    except OSError:
+        raise CutoverRefused('policy-export-unreadable') from None
+    if os.path.isabs(target):
+        raise CutoverRefused('policy-export-unreadable')
+    base = os.path.normpath(str(APPARMOR_POLICY_BASE))
+    candidate = os.path.normpath(os.path.join(str(directory), target))
+    if not candidate.startswith(base + os.sep):
+        raise CutoverRefused('policy-export-unreadable')
+    return read_bytes_nofollow(pathlib.Path(candidate))
+
+
 def attest_loaded_source(name: str, source: pathlib.Path, include_dir: pathlib.Path) -> dict:
     """Prove the loaded kernel policy equals the compiled installed source."""
     loaded = loaded_policy_dirs()
@@ -429,7 +454,7 @@ def attest_loaded_source(name: str, source: pathlib.Path, include_dir: pathlib.P
     directory, mode = loaded[name]
     if mode != 'enforce':
         raise CutoverRefused('loaded-profile-not-enforce')
-    raw = read_bytes_nofollow(directory / 'raw_data')
+    raw = read_loaded_raw(directory)
     raw = normalize_zstd_container(raw)
     compiled = compile_policy(source, include_dir)
     if compiled != raw:
