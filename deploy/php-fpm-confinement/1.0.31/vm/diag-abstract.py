@@ -143,6 +143,21 @@ for uname_, urule in UD_RULES.items():
                      if not re.match(r'^\s*(audit\s+)?deny\s+(network\s+unix\s+(dgram|seqpacket|raw)|unix\s+type=(dgram|seqpacket|raw))\s*,', l))
     VARIANTS[label_] = body.rstrip().rstrip('}') + urule + '  /usr/bin/python3* rix,\n  /usr/lib/python3*/** mr,\n}\n'
 
+# AF_NETLINK create: which rule text actually denies (and logs) it? Isolated on the empty base profile.
+NL_RULES = {
+    'none': '',
+    'net-audit': '  audit deny network netlink,\n',
+    'net-quiet': '  deny network netlink,\n',
+    'raw-audit': '  audit deny network netlink raw,\n',
+    'dgram-audit': '  audit deny network netlink dgram,\n',
+    'create-audit': '  audit deny network (create) netlink,\n',
+    'create-raw-audit': '  audit deny network (create) netlink raw,\n',
+    'all-types': '  audit deny network netlink raw,\n  audit deny network netlink dgram,\n',
+    'proto': '  audit deny network netlink stream,\n  audit deny network netlink seqpacket,\n  audit deny network netlink raw,\n  audit deny network netlink dgram,\n',
+}
+for nname_, nrule in NL_RULES.items():
+    VARIANTS['wpcg-nl-' + nname_] = BASE % ('wpcg-nl-' + nname_) + nrule + '}\n'
+
 name = 'wpcg-diag-' + os.urandom(8).hex()
 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 listener.bind('\0' + name); listener.listen(8)
@@ -195,9 +210,9 @@ for label, text in sorted(VARIANTS.items()):
         bl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
         print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr.strip().splitlines()[-1][:160] if (pb.stdout.strip() or pb.stderr.strip()) else 'no-output'), len(bl),
               sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in bl})))
-    if label.startswith('wpcg-ud-'):
+    if label.startswith(('wpcg-ud-', 'wpcg-nl-')):
         for fam, typ in (('AF_UNIX', 'SOCK_DGRAM'), ('AF_UNIX', 'SOCK_SEQPACKET'), ('AF_UNIX', 'SOCK_STREAM'),
-                         ('AF_NETLINK', 'SOCK_RAW'), ('AF_PACKET', 'SOCK_RAW')):
+                         ('AF_NETLINK', 'SOCK_RAW'), ('AF_NETLINK', 'SOCK_DGRAM'), ('AF_PACKET', 'SOCK_RAW')):
             code = ("import socket,errno\ntry: socket.socket(socket.%s,socket.%s); print('ok')\n"
                     "except OSError as e: print(errno.errorcode.get(e.errno,e.errno))\n") % (fam, typ)
             off = Path('/var/log/audit/audit.log').stat().st_size
