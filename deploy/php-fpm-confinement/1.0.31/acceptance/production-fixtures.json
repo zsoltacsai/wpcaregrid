@@ -34,10 +34,10 @@
     },
     {
       "path": "/etc/wpcaregrid-deploy/profiles",
-      "mode": "0700",
+      "mode": "0755",
       "uid": 0,
       "gid": 0,
-      "source": "acceptance/vm-provision.py:mandatory_paths"
+      "source": "measured production host root:root 0755 non-writable; scripts/install_production_helper_2_1_21.py:required_dirs enforces root ownership and no group/other write, not an exact mode"
     },
     {
       "path": "/root/.ssh",

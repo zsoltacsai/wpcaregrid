@@ -41,10 +41,10 @@ verify, write root-only receipt
 ```
 
 The production-scope DB anchor and composite acceptance are **not** prerequisites
-for this cutover. Requiring them first would be a chicken/egg gate: the anchor
-proves the running confined stack, and the helper stays disabled until that proof
-exists. Their absence is recorded as `DEFERRED_NOT_REQUIRED_FOR_CUTOVER`; no DB
-UUID, policy receipt or consumption switch is invented here.
+for this cutover. Requiring them first would be a chicken/egg gate. The anchor
+hash/provenance is source-pinned and carried in `PINS.json`, but this cutover
+never reads the policy file, derives a DB identity or changes a consumption
+switch; it records the anchor as `DEFERRED_NOT_REQUIRED_FOR_CUTOVER`.
 
 ## Requirements
 
@@ -164,8 +164,9 @@ touched.
 ## What this does not prove
 
 This is a source path plus a host-run procedure. It does not establish live
-kernel enforcement on the current host, the production-scope DB anchor, composite
-acceptance, application health, route closure, backup/restore readiness or Owner
-acceptance. Those remain separate measured gates. The only success labels are
+kernel enforcement on the current host, a production collection result,
+composite acceptance, application health, route closure, backup/restore
+readiness or Owner acceptance. The DB anchor is source-pinned but this cutover
+does not read it. Those remain separate measured gates. The only success labels are
 `CUTOVER_PREFLIGHT=READY`, `CUTOVER=VERIFIED` and
 `CUTOVER_ROLLBACK=VERIFIED`; this is never a Gate 2 PASS.

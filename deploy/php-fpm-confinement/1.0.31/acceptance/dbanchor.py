@@ -5,9 +5,11 @@ requires config == {}), and the collector never writes or derives a policy:
 
 PRODUCTION
     contract.database_policy.sha256/provenance pinned in reviewed source from a
-    separately reviewed host policy receipt. Both are null today, so production
-    collection HOLDs. Once either is set, this scope is the only one consulted,
-    and anything carrying the DISPOSABLE_TEST_ONLY mark is rejected.
+    separately reviewed root-console host policy receipt. Both are pinned now,
+    so this scope is the only one consulted and anything carrying the
+    DISPOSABLE_TEST_ONLY mark is rejected. Collection still HOLDs unless the
+    exact file and bytes are present on this host; the pin is a trust root, not
+    an acceptance, consumption or Owner-approval flag.
 
     The exact production systemd unit and cgroup are source-pinned below to the
     measured reviewed host path: the vendor ``mysql@.service`` sets
@@ -17,8 +19,11 @@ PRODUCTION
     is accepted.
 
 DISPOSABLE_TEST_ONLY
-    Consulted only while the production anchor is null and the running machine
-    proves it is the disposable QEMU/KVM review VM: KVM virtualization plus the
+    Consulted only while the production anchor is null. The current contract
+    pins the production anchor, so this scope is never consulted and the VM
+    provisioner refuses before changing the VM. Retained as the reviewed
+    test-only definition. When it was reachable, the running machine had to
+    prove it was the disposable QEMU/KVM review VM: KVM virtualization plus the
     fixed DMI chassis asset tag and a per-run DMI serial nonce that the host
     launcher passes to QEMU. The policy is written by the VM provisioner (root)
     and is bound to the pinned cloud image checksum, the pinned apt snapshot, the

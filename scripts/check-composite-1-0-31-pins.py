@@ -37,7 +37,7 @@ def main():
     manifest=json.loads(MANIFEST.read_text())
     contract=json.loads((PACKAGE/'contract.json').read_text())
     expected=dict(manifest,artifact_kind='disabled-composite-source-proposal',
-                  status='HOLD_REVIEWED_DB_ANCHOR_AND_VM_PROOF_REQUIRED',
+                  status='HOLD_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE_REQUIRED',
                   source_base=contract['source_base'],contract_sha256=sha(PACKAGE/'contract.json'),
                   sha256sums_sha256=sha(PACKAGE/'SHA256SUMS'),package_tree=tree(PACKAGE).hex())
     assert contract['deployment_consumption_enabled'] is False and contract['owner_acceptance'] is None

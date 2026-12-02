@@ -48,10 +48,12 @@ def source_inventory():
 def database_policy():
     """Resolve DB identities from source-pinned trust only (see dbanchor.py).
 
-    The production anchor is null until a separately reviewed host policy
-    receipt exists, so production collection HOLDs. The DISPOSABLE_TEST_ONLY
-    anchor is accepted only on the provable disposable review VM and is bound to
-    the reviewed provisioner hash taken from the pinned source inventory.
+    The production anchor hash/provenance is pinned in reviewed source from the
+    root-console host receipt; collection still HOLDs unless the exact trusted
+    file is present on this host. Pinning is not acceptance or consumption. The
+    DISPOSABLE_TEST_ONLY definition remains source-reviewed but is never
+    consulted while the production anchor is pinned, and the VM provisioner
+    refuses before changing the VM.
     """
     contract = read_json(HERE.parent/'contract.json')
     spec = contract['database_policy'].get('disposable_test_anchor') or {}

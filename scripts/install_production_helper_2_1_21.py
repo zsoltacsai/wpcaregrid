@@ -34,8 +34,9 @@ a partial installation, and a complete exact installation is verified read-only.
 The profile stays disabled. Enabling it would require a separately approved
 schema-2 policy whose PHP-FPM confinement binding matches the 1.0.31 security
 profiles plus the explicit 1.0.30 service files, and that policy is refused by
-``deployment_environment_contract_2_1_21.py`` while composite acceptance and the
-trusted-host database anchor are pending.
+``deployment_environment_contract_2_1_21.py`` until live composite acceptance
+and explicit Owner acceptance exist. The production database anchor is pinned
+but is a trust root, not an approval.
 
 This installer also installs the pinned AF_NETLINK seccomp filter
 (``netlink-deny-x86_64.bpf``) as root-owned mode-0644
@@ -73,10 +74,10 @@ SECCOMP_SOURCE = "netlink-deny-x86_64.bpf"
 ENTRY_SHA256 = "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e"
 BACKEND_SHA256 = "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96"
 TRANSACTION_SHA256 = "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68"
-ENVIRONMENT_SHA256 = "43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c"
+ENVIRONMENT_SHA256 = "d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695"
 REVIEW_POLICY_SHA256 = "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f"
-HELPER_ARTIFACT_SHA256 = "3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4"
-CONTROLLER_SHA256 = "a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f"
+HELPER_ARTIFACT_SHA256 = "ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d"
+CONTROLLER_SHA256 = "f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe"
 SECCOMP_SHA256 = "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d"
 
 # Exact side-by-side confinement binding, as compiled by
@@ -87,8 +88,8 @@ SECCOMP_SHA256 = "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c7
 # and the seccomp chain.
 CONFINEMENT_SCHEMA = 3
 CONFINEMENT_PACKAGE_VERSION = "1.0.31"
-CONFINEMENT_SHA256SUMS_SHA256 = "ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2"
-CONFINEMENT_PACKAGE_TREE = "78204be14430c4a0b4de782f297ddc2364f6ae3f"
+CONFINEMENT_SHA256SUMS_SHA256 = "3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62"
+CONFINEMENT_PACKAGE_TREE = "35c29f65f39310da041064a565f98db4867f30d1"
 CONFINEMENT_SERVICE_SOURCE = {
     "package_version": "1.0.30",
     "package_sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
@@ -103,8 +104,8 @@ CONFINEMENT_SERVICE_SOURCE = {
 CONFINEMENT_FILE_COUNT = 10
 CONFINEMENT_SERVICE_ROLES = ("production", "nginx")
 CONFINEMENT_TRANSIENT_ROLES = ("production-deploy-cli", "production-build-cli", "production-phase2b-cli")
-CONFINEMENT_BINDING_SHA256 = "7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87"
-CONFINEMENT_CONSUMPTION = "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR"
+CONFINEMENT_BINDING_SHA256 = "102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59"
+CONFINEMENT_CONSUMPTION = "BLOCKED_PENDING_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE"
 SECCOMP_FILTER_PATH = "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf"
 
 TRANSFER_USER = "deploy"

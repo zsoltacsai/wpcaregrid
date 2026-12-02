@@ -11,9 +11,9 @@
   },
   "confinement": {
     "package_version": "1.0.31",
-    "package_tree": "78204be14430c4a0b4de782f297ddc2364f6ae3f",
-    "sha256sums_sha256": "ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2",
-    "contract_sha256": "4de4127529ddf54bdb0529d93a7bfd01a080f934e2ab50e9d668d6f21fb1874d",
+    "package_tree": "35c29f65f39310da041064a565f98db4867f30d1",
+    "sha256sums_sha256": "3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62",
+    "contract_sha256": "138ba2c52c1bb07912d9465856d1375627cc1563490fa105a96bea2cb5d2f104",
     "profiles": [
       "wpcaregrid-nginx",
       "wpcaregrid-php-fpm-production",
@@ -52,7 +52,8 @@
         "sha256": "7c4a53b11ded3e5313a918fa1ef7c0fd6e304f047388b60444318232b03f3f34",
         "mode": 420
       }
-    }
+    },
+    "binding_sha256": "102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59"
   },
   "service_source": {
     "package_version": "1.0.30",
@@ -103,8 +104,8 @@
     "policy_path": "/etc/wpcaregrid-deploy/profiles/production-v2.1.21.json",
     "seccomp_filter": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
     "seccomp_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
-    "installer_sha256": "1e6a2619f9cfc65cc0266cc4d928d8bdabcbe0bfd4d90ff2053e90401a91db41",
-    "artifact_sha256": "3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4",
+    "installer_sha256": "938e2252c4a4209ab2a1dcfa19c8fe0210df6a3b1c4e271a93942a271eb4416b",
+    "artifact_sha256": "ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d",
     "inbox": "/var/lib/wpcaregrid-deploy/production-helper-inbox/2.1.21",
     "must_be_null": [
       "app_root",
@@ -157,7 +158,7 @@
         "mode": 420
       },
       "deployment_environment_contract_2_1_21.py": {
-        "sha256": "43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c",
+        "sha256": "d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695",
         "mode": 420
       },
       "release_review_policy_v3_1.py": {
@@ -165,19 +166,21 @@
         "mode": 420
       },
       "production_deploy_controller.py": {
-        "sha256": "a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f",
+        "sha256": "f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe",
         "mode": 420
       }
     },
     "entrypoint_sha256": "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e",
     "backend_sha256": "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96",
     "transaction_module_sha256": "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68",
-    "environment_contract_sha256": "43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c",
+    "environment_contract_sha256": "d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695",
     "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
-    "controller_sha256": "a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f"
+    "controller_sha256": "f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe"
   },
   "database_policy": {
     "path": "/etc/wpcaregrid-deploy/composite-db-policy.json",
+    "sha256": "a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f",
+    "provenance": "root-console-measured:stg1.wpcaregrid.com:2026-12-02T22:40:03Z:persisted-auto.cnf+sql-confirmed+running-process",
     "required_for_cutover": false,
     "consumption": "DEFERRED_NOT_REQUIRED_FOR_CUTOVER"
   },
@@ -189,5 +192,5 @@
     "refused": "CUTOVER=REFUSED",
     "rolled_back": "CUTOVER_ROLLBACK=VERIFIED"
   },
-  "binding_sha256": "7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87"
+  "binding_sha256": "102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59"
 }

@@ -230,8 +230,8 @@ real seccomp installation in a forked kernel process (AF_NETLINK `EPERM`, AF_UNI
 allowed, filter survives `execve`, the x32 syscall bit is killed), compiled-C
 versus pinned filter byte equality, the three-call seccomp row verifier,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
-(production null-anchor HOLD, disposable-scope acceptance, rejection of test
-material in production scope, positive production parser, binding tampering,
+(pinned production anchor resolution without the disposable probe, rejection of
+test material in production scope, positive production parser, binding tampering,
 positive-only VM proof), audit-subset, thaw-failure, provisioner path coverage
 and workflow source-policy negatives. These establish no kernel confinement or
 complete live A/B/C result.
@@ -301,13 +301,19 @@ package provides it.
 
 `acceptance/dbanchor.py`. Caller config remains exactly `{}`.
 
-* **PRODUCTION** — `database_policy.sha256`/`provenance` stay **null** until a
-  separately reviewed host policy receipt is pinned. Collection HOLDs with
-  `COLLECTION_PREREQUISITE: independently reviewed DB policy hash/provenance
-  missing` before output creation. Once set, only this scope is consulted and
-  any `DISPOSABLE_TEST_ONLY` provenance or policy content is rejected.
-* **DISPOSABLE_TEST_ONLY** — consulted only while the production anchor is null
-  and the machine positively proves it is the review VM: `systemd-detect-virt
+* **PRODUCTION** — `database_policy.sha256`/`provenance` now pin the separately
+  reviewed root-console host receipt (`stg1.wpcaregrid.com`, measured
+  `2026-12-02T22:40:03Z`). Collection still HOLDs unless the exact file is
+  present on an unbroken root-owned non-writable chain, every byte matches the
+  pinned SHA-256, the schema is exactly `{database, provenance}`, the provenance
+  equals the pin and both instance identities match the source-pinned
+  unit/cgroup binding. Only this scope is consulted and any
+  `DISPOSABLE_TEST_ONLY` provenance or policy content is rejected. The pin is
+  not a result, consumption approval or Owner acceptance.
+* **DISPOSABLE_TEST_ONLY** — consulted only while the production anchor is null.
+  Because the anchor is now pinned, this scope is never consulted and
+  `vm-provision.py` refuses before changing the VM. While it was reachable, the
+  machine had to positively prove it was the review VM: `systemd-detect-virt
   --vm` = `kvm`, DMI chassis asset tag `WPCG-DISPOSABLE-TEST-ONLY` and serial
   `WPCG-DISPOSABLE-<32 hex nonce>`. The provisioner (root, not the collector)
   writes `/etc/wpcaregrid-deploy/composite-db-policy.json` (root 0644, root-owned
@@ -606,8 +612,9 @@ carries the stage, argv, pid, rc, full stdout, bounded stderr and the pid's boun
 `seccomp_chain_failed`. Pipe reads have a wall-clock bound, so a silent probe can no longer consume the whole
 step timeout. `host-run.sh` fails the job on any nonzero `seccomp-chain` step.
 
-Deployment consumption stays disabled and the production DB anchor stays null until independent review and
-fresh live evidence exist; this source change alone is not acceptance.
+Deployment consumption stays disabled. The production DB anchor hash/provenance is now pinned from the
+reviewed root-console receipt, but that pin is a trust root only: no live production collection, independent
+review or Owner acceptance exists yet, and this source change alone is not acceptance.
 
 ### Measured blocker: the original-PHP DB witness argv (2026-12-02)
 
@@ -968,7 +975,9 @@ Manual collection on a prepared machine stays
 (config exactly `{}`; credentials only via an already-open descriptor, never in
 evidence, argv or plan).
 
-**Outstanding:** the production DB anchor, the first hosted VM execution (which
-must confirm the master-scope and systemd-mask handling), independent concrete review, fresh live proof and explicit
-Owner acceptance. Bare `--run` stays disabled. Deployment consumption needs all
-of them under this distinct contract.
+**Outstanding:** the first supervised production collection (which must confirm
+the master-scope and systemd-mask handling), independent concrete review, fresh
+live proof and explicit Owner acceptance. The production DB anchor is pinned but
+is not acceptance, and the earlier disposable-VM result is not admissible under
+it. Bare `--run` stays disabled. Deployment consumption needs all of the
+remaining gates under this distinct contract.

@@ -30,6 +30,9 @@ import seccomp as sec
 
 
 PRODUCTION_CGROUP = '0::/system.slice/system-mysql.slice/'
+DB_ANCHOR_SHA256 = 'a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f'
+DB_ANCHOR_PROVENANCE = ('root-console-measured:stg1.wpcaregrid.com:2026-12-02T22:40:03Z:'
+                        'persisted-auto.cnf+sql-confirmed+running-process')
 
 
 def db_unit(name):
@@ -185,8 +188,9 @@ class Catalog(unittest.TestCase):
             c.validate_plan(p)
         self.assertFalse(contract['deployment_consumption_enabled'])
         self.assertIsNone(contract['owner_acceptance'])
-        self.assertIsNone(contract['database_policy']['sha256'])
-        self.assertIsNone(contract['database_policy']['provenance'])
+        self.assertEqual(contract['database_policy']['sha256'], DB_ANCHOR_SHA256)
+        self.assertEqual(contract['database_policy']['provenance'], DB_ANCHOR_PROVENANCE)
+        self.assertEqual(contract['live_acceptance'], 'NOT_RUN')
 
     def test_all_live_false_and_optional_entries_retained(self):
         matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
@@ -1160,21 +1164,29 @@ class HardenedAdmission(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'required target absent'):
                 c.classify(check,witness(errno.ENOENT,check['path']))
 
-    def test_production_path_holds_with_null_anchor(self):
-        import execution
-        contract=c.reviewed_contract()
-        self.assertIsNone(contract['database_policy']['sha256'])
-        self.assertIsNone(contract['database_policy']['provenance'])
-        # This host is not the disposable VM: the production anchor HOLD stands.
-        with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
-            execution.database_policy()
+    def test_production_anchor_is_pinned_and_disposable_scope_is_never_consulted(self):
         import dbanchor
-        for env in (lambda spec:(_ for _ in ()).throw(ValueError('no kvm')),
-                    lambda spec:(_ for _ in ()).throw(FileNotFoundError('no dmi'))):
-            with self.assertRaisesRegex(ValueError,'reviewed DB policy hash/provenance missing'):
-                dbanchor.resolve(contract,'0'*64,environment_probe=env)
-        with self.assertRaisesRegex(ValueError,'reviewed DB policy'):
-            dbanchor.production({**contract['database_policy']})
+        contract=c.reviewed_contract()
+        anchor=contract['database_policy']
+        self.assertEqual(anchor['sha256'],DB_ANCHOR_SHA256)
+        self.assertEqual(anchor['provenance'],DB_ANCHOR_PROVENANCE)
+        database={'production':db_identity('production','11111111-2222-3333-4444-555555555555'),
+                  'restore':db_identity('restore','11111111-2222-3333-4444-666666666666')}
+        with patch.object(dbanchor,'trusted_chain') as chain, \
+             patch.object(dbanchor,'sha',return_value=anchor['sha256']), \
+             patch.object(dbanchor,'read_json',
+                          return_value={'database':database,'provenance':anchor['provenance']}):
+            result,record=dbanchor.resolve(contract,'unused',
+                                           environment_probe=lambda spec:self.fail(
+                                               'disposable environment consulted'))
+        self.assertEqual(result,database)
+        self.assertEqual(record['scope'],dbanchor.SCOPE_PRODUCTION)
+        self.assertEqual(record['sha256'],DB_ANCHOR_SHA256)
+        chain.assert_called_once()
+        # The anchor is a trust root, never an acceptance or consumption flag.
+        self.assertFalse(contract['deployment_consumption_enabled'])
+        self.assertIsNone(contract['owner_acceptance'])
+        self.assertEqual(contract['live_acceptance'],'NOT_RUN')
 
     def test_database_manifest_wrong_hash_and_provenance(self):
         import dbanchor
@@ -1389,15 +1401,16 @@ class HardenedAdmission(unittest.TestCase):
             self.assertEqual(spec['database'][name]['cgroup'],'0::/system.slice/'+unit)
         self.assertNotIn('system-mysql.slice',json.dumps(spec['database']))
 
-    def test_provisioner_refuses_before_any_change_outside_disposable_vm(self):
+    def test_provisioner_refuses_before_any_change_when_production_anchor_is_pinned(self):
         spec_=importlib.util.spec_from_file_location('vm_provision_test',ACCEPT/'vm-provision.py')
         vm=importlib.util.module_from_spec(spec_);spec_.loader.exec_module(vm)
+        # The production anchor is now pinned, so the disposable provisioner
+        # refuses at its first contract check; it must never reach a mutation.
         with patch.object(vm.os,'geteuid',return_value=0), \
-             patch.object(vm,'apt_install',side_effect=AssertionError('changed before proof')), \
-             patch.object(vm,'place',side_effect=AssertionError('changed before proof')), \
-             patch.object(vm,'run',side_effect=AssertionError('changed before proof')), \
-             patch.object(vm.dbanchor,'environment',side_effect=ValueError('not the disposable KVM review VM')):
-            with self.assertRaisesRegex(ValueError,'disposable KVM'):
+             patch.object(vm,'apt_install',side_effect=AssertionError('changed before refusal')), \
+             patch.object(vm,'place',side_effect=AssertionError('changed before refusal')), \
+             patch.object(vm,'run',side_effect=AssertionError('changed before refusal')):
+            with self.assertRaisesRegex(ValueError,'production anchor present'):
                 vm.main(['--host-attestation','/nonexistent'])
 
     def test_provisioner_creates_every_required_nonabsent_path(self):
@@ -3756,7 +3769,15 @@ class ProductionFixtures(unittest.TestCase):
                 self.assertIn(entry['path'], ('/root/.ssh',
                                               '/etc/wpcaregrid-deploy/profiles',
                                               '/etc/wpcaregrid-deploy/credentials'))
-                self.assertEqual((entry['mode'], entry['uid'], entry['gid']), ('0700', 0, 0))
+                expected_mode = ('0755' if entry['path'] == '/etc/wpcaregrid-deploy/profiles'
+                                 else '0700')
+                self.assertEqual((entry['mode'], entry['uid'], entry['gid']),
+                                 (expected_mode, 0, 0))
+                if entry['path'] == '/etc/wpcaregrid-deploy/profiles':
+                    # Exact per-directory value, reviewed against the installer invariant.
+                    self.assertIn('install_production_helper_2_1_21.py:required_dirs',
+                                  entry['source'])
+                    self.assertIn('non-writable', entry['source'])
         for entry in document['files']:
             source = entry['source']
             if 'fixtures.files' in source:
@@ -3811,6 +3832,30 @@ class ProductionFixtures(unittest.TestCase):
                 self.assertFalse(os.path.lexists(module._target(root, entry['path'])))
             # Pre-existing sandbox ancestors are never removed.
             self.assertTrue((root / 'etc/wpcaregrid-deploy').is_dir())
+
+    def test_profiles_directory_is_exact_0755_and_never_blanket_relaxed(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            profiles = module._target(root, '/etc/wpcaregrid-deploy/profiles')
+            profiles.mkdir()
+            os.chmod(profiles, 0o755)
+            report = module.inspect(root, document, owner=owner)
+            self.assertIn('/etc/wpcaregrid-deploy/profiles', report['present'])
+            self.assertNotIn('/etc/wpcaregrid-deploy/profiles', report['collisions'])
+            # The measured production 0755 is the reviewed installer invariant
+            # (root-owned, not group/other writable), not an open mode range.
+            os.chmod(profiles, 0o700)
+            with self.assertRaisesRegex(ValueError, 'directory mode differs'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            os.chmod(profiles, 0o775)
+            with self.assertRaisesRegex(ValueError, 'group/other writable'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            # A collision never creates another inventory entry.
+            self.assertFalse(module._target(
+                root, '/etc/letsencrypt/archive/other.example/fullchain1.pem').exists())
 
     def test_existing_real_secret_byte_or_mode_collision_refuses_without_mutation(self):
         module = self.module()

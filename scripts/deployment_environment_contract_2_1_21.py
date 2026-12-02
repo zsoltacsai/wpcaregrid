@@ -59,9 +59,11 @@ or the login. Its bytes, path, x86_64 architecture, credential drop, tool
 support and loaded order are part of the binding.
 
 Deployment consumption stays **blocked**: 1.0.31's composite acceptance has not
-run on a trusted host and its production database anchor is still null. Binding
-the profiles in a versioned helper never enables them; an enabled policy is
-refused until a later source revision records both gates.
+run live on the measured production host. The production database anchor is
+pinned, but that is a trust root, not acceptance, and Owner acceptance is still
+null. Binding the profiles in a versioned helper never enables them; an enabled
+policy is refused until a later source revision records live acceptance and
+explicit Owner approval.
 
 This module is pure policy: it never reads a host, loads a profile or starts a
 service. Observation data is collected as root by the helper backend.
@@ -191,11 +193,12 @@ SECCOMP_SYSCALL = "socket"
 SECCOMP_FAMILY = "AF_NETLINK"
 SECCOMP_ACTION = "create"
 SECCOMP_ERRNO = "EPERM"
-# Deployment consumption requires fresh composite acceptance on a measured
-# trusted host and a reviewed production DB anchor. Neither exists for 1.0.31,
-# so an enabled policy is refused even when every other byte is valid.
+# Deployment consumption requires fresh live composite acceptance on the
+# measured trusted host and explicit Owner acceptance. The production DB anchor
+# is pinned, but that is a trust root, not acceptance; so an enabled policy is
+# still refused even when every other byte is valid.
 CONFINEMENT_CONSUMPTION_APPROVED = False
-CONFINEMENT_CONSUMPTION_STATE = "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR"
+CONFINEMENT_CONSUMPTION_STATE = "BLOCKED_PENDING_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE"
 
 
 @dataclass(frozen=True)
@@ -268,8 +271,8 @@ class ConfinementPin:
 # per-file hash are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.31",
-    sha256sums_sha256="ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2",
-    package_tree="78204be14430c4a0b4de782f297ddc2364f6ae3f",
+    sha256sums_sha256="3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62",
+    package_tree="35c29f65f39310da041064a565f98db4867f30d1",
     service_source_package_version=SERVICE_SOURCE_PACKAGE_VERSION,
     service_source_sha256sums_sha256=SERVICE_SOURCE_SHA256SUMS_SHA256,
     service_source_package_tree=SERVICE_SOURCE_PACKAGE_TREE,
@@ -643,8 +646,9 @@ def _positive_int(value: object, label: str, *, maximum: int = 2**31 - 1) -> int
 def _confinement_config(data: object) -> PhpFpmConfinement:
     """Require the root policy to echo the exact compiled confinement binding."""
     if CONFINEMENT_CONSUMPTION_APPROVED is not True:
-        # 1.0.31 composite acceptance and the trusted-host DB anchor are still
-        # pending. A syntactically perfect policy may not enable them.
+        # Live composite acceptance and explicit Owner acceptance are still
+        # pending. The DB anchor is pinned but is not an approval. A
+        # syntactically perfect policy may not enable consumption.
         raise EnvironmentRefused("confinement_consumption_not_approved")
     pin = confinement_pin()
     if not isinstance(data, Mapping) or set(data) != _CONFINEMENT_KEYS \

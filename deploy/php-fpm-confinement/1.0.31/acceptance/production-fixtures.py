@@ -16,7 +16,12 @@ Safety rules:
 * Files are created with ``O_CREAT|O_EXCL|O_NOFOLLOW`` at the exact mode and
   uid/gid 0. No existing file is replaced or chmod/chowned.
 * Parent components must be real, root-owned, non-group/other-writable
-  directories. Only the inventory's own leaf directories are created.
+  directories. Only the inventory's own leaf directories are created. Every
+  inventory directory mode is exact per entry, never a blanket range: the
+  measured production ``/etc/wpcaregrid-deploy/profiles`` is 0755 because the
+  root installer's reviewed invariant for required directories is root
+  ownership plus no group/other write, while ``/root/.ssh`` and the
+  credentials directory stay 0700.
 * ``--revert`` removes only files that still match the inert bytes/metadata, and
   only empty inventory leaf directories. A changed file refuses the whole
   revert.

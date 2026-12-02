@@ -195,6 +195,10 @@ class PinTests(unittest.TestCase):
         self.assertEqual(pins['artifact'], CUT.ARTIFACT)
         self.assertEqual(pins['version'], CUT.VERSION)
         self.assertFalse(pins['database_policy']['required_for_cutover'])
+        contract = json.loads((PKG / 'contract.json').read_text())
+        for key in ('path', 'sha256', 'provenance'):
+            self.assertEqual(pins['database_policy'][key],
+                             contract['database_policy'][key])
 
     def test_package_validator_rejects_a_wrong_tree_pin_without_reading_the_host(self):
         pin = dict(PINS['confinement'], package_tree='0' * 40)

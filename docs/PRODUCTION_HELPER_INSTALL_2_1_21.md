@@ -7,8 +7,9 @@ pinned AF_NETLINK seccomp filter. Deployment consumption, the production
 profile and the bootstrap authority remain **disabled**.
 
 No host, database, route, sudoers, service or secret was modified to produce
-this revision. There is no production acceptance, no measured trusted-host DB
-anchor and no release receipt.
+this revision. There is no production acceptance and no live collection result.
+The trusted-host DB anchor is measured and pinned in source; the pin is a trust
+root, not acceptance, and no release receipt is claimed.
 
 ## Why 1.0.31 plus 1.0.30
 
@@ -119,13 +120,17 @@ policy is refused with `confinement_consumption_not_approved` while
 `CONFINEMENT_CONSUMPTION_APPROVED` stays false. The remaining gates are
 concrete and outside this source change:
 
-1. **Composite acceptance:** 1.0.31's disposable VM harness and the supervised
-   A/B/C collector must run and produce a reviewed production result. The
-   package contract still records `deployment_consumption_enabled: false`,
-   `owner_acceptance: null` and `live_acceptance: NOT_RUN`.
+1. **Composite acceptance:** the supervised A/B/C collector must run on the
+   measured production host and produce a reviewed production result. The
+   earlier disposable-VM result is not admissible under the pinned production
+   anchor, and `vm-provision.py` refuses to run. The package contract still
+   records `deployment_consumption_enabled: false`, `owner_acceptance: null`
+   and `live_acceptance: NOT_RUN`.
 2. **Trusted-host DB anchor:** `contract.database_policy.sha256` and its
-   provenance remain null. A separately reviewed host receipt must be pinned in
-   a new source revision; a disposable or imported receipt is never admissible.
+   provenance now pin the reviewed root-console receipt. Collection still HOLDs
+   unless the exact file and bytes are present on an unbroken root-owned
+   non-writable chain; the pin is not a collection result or approval. A
+   disposable or imported receipt is never admissible.
 3. **Approved policy:** the Owner must provision the schema-2 enabled policy and
    the Phase B/bootstrap pin digests. This helper only installs a disabled
    profile.
@@ -134,7 +139,7 @@ concrete and outside this source change:
    measured host. Unit and source tests establish no live acceptance.
 
 `production_activation` remains
-`BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+`BLOCKED_UNTIL_LIVE_COMPOSITE_ACCEPTANCE_AND_APPROVED_POLICY`.
 `phase_b_default` remains `DISABLED`; the bootstrap authority remains disabled.
 
 ## Profile/service cutover path
@@ -144,9 +149,11 @@ The missing 1.0.31 install path is now
 the pinned BPF installed **disabled first**, then performs a measured, reversible
 root-console cutover of the six 1.0.31 profiles plus the four exact 1.0.30 service
 files. It never writes the production DB policy, opens a route, reads a secret or
-enables helper consumption. The production DB anchor and composite acceptance stay
-separate gates; their absence is recorded, not bypassed. See that package's
-`README.md` for the exact `preflight` / `install` / `verify` / `rollback` sequence.
+enables helper consumption. The production DB anchor is source-pinned but this
+cutover never reads it; it and live composite acceptance stay separate gates,
+recorded as `DEFERRED_NOT_REQUIRED_FOR_CUTOVER`, never bypassed. See that
+package's `README.md` for the exact `preflight` / `install` / `verify` /
+`rollback` sequence.
 
 ## Tests
 
@@ -156,7 +163,7 @@ separate gates; their absence is recorded, not bypassed. See that package's
 - manifest, helper artifact, docs pin table and exact source hashes;
 - 1.0.31 package tree, `SHA256SUMS`, 1.0.30 service source and every file hash;
 - seccomp filter bytes, size, arch, profiles and canonical chain;
-- refusal of an enabled policy while composite acceptance/DB anchor are pending;
+- refusal of an enabled policy while live composite acceptance and Owner acceptance are pending;
 - byte-immutability of 1.0.30 against its base and of the unchanged 1.0.31
   policy bytes, plus every 2.1.20 helper source against the selected base
   commit; the reviewed 1.0.31 changes are the PAM-avoiding credential drop in
@@ -188,11 +195,11 @@ production deployment.
 | `scripts/wpcaregrid-deploy-production-priv-2_1_21.py` | `0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e` |
 | `scripts/deployment_backend_v2_1_21.py` | `c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96` |
 | `scripts/deployment_transaction_v2_1_21.py` | `a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68` |
-| `scripts/deployment_environment_contract_2_1_21.py` | `43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c` |
+| `scripts/deployment_environment_contract_2_1_21.py` | `d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_21.py` | `a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f` |
-| `scripts/install_production_helper_2_1_21.py` | `1e6a2619f9cfc65cc0266cc4d928d8bdabcbe0bfd4d90ff2053e90401a91db41` |
-| `helper artifact digest` | `3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4` |
+| `scripts/production_deploy_controller_2_1_21.py` | `f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe` |
+| `scripts/install_production_helper_2_1_21.py` | `938e2252c4a4209ab2a1dcfa19c8fe0210df6a3b1c4e271a93942a271eb4416b` |
+| `helper artifact digest` | `ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d` |
 
 Confinement binding digest:
-`7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87`.
+`102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59`.

@@ -18,17 +18,17 @@
   "entrypoint_sha256": "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e",
   "backend_sha256": "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96",
   "transaction_module_sha256": "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68",
-  "environment_contract_sha256": "43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c",
+  "environment_contract_sha256": "d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695",
   "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
-  "controller_sha256": "a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f",
-  "root_installer_sha256": "1e6a2619f9cfc65cc0266cc4d928d8bdabcbe0bfd4d90ff2053e90401a91db41",
-  "helper_artifact_sha256": "3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4",
+  "controller_sha256": "f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe",
+  "root_installer_sha256": "938e2252c4a4209ab2a1dcfa19c8fe0210df6a3b1c4e271a93942a271eb4416b",
+  "helper_artifact_sha256": "ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d",
   "policy_schema": 2,
   "php_fpm_confinement_pin": {
     "schema": 3,
     "package_version": "1.0.31",
-    "sha256sums_sha256": "ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2",
-    "package_tree": "78204be14430c4a0b4de782f297ddc2364f6ae3f",
+    "sha256sums_sha256": "3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62",
+    "package_tree": "35c29f65f39310da041064a565f98db4867f30d1",
     "files": 10,
     "service_source": {
       "package_version": "1.0.30",
@@ -50,8 +50,8 @@
       "production-build-cli",
       "production-phase2b-cli"
     ],
-    "binding_sha256": "7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87",
-    "consumption": "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR",
+    "binding_sha256": "102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59",
+    "consumption": "BLOCKED_PENDING_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE",
     "seccomp": {
       "arch": "x86_64",
       "filter_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
@@ -112,8 +112,8 @@
         "wpcaregrid-php-cli-production-phase2b"
       ]
     },
-    "database_anchor": "UNSET_PENDING_MEASURED_TRUSTED_HOST_EVIDENCE",
-    "composite_acceptance": "PENDING_DISPOSABLE_VM_AND_TRUSTED_HOST_EVIDENCE"
+    "database_anchor": "PINNED_PRODUCTION_ROOT_CONSOLE_MEASURED",
+    "composite_acceptance": "PENDING_LIVE_PRODUCTION_COLLECTION_AND_INDEPENDENT_REVIEW"
   },
   "phase_b_default": "DISABLED",
   "phase2b_rehearsal": {
@@ -127,7 +127,7 @@
     "credential_path": "root-owned production DB credentials file with optional rehearsal_admin entry plus the existing isolated credential; the transaction-scoped definer account password is generated per transaction and never persisted",
     "target_boundary": "DBA_HANDOFF_REQUIRED unchanged; the pair is refused on the target before any migration argv"
   },
-  "production_activation": "BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY",
+  "production_activation": "BLOCKED_UNTIL_LIVE_COMPOSITE_ACCEPTANCE_AND_APPROVED_POLICY",
   "php_runtime": {
     "production": "8.5",
     "production_unit": "wpcaregrid-production-php8.5-fpm.service",

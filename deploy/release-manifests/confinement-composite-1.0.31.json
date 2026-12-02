@@ -1,17 +1,17 @@
 {
   "artifact_kind": "disabled-composite-source-proposal",
   "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
-  "contract_sha256": "4de4127529ddf54bdb0529d93a7bfd01a080f934e2ab50e9d668d6f21fb1874d",
+  "contract_sha256": "138ba2c52c1bb07912d9465856d1375627cc1563490fa105a96bea2cb5d2f104",
   "deployment_consumption_enabled": false,
   "helper_integration": "NOT_INTEGRATED",
   "live_acceptance": "NOT_RUN",
   "owner_acceptance": null,
-  "package_tree": "78204be14430c4a0b4de782f297ddc2364f6ae3f",
+  "package_tree": "35c29f65f39310da041064a565f98db4867f30d1",
   "package_version": "1.0.31",
   "runtime_enabled": false,
   "schema": 1,
-  "sha256sums_sha256": "ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2",
+  "sha256sums_sha256": "3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62",
   "source_base": "04095e4f39081e9f9290bb758702ce0502ea8ab8",
-  "status": "HOLD_REVIEWED_DB_ANCHOR_AND_VM_PROOF_REQUIRED",
+  "status": "HOLD_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE_REQUIRED",
   "strict5_equivalent": false
 }

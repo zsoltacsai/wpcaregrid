@@ -1,5 +1,57 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (production proof preparation — measured DB policy pinned; fixture parent resolved)
+
+- **Measured DB policy verified, not guessed.** The root-console artifact
+  `/tmp/opencode/wpcg-db-policy-installed.json` hashes to
+  `a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f`, matches the
+  accompanying receipt (`schema: 1`, `version: 1.0.0`,
+  `consumption_enabled: false`, `grants_exactly_usage: true`,
+  `sql_confirmed: true`), has exactly the `{database, provenance}` schema, and its
+  two identities match the source-pinned units and
+  `0::/system.slice/system-mysql.slice/` cgroups. `contract.database_policy`
+  now pins that digest and
+  `root-console-measured:stg1.wpcaregrid.com:2026-12-02T22:40:03Z:persisted-auto.cnf+sql-confirmed+running-process`.
+- **Pinning is not acceptance.** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; no collector was executed and no activation flag
+  was set. Production collection still HOLDs unless the exact trusted file and
+  bytes are present. The disposable VM scope is no longer consulted (the anchor
+  is set) and `vm-provision.py` refuses before changing the VM; the earlier VM
+  proof is test evidence only.
+- **Fixture parent mode resolved from the real invariant.** The production
+  fixture inventory now records `/etc/wpcaregrid-deploy/profiles` as the
+  measured root:root **0755**, not the disposable provisioner's 0700. This is
+  explicit per-directory, not a blanket relaxation: the installer's reviewed
+  invariant for required directories is root ownership plus no group/other
+  write, not one exact mode. `/root/.ssh` and the credentials directory remain
+  exact 0700, and a 0700 profiles directory is still refused by the fixture
+  inventory. No existing host directory was chmod'ed or otherwise changed.
+- **Host install state (unchanged by this task).** The 1.0.31 profile/service
+  cutover receipt
+  `/tmp/opencode/wpcg-production-cutover-599fd59b-2026-12-02.md` records run
+  `20261202T215506Z-61ca289f8937` as `CUTOVER=VERIFIED`, and helper 2.1.21 is
+  installed **disabled** with the pinned BPF. The earlier delegate statement
+  that these were "not installed" is not propagated; the executed receipt is the
+  evidence. This source revision installs nothing.
+- **Pins (propagated in dependency order).** package tree
+  `35c29f65f39310da041064a565f98db4867f30d1`, `SHA256SUMS`
+  `3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62`, contract
+  `138ba2c52c1bb07912d9465856d1375627cc1563490fa105a96bea2cb5d2f104`, binding
+  `102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59`, helper
+  artifact `ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d`;
+  environment contract `d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695`,
+  controller `f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe`,
+  installer `938e2252c4a4209ab2a1dcfa19c8fe0210df6a3b1c4e271a93942a271eb4416b`.
+  Cutover `PINS.json` carries the same DB anchor and binding; bundle `SHA256SUMS`
+  `0859084906d5aed3ce1fd7c8ff7d0a3c1392e835371dd3299d9024672c00785c`.
+- **Tests.** Composite source suite 211 tests (209 pass, 2 capability-gated
+  skips), including the pinned-anchor production resolution and the explicit
+  0755/0700/0775 fixture invariants; cutover 19 tests; helper 2.1.21
+  full/coexistence/runtime/bootstrap/first-install/review-regression and Phase 2B
+  suites; composite pins checker OK. No host was touched, no privilege was used
+  and no collector was run.
+
 ## Update — 2026-12-02 (production proof preparation — exact per-scope DB cgroup binding + inert fixture inventory)
 
 - **Measured conflict fixed in source, not by weakening the check.** The real

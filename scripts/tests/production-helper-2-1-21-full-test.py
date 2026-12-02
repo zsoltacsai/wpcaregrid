@@ -5,10 +5,13 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -96,9 +99,9 @@ class ManifestTests(unittest.TestCase):
                          "2.41.3-3ubuntu2")
         self.assertIn("--bounding-set=-all", pin["seccomp"]["chain"][0])
         self.assertEqual(pin["consumption"],
-                         "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR")
+                         "BLOCKED_PENDING_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE")
         self.assertEqual(CONTRACT.CONFINEMENT_CONSUMPTION_APPROVED, False)
-        self.assertEqual(pin["database_anchor"], "UNSET_PENDING_MEASURED_TRUSTED_HOST_EVIDENCE")
+        self.assertEqual(pin["database_anchor"], "PINNED_PRODUCTION_ROOT_CONSOLE_MEASURED")
         self.assertEqual(BACKEND.SECCOMP_FILTER_PATH, Path(CONTRACT.SECCOMP_FILTER_PATH))
         self.assertEqual(BACKEND.SECCOMP_FILTER_SHA256, CONTRACT.SECCOMP_FILTER_SHA256)
         self.assertEqual(INSTALLER.SECCOMP_SHA256, CONTRACT.SECCOMP_FILTER_SHA256)
@@ -132,7 +135,7 @@ class ManifestTests(unittest.TestCase):
     def test_defaults_remain_disabled_and_activation_blocked(self):
         self.assertEqual(MANIFEST["phase_b_default"], "DISABLED")
         self.assertEqual(MANIFEST["production_activation"],
-                         "BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY")
+                         "BLOCKED_UNTIL_LIVE_COMPOSITE_ACCEPTANCE_AND_APPROVED_POLICY")
         self.assertEqual(MANIFEST["phase2b_rehearsal"]["scope"], "ISOLATED_RESTORE_SCHEMA_ONLY")
         self.assertEqual(MANIFEST["phase2b_rehearsal"]["target_boundary"],
                          "DBA_HANDOFF_REQUIRED unchanged; the pair is refused on the target before any migration argv")
@@ -146,6 +149,27 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(MANIFEST[key], digest, key)
             self.assertIn(f"| `{path}` | `{digest}` |", block, key)
         self.assertIn(f"| `helper artifact digest` | `{MANIFEST['helper_artifact_sha256']}` |", block)
+
+    def test_required_profiles_directory_invariant_is_nonwritable_not_exact_mode(self):
+        # The production fixture inventory pins /etc/wpcaregrid-deploy/profiles to
+        # the measured 0755. That is permitted because the installer's reviewed
+        # required-directory invariant is root ownership plus no group/other
+        # write, not a single exact mode; a writable directory still fails.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            profiles = root / "etc/wpcaregrid-deploy/profiles"
+            profiles.mkdir(parents=True)
+            layout = replace(INSTALLER.PRODUCTION, root_uid=os.getuid(), root_gid=os.getgid(),
+                             extra={"test_root": root})
+            self.assertIn("/etc/wpcaregrid-deploy/profiles",
+                          {str(path) for path in INSTALLER.PRODUCTION.required_dirs})
+            for mode in (0o755, 0o700):
+                os.chmod(profiles, mode)
+                INSTALLER._check_parent_chain(profiles, layout)
+            os.chmod(profiles, 0o775)
+            with self.assertRaisesRegex(INSTALLER.InstallError,
+                                        "directory_writable_by_group_or_other"):
+                INSTALLER._check_parent_chain(profiles, layout)
 
     def test_immediate_predecessor_helper_and_package_bytes_are_untouched(self):
         changed = subprocess.run(
