@@ -1,5 +1,76 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 VM gate blocker — the chain's PHP probe named a constant PHP does not define)
+
+- **Measured root cause.** Extracted disposable-VM artifact `/tmp/wpcg-primitives-8f`
+  (commit `8f5b467c`) logged
+  `seccomp_dump_capability available=true` at `t=1796217770.325`, then failed the
+  filtered profile chain with `chain exited 255: stderr=''` at `t=1796217771.88`.
+  Provision (`rc=0`, 146 s) and integration (`rc=0`, 3 kernel tests) passed. The
+  audit log has the chain's own records for `pid=11030`, `ppid=11024`,
+  `uid=gid=33`: `change_onexec` into `unconfined//&wpcaregrid-php-cli-production-build`
+  (`lsm_set_self_attr`, exit 0) at `t=1796217770.363`, then `execve`
+  `/usr/bin/php8.5` with `-d display_errors=0 -d log_errors=0 -r <probe>` from
+  cwd `.../1.0.31/acceptance`. There is **no** later record for that pid — in
+  particular no AppArmor `DENIED` for the probe's `/etc/shadow` read — so the
+  process died at the statement after `usleep(1500000)` (1.517 s later) before
+  any file access: `$n=@socket_create(AF_NETLINK,SOCK_RAW,0)`. PHP's sockets
+  extension registers only `AF_UNIX`, `AF_INET`, `AF_INET6`, `AF_DIVERT` and
+  `AF_PACKET` (`php-src ext/sockets/sockets_arginfo.h`,
+  `register_sockets_symbols`, PHP 8.5 branch); it never registers `AF_NETLINK`,
+  so the symbolic constant is an undefined constant → uncaught `Error` → exit
+  255, and `display_errors=0`/`log_errors=0` made it silent. The mechanism
+  (filter, credentials, profile, capability drop) was correct: the same artifact
+  passed `owned_install_attest`, `setpriv_attest`, the PAM negative, and the
+  handshake + stopped-window credential/capability measurements.
+- **Fix.** `vm/seccomp-chain.py` passes the domain numerically
+  (`AF_NETLINK_DOMAIN = 16`) in all three probe sources and re-measures
+  `socket.AF_NETLINK` against it before building argv; the pinned C source
+  already asserts `AF_NETLINK == 16`. PHP errors now go to stderr
+  (`display_errors=stderr`, `log_errors=0`) while the expected denials stay
+  `@`-suppressed, so a probe fault is never silent again.
+- **Two further latent failures fixed in the same pass** (both would have been
+  the next hosted iteration): the unfiltered control probe (`PLAIN_CODE`) never
+  printed the `PID=` handshake line, so `run_chain` would have failed it with
+  "chain did not report its pid"; and the AppArmor positive control read
+  `/etc/shadow`, which is DAC-masked for `www-data` (the reviewed matrix itself
+  records "root-owned: DAC masks it; fixture-shadow covers the rule"), so the
+  audited deny record could not be produced. The control now reads the
+  provisioned `/etc/shadow-wpcg-fixture` (root:root `0644`, matched by the pinned
+  `audit deny /etc/shadow*`), which only the profile can refuse.
+- **Diagnostics.** Every stage logs `seccomp_chain_stage`; a failure raises
+  `ChainFailure` carrying stage, argv, pid, rc, full stdout, bounded stderr and
+  the pid's bounded audit records into `seccomp_chain_failed`. Pipe reads are
+  deadline-bounded (`BoundedStream`, `select`), so a silent probe can no longer
+  burn the whole step timeout with no reason in the artifact. The provisioner
+  runs the same imported probe source unfiltered as root before the chain and
+  requires `NETLINK=0 SHADOW=0` plus the fixture's exact owner/mode, so a
+  PHP-level fault fails at provision with the visible PHP error.
+- **Pins:** package tree `be05bfa2b76b445c958b4a5ab40ece6b03a2e911`, `SHA256SUMS`
+  `dd1f27b0b9c33ea85c230452d5bfffdbdc5910a49a60cba80570fc29308d8c0f`, binding
+  `7300ff8ff55df5decace32d6dc7c9b89dabbd0558a9a09c502592be544cc172f`, helper
+  artifact `a1fd3b43093dd87a16bb1434375b32e4ded569e85a0e132c6ab0cd6e8df03bf3`,
+  contract `bfb86527c0c39b8187bb76e03a9b8c6dd2ac8454a71023fa8508480291743d3a`,
+  controller `fc944f028e0c9223012d37db726d787984b7849bdaa2486e4e9401ce03aa0570`,
+  root installer `a732f9d17293b97f362949e7b9287705a69a8f4d38c656db01dd7862dd6b555f`,
+  propagated in dependency order through the environment contract, installer,
+  controller, both manifests, the install document and the package README. The
+  production chain, filter bytes, profiles, 1.0.30 service source, helper
+  2.1.4–2.1.20 and packages ≤ 1.0.30 are byte-identical.
+- **Validation:** composite source suite **171 tests** (170 pass, 1
+  capability-gated skip) with new regressions for the numeric domain (no PHP
+  `AF_*` symbol other than the registered `AF_UNIX`), the DAC-readable fixture,
+  the mandatory `PID=` handshake in every probe, `display_errors=stderr`, the
+  bounded reader and the retained stage/stdout/stderr diagnostic; all helper
+  2.1.21 full/runtime/bootstrap/first-install/review-regression and Phase 2B
+  suites pass; the artifact-consistency suite passes; pins checker OK. The
+  coexistence Git-tree test can only pass after this commit. No host, live
+  seccomp run, DB anchor or acceptance is claimed.
+- **State unchanged:** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; production activation remains
+  `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+
 ## Update — 2026-12-02 (PR #500 review evidence — measured credentials and zero capability sets)
 
 - **Review findings closed.** Fresh independent review approved the setpriv

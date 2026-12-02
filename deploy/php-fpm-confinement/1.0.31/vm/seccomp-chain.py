@@ -34,10 +34,24 @@ verdict producer for deployment; it is the concrete live evidence that
   * the pinned program's own guard branches are live: the i386 `int $0x80` entry
     and the x32 syscall-number bit are killed by the kernel, while the same
     controls without the filter are not killed,
-  * no AppArmor record exists for the netlink call, while the same pid's denied
-    /etc/shadow read does produce one (the audit channel is live).
+  * no AppArmor record exists for the netlink call, while the same pid's read of
+    the reviewed /etc/shadow* fixture is denied by the profile and produces one
+    (the audit channel is live).
 
 Every requirement is a hard failure. There is no skip and no waiver.
+
+Measured failure shape this module must not repeat: artifact /tmp/wpcg-primitives-8f
+(PR #500, commit 8f5b467c) reached ``seccomp_dump_capability available=true`` and
+then failed the filtered profile chain with ``chain exited 255`` and an empty
+stderr 1.5 s after the PHP handshake. PHP's sockets extension registers only
+AF_UNIX/AF_INET/AF_INET6/AF_PACKET (php-src ext/sockets/sockets_arginfo.h,
+``register_sockets_symbols``), never AF_NETLINK, so the symbolic constant in the
+``-r`` probe raised an uncaught Error at exactly that statement; with
+``display_errors=0``/``log_errors=0`` PHP printed nothing and exited 255. The
+domain is therefore passed numerically (AF_NETLINK == 16, checked against the
+kernel), the probe's errors are no longer displayable-suppressed, and every
+failure keeps the stage, the full stdout, the bounded stderr and the pid's
+bounded audit records.
 """
 import argparse
 import hashlib
@@ -45,7 +59,9 @@ import json
 import os
 from pathlib import Path
 import pwd
+import select
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -64,16 +80,33 @@ PHP = '/usr/bin/php8.5'
 JOURNALCTL = '/usr/bin/journalctl'
 AUDIT_LOG = Path('/var/log/audit/audit.log')
 
+# PHP's sockets extension never registers AF_NETLINK, so a ``php -r`` probe must
+# pass the kernel value literally. The pinned C source asserts AF_NETLINK == 16
+# and main() re-measures it against this kernel before any argv is built.
+AF_NETLINK_DOMAIN = 16
+# The reviewed matrix's DAC-readable deny fixture (/etc/shadow-wpcg-fixture,
+# root:root 0644). The live /etc/shadow is DAC-masked for www-data, which would
+# deny the read before the profile deny could emit the audited record this
+# positive control needs; the fixture is refused only by the pinned
+# ``audit deny /etc/shadow*`` rule.
+AUDIT_FIXTURE = '/etc/shadow-wpcg-fixture'
+
 PROFILE_CODE = ('echo "PID=".getmypid()."\\n"; flush(); usleep(1500000);'
-                '$n=@socket_create(AF_NETLINK,SOCK_RAW,0);$ne=($n===false)?socket_last_error():0;'
-                '$s=@file_get_contents("/etc/shadow");'
-                'echo "NETLINK=$ne SHADOW=".($s===false?1:0)."\\n";')
+                '$n=@socket_create(%d,SOCK_RAW,0);$ne=($n===false)?socket_last_error():0;'
+                '$s=@file_get_contents("%s");'
+                'echo "NETLINK=$ne SHADOW=".($s===false?1:0)."\\n";'
+                % (AF_NETLINK_DOMAIN, AUDIT_FIXTURE))
 UNCONFINED_CODE = ('echo "PID=".getmypid()."\\n"; flush(); usleep(1500000);'
-                   '$n=@socket_create(AF_NETLINK,SOCK_RAW,0);$ne=($n===false)?socket_last_error():0;'
+                   '$n=@socket_create(%d,SOCK_RAW,0);$ne=($n===false)?socket_last_error():0;'
                    '$u=@socket_create(AF_UNIX,SOCK_STREAM,0);$ue=($u===false)?socket_last_error():0;'
-                   'echo "NETLINK=$ne UNIX=$ue\\n";')
-PLAIN_CODE = ('$n=@socket_create(AF_NETLINK,SOCK_RAW,0);$ne=($n===false)?socket_last_error():0;'
-              'echo "NETLINK=$ne\\n";')
+                   'echo "NETLINK=$ne UNIX=$ue\\n";' % AF_NETLINK_DOMAIN)
+PLAIN_CODE = ('echo "PID=".getmypid()."\\n"; flush(); usleep(1500000);'
+              '$n=@socket_create(%d,SOCK_RAW,0);$ne=($n===false)?socket_last_error():0;'
+              'echo "NETLINK=$ne\\n";' % AF_NETLINK_DOMAIN)
+# Never hide a PHP fault: a fatal (an undefined constant, a missing function)
+# must reach stderr and the artifact instead of an unexplained exit 255. The
+# expected denials stay quiet because every probe call is @-suppressed.
+PHP_ERRORS = ('display_errors=stderr', 'log_errors=0')
 
 GUARD_SOURCE = HERE / 'seccomp-guard-probe.c'
 GUARD_MODES = ('netlink', 'unix', 'i386', 'x32')
@@ -83,6 +116,89 @@ STATUS_KEYS = ('Uid', 'Gid', 'Groups') + CAP_KEYS
 
 def log(event, **fields):
     print(json.dumps({'t': round(time.time(), 3), 'event': event, **fields}, sort_keys=True), flush=True)
+
+
+# The stage currently running. Any failure, wherever it is raised, names it.
+STAGE = {'name': 'startup'}
+
+
+def stage(name):
+    STAGE['name'] = name
+    log('seccomp_chain_stage', stage=name, status='start')
+
+
+class ChainFailure(ValueError):
+    """One chain stage failed; carries the bounded diagnostic into the artifact."""
+
+    def __init__(self, stage_name, reason, **diagnostic):
+        super().__init__('%s: %s' % (stage_name, reason))
+        self.stage = stage_name
+        self.reason = reason
+        self.diagnostic = {'stage': stage_name, **diagnostic}
+
+
+class BoundedStream:
+    """Read one process pipe by line under a wall-clock bound, keeping every byte.
+
+    ``readline()`` on a pipe has no deadline: a probe that dies before its
+    handshake line, or never writes it, would block until the step timeout and
+    leave the artifact without a reason. This reader keeps the full output for
+    the diagnostic and fails with the bound instead of hanging.
+    """
+
+    def __init__(self, fd):
+        self.fd = fd
+        self.pending = b''
+        self.raw = b''
+        self.eof = False
+
+    def _fill(self, deadline):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('stream did not produce a line in time')
+        ready, _, _ = select.select([self.fd], [], [], remaining)
+        if not ready:
+            raise TimeoutError('stream did not produce a line in time')
+        chunk = os.read(self.fd, 4096)
+        if not chunk:
+            self.eof = True
+            return False
+        self.raw += chunk
+        self.pending += chunk
+        return True
+
+    def read_line(self, timeout):
+        deadline = time.monotonic() + timeout
+        while b'\n' not in self.pending and not self.eof:
+            self._fill(deadline)
+        line, _, self.pending = self.pending.partition(b'\n')
+        return line.decode('utf-8', 'replace')
+
+    def drain(self, timeout):
+        deadline = time.monotonic() + timeout
+        while not self.eof:
+            self._fill(deadline)
+        return self.text()
+
+    def text(self):
+        return self.raw.decode('utf-8', 'replace')
+
+
+def bounded_drain(stream, timeout=1.0):
+    """Everything read from the stream so far, never raising a second failure."""
+    try:
+        stream.drain(timeout)
+    except TimeoutError:
+        pass
+    return stream.text()
+
+
+def audit_for(offset, pid, limit=20):
+    """This pid's audit records since the stage offset, bounded."""
+    if pid is None:
+        return []
+    return [line for line in audit_since(offset).splitlines()
+            if ' pid=%s ' % pid in line][-limit:]
 
 
 def read(path):
@@ -212,7 +328,7 @@ def chain(profile=None, filtered=True, code=PROFILE_CODE):
              '--reuid', 'www-data', '--regid', 'www-data', '--init-groups', '--']
     if profile is not None:
         argv += [AA_EXEC, '-p', profile, '--']
-    argv += [PHP, '-d', 'display_errors=0', '-d', 'log_errors=0', '-r', code]
+    argv += [PHP, '-d', PHP_ERRORS[0], '-d', PHP_ERRORS[1], '-r', code]
     return argv
 
 
@@ -244,60 +360,103 @@ def dump_bound(pid, filtered, capability):
     return hashlib.sha256(dumped).hexdigest(), None, stopped
 
 
-def run_chain(profile, filtered, code, capability, expected):
+def run_chain(stage_name, profile, filtered, code, capability, expected):
+    """Run one chain stage; any failure keeps the stage, stdout, stderr and audit.
+
+    The php handshake and result lines are read with a wall-clock bound, so a
+    PHP-level fault (an undefined constant, a missing function) surfaces as the
+    exact stage that failed together with a reason, never as a bare exit status.
+    """
+    stage(stage_name)
     argv = chain(profile, filtered, code)
+    offset = audit_offset()
     proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, close_fds=True)
-    first = proc.stdout.readline().strip()
+                            close_fds=True)
+    out = BoundedStream(proc.stdout.fileno())
+    err = BoundedStream(proc.stderr.fileno())
+    observed = {'pid': None, 'rc': None}
+
+    def failure(reason):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        observed['rc'] = proc.returncode
+        return ChainFailure(stage_name, reason, argv=argv, pid=observed['pid'],
+                            rc=observed['rc'], filtered=filtered,
+                            stdout=bounded_drain(out),
+                            stderr=bounded_drain(err),
+                            audit=audit_for(offset, observed['pid']))
+
+    log('seccomp_chain_stage', stage=stage_name, status='handshake', pid=proc.pid,
+        filtered=filtered, profile=profile)
+    try:
+        first = out.read_line(30.0).strip()
+    except TimeoutError as exc:
+        raise failure('pid handshake: %s' % exc) from None
     if not first.startswith('PID='):
-        proc.kill()
-        proc.wait(timeout=10)
-        require(False, 'chain did not report its pid: %r (stderr=%r)' % (
-            first, proc.stderr.read()[-2000:]))
-    pid = int(first.split('=', 1)[1])
-    label = read('/proc/%d/attr/current' % pid)
-    parents = []
-    cursor = pid
-    for _ in range(4):
-        parent = read('/proc/%d/status' % cursor)
-        if parent is None:
-            break
-        ppid = next((int(line.split()[1]) for line in parent.splitlines()
-                     if line.startswith('PPid:')), 0)
-        if ppid <= 1:
-            break
-        parents.append({'pid': ppid, 'cmdline': read('/proc/%d/cmdline' % ppid)})
-        cursor = ppid
-    state = seccomp.status(pid)
-    if not filtered:
-        require(state['seccomp'] == 0 and state['seccomp_filters'] == 0,
-                'unfiltered control inherited a seccomp filter: %r' % state)
-    # The handshake window: PHP has exec'd and reported its pid, so these are
-    # the credentials that will run the probe. They are re-measured below while
-    # the task is stopped for the filter request and both readings must agree.
-    live_credentials = check_credentials(
-        credentials(pid), expected, 'chain pid %d' % pid,
-        no_new_privs=(1 if filtered else None))
-    loaded_sha256, dump_error, stopped = dump_bound(pid, filtered, capability)
-    stopped_credentials = None
-    if stopped is not None:
-        require(stopped['status'] == state,
-                'filter state changed inside the stopped window: %r -> %r' % (
-                    state, stopped['status']))
-        stopped_credentials = check_credentials(
-            stopped['credentials'], expected, 'stopped pid %d' % pid, no_new_privs=1)
-        require(stopped_credentials == live_credentials,
-                'credentials changed between the handshake and the stopped window')
-    second = proc.stdout.readline().strip()
-    stderr = proc.stderr.read()
+        raise failure('chain did not report its pid: %r' % first)
+    observed['pid'] = int(first.split('=', 1)[1])
+    pid = observed['pid']
+    try:
+        label = read('/proc/%d/attr/current' % pid)
+        parents = []
+        cursor = pid
+        for _ in range(4):
+            parent = read('/proc/%d/status' % cursor)
+            if parent is None:
+                break
+            ppid = next((int(line.split()[1]) for line in parent.splitlines()
+                         if line.startswith('PPid:')), 0)
+            if ppid <= 1:
+                break
+            parents.append({'pid': ppid, 'cmdline': read('/proc/%d/cmdline' % ppid)})
+            cursor = ppid
+        state = seccomp.status(pid)
+        if not filtered:
+            require(state['seccomp'] == 0 and state['seccomp_filters'] == 0,
+                    'unfiltered control inherited a seccomp filter: %r' % state)
+        # The handshake window: PHP has exec'd and reported its pid, so these are
+        # the credentials that will run the probe. They are re-measured below while
+        # the task is stopped for the filter request and both readings must agree.
+        live_credentials = check_credentials(
+            credentials(pid), expected, 'chain pid %d' % pid,
+            no_new_privs=(1 if filtered else None))
+        loaded_sha256, dump_error, stopped = dump_bound(pid, filtered, capability)
+        stopped_credentials = None
+        if stopped is not None:
+            require(stopped['status'] == state,
+                    'filter state changed inside the stopped window: %r -> %r' % (
+                        state, stopped['status']))
+            stopped_credentials = check_credentials(
+                stopped['credentials'], expected, 'stopped pid %d' % pid, no_new_privs=1)
+            require(stopped_credentials == live_credentials,
+                    'credentials changed between the handshake and the stopped window')
+        second = out.read_line(30.0).strip()
+    except TimeoutError as exc:
+        raise failure('probe result: %s' % exc) from None
+    except (ValueError, OSError) as exc:
+        raise failure('%s: %s' % (type(exc).__name__, exc)) from exc
+    # Drain both pipes to EOF (bounded) before reaping: a tiny probe output can
+    # never fill a pipe, and the bound keeps a stuck child from hanging the step.
+    err_text = bounded_drain(err, 20.0)
+    out_text = bounded_drain(out, 5.0)
     rc = proc.wait(timeout=20)
-    require(rc == 0, 'chain exited %s: stderr=%r' % (rc, stderr[-2000:]))
+    observed['rc'] = rc
+    if rc != 0:
+        raise failure('chain exited %s' % rc)
     values = {}
     for token in second.split():
         key, _, value = token.partition('=')
         values[key] = value
+    log('seccomp_chain_stage', stage=stage_name, status='ok', pid=pid, rc=rc)
     return {'argv': argv, 'pid': pid, 'label': label, 'parents': parents,
-            'status': state, 'stdout': second, 'stderr': stderr[-2000:], 'rc': rc,
+            'status': state, 'stdout': second, 'stdout_full': out_text[-2000:],
+            'stderr': err_text[-2000:], 'rc': rc,
             'values': values, 'loaded_sha256': loaded_sha256,
             'filter_dump_error': dump_error, 'credentials': live_credentials,
             'stopped_credentials': stopped_credentials}
@@ -483,11 +642,31 @@ def main(argv=None):
             'production chain is not the setpriv filter+credential+capability-drop chain: %r'
             % literal)
     expected = reviewed_identity()
+    # The PHP probe must never name a constant the sockets extension does not
+    # register, and the positive audit control must be a file DAC lets www-data
+    # read: only the pinned profile deny may refuse it.
+    require(socket.AF_NETLINK == AF_NETLINK_DOMAIN,
+            'kernel AF_NETLINK is %r, not the pinned %d' % (
+                socket.AF_NETLINK, AF_NETLINK_DOMAIN))
+    require(AUDIT_FIXTURE.startswith('/etc/shadow'),
+            'audit fixture is not covered by the pinned /etc/shadow* deny: ' + AUDIT_FIXTURE)
+    fixture = Path(AUDIT_FIXTURE)
+    require(fixture.is_file() and not fixture.is_symlink(),
+            'reviewed shadow fixture missing: ' + AUDIT_FIXTURE)
+    fixture_mode = fixture.stat()
+    require(fixture_mode.st_uid == 0 and fixture_mode.st_gid == 0
+            and fixture_mode.st_mode & 0o004 and not fixture_mode.st_mode & 0o022,
+            'shadow fixture is not a root-owned, world-readable, unwritable file: %o'
+            % fixture_mode.st_mode)
     points = {'filter': {'install_path': str(installed), 'sha256': rule['filter_sha256'],
                          'instructions': len(pinned) // 8},
-              'reviewed_identity': expected}
+              'reviewed_identity': expected,
+              'php_probe': {'af_netlink_domain': AF_NETLINK_DOMAIN,
+                            'audit_fixture': AUDIT_FIXTURE,
+                            'fixture_mode': '%o' % fixture_mode.st_mode}}
 
     # 0. Measured dump capability of this kernel; decides the evidence model.
+    stage('dump_capability')
     capability = seccomp.dump_capability()
     require(capability['filter_sha256'] == rule['filter_sha256'],
             'capability probe measured another filter')
@@ -496,18 +675,23 @@ def main(argv=None):
         cause=capability['cause'], errno=capability['errno'])
 
     # 1a. The owned installer loads exactly the pinned bytes into a task we exec.
+    stage('owned_install_attestation')
     owned = owned_install_attest(capability)
     points['owned_install_attestation'] = owned
     # 1b. The literal production installer (setpriv) does the same.
+    stage('setpriv_attestation')
     points['setpriv_attestation'] = setpriv_attest(capability)
 
     # 1c. Measured blocker: PAM's setcred audit socket cannot exist under the pin.
     # The production chain therefore drops credentials in the same setpriv call.
+    stage('pam_runuser_blocker')
     points['pam_runuser_blocker'] = pam_runuser_regression()
 
-    # 2. Literal production chain: EPERM for AF_NETLINK, AppArmor denial for /etc/shadow.
+    # 2. Literal production chain: EPERM for AF_NETLINK, AppArmor denial for the
+    # reviewed /etc/shadow* fixture.
     before = audit_offset()
-    profile_chain = run_chain(rule['profiles'][0], True, PROFILE_CODE, capability, expected)
+    profile_chain = run_chain('filtered_profile_chain', rule['profiles'][0], True,
+                              PROFILE_CODE, capability, expected)
     points['filtered_profile_chain'] = profile_chain
     points['setpriv_credential_drop_reaches_the_exact_uid_gid_groups'] = {
         'handshake': profile_chain['credentials'],
@@ -530,20 +714,24 @@ def main(argv=None):
     require(profile_chain['values'].get('NETLINK') == '1',
             'chain did not get EPERM from socket(AF_NETLINK): %r' % profile_chain['values'])
     require(profile_chain['values'].get('SHADOW') == '1',
-            'chain AppArmor /etc/shadow control did not fail: %r' % profile_chain['values'])
-    text, shadow = wait_audit(before, profile_chain['pid'], rule['profiles'][0], '/etc/shadow')
-    points['apparmor_positive_control'] = {'records': shadow, 'count': len(shadow)}
-    require(shadow, 'no AppArmor record for the denied /etc/shadow read; audit channel unproven')
+            'chain AppArmor shadow-fixture control did not fail: %r' % profile_chain['values'])
+    text, shadow = wait_audit(before, profile_chain['pid'], rule['profiles'][0], AUDIT_FIXTURE)
+    points['apparmor_positive_control'] = {
+        'name': AUDIT_FIXTURE, 'records': shadow, 'count': len(shadow),
+        'dac': 'root-owned world-readable fixture; only the pinned profile deny can refuse it',
+    }
+    require(shadow, 'no AppArmor record for the denied shadow-fixture read; audit channel unproven')
     netlink = netlink_records(text, profile_chain['pid'])
     points['seccomp_audit_absence'] = {'records': netlink, 'count': len(netlink)}
     require(not netlink, 'AppArmor produced a netlink record for a seccomp-denied call')
     require(not any('apparmor="DENIED"' in line and ' pid=%s ' % profile_chain['pid'] in line
-                    and 'name="/etc/shadow"' not in line for line in text.splitlines()
+                    and 'name="%s"' % AUDIT_FIXTURE not in line for line in text.splitlines()
                     if 'netlink' in line.lower()),
             'unexplained netlink AppArmor record')
 
     # 3. Same chain without the filter: AppArmor permits creation (distinction proof).
-    unfiltered = run_chain(rule['profiles'][0], False, PLAIN_CODE, capability, expected)
+    unfiltered = run_chain('unfiltered_profile_chain', rule['profiles'][0], False,
+                           PLAIN_CODE, capability, expected)
     points['unfiltered_profile_chain'] = unfiltered
     require(enforce_label(unfiltered['label'], rule['profiles'][0]),
             'unfiltered control lost the exact profile')
@@ -552,7 +740,8 @@ def main(argv=None):
             % unfiltered['values'])
 
     # 4. Filter without AppArmor: EPERM for netlink, AF_UNIX still allowed.
-    unconfined = run_chain(None, True, UNCONFINED_CODE, capability, expected)
+    unconfined = run_chain('filtered_unconfined_chain', None, True,
+                           UNCONFINED_CODE, capability, expected)
     points['filtered_unconfined_chain'] = unconfined
     require(unconfined['label'] == 'unconfined', 'unconfined control is confined: %r' % unconfined['label'])
     require(unconfined['values'].get('NETLINK') == '1' and
@@ -563,11 +752,13 @@ def main(argv=None):
             'unconfined filtered control lacks the filter')
 
     # 5. The pinned program's own guard branches, with unfiltered controls.
+    stage('guard_witness')
     guard_dir = Path('/run/wpcg-seccomp-guard')
     guard_dir.mkdir(mode=0o700)
     points['guard_witness'] = guard_witness(guard_dir)
 
     # 6. The confined dump bound: a refusal is recorded, never converted into a pass.
+    stage('evidence_model')
     points['confined_dump_bound'] = profile_chain['filter_dump_error']
     if profile_chain['loaded_sha256'] is not None:
         require(profile_chain['loaded_sha256'] == rule['filter_sha256'],
@@ -608,5 +799,9 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
-        log('seccomp_chain_failed', error=type(exc).__name__, reason=str(exc))
+        fields = {'error': type(exc).__name__, 'reason': str(exc), 'stage': STAGE['name']}
+        if isinstance(exc, ChainFailure):
+            fields.update(exc.diagnostic)
+            fields['reason'] = exc.reason
+        log('seccomp_chain_failed', **fields)
         sys.exit(1)

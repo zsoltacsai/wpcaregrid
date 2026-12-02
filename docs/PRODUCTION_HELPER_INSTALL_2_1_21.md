@@ -174,11 +174,11 @@ production deployment.
 | `scripts/wpcaregrid-deploy-production-priv-2_1_21.py` | `0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e` |
 | `scripts/deployment_backend_v2_1_21.py` | `c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96` |
 | `scripts/deployment_transaction_v2_1_21.py` | `a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68` |
-| `scripts/deployment_environment_contract_2_1_21.py` | `7986893be36bfde1cb3bed1353598a5aa610753f1a34edf65f2a6c7320749778` |
+| `scripts/deployment_environment_contract_2_1_21.py` | `bfb86527c0c39b8187bb76e03a9b8c6dd2ac8454a71023fa8508480291743d3a` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_21.py` | `09a25c29d15ee3f53e59bca9bb9a819e2645400dad16ee3b387028a66f0b2198` |
-| `scripts/install_production_helper_2_1_21.py` | `85512a7411b6756c9d941a71393f9e7bce438a083d86d64e4f209c32199e6247` |
-| `helper artifact digest` | `c18eb5b3965813c7a3d1d057e6c00f8d1bdcc07706bb0ef0a0dfd6f4e1de9f28` |
+| `scripts/production_deploy_controller_2_1_21.py` | `fc944f028e0c9223012d37db726d787984b7849bdaa2486e4e9401ce03aa0570` |
+| `scripts/install_production_helper_2_1_21.py` | `a732f9d17293b97f362949e7b9287705a69a8f4d38c656db01dd7862dd6b555f` |
+| `helper artifact digest` | `a1fd3b43093dd87a16bb1434375b32e4ded569e85a0e132c6ab0cd6e8df03bf3` |
 
 Confinement binding digest:
-`eb2f7da8eada27c7efe45cfa0121fe5f93f1ec37668727f43dcf9b25bdd8f7c7`.
+`7300ff8ff55df5decace32d6dc7c9b89dabbd0558a9a09c502592be544cc172f`.

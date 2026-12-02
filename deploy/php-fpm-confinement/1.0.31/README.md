@@ -494,7 +494,8 @@ and records: the measured dump capability, an attestation of the filter that thi
 the filtered profile chain's `EPERM` plus `Seccomp: 2`/one filter/`NoNewPrivs`, the same chain without the
 filter succeeding (so the denial is not AppArmor), an unconfined filtered chain denying `AF_NETLINK` while
 `AF_UNIX` still succeeds, the `i386` and x32 kill branches with unfiltered controls, an AppArmor denial record
-for `/etc/shadow` from the same pid, and the absence of any netlink record. For every executed chain it reads
+for the reviewed `/etc/shadow*` fixture (`/etc/shadow-wpcg-fixture`, root:root `0644`, so only the profile deny
+can refuse it) from the same pid, and the absence of any netlink record. For every executed chain it reads
 `/proc/<pid>/status` twice: in the PHP handshake window and again while the task is held stopped for the filter
 request. Both readings must be identical and must show `Uid`/`Gid` four times 33, exactly the `www-data`
 account's reviewed supplementary groups (`[33]`, re-derived with `getgrouplist` rather than assumed) and all
@@ -503,7 +504,24 @@ five capability sets zero; `NoNewPrivs` must be 1 on every filtered chain. The t
 `setpriv_credential_drop_zeroes_every_capability_set` carry those measured readings. The PAM negative keeps
 the real `Popen` pid so the journal `_PID=` lookup cannot silently query the wrong task. The VM provisioner
 installs the pinned filter at the contract path, checks its SHA256, and checks that `setpriv --help` advertises
-the pinned option set before use. `host-run.sh` fails the job on any nonzero `seccomp-chain` step.
+the pinned option set before use.
+
+#### PHP probe constants and stage diagnostics
+
+Artifact `/tmp/wpcg-primitives-8f` (`8f5b467c`) reached `seccomp_dump_capability available=true` and then failed
+the filtered profile chain with `chain exited 255` and empty stderr 1.5 s after the PHP handshake. PHP's sockets
+extension registers only `AF_UNIX`/`AF_INET`/`AF_INET6`/`AF_PACKET` (`php-src ext/sockets/sockets_arginfo.h`,
+`register_sockets_symbols`), never `AF_NETLINK`; the symbolic constant in the `-r` probe raised an uncaught
+`Error` exactly at the post-handshake statement, and `display_errors=0`/`log_errors=0` printed nothing before
+the 255 exit. The probes now pass the domain numerically (`AF_NETLINK == 16`, re-measured against the kernel
+before any argv) and PHP errors go to stderr while the expected denials stay `@`-suppressed. The unfiltered
+control probe also reports its pid now (it previously printed only the result line, which the handshake reader
+rejected). Every stage logs `seccomp_chain_stage`, and a failure carries the stage, argv, pid, rc, full stdout,
+bounded stderr and the pid's bounded audit records into `seccomp_chain_failed`. Pipe reads have a wall-clock
+bound, so a silent probe can no longer consume the whole step timeout. The provisioner executes the same probe
+source unfiltered as root before the chain and requires `NETLINK=0 SHADOW=0`, so a PHP-level fault fails at
+provision with the visible PHP error instead of at the chain. `host-run.sh` fails the job on any nonzero
+`seccomp-chain` step.
 
 Deployment consumption stays disabled and the production DB anchor stays null until independent review and
 fresh live evidence exist; this source change alone is not acceptance.

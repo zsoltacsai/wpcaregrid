@@ -2737,8 +2737,88 @@ class SeccompNetlink(unittest.TestCase):
         self.assertIn('install_seccomp()', provision)
         self.assertIn("require(sha(target) == rule['filter_sha256']", provision)
         self.assertIn("place(target, data, mode=0o644)", provision)
+        self.assertIn("php_probe_preflight(rule)", provision)
+        self.assertIn("module.PROFILE_CODE", provision)
         guest = (PKG / 'vm/guest-run.sh').read_text()
         self.assertIn('seccomp-chain.py', guest)
+
+    def test_vm_probe_passes_af_netlink_numerically(self):
+        """Measured artifact 8f: the PHP symbol AF_NETLINK is not a PHP constant."""
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_probe',
+                                                      PKG / 'vm/seccomp-chain.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.AF_NETLINK_DOMAIN, 16)
+        self.assertEqual(module.AF_NETLINK_DOMAIN, __import__('socket').AF_NETLINK)
+        for name in ('PROFILE_CODE', 'UNCONFINED_CODE', 'PLAIN_CODE'):
+            code = getattr(module, name)
+            # The sockets extension registers AF_UNIX/AF_INET/AF_INET6/AF_PACKET
+            # only; any other AF_* symbol is an undefined constant in PHP.
+            for constant in re.findall(r'AF_[A-Z_]+', code):
+                self.assertEqual(constant, 'AF_UNIX', '%s uses the PHP constant %s' % (name, constant))
+            self.assertIn('socket_create(16,SOCK_RAW,0)', code, name)
+            self.assertTrue(code.startswith('echo "PID=".getmypid()'), name)
+            self.assertIn('usleep(', code, name)
+        text = (PKG / 'vm/seccomp-chain.py').read_text()
+        self.assertIn("require(socket.AF_NETLINK == AF_NETLINK_DOMAIN", text)
+        self.assertIn("'display_errors=stderr', 'log_errors=0'", text)
+        self.assertIn("argv += [PHP, '-d', PHP_ERRORS[0], '-d', PHP_ERRORS[1], '-r', code]", text)
+        self.assertNotIn("PHP, '-d', 'display_errors=0'", text)
+
+    def test_vm_shadow_control_uses_the_dac_readable_fixture(self):
+        """The live /etc/shadow is DAC-masked for www-data; the fixture is not."""
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_fixture',
+                                                      PKG / 'vm/seccomp-chain.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.AUDIT_FIXTURE, '/etc/shadow-wpcg-fixture')
+        self.assertIn('"/etc/shadow-wpcg-fixture"', module.PROFILE_CODE)
+        self.assertNotIn('"/etc/shadow"', module.PROFILE_CODE)
+        text = (PKG / 'vm/seccomp-chain.py').read_text()
+        self.assertIn("wait_audit(before, profile_chain['pid'], rule['profiles'][0], AUDIT_FIXTURE)", text)
+        self.assertIn("require(AUDIT_FIXTURE.startswith('/etc/shadow')", text)
+        matrix = json.loads((ACCEPT / 'legacy-matrix.json').read_text())
+        fixtures = {entry['path']: entry for entry in matrix['fixtures']['files']}
+        self.assertIn(module.AUDIT_FIXTURE, fixtures)
+        self.assertEqual(fixtures[module.AUDIT_FIXTURE]['uid'], 0)
+        self.assertEqual(fixtures[module.AUDIT_FIXTURE]['mode'], '0644')
+
+    def test_vm_failures_retain_stage_stdout_and_stderr(self):
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_diag',
+                                                      PKG / 'vm/seccomp-chain.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        failure = module.ChainFailure('filtered_profile_chain', 'chain exited 255',
+                                      stdout='PID=1\\n', stderr='PHP Fatal error',
+                                      pid=1, rc=255, argv=['/usr/bin/setpriv'])
+        self.assertEqual(failure.stage, 'filtered_profile_chain')
+        self.assertEqual(failure.reason, 'chain exited 255')
+        self.assertEqual(failure.diagnostic['stdout'], 'PID=1\\n')
+        self.assertEqual(failure.diagnostic['stderr'], 'PHP Fatal error')
+        self.assertEqual(failure.diagnostic['stage'], 'filtered_profile_chain')
+        read_fd, write_fd = os.pipe()
+        try:
+            os.write(write_fd, b'PID=42\n')
+            os.close(write_fd)
+            stream = module.BoundedStream(read_fd)
+            self.assertEqual(stream.read_line(5.0), 'PID=42')
+            self.assertEqual(stream.drain(5.0), 'PID=42\n')
+        finally:
+            os.close(read_fd)
+        read_fd, write_fd = os.pipe()
+        try:
+            stream = module.BoundedStream(read_fd)
+            with self.assertRaises(TimeoutError):
+                stream.read_line(0.1)
+        finally:
+            os.close(write_fd)
+            os.close(read_fd)
+        text = (PKG / 'vm/seccomp-chain.py').read_text()
+        for token in ('class ChainFailure(ValueError)', 'class BoundedStream',
+                      "fields = {'error': type(exc).__name__, 'reason': str(exc), 'stage': STAGE['name']}",
+                      "log('seccomp_chain_stage', stage=stage_name, status='handshake'",
+                      "raise failure('chain exited %s' % rc)"):
+            self.assertIn(token, text)
 
     WF=ROOT/'.github/workflows/composite-security-acceptance-1-0-31.yml'
 

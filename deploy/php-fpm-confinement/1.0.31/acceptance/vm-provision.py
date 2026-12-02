@@ -16,6 +16,7 @@ disposable VM. Logs still redact it.
 """
 import argparse
 import grp
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -299,8 +300,43 @@ def install_seccomp():
                    'exit(function_exists("socket_create") ? 0 : 1);'], check=False, timeout=60)
     require(sockets.returncode == 0,
             'php8.5 lacks ext-sockets; the VM seccomp chain probe cannot run')
+    php_probe_preflight(rule)
     log('seccomp_installed', path=str(target), sha256=rule['filter_sha256'],
         instructions=rule['filter_instructions'])
+
+
+def php_probe_preflight(rule):
+    """Run the chain's exact PHP probe unfiltered, so a PHP fault fails here.
+
+    Artifact /tmp/wpcg-primitives-8f failed the filtered chain with an
+    unexplained ``exit 255`` because the probe named AF_NETLINK, a constant the
+    sockets extension does not register. The provisioner now executes the same
+    probe source (imported from the chain module, never copied) unfiltered as
+    root, with PHP errors visible, and requires the exact measured output: the
+    pid handshake plus ``NETLINK=0 SHADOW=0``.
+    """
+    spec = importlib.util.spec_from_file_location('wpcg_seccomp_chain_probe', VM / 'seccomp-chain.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    fixture = Path(module.AUDIT_FIXTURE)
+    info = fixture.stat()
+    require(fixture.is_file() and not fixture.is_symlink() and info.st_uid == 0
+            and info.st_gid == 0 and info.st_mode & 0o004 and not info.st_mode & 0o022,
+            'shadow fixture is not the reviewed root-owned world-readable file: ' + module.AUDIT_FIXTURE)
+    require(module.AF_NETLINK_DOMAIN == 16,
+            'chain probe AF_NETLINK domain is not the pinned 16')
+    proc = run(['/usr/bin/php8.5', '-d', module.PHP_ERRORS[0], '-d', module.PHP_ERRORS[1],
+                '-r', module.PROFILE_CODE], check=False, timeout=60)
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    require(proc.returncode == 0,
+            'php seccomp chain probe failed unfiltered: rc=%s stderr=%r' % (
+                proc.returncode, proc.stderr[-2000:]))
+    require(len(lines) == 2 and lines[0].startswith('PID='),
+            'php seccomp chain probe did not report its pid: %r' % lines)
+    require(lines[1].split() == ['NETLINK=0', 'SHADOW=0'],
+            'php seccomp chain probe did not measure the unfiltered control: %r' % lines[1])
+    log('php_probe_preflight', af_netlink_domain=module.AF_NETLINK_DOMAIN,
+        audit_fixture=module.AUDIT_FIXTURE, stdout=lines)
 
 
 def load_profiles():
