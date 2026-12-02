@@ -561,7 +561,8 @@ def helper_state(pins: dict) -> dict:
         for key in ('entrypoint_sha256', 'backend_sha256', 'transaction_module_sha256',
                     'environment_contract_sha256', 'release_review_policy_sha256',
                     'helper_artifact_sha256'):
-            if policy.get(key) != helper[key]:
+            pin_key = 'artifact_sha256' if key == 'helper_artifact_sha256' else key
+            if policy.get(key) != helper[pin_key]:
                 problems.append('helper-pin')
                 break
         for key in pins['helper']['must_be_null']:

@@ -41,6 +41,17 @@ CUT = load('cutover_1031', BUNDLE / 'cutover.py')
 PINS = json.loads((BUNDLE / 'PINS.json').read_text())
 
 
+class RealHelperPinShape(unittest.TestCase):
+    def test_installed_policy_keys_map_to_real_bundle_pins(self):
+        manifest = json.loads(HELPER_MANIFEST.read_text())
+        for key in ('entrypoint_sha256', 'backend_sha256', 'transaction_module_sha256',
+                    'environment_contract_sha256', 'release_review_policy_sha256',
+                    'helper_artifact_sha256'):
+            pin_key = 'artifact_sha256' if key == 'helper_artifact_sha256' else key
+            self.assertEqual(manifest[key], PINS['helper'][pin_key])
+        self.assertIn("helper[pin_key]", (BUNDLE / 'cutover.py').read_text())
+
+
 def sha(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
