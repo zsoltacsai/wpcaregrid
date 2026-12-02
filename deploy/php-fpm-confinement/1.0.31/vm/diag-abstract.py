@@ -93,6 +93,21 @@ VARIANTS['wpcg-loo-all'] = loo_text('wpcg-loo-all', None)
 for i in range(len(rule_lines)):
     VARIANTS['wpcg-loo-%02d' % i] = loo_text('wpcg-loo-%02d' % i, i)
 
+# Additive groups on top of the empty base profile: which rule family silences the inet create record?
+def add_text(label, indices):
+    body = ''.join('  %s\n' % rule_lines[j] for j in indices)
+    return BASE % label + body + '}\n'
+
+
+GROUPS = {
+    'a-raw-packet': [0, 1, 2], 'b-inet': [12], 'c-inet-stream': [14], 'd-inet-all': list(range(12, 19)),
+    'e-unix-network': [5, 6, 10], 'f-netlink': [18], 'g-inet-plus-raw': [0, 1, 2, 12, 14],
+    'h-unix-form': [3, 4, 7, 8, 9, 11, 19],
+}
+for gname, idx in GROUPS.items():
+    idx = [j for j in idx if j < len(rule_lines)]
+    VARIANTS['wpcg-add-' + gname] = add_text('wpcg-add-' + gname, idx)
+
 name = 'wpcg-diag-' + os.urandom(8).hex()
 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 listener.bind('\0' + name); listener.listen(8)
