@@ -2319,6 +2319,9 @@ class SeccompNetlink(unittest.TestCase):
 
     def test_immediate_stop_of_setpriv_is_not_a_filtered_state(self):
         """Real setpriv: the immediate stop lands before seccomp_load; waiting wins."""
+        help_result = subprocess.run(['/usr/bin/setpriv', '--help'], capture_output=True, text=True)
+        if '--seccomp-filter' not in help_result.stdout:
+            self.skipTest('source host setpriv lacks --seccomp-filter; pinned VM chain remains mandatory')
         pin = Path(self.tmp.name) / 'setpriv-race.bpf'
         pin.write_bytes(sec.program_bytes())
         proc = subprocess.Popen(['/usr/bin/setpriv', '--seccomp-filter', str(pin),
