@@ -124,6 +124,25 @@ BIND_RULES = {
 for bname, brule in BIND_RULES.items():
     VARIANTS['wpcg-bind-' + bname] = BASE % ('wpcg-bind-' + bname) + brule + '}\n'
 
+# AF_UNIX dgram create on the real cli-build profile (current text, no explicit unix dgram rule) plus one candidate rule.
+UD_RULES = {
+    'none': '',
+    'net-audit': '  audit deny network unix dgram,\n',
+    'net-quiet': '  deny network unix dgram,\n',
+    'unix-audit': '  audit deny unix type=dgram,\n',
+    'unix-quiet': '  deny unix type=dgram,\n',
+    'unix-create-audit': '  audit deny unix (create) type=dgram,\n',
+    'both-audit': '  audit deny network unix dgram,\n  audit deny unix type=dgram,\n',
+}
+for uname_, urule in UD_RULES.items():
+    label_ = 'wpcg-ud-' + uname_
+    body = (POLICY / 'wpcaregrid-php-cli-production-build').read_text().replace(
+        'profile wpcaregrid-php-cli-production-build', 'profile ' + label_, 1)
+    # Strip the explicit unix dgram/seqpacket/raw denies so each variant tests exactly one candidate rule.
+    body = '\n'.join(l for l in body.splitlines()
+                     if not re.match(r'^\s*(audit\s+)?deny\s+(network\s+unix\s+(dgram|seqpacket|raw)|unix\s+type=(dgram|seqpacket|raw))\s*,', l))
+    VARIANTS[label_] = body.rstrip().rstrip('}') + urule + '  /usr/bin/python3* rix,\n  /usr/lib/python3*/** mr,\n}\n'
+
 name = 'wpcg-diag-' + os.urandom(8).hex()
 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 listener.bind('\0' + name); listener.listen(8)
@@ -176,6 +195,19 @@ for label, text in sorted(VARIANTS.items()):
         bl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
         print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr.strip().splitlines()[-1][:160] if (pb.stdout.strip() or pb.stderr.strip()) else 'no-output'), len(bl),
               sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in bl})))
+    if label.startswith('wpcg-ud-'):
+        for typ in ('SOCK_DGRAM', 'SOCK_SEQPACKET', 'SOCK_STREAM'):
+            code = ("import socket,errno\ntry: socket.socket(socket.AF_UNIX,socket.%s); print('ok')\n"
+                    "except OSError as e: print(errno.errorcode.get(e.errno,e.errno))\n") % typ
+            off = Path('/var/log/audit/audit.log').stat().st_size
+            rc3, out3, err3 = run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label,
+                                   '--', '/usr/bin/python3', '-I', '-S', '-c', code])
+            time.sleep(0.8)
+            with open('/var/log/audit/audit.log', 'rb') as fh:
+                fh.seek(off); new = fh.read().decode('utf-8', 'replace')
+            ul = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
+            print('   UNIXCREATE %s %s -> %s avc=%d ops=%s' % (label, typ, out3.strip() or err3[-60:], len(ul),
+                  sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in ul})))
     if label in ('wpcg-diag-real', 'wpcg-loo-all'):
         for fam in ('AF_INET', 'AF_INET6'):
             for typ in ('SOCK_STREAM', 'SOCK_DGRAM'):
