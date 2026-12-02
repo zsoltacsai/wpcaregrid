@@ -279,6 +279,15 @@ jobs:
           python3 scripts/tests/production-helper-2-1-20-coexistence-test.py
           python3 scripts/tests/production-helper-2-1-20-runtime-test.py
           python3 scripts/tests/phase2b-isolated-rehearsal-2-1-20-test.py
+      - name: Production helper 2.1.21 1.0.31 profiles and pinned seccomp tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-21-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-21-first-install-test.py
+          python3 scripts/tests/production-helper-2-1-21-review-regressions-test.py
+          python3 scripts/tests/production-helper-2-1-21-full-test.py
+          python3 scripts/tests/production-helper-2-1-21-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-21-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-21-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py
@@ -612,6 +621,13 @@ jobs:
           WPCG_PHASE2B_MYSQL_PORT: '3308'
           WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
         run: python3 scripts/tests/production-helper-2-1-20-mysql-restore-test.py
+
+      - name: Required helper 2.1.21 real MySQL foreign-definer recovery restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-21-mysql-restore-test.py
 
       - name: Gated interrupted staging migration recovery rehearsal (isolated MySQL 8.4.11)
         env:

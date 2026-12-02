@@ -1,5 +1,39 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (helper 2.1.21 — 1.0.31 profiles + pinned seccomp, source only)
+
+- **Base/branch:** `2cc4b36059f4e2a18479273c9886cb74703b9f45`
+  (`t3/composite-1-0-31-disposable-vm-ci`, PR #500). Helpers 2.1.4–2.1.20,
+  packages 1.0.30/1.0.31 and the six required CI job names are unchanged.
+- **Implemented:** versioned successor `2.1.21` for the entrypoint, backend,
+  transaction, environment contract, controller and root installer. It binds
+  the six exact **1.0.31** AppArmor profiles plus the four required **1.0.30**
+  service files (unit, FPM master/pool, Nginx drop-in) because 1.0.31 ships no
+  service units. Both package trees, both `SHA256SUMS` digests and all ten
+  installed file hashes are pinned; the canonical schema-3 binding adds the
+  explicit `service_source` and the seccomp boundary.
+- **Seccomp:** the installer transfers, publishes and verifies the pinned 88-byte
+  `netlink-deny-x86_64.bpf` at
+  `/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf` (root:root 0644, nlink 1).
+  The backend production CLI chokepoint now emits the literal
+  `setpriv --seccomp-filter <pinned> --no-new-privs -- runuser --user www-data
+  --group www-data -- aa-exec -p <profile> --` chain. It refuses before any argv
+  on a non-x86_64 machine, a missing/foreign/changed filter, or a setpriv that
+  lacks `--seccomp-filter`/`--no-new-privs`.
+- **Preserved:** helpers 2.1.4–2.1.20, packages 1.0.30/1.0.31 and the six
+  required CI job names are untouched. Profile stays `enabled=false`, Phase B
+  `DISABLED`, bootstrap authority disabled, no production sudoers rule.
+- **Consumption gates remain open:** an enabled policy is refused with
+  `confinement_consumption_not_approved` while 1.0.31 composite acceptance and
+  the measured trusted-host DB anchor are pending. `production_activation`
+  remains `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+  No receipt, DB anchor, host acceptance or live seccomp run is claimed.
+- **Validation:** 93 source tests pass across the new 2.1.21
+  full/coexistence/runtime/bootstrap/first-install/review-regression and Phase 2B
+  suites, including the seccomp fail-closed tests. The real-MySQL restore test is
+  wired to CI and skips locally without the explicit service. See
+  [helper 2.1.21](PRODUCTION_HELPER_INSTALL_2_1_21.md).
+
 ## Update — 2026-12-02 (1.0.31 composite — pinned seccomp AF_NETLINK denial replaces the withdrawn AppArmor amendment)
 
 - **Owner decision (PR #500):** the "allow AF_NETLINK create, audit-deny post-create" AppArmor amendment is withdrawn because the pinned kernel/AppArmor does not mediate netlink at all (measured: create succeeds under every candidate rule, no audit record). Enforcement moves to a pinned x86_64 seccomp filter: `seccomp/netlink-deny-x86_64.c` / `.bpf` (11 classic-BPF instructions, SHA256 `2267…c78d`). It returns `EPERM` for `socket(AF_NETLINK, *, *)`, allows everything else, kills any non-`AUDIT_ARCH_X86_64` entry and kills the x32 syscall bit. No other family is restricted.
