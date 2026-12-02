@@ -1961,8 +1961,34 @@ class ProcfsSubsetMask(unittest.TestCase):
         self.assertIsNone(c.mask_mechanism(CHECK, witness(errno.EACCES)))
 
 
+def seccomp_witness(available=False, plan_=None, **overrides):
+    """A measured run-level dump-capability witness, digest included."""
+    p = plan() if plan_ is None else plan_
+    pin = sec.rule()['filter_sha256']
+    material = {'filter_sha256': pin,
+                'instructions': sec.rule()['filter_instructions'],
+                'available': available,
+                'errno': None if available else errno.EINVAL,
+                'cause': None if available else sec.CAUSE_CHECKPOINT_RESTORE,
+                'before_request': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
+                'kernel_release': os.uname().release,
+                'kernel_config': {'path': '/boot/config-test',
+                                  'key': 'CONFIG_CHECKPOINT_RESTORE',
+                                  'value': 'y' if available else 'n'},
+                'config_conflict': False,
+                'loaded_sha256': pin if available else None}
+    material.update(overrides)
+    return dict(material, capability_sha256=c.digest(material), binding=c.binding(p))
+
+
+def resealed(w):
+    material = {k: v for k, v in w.items() if k not in {'capability_sha256', 'binding'}}
+    return dict(material, capability_sha256=c.digest(material), binding=w['binding'])
+
+
 class SeccompNetlink(unittest.TestCase):
     PROFILE = 'wpcaregrid-php-cli-production-build'
+    PIN = sec.rule()['filter_sha256']
 
     @classmethod
     def setUpClass(cls):
@@ -1981,7 +2007,25 @@ class SeccompNetlink(unittest.TestCase):
         return {'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': label,
                 'caps': {k: '0000000000000000' for k in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')}}
 
-    def row(self, profile=None, errno_confined=errno.EPERM):
+    def attestation(self, witness):
+        attested = {'filter_sha256': self.PIN, 'install_sha256': self.PIN,
+                    'instructions': sec.rule()['filter_instructions'],
+                    'mode': 2, 'filters': 1, 'no_new_privs': 1, 'pid': 43,
+                    'capability_sha256': witness['capability_sha256'],
+                    'state_before_request': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
+                    'post_exec': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}}
+        if witness['available']:
+            attested.update(dump=sec.DUMP, bytes_verified=True,
+                            assurance=sec.ASSURANCE_BYTES, loaded_sha256=self.PIN,
+                            dump_errno=None, dump_cause=None)
+        else:
+            attested.update(dump=sec.DUMP_UNAVAILABLE, bytes_verified=False,
+                            assurance=sec.ASSURANCE_BEHAVIOUR, loaded_sha256=None,
+                            dump_errno=errno.EINVAL, dump_cause=witness['cause'])
+        return attested
+
+    def row(self, available=False, profile=None, errno_confined=errno.EPERM):
+        witness = seccomp_witness(available=available)
         profile = profile or self.PROFILE
         base = {'pid': 41, 'errno': 0, 'step': 'socket', 't0': 200, 't1': 300,
                 'identity': self.identity('unconfined'), 'seccomp': None,
@@ -1989,11 +2033,7 @@ class SeccompNetlink(unittest.TestCase):
         control = {'pid': 42, 'errno': 0, 'step': 'socket', 't0': 320, 't1': 420,
                    'identity': self.identity(profile + ' (enforce)'), 'seccomp': None,
                    'seccomp_state': {'seccomp': 0, 'seccomp_filters': -1, 'no_new_privs': 1}}
-        attestation = {'filter_sha256': sec.rule()['filter_sha256'],
-                       'loaded_sha256': sec.rule()['filter_sha256'],
-                       'instructions': sec.rule()['filter_instructions'],
-                       'mode': 2, 'filters': 1, 'no_new_privs': 1, 'pid': 43, 'dump': 'ptrace_get_filter',
-                       'post_exec': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}}
+        attestation = self.attestation(witness)
         confined = {'pid': 43, 'errno': errno_confined, 'step': 'socket', 't0': 440, 't1': 540,
                     'identity': self.identity(profile + ' (enforce)'), 'seccomp': attestation,
                     'seccomp_state': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}}
@@ -2002,6 +2042,12 @@ class SeccompNetlink(unittest.TestCase):
                 'baseline': base, 'apparmor_control': control, 'confined': confined,
                 'seccomp': confined['seccomp'], 'audit': None,
                 'audit_absence': {'profile': profile, 'pid': 43, 'matched': 0, 'window': [440, 540]}}
+
+    def verify(self, row, witness, raw=None):
+        return c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row, row['spec'],
+                                    plan(), raw or [], witness)
+
+    # --- source, semantics and real-kernel behaviour -------------------------
 
     def test_compiled_source_is_the_pinned_program(self):
         emitted = Path(self.tmp.name) / 'emitted.bpf'
@@ -2023,6 +2069,15 @@ class SeccompNetlink(unittest.TestCase):
                          {'action': 'kill_process'})
         self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_X86_64, sec.X32_SYSCALL_BIT, 0),
                          {'action': 'kill_process'})
+
+    def test_contract_declares_the_measured_attestation_model(self):
+        doc = sec.rule()['attestation']
+        self.assertEqual(doc['primary'], sec.DUMP)
+        self.assertEqual(doc['fallback'], sec.ASSURANCE_BEHAVIOUR)
+        self.assertEqual(doc['fallback_cause_errno'], errno.EINVAL)
+        self.assertEqual(doc['fallback_requires_filter_state'],
+                         {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1})
+        self.assertIn('never claims', doc['fallback_limit'])
 
     def test_real_kernel_denies_netlink_after_exec_and_kills_x32(self):
         data = sec.program_bytes()
@@ -2076,42 +2131,330 @@ class SeccompNetlink(unittest.TestCase):
         _, status = os.waitpid(pid, 0)
         self.assertTrue(os.WIFSIGNALED(status) and os.WTERMSIG(status) == 31, status)
 
-    def test_verify_accepts_only_three_call_seccomp_evidence(self):
-        p = plan()
-        row = self.row()
-        absence = c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row,
-                                       row['spec'], p, [])
+    def test_guard_probe_kills_the_i386_and_x32_entries_only_with_the_filter(self):
+        """Real kernel proof of the pinned program's kill branches, with controls.
+
+        These are the branches that cannot be read back from a kernel without
+        PTRACE_SECCOMP_GET_FILTER, so they are exercised directly: the control
+        shows the entry path works unfiltered and the filtered child dies by
+        SIGSYS at the same instruction.
+        """
+        import signal
+        probe = Path(self.tmp.name) / 'seccomp-guard-probe'
+        subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-static',
+                        str(PKG / 'vm/seccomp-guard-probe.c'), '-o', str(probe)],
+                       check=True, capture_output=True)
+
+        def run(mode, filtered):
+            pid = os.fork()
+            if pid == 0:
+                try:
+                    if filtered:
+                        sec.install(sec.program_bytes())
+                    os.execv(str(probe), [str(probe), mode])
+                finally:
+                    os._exit(70)
+            _, status = os.waitpid(pid, 0)
+            if os.WIFSIGNALED(status):
+                return {'signal': os.WTERMSIG(status)}
+            self.assertTrue(os.WIFEXITED(status))
+            return {'exit': os.WEXITSTATUS(status)}
+
+        control = {mode: run(mode, False) for mode in ('netlink', 'unix', 'i386', 'x32')}
+        filtered = {mode: run(mode, True) for mode in ('netlink', 'unix', 'i386', 'x32')}
+        # The unfiltered control reaches every entry path without a seccomp kill.
+        for mode, outcome in control.items():
+            self.assertNotIn('signal', outcome, mode)
+        self.assertEqual(control['netlink'].get('exit'), 0)
+        self.assertEqual(control['i386'].get('exit'), 0)
+        # The pinned program denies only AF_NETLINK and kills the foreign ABIs.
+        self.assertEqual(filtered['netlink'].get('exit'), 3)
+        self.assertEqual(filtered['unix'].get('exit'), 0)
+        for mode in ('i386', 'x32'):
+            self.assertEqual(filtered[mode].get('signal'), signal.SIGSYS, mode)
+
+    # --- attestation model ---------------------------------------------------
+
+    def test_classify_unavailable_needs_a_measured_filter_and_records_config_conflict(self):
+        with self.assertRaisesRegex(ValueError, 'missing installation'):
+            sec._classify_unavailable({'seccomp': 0, 'seccomp_filters': -1}, {'value': None})
+        one = {'seccomp': 2, 'seccomp_filters': 1}
+        self.assertEqual(sec._classify_unavailable(one, {'value': 'n'}),
+                         (sec.CAUSE_CHECKPOINT_RESTORE, False))
+        self.assertEqual(sec._classify_unavailable(one, {'value': None}),
+                         (sec.CAUSE_REQUEST_ABSENT, False))
+        # An enabled config that still refuses is recorded, never hidden.
+        self.assertEqual(sec._classify_unavailable(one, {'value': 'y'}),
+                         (sec.CAUSE_REQUEST_ABSENT, True))
+
+    @staticmethod
+    def _capability(available):
+        pin = sec.rule()['filter_sha256']
+        material = {'filter_sha256': pin, 'instructions': 11, 'available': available,
+                    'errno': None if available else errno.EINVAL,
+                    'cause': None if available else sec.CAUSE_CHECKPOINT_RESTORE,
+                    'before_request': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
+                    'kernel_release': os.uname().release,
+                    'kernel_config': {'path': None, 'key': 'CONFIG_CHECKPOINT_RESTORE',
+                                      'value': None},
+                    'config_conflict': False,
+                    'loaded_sha256': pin if available else None}
+        return dict(material, capability_sha256=c.digest(material))
+
+    def _attest(self, available, filter_bytes):
+        import contextlib
+        mocked = ({'side_effect': filter_bytes} if isinstance(filter_bytes, BaseException)
+                  else {'return_value': filter_bytes})
+        filtered = {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}
+        with patch.object(sec, 'dump_capability', return_value=self._capability(available)), \
+                patch.object(sec, '_wait_filter_state', return_value=filtered), \
+                patch.object(sec, '_stopped', lambda pid: contextlib.nullcontext()), \
+                patch.object(sec, 'status', return_value=filtered), \
+                patch.object(sec, '_filter_bytes', **mocked):
+            return sec.attest(1234)
+
+    def test_attest_records_the_measured_fallback_only_after_a_filter_state_read(self):
+        attested = self._attest(False, sec.DumpUnavailable(errno.EINVAL))
+        self.assertEqual(attested['dump'], sec.DUMP_UNAVAILABLE)
+        self.assertFalse(attested['bytes_verified'])
+        self.assertIsNone(attested['loaded_sha256'])
+        self.assertEqual(attested['install_sha256'], sec.rule()['filter_sha256'])
+        self.assertEqual(attested['dump_errno'], errno.EINVAL)
+        self.assertEqual(attested['dump_cause'], sec.CAUSE_CHECKPOINT_RESTORE)
+        self.assertEqual(attested['assurance'], sec.ASSURANCE_BEHAVIOUR)
+        self.assertEqual(attested['state_before_request'],
+                         {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1})
+
+    def test_attest_records_the_kernel_dump_when_the_kernel_can_dump(self):
+        attested = self._attest(True, sec.program_bytes())
+        self.assertEqual(attested['dump'], sec.DUMP)
+        self.assertTrue(attested['bytes_verified'])
+        self.assertEqual(attested['loaded_sha256'], sec.rule()['filter_sha256'])
+        self.assertEqual(attested['assurance'], sec.ASSURANCE_BYTES)
+        with self.assertRaisesRegex(ValueError, 'differs from the pinned bytes'):
+            self._attest(True, b'\x00' * 88)
+
+    def test_attest_never_launders_a_missing_or_stacked_filter(self):
+        import contextlib
+        for state, reason in (({'seccomp': 0, 'seccomp_filters': 0, 'no_new_privs': 1},
+                               'mode is not filter'),
+                              ({'seccomp': 2, 'seccomp_filters': 2, 'no_new_privs': 1},
+                               'stacked'),
+                              ({'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 0},
+                               'no_new_privs')):
+            with patch.object(sec, 'dump_capability', return_value=self._capability(False)), \
+                    patch.object(sec, '_wait_filter_state', return_value=state), \
+                    patch.object(sec, '_stopped', lambda pid: contextlib.nullcontext()), \
+                    patch.object(sec, 'status', return_value=state), \
+                    patch.object(sec, '_filter_bytes',
+                                 side_effect=sec.DumpUnavailable(errno.EINVAL)):
+                with self.assertRaisesRegex(ValueError, reason):
+                    sec.attest(1234)
+
+    def test_attest_rejects_a_refusal_it_did_not_measure(self):
+        # The kernel refuses a task the probe measured as dumpable: contradiction.
+        with self.assertRaisesRegex(ValueError, 'although the capability probe dumped'):
+            self._attest(True, sec.DumpUnavailable(errno.EINVAL))
+        # A different errno than the measured refusal is never the fallback.
+        with self.assertRaisesRegex(ValueError, 'differs from the measured capability'):
+            self._attest(False, sec.DumpUnavailable(errno.EACCES))
+
+    def test_attest_waits_for_the_filter_instead_of_dumping_an_unfiltered_task(self):
+        """The hosted failure in one test: the stop can precede seccomp_load.
+
+        setpriv installs the filter only after option handling and privilege
+        setup, so an immediate PTRACE_SEIZE/PTRACE_INTERRUPT stops an unfiltered
+        task and GET_FILTER answers EINVAL. The state is waited for and measured
+        first, so the unfiltered window is never attested.
+        """
+        import time
+        pid = os.fork()
+        if pid == 0:
+            try:
+                time.sleep(0.2)
+                sec.install(sec.program_bytes())
+                time.sleep(5)
+            except BaseException:
+                os._exit(70)
+            os._exit(0)
+        try:
+            self.assertEqual(sec.status(pid)['seccomp'], 0)
+            started = time.monotonic()
+            state = sec._wait_filter_state(pid, timeout=10)
+            waited = time.monotonic() - started
+            self.assertEqual(state, {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1})
+            self.assertGreaterEqual(waited, 0.1)
+        finally:
+            try:
+                os.kill(pid, 9)
+            except ProcessLookupError:
+                pass
+            os.waitpid(pid, 0)
+
+    def test_wait_filter_state_fails_closed_when_the_filter_never_appears(self):
+        import time
+        pid = os.fork()
+        if pid == 0:
+            try:
+                time.sleep(5)
+            finally:
+                os._exit(0)
+        try:
+            with self.assertRaisesRegex(ValueError, 'never reached one filtered NNP state'):
+                sec._wait_filter_state(pid, timeout=0.2)
+        finally:
+            try:
+                os.kill(pid, 9)
+            except ProcessLookupError:
+                pass
+            os.waitpid(pid, 0)
+
+    def test_wait_filter_state_reports_a_tracee_that_exited(self):
+        pid = os.fork()
+        if pid == 0:
+            os._exit(0)
+        os.waitpid(pid, 0)
+        with self.assertRaisesRegex(ValueError, 'exited before its seccomp filter appeared'):
+            sec._wait_filter_state(pid, timeout=1)
+
+    def test_immediate_stop_of_setpriv_is_not_a_filtered_state(self):
+        """Real setpriv: the immediate stop lands before seccomp_load; waiting wins."""
+        pin = Path(self.tmp.name) / 'setpriv-race.bpf'
+        pin.write_bytes(sec.program_bytes())
+        proc = subprocess.Popen(['/usr/bin/setpriv', '--seccomp-filter', str(pin),
+                                 '--no-new-privs', '--', '/usr/bin/sleep', '5'])
+        try:
+            early = None
+            with sec._stopped(proc.pid):
+                early = sec.status(proc.pid)
+            late = sec._wait_filter_state(proc.pid, timeout=10)
+            self.assertEqual(late, {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1})
+            # Recorded, not asserted: the stop may or may not beat
+            # setpriv's seccomp_load on a given machine (150/150 on the
+            # recording host). Either way the waiting attestation sees the
+            # filter; an unfiltered early stop is the hosted failure.
+            self.assertIn(early['seccomp'], (0, 2))
+            if early['seccomp'] == 0:
+                self.assertEqual(early['seccomp_filters'], 0)
+        finally:
+            proc.kill()
+            proc.wait()
+
+    # --- verifier: both models and every substitution ------------------------
+
+    def test_verify_accepts_the_kernel_dump_model(self):
+        witness = seccomp_witness(available=True)
+        row = self.row(available=True)
+        absence = self.verify(row, witness)
         self.assertEqual(absence['matched'], 0)
         raw = [{'raw': 'type=AVC apparmor="DENIED" operation="open" profile="%s" pid=43 name="/etc/shadow"'
                         % self.PROFILE}]
         with self.assertRaisesRegex(ValueError, 'AppArmor record exists'):
-            c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row, row['spec'], p, raw)
+            self.verify(row, witness, raw)
 
-    def test_verify_rejects_substitution_and_missing_attestation(self):
-        p = plan()
+    def test_verify_accepts_the_measured_fallback_model(self):
+        witness = seccomp_witness()
+        row = self.row(available=False)
+        self.assertEqual(self.verify(row, witness)['matched'], 0)
+
+    def test_verify_rejects_an_attestation_mode_the_kernel_contradicts(self):
+        # Fallback run: a row claiming the dumped bytes is rejected.
+        witness = seccomp_witness()
         mutations = [
-            (lambda r: r['apparmor_control'].update(errno=errno.EACCES), 'AppArmor control refused'),
-            (lambda r: r['confined'].update(errno=errno.EACCES), 'seccomp denial missing'),
-            (lambda r: r['confined'].update(step='none'), 'seccomp denial missing'),
-            (lambda r: r['seccomp'].update(loaded_sha256='0' * 64), 'not the pinned filter'),
+            (lambda r: r['seccomp'].update(loaded_sha256=self.PIN), 'fabricated loaded bytes'),
+            (lambda r: r['seccomp'].update(bytes_verified=True), 'claims unreadable bytes'),
+            (lambda r: r['seccomp'].update(dump=sec.DUMP), 'claims unreadable bytes'),
+            (lambda r: r['seccomp'].update(assurance=sec.ASSURANCE_BYTES), 'claims unreadable bytes'),
+            (lambda r: r['seccomp'].update(dump_cause=sec.CAUSE_REQUEST_ABSENT),
+             'dump refusal differs from the measured capability'),
+            (lambda r: r['seccomp'].update(dump_errno=errno.EACCES),
+             'dump refusal differs from the measured capability'),
+            (lambda r: r['seccomp'].update(capability_sha256='0' * 64),
+             'another dump-capability measurement'),
+            (lambda r: r['seccomp'].update(install_sha256='0' * 64),
+             'install did not use the pinned bytes'),
+            (lambda r: r['seccomp'].update(filter_sha256='0' * 64),
+             'not about the pinned filter'),
+            (lambda r: r['seccomp']['state_before_request'].update(seccomp=0),
+             'pre-request filter state'),
             (lambda r: r['seccomp'].update(filters=2), 'filter count'),
             (lambda r: r['seccomp'].update(no_new_privs=0), 'filter count'),
             (lambda r: r['seccomp'].update(pid=99), 'substituted'),
-            (lambda r: r.update(audit={}), 'substituted with an audit-attributed'),
+            (lambda r: r['confined'].update(errno=errno.EACCES), 'seccomp denial missing'),
+            (lambda r: r['confined'].update(step='none'), 'seccomp denial missing'),
             (lambda r: r.update(mechanism='apparmor'), 'substituted with an audit-attributed'),
             (lambda r: r['baseline'].update(errno=errno.EACCES), 'unconfined kernel baseline'),
+            (lambda r: r['apparmor_control'].update(errno=errno.EACCES), 'AppArmor control refused'),
             (lambda r: r['apparmor_control']['seccomp_state'].update(seccomp=2), 'already filtered'),
             (lambda r: r['audit_absence'].update(matched=1), 'claims an AppArmor denial'),
         ]
         for mutate, reason in mutations:
-            row = self.row()
+            row = self.row(available=False)
             mutate(row)
             with self.subTest(reason=reason):
                 with self.assertRaisesRegex(ValueError, reason):
-                    c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row, row['spec'], p, [])
+                    self.verify(row, witness)
         with self.assertRaisesRegex(ValueError, 'non-production CLI profile'):
             c.verify_seccomp_row('wpcaregrid-php-fpm-production', 'net:netlink-raw-create',
-                                 self.row(), self.row()['spec'], p, [])
+                                 self.row(), self.row()['spec'], plan(), [], witness)
+
+    def test_verify_rejects_a_fallback_row_on_a_dumping_kernel(self):
+        witness = seccomp_witness(available=True)
+        row = self.row(available=True)
+        row['seccomp'].update(dump=sec.DUMP_UNAVAILABLE, bytes_verified=False,
+                              assurance=sec.ASSURANCE_BEHAVIOUR, loaded_sha256=None,
+                              dump_errno=errno.EINVAL, dump_cause=sec.CAUSE_CHECKPOINT_RESTORE)
+        with self.assertRaisesRegex(ValueError, 'substituted status for the kernel-dumped bytes'):
+            self.verify(row, witness)
+
+    def test_verify_rejects_capability_substitution(self):
+        witness = seccomp_witness()          # EINVAL, config n (corroborated)
+        unreadable = seccomp_witness(kernel_config={'value': None, 'path': None,
+                                                    'key': 'CONFIG_CHECKPOINT_RESTORE'},
+                                     cause=sec.CAUSE_REQUEST_ABSENT)
+        cases = [
+            (None, 'witness missing'),
+            (dict(witness, binding=c.binding(plan()) | {'run_id': '9' * 64}), 'replay'),
+            (dict(witness, instructions=10), 'digest mismatch'),
+            (resealed(dict(witness, instructions=10)), 'instruction count changed'),
+            (resealed(dict(witness, filter_sha256='0' * 64)), 'filter pin changed'),
+            (resealed(dict(witness, kernel_release='')), 'lacks a kernel release'),
+            (resealed(dict(witness, before_request={'seccomp': 2, 'seccomp_filters': 2,
+                                                   'no_new_privs': 1})),
+             'did not measure one NNP filter'),
+            (resealed(dict(witness, available='no')), 'availability is not a measurement'),
+            (resealed(dict(witness, errno=errno.EACCES)), 'refused errno differs from EINVAL'),
+            (resealed(dict(witness, cause='assumed')), 'not a measured classification'),
+            (resealed(dict(witness, loaded_sha256=sec.rule()['filter_sha256'])),
+             'claims bytes it could not read'),
+            (resealed(dict(witness, config_conflict='no')),
+             'does not record the kernel-config conflict state'),
+            # A config that says "n" must name the config cause; a config that says
+            # "y" must be recorded as an explicit conflict; unreadable stays neutral.
+            (resealed(dict(witness, cause=sec.CAUSE_REQUEST_ABSENT)),
+             'names a config cause the config does not show'),
+            (resealed(dict(unreadable, cause=sec.CAUSE_CHECKPOINT_RESTORE)),
+             'cause differs from the unreadable config measurement'),
+            (resealed(dict(witness, kernel_config={'value': 'y'},
+                           cause=sec.CAUSE_REQUEST_ABSENT, config_conflict=False)),
+             'hides an enabled config'),
+            (resealed(dict(unreadable, config_conflict=True)),
+             'cause differs from the unreadable config measurement'),
+            (resealed(dict(witness, available=True, loaded_sha256=None, errno=None, cause=None,
+                           config_conflict=False)), 'claims a dump without the pinned bytes'),
+        ]
+        for candidate, reason in cases:
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(ValueError, reason):
+                    c.verify_seccomp_run_witness(candidate, plan())
+        # A valid witness from another measurement cannot carry this row.
+        other = seccomp_witness(kernel_config={'value': None, 'path': None,
+                                               'key': 'CONFIG_CHECKPOINT_RESTORE'},
+                                cause=sec.CAUSE_REQUEST_ABSENT)
+        with self.assertRaisesRegex(ValueError, 'another dump-capability measurement'):
+            self.verify(self.row(available=False), other)
+
+    # --- ptrace dump mechanics ----------------------------------------------
 
     def test_applies_only_to_the_netlink_create_row(self):
         self.assertTrue(sec.applies({'action': 'create', 'expect': 'deny',
@@ -2185,11 +2528,35 @@ class SeccompNetlink(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'seccomp filter exceeds dump buffer'):
                 sec.dump(1234)
 
+    def test_dump_raises_the_classified_refusal_on_einval(self):
+        class Ptrace:
+            restype = None
+            argtypes = None
+
+            def __call__(self, request, pid, addr, data, *rest):
+                if request == sec.PTRACE_SECCOMP_GET_FILTER:
+                    ctypes.set_errno(errno.EINVAL)
+                    return -1
+                return 0
+
+        class Libc:
+            ptrace = Ptrace()
+
+        with patch.object(sec, '_libc', Libc()), \
+                patch.object(sec.os, 'waitpid', return_value=(1234, 0x7f)):
+            with self.assertRaises(sec.DumpUnavailable) as caught:
+                sec.dump(1234)
+        self.assertEqual(caught.exception.errno, errno.EINVAL)
+
     @unittest.skipUnless(os.geteuid() == 0 and os.uname().machine == 'x86_64',
                          'PTRACE_SECCOMP_GET_FILTER needs CAP_SYS_ADMIN on x86_64')
-    def test_real_dump_returns_the_exact_installed_filter_bytes(self):
+    def test_real_dump_and_capability_probe_agree_on_this_kernel(self):
         import signal
-
+        sec.reset_capability()
+        capability = sec.dump_capability()
+        self.assertIsInstance(capability['available'], bool)
+        self.assertEqual(capability['before_request'],
+                         {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1})
         read_fd, write_fd = os.pipe()
         pid = os.fork()
         if pid == 0:
@@ -2205,11 +2572,13 @@ class SeccompNetlink(unittest.TestCase):
         try:
             self.assertEqual(os.read(read_fd, 1), b'1')
             os.close(read_fd)
-            try:
-                loaded = sec.dump(pid)
-            except (OSError, ValueError) as exc:
-                self.skipTest('ptrace dump unavailable in this environment: %s' % exc)
-            self.assertEqual(loaded, sec.program_bytes())
+            attested = sec.attest(pid)
+            self.assertEqual(attested['bytes_verified'], capability['available'])
+            if capability['available']:
+                self.assertEqual(attested['loaded_sha256'], sec.rule()['filter_sha256'])
+            else:
+                self.assertIsNone(attested['loaded_sha256'])
+                self.assertEqual(attested['dump_cause'], capability['cause'])
         finally:
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -2239,14 +2608,29 @@ class SeccompNetlink(unittest.TestCase):
             self.assertIn(guard, text)
         self.assertNotIn('continue-on-error', text)
         self.assertNotIn('shell=True', text)
+        # The unfiltered control is never dumped (a no-filter task answers ENOENT).
+        self.assertIn("if not filtered:", text)
+        self.assertIn("require(state['seccomp'] == 0 and state['seccomp_filters'] == 0", text)
+        # The measured capability, both installer paths and the guard witness are
+        # hard requirements, and the evidence states which model it used.
+        for token in ("capability = seccomp.dump_capability()",
+                      "points['dump_capability'] = capability",
+                      "owned_install_attest(capability)",
+                      "setpriv_attest(capability)",
+                      "guard_witness(guard_dir)",
+                      "== signal.SIGSYS",
+                      "points['evidence_model']",
+                      "os.dup2(null, 1)"):
+            self.assertIn(token, text)
+        guard_source = (PKG / 'vm/seccomp-guard-probe.c').read_text()
+        for token in ('int $0x80', 'X32_SYSCALL_BIT', 'I386_NR_socket', 'SIGSYS'):
+            self.assertIn(token, guard_source)
         provision = (ACCEPT / 'vm-provision.py').read_text()
         self.assertIn('install_seccomp()', provision)
         self.assertIn("require(sha(target) == rule['filter_sha256']", provision)
         self.assertIn("place(target, data, mode=0o644)", provision)
         guest = (PKG / 'vm/guest-run.sh').read_text()
         self.assertIn('seccomp-chain.py', guest)
-
-
 
     WF=ROOT/'.github/workflows/composite-security-acceptance-1-0-31.yml'
 

@@ -4,18 +4,40 @@ The filter is the classic-BPF program built from `seccomp/netlink-deny-x86_64.c`
 and stored byte for byte in `seccomp/netlink-deny-x86_64.bpf`. The contract pins
 its SHA256, the exact three CLI profiles, the expected errno and the required
 attestations. Nothing here may be supplied by a caller.
+
+Attestation model (both modes are measured, never asserted):
+
+  * `ptrace_get_filter` -- the primary assurance: PTRACE_SECCOMP_GET_FILTER
+    returns the classic-BPF program the kernel holds for the task, which must
+    equal the pinned bytes.
+  * `owned_install_and_measured_behaviour` -- the explicit fallback for a kernel
+    that does not implement PTRACE_SECCOMP_GET_FILTER. The pinned bytes are
+    installed by this module's own `install()` (prctl) in the task under test or
+    in an owned probe child, and the kernel-reported filter state plus the
+    filter's observable effect (EPERM for AF_NETLINK create, other families
+    allowed) and the absence of an AppArmor record are the evidence. The limits
+    of that model are documented in README.md; it never claims to have read the
+    loaded bytes.
+
+A refused dump is classified, never converted into a pass: EINVAL with
+`Seccomp: 2`/one filter measured *before* the request means the kernel lacks the
+request (CONFIG_CHECKPOINT_RESTORE); EINVAL with no filter is a hard failure of
+our own installation. Every other errno is fatal.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import errno as _errno
+import gzip
 import hashlib
 import os
 from pathlib import Path
 import re
+import select
 import time
 
-from composite import HERE, read_json, require, sha
+from composite import HERE, digest, read_json, require, sha
 
 PACKAGE = HERE.parent
 SOURCE = 'seccomp/netlink-deny-x86_64.c'
@@ -53,6 +75,13 @@ PROFILE_BUILD = 'wpcaregrid-php-cli-production-build'
 PROFILE_DEPLOY = 'wpcaregrid-php-cli-production-deploy'
 PROFILE_PHASE2B = 'wpcaregrid-php-cli-production-phase2b'
 
+DUMP = 'ptrace_get_filter'
+DUMP_UNAVAILABLE = 'ptrace_get_filter_unavailable'
+ASSURANCE_BYTES = 'kernel_loaded_bytes'
+ASSURANCE_BEHAVIOUR = 'owned_install_and_measured_behaviour'
+CAUSE_CHECKPOINT_RESTORE = 'CONFIG_CHECKPOINT_RESTORE_not_enabled'
+CAUSE_REQUEST_ABSENT = 'ptrace_request_not_implemented'
+
 
 def rule():
     doc = read_json(PACKAGE / 'contract.json').get('seccomp_netlink_denial')
@@ -72,6 +101,18 @@ def rule():
     require(doc.get('filter_instructions') == 11, 'seccomp instruction count changed')
     require(re.fullmatch('/[A-Za-z0-9_./-]+', doc.get('install_path') or '') is not None and
             doc['install_path'].endswith('.bpf'), 'seccomp install path invalid')
+    attestation = doc.get('attestation')
+    require(isinstance(attestation, dict), 'seccomp contract lacks an attestation model')
+    require(attestation.get('primary') == DUMP, 'seccomp primary attestation changed')
+    require(attestation.get('fallback') == ASSURANCE_BEHAVIOUR,
+            'seccomp fallback attestation changed')
+    require(attestation.get('fallback_requires_filter_state') ==
+            {'seccomp': SECCOMP_MODE_FILTER, 'seccomp_filters': 1, 'no_new_privs': 1},
+            'seccomp fallback filter state changed')
+    require(attestation.get('fallback_cause_errno') == _errno.EINVAL,
+            'seccomp fallback errno changed')
+    require(isinstance(attestation.get('fallback_limit'), str) and
+            attestation['fallback_limit'], 'seccomp fallback limit is undocumented')
     return doc
 
 
@@ -173,6 +214,20 @@ class _SockFprog(ctypes.Structure):
     _fields_ = [('len', ctypes.c_ushort), ('filter', ctypes.POINTER(_SockFilter))]
 
 
+class DumpUnavailable(Exception):
+    """PTRACE_SECCOMP_GET_FILTER answered EINVAL; the cause is classified by the caller."""
+
+    def __init__(self, errno_value):
+        super().__init__('PTRACE_SECCOMP_GET_FILTER failed errno=%d' % errno_value)
+        self.errno = errno_value
+
+
+def reset_capability():
+    """Forget the measured dump capability (tests and a new kernel boot)."""
+    global _capability
+    _capability = None
+
+
 def install(data):
     """Load the pinned filter into the current task.
 
@@ -188,19 +243,13 @@ def install(data):
             'seccomp filter load failed errno=' + str(ctypes.get_errno()))
 
 
-def dump(pid):
-    """Dump the loaded classic-BPF program from a stopped task via ptrace.
+@contextlib.contextmanager
+def _stopped(pid):
+    """Seize, interrupt and reap one stop, detach afterwards.
 
     PTRACE_SECCOMP_GET_FILTER requires the tracee to be attached AND stopped
-    (generic ptrace check), so the task is seized, interrupted and reaped for
-    its stop, then detached. Attaching reparents the tracee to the tracer for
+    (generic ptrace check). Attaching reparents the tracee to the tracer for
     wait purposes, so this also works for a non-child descendant.
-
-    The pinned CLI profiles include `audit deny ptrace`, so their own tasks refuse
-    to be traced. The collector therefore attests the pre-exec launcher task
-    (still unconfined, same TID that execs into the probe); the production-chain
-    VM test attests the unconfined task that setpriv filtered. A refused dump is
-    reported, never converted into a pass.
     """
     _libc.ptrace.restype = ctypes.c_long
     _libc.ptrace.argtypes = [ctypes.c_uint, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
@@ -211,38 +260,248 @@ def dump(pid):
             raise OSError(ctypes.get_errno(), 'PTRACE_INTERRUPT refused')
         stopped, status_ = os.waitpid(pid, os.WUNTRACED)
         require(stopped == pid and os.WIFSTOPPED(status_), 'ptrace stop not observed')
-        buffer = ctypes.create_string_buffer(1 << 16)
-        size = _libc.ptrace(PTRACE_SECCOMP_GET_FILTER, pid, None, ctypes.byref(buffer))
-        require(size > 0, 'PTRACE_SECCOMP_GET_FILTER failed errno=' + str(ctypes.get_errno()))
-        # PTRACE_SECCOMP_GET_FILTER returns an instruction count, not bytes.
-        require(size * 8 <= len(buffer), 'seccomp filter exceeds dump buffer')
-        return bytes(buffer.raw[:size * 8])
+        yield
     finally:
         _libc.ptrace(PTRACE_DETACH, pid, None, None)
 
 
+def _filter_bytes(pid):
+    """One PTRACE_SECCOMP_GET_FILTER request against an already stopped task."""
+    buffer = ctypes.create_string_buffer(1 << 16)
+    size = _libc.ptrace(PTRACE_SECCOMP_GET_FILTER, pid, None, ctypes.byref(buffer))
+    if size < 0:
+        if ctypes.get_errno() == _errno.EINVAL:
+            raise DumpUnavailable(_errno.EINVAL)
+        require(False, 'PTRACE_SECCOMP_GET_FILTER failed errno=' + str(ctypes.get_errno()))
+    require(size > 0, 'PTRACE_SECCOMP_GET_FILTER returned no instructions')
+    # PTRACE_SECCOMP_GET_FILTER returns an instruction count, not bytes.
+    require(size * 8 <= len(buffer), 'seccomp filter exceeds dump buffer')
+    return bytes(buffer.raw[:size * 8])
+
+
+def dump(pid):
+    """Dump the loaded classic-BPF program from a stopped task via ptrace.
+
+    Raises OSError when ptrace itself refuses to attach (a confined task) and
+    DumpUnavailable when the request answers EINVAL; the meaning of EINVAL is
+    only decided by `attest()`, which measures the filter state first.
+    """
+    with _stopped(pid):
+        return _filter_bytes(pid)
+
+
+def kernel_config(key='CONFIG_CHECKPOINT_RESTORE'):
+    """Read the running kernel's config value when the guest ships it.
+
+    Corroborating evidence only: classification is driven by the measured
+    filter state and the request errno, never by this file.
+    """
+    release = os.uname().release
+    for path in (Path('/boot/config-' + release), Path('/proc/config.gz')):
+        try:
+            if path.suffix == '.gz':
+                text = gzip.decompress(path.read_bytes()).decode('utf-8', 'replace')
+            else:
+                text = path.read_text(errors='replace')
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith(key + '='):
+                return {'path': str(path), 'key': key, 'value': line.split('=', 1)[1].strip()}
+    return {'path': None, 'key': key, 'value': None}
+
+
+def _capability_material(filter_sha256, instructions, available, errno_value, cause, before,
+                         config=None, conflict=False):
+    return {'filter_sha256': filter_sha256, 'instructions': instructions, 'available': available,
+            'errno': errno_value, 'cause': cause, 'before_request': before,
+            'kernel_release': os.uname().release,
+            'kernel_config': kernel_config() if config is None else config,
+            'config_conflict': conflict}
+
+
+_capability = None
+
+
+def _classify_unavailable(before, config):
+    """Measured meaning of EINVAL, with the kernel config as corroboration only.
+
+    The request is decided by what was measured on the task, not by a config
+    file: a kernel may be booted without the build its /boot/config describes.
+    ``CONFIG_CHECKPOINT_RESTORE=n`` names the cause directly; an enabled config
+    that still refuses is recorded as an explicit conflict instead of being
+    hidden or silently accepted.
+    """
+    require(before.get('seccomp') == SECCOMP_MODE_FILTER and before.get('seccomp_filters') == 1,
+            'EINVAL before a measured filter can only be a missing installation')
+    value = config.get('value')
+    if value == 'n':
+        return CAUSE_CHECKPOINT_RESTORE, False
+    return CAUSE_REQUEST_ABSENT, value == 'y'
+
+
+def dump_capability(force=False):
+    """Measure whether this kernel can reveal a loaded seccomp filter.
+
+    The probe is an owned child: this module installs the pinned bytes into it,
+    the kernel-reported state is read, and only then is the request issued. So
+    EINVAL can only mean the kernel does not implement the request; a missing or
+    stacked filter is reported as our own installation failure instead.
+    """
+    global _capability
+    if _capability is not None and not force:
+        return _capability
+    data = program_bytes()
+    doc = rule()
+    ready_read, ready_write = os.pipe2(os.O_CLOEXEC)
+    block_read, block_write = os.pipe2(os.O_CLOEXEC)
+    pid = os.fork()
+    if pid == 0:  # pragma: no cover - child path, verified through the parent
+        try:
+            os.close(ready_read)
+            os.close(block_write)
+            install(data)
+            os.write(ready_write, b'F')
+            os.close(ready_write)
+            os.read(block_read, 1)
+        finally:
+            os._exit(0)
+    os.close(ready_write)
+    os.close(block_read)
+    try:
+        started = time.monotonic() + 10.0
+        while True:
+            if select.select([ready_read], [], [], 0.5)[0]:
+                break
+            require(time.monotonic() < started, 'seccomp capability probe timeout')
+        require(os.read(ready_read, 1) == b'F', 'owned seccomp install failed in the probe child')
+        os.close(ready_read)
+        with _stopped(pid):
+            before = status(pid)
+            require(before['seccomp'] == SECCOMP_MODE_FILTER and before['seccomp_filters'] == 1,
+                    'owned seccomp install produced mode=%s filters=%s' % (
+                        before['seccomp'], before['seccomp_filters']))
+            require(before['no_new_privs'] == 1, 'owned seccomp install lost no_new_privs')
+            try:
+                loaded = _filter_bytes(pid)
+            except DumpUnavailable:
+                config = kernel_config()
+                cause, conflict = _classify_unavailable(before, config)
+                material = _capability_material(doc['filter_sha256'], doc['filter_instructions'],
+                                                False, _errno.EINVAL, cause, before,
+                                                config=config, conflict=conflict)
+                _capability = dict(material, capability_sha256=digest(material))
+                return _capability
+        require(loaded == data,
+                'owned seccomp install loaded different bytes than the pinned filter')
+        material = _capability_material(doc['filter_sha256'], doc['filter_instructions'],
+                                        True, None, None, before)
+        _capability = dict(material, capability_sha256=digest(material),
+                           loaded_sha256=hashlib.sha256(loaded).hexdigest())
+        return _capability
+    finally:
+        try:
+            os.write(block_write, b'X')
+        except OSError:
+            pass
+        try:
+            os.close(block_write)
+        except OSError:
+            pass
+        try:
+            os.kill(pid, 9)
+        except ProcessLookupError:
+            pass
+        try:
+            os.waitpid(pid, 0)
+        except ChildProcessError:
+            pass
+
+
+def _attest_once(pid, expected, capability):
+    with _stopped(pid):
+        before = status(pid)
+        require(before['seccomp'] == SECCOMP_MODE_FILTER,
+                'tracee seccomp mode is not filter (mode=%s)' % before['seccomp'])
+        require(before['seccomp_filters'] == 1,
+                'unexpected stacked seccomp filters (%s)' % before['seccomp_filters'])
+        require(before['no_new_privs'] == 1, 'no_new_privs missing')
+        try:
+            loaded = _filter_bytes(pid)
+        except DumpUnavailable as exc:
+            require(capability['available'] is False,
+                    'kernel refused the filter dump for a filtered task although the '
+                    'capability probe dumped the same program')
+            require(exc.errno == capability['errno'],
+                    'seccomp dump errno differs from the measured capability: %s' % exc.errno)
+            return {'filter_sha256': rule()['filter_sha256'],
+                    'install_sha256': hashlib.sha256(expected).hexdigest(),
+                    'loaded_sha256': None, 'instructions': len(expected) // 8,
+                    'mode': before['seccomp'], 'filters': before['seccomp_filters'],
+                    'no_new_privs': before['no_new_privs'], 'pid': pid,
+                    'dump': DUMP_UNAVAILABLE, 'bytes_verified': False,
+                    'dump_errno': exc.errno, 'dump_cause': capability['cause'],
+                    'assurance': ASSURANCE_BEHAVIOUR,
+                    'capability_sha256': capability['capability_sha256'],
+                    'state_before_request': before}
+    require(loaded == expected, 'loaded seccomp filter differs from the pinned bytes')
+    return {'filter_sha256': rule()['filter_sha256'],
+            'install_sha256': hashlib.sha256(expected).hexdigest(),
+            'loaded_sha256': hashlib.sha256(loaded).hexdigest(),
+            'instructions': len(loaded) // 8, 'mode': before['seccomp'],
+            'filters': before['seccomp_filters'], 'no_new_privs': before['no_new_privs'],
+            'pid': pid, 'dump': DUMP, 'bytes_verified': True,
+            'dump_errno': None, 'dump_cause': None, 'assurance': ASSURANCE_BYTES,
+            'capability_sha256': capability['capability_sha256'],
+            'state_before_request': before}
+
+
+def _wait_filter_state(pid, timeout=10.0):
+    """Wait until the kernel reports exactly one filtered NNP state.
+
+    `setpriv` installs the filter only after option handling and privilege setup,
+    so an immediate PTRACE_SEIZE/PTRACE_INTERRUPT stops it long before
+    `seccomp_load()`: the stopped task has mode DISABLED and the kernel answers
+    PTRACE_SECCOMP_GET_FILTER with EINVAL (get_nth_filter's mode check), which is
+    exactly the hosted failure. The state is waited for and read without ptrace;
+    a task that never reaches it, or exits first, is a hard failure.
+    """
+    deadline = time.monotonic() + timeout
+    last = None
+    while True:
+        try:
+            last = status(pid)
+        except OSError as exc:
+            if exc.errno == _errno.ENOENT:
+                require(False, 'tracee exited before its seccomp filter appeared')
+            raise
+        if (last['seccomp'] == SECCOMP_MODE_FILTER and last['seccomp_filters'] == 1 and
+                last['no_new_privs'] == 1):
+            return last
+        require(time.monotonic() < deadline,
+                'tracee never reached one filtered NNP state: %r' % (last,))
+        time.sleep(0.005)
+
+
 def attest(pid, expected=None, timeout=10.0):
-    """Attest the exact loaded filter bytes plus the kernel filter state."""
+    """Attest the pinned filter on a stopped task, or classify why the kernel cannot.
+
+    The kernel-reported state is waited for and measured before the request on
+    every path, so a dump that answers EINVAL after a filter was observed can
+    only be the missing ptrace request, and never an unfiltered tracee.
+    """
     expected = program_bytes() if expected is None else expected
+    capability = dump_capability()
+    _wait_filter_state(pid, timeout)
     deadline = time.monotonic() + timeout
     while True:
         try:
-            loaded = dump(pid)
-            break
+            return _attest_once(pid, expected, capability)
         except OSError as exc:
             require(exc.errno in {_errno.EAGAIN, _errno.EBUSY, _errno.ESRCH},
                     'seccomp filter dump refused: ' + str(exc))
             require(time.monotonic() < deadline, 'seccomp filter dump timeout')
             time.sleep(0.05)
-    state = status(pid)
-    require(state['seccomp'] == SECCOMP_MODE_FILTER, 'seccomp mode is not filter')
-    require(state['seccomp_filters'] == 1, 'unexpected stacked seccomp filters')
-    require(state['no_new_privs'] == 1, 'no_new_privs missing')
-    require(loaded == expected, 'loaded seccomp filter differs from the pinned bytes')
-    return {'filter_sha256': rule()['filter_sha256'], 'loaded_sha256': hashlib.sha256(loaded).hexdigest(),
-            'instructions': len(loaded) // 8, 'mode': state['seccomp'],
-            'filters': state['seccomp_filters'], 'no_new_privs': state['no_new_privs'],
-            'pid': pid, 'dump': 'ptrace_get_filter'}
 
 
 def absence_snapshot(records, profile, pid, t0, t1):

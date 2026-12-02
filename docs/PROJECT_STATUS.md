@@ -1,5 +1,68 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 hosted failure — the dump raced setpriv's seccomp_load)
+
+- **Measured root cause.** Hosted run `46869507814` (job `143419794931`, artifact
+  `15598458020`, commit `a040447f`) failed `seccomp-chain` in 0 s with
+  `ValueError: PTRACE_SECCOMP_GET_FILTER failed errno=22`. Kernel source gives
+  `EINVAL` for this request only from `get_nth_filter()` when
+  `task->seccomp.mode != SECCOMP_MODE_FILTER`, or from the
+  `!CONFIG_CHECKPOINT_RESTORE` stub in `include/linux/seccomp.h`. `audit.log` has
+  no `change_onexec` record for any `wpcaregrid-php-cli-production-*` profile
+  between `t=823.55` and `t=826.34` (the first is the integration step's at
+  `t=826.461`, `ppid=11028`), so no later step ran: the failure is step 1, the
+  dump of the `setpriv --seccomp-filter` task. That dump happened immediately
+  after `Popen`, and `setpriv` calls `seccomp_load()` only after option handling
+  and privilege setup, so the ptrace stop landed on an unfiltered task. Measured
+  on the recording host: **150/150** immediate `SEIZE`+`INTERRUPT` stops of
+  `setpriv --seccomp-filter … -- sleep 5` report `Seccomp: 0`,
+  `Seccomp_filters: 0`, and the kernel correctly answers `EINVAL` for that
+  tracee. The kernel may support the dump; the harness raced the installer.
+- **Fix — measured state first, then the request.** `attest()` now waits
+  (without ptrace) until `/proc/<pid>/status` reports `Seccomp: 2`,
+  `Seccomp_filters: 1` and `NoNewPrivs: 1`, fails closed if the tracee exits or
+  never reaches it, and only then stops the task and re-reads the same state
+  before `PTRACE_SECCOMP_GET_FILTER`. An unfiltered tracee is a hard failure,
+  never a pass.
+- **Two-model attestation (kept for kernels that genuinely cannot dump).** The
+  contract names `ptrace_get_filter` and the explicit
+  `owned_install_and_measured_behaviour` fallback, which applies only to
+  `EINVAL` measured after one NNP filter. A missing or stacked filter, lost NNP,
+  `EACCES`, `ENOENT`, `EMEDIUMTYPE`, `EFAULT`, an advertised-dump contradiction
+  and a row that disagrees with the measured capability all HOLD. The fallback
+  records `install_sha256` separately and leaves `loaded_sha256` null; it never
+  claims to have read the loaded bytes.
+- **Capability + verifier.** `dump_capability()` measures the kernel with an
+  owned `prctl` child (state waited for and read first) and records the cause,
+  errno, kernel release and the verbatim `CONFIG_CHECKPOINT_RESTORE` value plus
+  an explicit `config_conflict` flag. `live['seccomp']` carries it, the collector
+  re-measures it after collection, and `verify_seccomp_run_witness` recomputes
+  its digest and forces every row to use the measured mode.
+- **Guard proof.** New VM-only `vm/seccomp-guard-probe.c` runs `AF_NETLINK`,
+  `AF_UNIX`, the i386 `int $0x80` entry and the x32 syscall bit with and without
+  the filter: only the filtered i386/x32 children die by `SIGSYS`, so the pinned
+  kill branches stay proven even when bytes cannot be read. `vm/seccomp-chain.py`
+  attests the owned installer and `setpriv` separately and never dumps an
+  unfiltered control.
+- **Kernel-config corroboration only.** `/boot/config-<release>` (or
+  `/proc/config.gz`) is recorded verbatim. `CONFIG_CHECKPOINT_RESTORE=n` names the
+  cause; an enabled config that still refuses is recorded as
+  `config_conflict=true` and classified as the unimplemented request, because the
+  measured state outranks a file that may describe another build.
+- **Pins:** package tree `ec3a8cc462178e66196ffc3c3fc6bc9ca8eb3489`, `SHA256SUMS`
+  `25d88ce444fb79f5b180f34e0aa7cf81f9e1b4307155e3f446369b91178bb6d6`, binding
+  `5b15cf2c56a65c2a9254aca7c61ce800063437e8b81874b6f12fe3a65b81d2ed`, helper
+  artifact `a4277667a5b1d5c9d39d5794f1475ed217f2eab47e580f025a94a8fd99f37c14`,
+  propagated through the environment contract, backend chain, installer,
+  controller, manifests and install doc in dependency order.
+- **Validation:** pins checker OK; composite source suite **165 tests** (164 pass,
+  1 capability-gated skip) including the race regression (a child that installs
+  the filter late must not be attested unfiltered; a never-filtered or exited
+  tracee fails closed), both verifier models and every substitution, and the real
+  kernel netlink/exec/i386/x32 kills with unfiltered controls; all helper 2.1.21
+  suites pass (1 real-MySQL skip). State remains source-only HOLD: no host, VM,
+  live seccomp run, DB anchor or acceptance claimed.
+
 ## Update — 2026-12-02 (review fixes — seccomp dump instruction count, pin consistency, helper chain propagation)
 
 - **F1 (HIGH, fail-closed):** `acceptance/seccomp.py` `dump()` treated the

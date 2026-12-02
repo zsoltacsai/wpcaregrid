@@ -355,13 +355,41 @@
       "filtered_errno_eperm_at_socket",
       "seccomp_mode_filter",
       "exactly_one_loaded_filter",
-      "loaded_filter_bytes_equal_pinned",
       "no_new_privs",
       "no_apparmor_denial_record_for_the_call_pid",
       "arch_x86_64_guard",
       "x32_syscall_guard",
-      "af_netlink_only_unix_stream_create_still_allowed"
+      "af_netlink_only_unix_stream_create_still_allowed",
+      "loaded_filter_bytes_equal_pinned_when_the_kernel_can_dump",
+      "owned_install_plus_measured_behaviour_when_the_kernel_cannot_dump",
+      "attestation_mode_consistent_with_the_measured_dump_capability"
     ],
-    "enforcement_boundary": "The pinned filter is installed by setpriv in the production root-console chain and by the collector's launcher in the disposable VM. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter or any AppArmor record for the denied call HOLDs."
+    "enforcement_boundary": "The pinned filter is installed by setpriv in the production root-console chain and by the collector's launcher in the disposable VM. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter or any AppArmor record for the denied call HOLDs.",
+    "attestation": {
+      "primary": "ptrace_get_filter",
+      "primary_requires": [
+        "CAP_SYS_ADMIN",
+        "x86_64",
+        "CONFIG_CHECKPOINT_RESTORE"
+      ],
+      "fallback": "owned_install_and_measured_behaviour",
+      "fallback_when": "PTRACE_SECCOMP_GET_FILTER answers EINVAL for a task the kernel reports with Seccomp: 2 and Seccomp_filters: 1, measured before the request",
+      "fallback_cause_errno": 22,
+      "fallback_requires_filter_state": {
+        "seccomp": 2,
+        "seccomp_filters": 1,
+        "no_new_privs": 1
+      },
+      "fallback_requires_install": "the exact pinned bytes are installed by owned code (prctl PR_SET_SECCOMP) in the task under test or in an owned probe child whose kernel-reported state is read first",
+      "fallback_requires_behaviour": [
+        "socket(AF_NETLINK, SOCK_RAW) fails with EPERM",
+        "AF_UNIX stream create still succeeds",
+        "the same profile without the filter still creates AF_NETLINK",
+        "no AppArmor record for the denied pid",
+        "i386 int 0x80 entry and the x32 syscall bit are killed by the pinned program"
+      ],
+      "fallback_limit": "The kernel refused to reveal the loaded program, so the fallback proves the pinned bytes were the ones owned code installed plus their measured effect on a filtered task; it never claims the loaded bytes were read. A missing or stacked filter, a NNP loss, an unexpected errno, a capability/config contradiction, an unexercised guard or an AppArmor record HOLDs instead.",
+      "preconditions": "the kernel-reported Seccomp/Seccomp_filters/NoNewPrivs state is waited for and read before any ptrace request; an unfiltered tracee (for example setpriv stopped before its seccomp_load) is a hard failure, never a fallback"
+    }
   }
 }

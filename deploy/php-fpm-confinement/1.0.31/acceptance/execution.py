@@ -102,6 +102,10 @@ def collect(config_path, output_path, credential_fd):
     frozen=None
     audit=None; resources=None; cleanup=None; failure=None; rows=[]; live={}
     try:
+        # The dump capability is measured once, on this kernel, before any row; it
+        # decides which attestation mode every seccomp row must use.
+        live['seccomp']=dict(seccomp_module.dump_capability(),binding=binding(plan))
+        exclusive_json(output/'seccomp-capability.json',live['seccomp'])
         audit=Audit()
         resources=runtime.Resources(plan)
         inv_before=runtime.bridge().collect_inventory(plan)
@@ -194,6 +198,10 @@ def collect(config_path, output_path, credential_fd):
         exclusive_json(output/'cleanup.json',cleanup)
         live.update(binding=binding(plan),before=inv_before,after=inv_after,
                     policy_before=policy_before,policy_after=policy_before,audit=raw_audit)
+        # Re-measure the dump capability in this same process; a row cannot have
+        # chosen an attestation mode that the kernel no longer supports.
+        remeasured=dict(seccomp_module.dump_capability(force=True),binding=binding(plan))
+        require(remeasured==live['seccomp'],'seccomp dump capability changed during collection')
         # Only this in-process transaction may emit a fresh composite PASS. The
         # offline JSON verifier has no admission authority, even for valid data.
         verify_candidate(plan,rows,cleanup,live)

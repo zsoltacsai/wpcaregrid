@@ -424,20 +424,60 @@ The three CLI profiles no longer carry any netlink allow or deny rule; their aud
 rules remain. The unchanged legacy matrix keeps exactly one `netlink-raw-create` deny row per CLI profile.
 The collector now runs three observed calls for that row: an unconfined baseline (kernel permits the syscall),
 the same profile without the filter (AppArmor permits it) and the same profile with the pinned filter
-(`EPERM` at the `socket` step). It attests the loaded program by `PTRACE_SECCOMP_GET_FILTER` while the task is
-still the unconfined launcher that will exec into the probe (the pinned profiles deny ptrace, so a confined
-task cannot be dumped), requires `Seccomp: 2`, exactly one filter and `NoNewPrivs: 1` after exec, and requires
-that no AppArmor record exists for that pid. A flag, a status line, a profile name or an imported receipt
-cannot stand in for the dumped bytes. `verify_candidate` recomputes every one of these conditions from the
-retained evidence.
+(`EPERM` at the `socket` step). It attests the installed program while the task is still the unconfined
+launcher that will exec into the probe (the pinned profiles deny ptrace, so a confined task cannot be dumped),
+requires `Seccomp: 2`, exactly one filter and `NoNewPrivs: 1` after exec, and requires that no AppArmor record
+exists for that pid. A flag, a status line, a profile name or an imported receipt cannot stand in for the
+attestation. `verify_candidate` recomputes every one of these conditions from the retained evidence.
+
+#### Attestation model on the pinned kernel
+
+`EINVAL` from `PTRACE_SECCOMP_GET_FILTER` has exactly two kernel sources: `get_nth_filter()` when the tracee's
+`seccomp.mode` is not `SECCOMP_MODE_FILTER`, and the `<linux/seccomp.h>` stub compiled when the kernel is built
+without `CONFIG_CHECKPOINT_RESTORE`. The hosted `seccomp-chain` failure was the first: the test dumped the
+`setpriv` task immediately after `Popen`, and `setpriv` only calls `seccomp_load()` after option handling and
+privilege setup, so the ptrace stop landed on a task that still had `Seccomp: 0` (measured 150/150 on the
+recording host) and the kernel answered `EINVAL` correctly. `attest()` therefore waits, without ptrace, until
+`/proc/<pid>/status` reports `Seccomp: 2`/`Seccomp_filters: 1`/`NoNewPrivs: 1`, fails closed if the tracee exits
+or never reaches that state, and only then stops it and re-reads the same state before the request. After that,
+a filter was measured immediately before the request, so a remaining `EINVAL` can only mean the kernel cannot
+dump. The contract names two models and the collector measures which one applies **before** it attests any row:
+
+* `ptrace_get_filter` — primary: the kernel returns the classic-BPF program for the task and it must equal the
+  pinned 88 bytes. Requires `CAP_SYS_ADMIN`, x86_64 and `CONFIG_CHECKPOINT_RESTORE`.
+* `owned_install_and_measured_behaviour` — explicit fallback for a kernel that answers `EINVAL` **after** the
+  collector measured `Seccomp: 2`, `Seccomp_filters: 1` and `NoNewPrivs: 1` on the same task. The evidence is
+  the exact pinned bytes installed by this module's own `prctl(PR_SET_SECCOMP)` (or by `setpriv` in the
+  production chain), that kernel-reported state read before the request, the measured `EPERM` for
+  `socket(AF_NETLINK)` with the same profile and chain succeeding without the filter, `AF_UNIX` still allowed,
+  the live `i386 int $0x80` and x32 kill branches with unfiltered controls, and the absence of any AppArmor
+  record for the denied pid. It never claims to have read the loaded bytes.
+
+The classification is measured, not asserted: the capability probe installs the pinned filter into an owned
+child, waits for and reads its kernel state, and only then issues the request. `EINVAL` with no filter (the
+hosted race), a stacked filter, a lost `NoNewPrivs`, any other errno (`EACCES`, `ENOENT`, `EMEDIUMTYPE`,
+`EFAULT`), or a row whose model disagrees with the run-level measurement is a hard failure. The kernel config is
+recorded verbatim as corroboration only: `CONFIG_CHECKPOINT_RESTORE=n` names the cause directly, and an enabled
+config that still refuses is recorded as an explicit `config_conflict` instead of being hidden or silently
+accepted, because the measured state outranks a file that may describe another build. The collector
+re-measures the capability after collection and the verifier recomputes the digest of the witness, its pin and
+its kernel state; a row cannot choose its own model.
+
+Limits: the fallback does not prove the bytes the kernel holds for a row's pid; it proves that the pinned bytes
+were the ones owned code installed and that they had the pinned effect on a filtered task in the same boot, and
+the guard witness proves the pinned program's kill branches. A kernel without `CONFIG_CHECKPOINT_RESTORE` cannot
+support byte-level attestation at all, so deployment consumption still requires this evidence plus independent
+review.
 
 `vm/seccomp-chain.py` runs the literal chain above inside the disposable VM (both modes, after provisioning)
-and records: a kernel dump of the filter that `setpriv` loaded into an unconfined task, the filtered profile
-chain's `EPERM` plus `Seccomp: 2`/one filter/`NoNewPrivs`, the same chain without the filter succeeding (so the
-denial is not AppArmor), an unconfined filtered chain denying `AF_NETLINK` while `AF_UNIX` still succeeds, an
-AppArmor denial record for `/etc/shadow` from the same pid, and the absence of any netlink record. The VM
-provisioner installs the pinned filter at the contract path and checks its SHA256 before use. `host-run.sh`
-fails the job on any nonzero `seccomp-chain` step.
+and records: the measured dump capability, an attestation of the filter that this package's own installer and
+`setpriv` loaded into an unconfined task (kernel-dumped bytes, or the measured fallback with its stated limit),
+the filtered profile chain's `EPERM` plus `Seccomp: 2`/one filter/`NoNewPrivs`, the same chain without the
+filter succeeding (so the denial is not AppArmor), an unconfined filtered chain denying `AF_NETLINK` while
+`AF_UNIX` still succeeds, the `i386` and x32 kill branches with unfiltered controls, an AppArmor denial record
+for `/etc/shadow` from the same pid, and the absence of any netlink record. The VM provisioner installs the
+pinned filter at the contract path and checks its SHA256 before use. `host-run.sh` fails the job on any nonzero
+`seccomp-chain` step.
 
 Deployment consumption stays disabled and the production DB anchor stays null until independent review and
 fresh live evidence exist; this source change alone is not acceptance.

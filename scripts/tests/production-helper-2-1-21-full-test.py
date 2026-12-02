@@ -143,12 +143,20 @@ class ManifestTests(unittest.TestCase):
              "scripts/wpcaregrid-deploy-production-priv-2_1_20.py",
              "deploy/release-manifests/production-deployment-helper-2.1.20.json"],
             cwd=ROOT, text=True, capture_output=True, check=True).stdout
-        # The 1.0.31 acceptance harness carries the review fix for the ptrace
-        # instruction-count dump; its installed profiles, filter, contract, VM
-        # harness and the prior 1.0.30 package stay byte-identical to the base.
+        # The 1.0.31 acceptance harness carries the review fixes: the ptrace
+        # instruction-count dump, and the measured dump-capability attestation
+        # model (status-first classification, owned-install fallback, guard
+        # witness). Its installed profiles, filter, service source and the 1.0.30
+        # package stay byte-identical to the base.
         allowed = {
+            "deploy/php-fpm-confinement/1.0.31/README.md",
             "deploy/php-fpm-confinement/1.0.31/SHA256SUMS",
+            "deploy/php-fpm-confinement/1.0.31/contract.json",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/composite.py",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/execution.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py",
+            "deploy/php-fpm-confinement/1.0.31/vm/seccomp-chain.py",
+            "deploy/php-fpm-confinement/1.0.31/vm/seccomp-guard-probe.c",
         }
         self.assertEqual(set(changed.splitlines()) - allowed, set())
 

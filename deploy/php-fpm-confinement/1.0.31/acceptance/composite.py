@@ -135,17 +135,73 @@ def seccomp_applies(spec):
     return seccomp.applies(spec)
 
 
-def verify_seccomp_row(profile, ident, row, spec, plan, raw_records):
+def verify_seccomp_run_witness(witness, plan):
+    """Recompute the run-level dump capability from its own measured material.
+
+    The witness is the only authority on which attestation mode every row must
+    use; a row cannot choose it, and the digest must cover exactly the fields
+    this verifier reads.
+    """
+    import seccomp
+    require(isinstance(witness, dict), 'seccomp dump capability witness missing')
+    require(witness.get('binding') == binding(plan), 'seccomp dump capability replay')
+    material = {k: v for k, v in witness.items() if k not in {'capability_sha256', 'binding'}}
+    require(witness.get('capability_sha256') == digest(material),
+            'seccomp dump capability digest mismatch')
+    require(witness.get('filter_sha256') == plan['seccomp_filter_sha256'] ==
+            seccomp_rule()['filter_sha256'], 'seccomp capability filter pin changed')
+    require(witness.get('instructions') == seccomp_rule()['filter_instructions'],
+            'seccomp capability instruction count changed')
+    require(isinstance(witness.get('kernel_release'), str) and
+            witness['kernel_release'], 'seccomp capability lacks a kernel release')
+    before = witness.get('before_request') or {}
+    require(before.get('seccomp') == 2 and before.get('seccomp_filters') == 1 and
+            before.get('no_new_privs') == 1,
+            'seccomp capability probe did not measure one NNP filter: %r' % (before,))
+    if witness.get('available') is True:
+        require(witness.get('errno') is None and witness.get('cause') is None and
+                witness.get('loaded_sha256') == seccomp_rule()['filter_sha256'],
+                'seccomp capability claims a dump without the pinned bytes')
+    else:
+        require(witness.get('available') is False,
+                'seccomp capability availability is not a measurement')
+        require(witness.get('errno') == errno.EINVAL,
+                'seccomp capability refused errno differs from EINVAL')
+        require(witness.get('cause') in {seccomp.CAUSE_CHECKPOINT_RESTORE,
+                                         seccomp.CAUSE_REQUEST_ABSENT},
+                'seccomp capability cause is not a measured classification')
+        require(witness.get('loaded_sha256') is None,
+                'seccomp capability claims bytes it could not read')
+        config = witness.get('kernel_config') or {}
+        conflict = witness.get('config_conflict')
+        require(isinstance(conflict, bool),
+                'seccomp capability does not record the kernel-config conflict state')
+        value = config.get('value')
+        if value == 'n':
+            require(witness.get('cause') == seccomp.CAUSE_CHECKPOINT_RESTORE and conflict is False,
+                    'seccomp capability names a config cause the config does not show')
+        elif value == 'y':
+            require(witness.get('cause') == seccomp.CAUSE_REQUEST_ABSENT and conflict is True,
+                    'seccomp capability hides an enabled config that still refused the dump')
+        else:
+            require(witness.get('cause') == seccomp.CAUSE_REQUEST_ABSENT and conflict is False,
+                    'seccomp capability cause differs from the unreadable config measurement')
+    return witness
+
+
+def verify_seccomp_row(profile, ident, row, spec, plan, raw_records, witness=None):
     """Recompute one seccomp Netlink row from the retained evidence.
 
     The claim is "seccomp, not AppArmor, refused socket(AF_NETLINK)". It needs
     three observed calls: an unconfined kernel baseline (syscall exists), the
     same profile without the filter (AppArmor permits it), and the same profile
-    with the pinned filter (EPERM), plus the kernel-dumped filter bytes and the
-    absence of any AppArmor record for that pid.
+    with the pinned filter (EPERM), plus either the kernel-dumped filter bytes or
+    the contract's measured fallback (owned install + kernel state + behaviour),
+    and the absence of any AppArmor record for that pid.
     """
     import seccomp
     rule = seccomp_rule()
+    witness = verify_seccomp_run_witness(witness, plan)
     require(profile in rule['profiles'], 'seccomp row on a non-production CLI profile: ' + ident)
     require(seccomp.applies(spec), 'seccomp row is not the pinned AF_NETLINK create deny: ' + ident)
     require(row.get('kind') == 'net' and row.get('spec') == spec,
@@ -181,12 +237,41 @@ def verify_seccomp_row(profile, ident, row, spec, plan, raw_records):
     attestation = row.get('seccomp')
     require(isinstance(attestation, dict) and attestation.get('pid') == conf['pid'],
             'seccomp attestation omitted or substituted: ' + ident)
-    require(attestation.get('filter_sha256') == rule['filter_sha256'] ==
-            attestation.get('loaded_sha256'), 'loaded seccomp filter is not the pinned filter: ' + ident)
+    require(attestation.get('filter_sha256') == rule['filter_sha256'],
+            'seccomp attestation is not about the pinned filter: ' + ident)
+    require(attestation.get('install_sha256') == rule['filter_sha256'],
+            'seccomp install did not use the pinned bytes: ' + ident)
     require(attestation.get('mode') == 2 and attestation.get('filters') == 1 and
             attestation.get('no_new_privs') == 1 and
             attestation.get('instructions') == rule['filter_instructions'],
             'seccomp mode/filter count/no_new_privs changed: ' + ident)
+    # The filter state is measured before the dump request on every path, so a
+    # refused dump can never be explained by our own missing filter.
+    before = attestation.get('state_before_request') or {}
+    require(before.get('seccomp') == 2 and before.get('seccomp_filters') == 1 and
+            before.get('no_new_privs') == 1,
+            'seccomp attestation lacks the pre-request filter state: ' + ident)
+    require(attestation.get('capability_sha256') == witness['capability_sha256'],
+            'seccomp row attestation is from another dump-capability measurement: ' + ident)
+    if witness['available'] is True:
+        require(attestation.get('dump') == seccomp.DUMP and
+                attestation.get('bytes_verified') is True and
+                attestation.get('assurance') == seccomp.ASSURANCE_BYTES,
+                'seccomp row substituted status for the kernel-dumped bytes: ' + ident)
+        require(attestation.get('loaded_sha256') == rule['filter_sha256'],
+                'loaded seccomp filter is not the pinned filter: ' + ident)
+        require(attestation.get('dump_errno') is None and attestation.get('dump_cause') is None,
+                'seccomp row carries a dump refusal although the kernel can dump: ' + ident)
+    else:
+        require(attestation.get('dump') == seccomp.DUMP_UNAVAILABLE and
+                attestation.get('bytes_verified') is False and
+                attestation.get('assurance') == seccomp.ASSURANCE_BEHAVIOUR,
+                'seccomp row claims unreadable bytes or the wrong assurance model: ' + ident)
+        require(attestation.get('loaded_sha256') is None,
+                'seccomp row fabricated loaded bytes on a kernel that refuses the dump: ' + ident)
+        require(attestation.get('dump_errno') == witness['errno'] and
+                attestation.get('dump_cause') == witness['cause'],
+                'seccomp row dump refusal differs from the measured capability: ' + ident)
     post = attestation.get('post_exec') or {}
     require(post.get('seccomp') == 2 and post.get('seccomp_filters') == 1 and
             post.get('no_new_privs') == 1,
@@ -983,6 +1068,7 @@ def verify_candidate(plan, rows, cleanup, live=None):
     verify_partition(plan, rows)
     verify_cleanup(cleanup, plan)
     require(live is not None, 'live C bridge evidence missing')
+    seccomp_witness = verify_seccomp_run_witness(live.get('seccomp'), plan)
     # Recompute the dynamic catalog and inventory pair. A caller's C=true or
     # imported predecessor verdict has no meaning in this contract.
     from execution import load_runtime
@@ -1027,7 +1113,8 @@ def verify_candidate(plan, rows, cleanup, live=None):
                 continue
             if row.get('mechanism') == 'seccomp':
                 require(ident in catalog, 'seccomp row not in the dynamic catalog')
-                verify_seccomp_row(profile, ident, row, catalog[ident]['spec'], plan, audit['records'])
+                verify_seccomp_row(profile, ident, row, catalog[ident]['spec'], plan,
+                                   audit['records'], seccomp_witness)
                 continue
             base, conf = row['baseline'],row['confined']
             for call in (base,conf):
