@@ -16,19 +16,19 @@
   "controller": "scripts/production_deploy_controller_2_1_21.py",
   "root_installer": "scripts/install_production_helper_2_1_21.py",
   "entrypoint_sha256": "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e",
-  "backend_sha256": "03f8246cb143234f162126c565801017783fd146501c7e81c8dfd6382a78ddde",
+  "backend_sha256": "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96",
   "transaction_module_sha256": "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68",
-  "environment_contract_sha256": "fb1f30e901ccd262718473df2c8254606b19327377b34b176d35a53c52f5dfbe",
+  "environment_contract_sha256": "7986893be36bfde1cb3bed1353598a5aa610753f1a34edf65f2a6c7320749778",
   "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
-  "controller_sha256": "765f35f3e0861d3ec813071596624e72cf749877b412ddc5624c7a108018adef",
-  "root_installer_sha256": "a20ed8aaff025c7ab875f45cccec0c083c5ce1a01cafcb5f8bd61cb276807c65",
-  "helper_artifact_sha256": "0098b775e96865c4181cfda9e3af47fbdea3a29c7444204e41747e064b0bb1f9",
+  "controller_sha256": "09a25c29d15ee3f53e59bca9bb9a819e2645400dad16ee3b387028a66f0b2198",
+  "root_installer_sha256": "85512a7411b6756c9d941a71393f9e7bce438a083d86d64e4f209c32199e6247",
+  "helper_artifact_sha256": "c18eb5b3965813c7a3d1d057e6c00f8d1bdcc07706bb0ef0a0dfd6f4e1de9f28",
   "policy_schema": 2,
   "php_fpm_confinement_pin": {
     "schema": 3,
     "package_version": "1.0.31",
-    "sha256sums_sha256": "448aa9c5e2dd4d8ffeecffb05704e78e80785e4a09950210c560869d2d4ce9a9",
-    "package_tree": "d133b788d8b573147a91a6ec270d2c7b9f8b2031",
+    "sha256sums_sha256": "c2f95dfd06a4a604ba03b5496e4713299252d381689d9df1beede71be1ccca6e",
+    "package_tree": "67dbf101eff06249051b202043a06f90b5200b19",
     "files": 10,
     "service_source": {
       "package_version": "1.0.30",
@@ -50,23 +50,62 @@
       "production-build-cli",
       "production-phase2b-cli"
     ],
-    "binding_sha256": "09474732d62805a2b73c09d3a6d9ed89960884b68999a168e29ee2be5267285d",
+    "binding_sha256": "eb2f7da8eada27c7efe45cfa0121fe5f93f1ec37668727f43dcf9b25bdd8f7c7",
     "consumption": "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR",
     "seccomp": {
-      "mechanism": "seccomp",
       "arch": "x86_64",
       "filter_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
       "filter_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
       "filter_bytes": 88,
       "filter_instructions": 11,
+      "mechanism": "seccomp",
       "syscall": "socket",
       "family": "AF_NETLINK",
       "action": "create",
       "errno": "EPERM",
       "chain": [
-        "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --reuid www-data --regid www-data --init-groups --",
+        "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all --reuid www-data --regid www-data --init-groups --",
         "/usr/bin/aa-exec -p <profile> --"
       ],
+      "credential_identity": {
+        "user": "www-data",
+        "group": "www-data",
+        "uid": 33,
+        "gid": 33,
+        "uid_gid_fields": [
+          "real",
+          "effective",
+          "saved",
+          "fs"
+        ],
+        "supplementary_groups": [
+          33
+        ],
+        "capability_sets": [
+          "CapInh",
+          "CapPrm",
+          "CapEff",
+          "CapBnd",
+          "CapAmb"
+        ],
+        "zero_capabilities": true,
+        "no_new_privs": 1
+      },
+      "util_linux": {
+        "package": "util-linux",
+        "pinned_snapshot_version": "2.41.3-3ubuntu2",
+        "apt_snapshot": "20261115T000000Z",
+        "setpriv_options": [
+          "--seccomp-filter",
+          "--no-new-privs",
+          "--bounding-set",
+          "--inh-caps",
+          "--ambient-caps",
+          "--reuid",
+          "--regid",
+          "--init-groups"
+        ]
+      },
       "profiles": [
         "wpcaregrid-php-cli-production-build",
         "wpcaregrid-php-cli-production-deploy",

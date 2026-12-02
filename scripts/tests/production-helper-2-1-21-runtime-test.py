@@ -140,7 +140,11 @@ class HelperRuntimeTests(unittest.TestCase):
                / "netlink-deny-x86_64.bpf").read_bytes()
         for advertised, accepted in (
                 ("--seccomp-filter --no-new-privs --reuid --regid", False),
-                ("--seccomp-filter --no-new-privs --reuid --regid --init-groups", True)):
+                ("--seccomp-filter --no-new-privs --reuid --regid --init-groups", False),
+                ("--seccomp-filter --no-new-privs --bounding-set --inh-caps "
+                 "--ambient-caps --reuid --regid", False),
+                ("--seccomp-filter --no-new-privs --bounding-set --inh-caps "
+                 "--ambient-caps --reuid --regid --init-groups", True)):
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 filt = root / "filter.bpf"

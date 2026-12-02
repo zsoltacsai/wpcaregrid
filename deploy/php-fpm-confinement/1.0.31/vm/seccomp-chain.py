@@ -14,12 +14,18 @@ verdict producer for deployment; it is the concrete live evidence that
     and the filter survives exec with `Seccomp: 2`, one filter and no_new_privs,
   * the production chain
         setpriv --seccomp-filter ... --no-new-privs \
+        --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
         --reuid www-data --regid www-data --init-groups -- \
         aa-exec -p <profile> -- php8.5 ...
     reaches the exact profile with the filter, and socket(AF_NETLINK) fails with
     EPERM there while the same chain without the filter succeeds (AppArmor
     permits it) and an unconfined filtered process also gets EPERM while AF_UNIX
     still succeeds,
+  * the stopped/handshake lifetime of every chain carries the reviewed identity:
+    /proc/<pid>/status reports Uid and Gid four times 33, exactly the account's
+    reviewed supplementary groups and zero CapInh/CapPrm/CapEff/CapBnd/CapAmb.
+    The identity is read once while the process runs and again while it is
+    stopped for the filter request; the two readings must agree,
   * the historical PAM chain is disproven on this pinned image: the same filter
     in front of ``runuser`` makes libpam's setcred audit record fail at
     ``audit_open()`` (AF_NETLINK, EPERM), so ``runuser`` exits with "failed to
@@ -38,6 +44,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import signal
 import subprocess
 import sys
@@ -70,6 +77,8 @@ PLAIN_CODE = ('$n=@socket_create(AF_NETLINK,SOCK_RAW,0);$ne=($n===false)?socket_
 
 GUARD_SOURCE = HERE / 'seccomp-guard-probe.c'
 GUARD_MODES = ('netlink', 'unix', 'i386', 'x32')
+CAP_KEYS = ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')
+STATUS_KEYS = ('Uid', 'Gid', 'Groups') + CAP_KEYS
 
 
 def log(event, **fields):
@@ -81,6 +90,71 @@ def read(path):
         return Path(path).read_text(errors='replace').strip('\0\n ')
     except OSError:
         return None
+
+
+def credentials(pid):
+    """Read the kernel-reported credentials of one live or ptrace-stopped task."""
+    text = read('/proc/%d/status' % pid)
+    require(text is not None, 'credential status for pid %d is unreadable' % pid)
+    fields = {}
+    for line in text.splitlines():
+        key, _, value = line.partition(':')
+        fields[key] = value.strip()
+    missing = [key for key in STATUS_KEYS if key not in fields]
+    require(not missing, 'pid %d status lacks %s' % (pid, ', '.join(missing)))
+    return {
+        'uids': [int(value) for value in fields['Uid'].split()],
+        'gids': [int(value) for value in fields['Gid'].split()],
+        'groups': sorted(int(value) for value in fields['Groups'].split()),
+        'caps': {key: fields[key] for key in CAP_KEYS},
+        'no_new_privs': int(fields.get('NoNewPrivs', '-1')),
+    }
+
+
+def reviewed_identity():
+    """The reviewed identity, with the account's groups measured, never assumed.
+
+    The contract pins www-data:33/[33]. The account itself is re-derived from
+    the pinned image: its uid/gid must match and its supplementary groups
+    (getgrouplist, exactly what setpriv --init-groups installs) must equal the
+    reviewed set. A changed account group list fails closed instead of being
+    accepted as "the account groups".
+    """
+    spec = seccomp.credential_identity()
+    account = pwd.getpwnam(spec['user'])
+    require(account.pw_uid == spec['uid'] and account.pw_gid == spec['gid'],
+            '%s account is %d:%d, not the reviewed %d:%d' % (
+                spec['user'], account.pw_uid, account.pw_gid, spec['uid'], spec['gid']))
+    groups = sorted(os.getgrouplist(spec['user'], account.pw_gid))
+    require(groups == spec['supplementary_groups'],
+            '%s account groups are %r, not the reviewed %r' % (
+                spec['user'], groups, spec['supplementary_groups']))
+    return {'uid': spec['uid'], 'gid': spec['gid'],
+            'supplementary_groups': groups,
+            'capability_sets': list(spec['capability_sets'])}
+
+
+def check_credentials(observed, expected, where, *, no_new_privs):
+    """Assert one exact measured identity and return its evidence view."""
+    require(isinstance(observed, dict), '%s identity is not an object' % where)
+    require(observed.get('uids') == [expected['uid']] * 4,
+            '%s Uid is not four %d: %r' % (where, expected['uid'], observed.get('uids')))
+    require(observed.get('gids') == [expected['gid']] * 4,
+            '%s Gid is not four %d: %r' % (where, expected['gid'], observed.get('gids')))
+    require(observed.get('groups') == expected['supplementary_groups'],
+            '%s supplementary groups are not the reviewed account groups: %r' % (where, observed.get('groups')))
+    caps = observed.get('caps')
+    require(isinstance(caps, dict) and set(caps) == set(expected['capability_sets']),
+            '%s capability sets are incomplete: %r' % (where, caps))
+    require(all(int(value, 16) == 0 for value in caps.values()),
+            '%s retains capabilities: %r' % (where, caps))
+    if no_new_privs is not None:
+        require(observed.get('no_new_privs') == no_new_privs,
+                '%s NoNewPrivs is %r, not %r' % (
+                    where, observed.get('no_new_privs'), no_new_privs))
+    return {'uids': observed['uids'], 'gids': observed['gids'],
+            'groups': observed['groups'], 'caps': dict(caps),
+            'no_new_privs': observed['no_new_privs']}
 
 
 def audit_offset():
@@ -134,7 +208,8 @@ def chain(profile=None, filtered=True, code=PROFILE_CODE):
     argv = [SETPRIV]
     if filtered:
         argv += ['--seccomp-filter', seccomp.rule()['install_path'], '--no-new-privs']
-    argv += ['--reuid', 'www-data', '--regid', 'www-data', '--init-groups', '--']
+    argv += ['--bounding-set=-all', '--inh-caps=-all', '--ambient-caps=-all',
+             '--reuid', 'www-data', '--regid', 'www-data', '--init-groups', '--']
     if profile is not None:
         argv += [AA_EXEC, '-p', profile, '--']
     argv += [PHP, '-d', 'display_errors=0', '-d', 'log_errors=0', '-r', code]
@@ -142,24 +217,34 @@ def chain(profile=None, filtered=True, code=PROFILE_CODE):
 
 
 def dump_bound(pid, filtered, capability):
-    """One recorded dump attempt; never a pass unless the bytes are measured."""
+    """One recorded dump attempt; never a pass unless the bytes are measured.
+
+    The task is held stopped for the kernel request, so the credential and
+    filter state read inside this window is the state the request was made on.
+    """
     if not filtered:
-        return None, None
+        return None, None, None
     try:
-        dumped = seccomp.dump(pid)
+        with seccomp.stopped(pid):
+            stopped = {'status': seccomp.status(pid), 'credentials': credentials(pid)}
+            try:
+                dumped = seccomp.loaded_filter_bytes(pid)
+            except OSError as exc:
+                return None, {'kind': 'ptrace_refused', 'errno': exc.errno,
+                              'reason': str(exc)}, stopped
+            except seccomp.DumpUnavailable as exc:
+                require(capability['available'] is False,
+                        'kernel refused one dump although the capability probe measured it can dump')
+                return None, {'kind': 'request_unavailable', 'errno': exc.errno,
+                              'cause': capability['cause'], 'reason': str(exc)}, stopped
     except OSError as exc:
-        return None, {'kind': 'ptrace_refused', 'errno': exc.errno, 'reason': str(exc)}
-    except seccomp.DumpUnavailable as exc:
-        require(capability['available'] is False,
-                'kernel refused one dump although the capability probe measured it can dump')
-        return None, {'kind': 'request_unavailable', 'errno': exc.errno,
-                      'cause': capability['cause'], 'reason': str(exc)}
+        return None, {'kind': 'ptrace_refused', 'errno': exc.errno, 'reason': str(exc)}, None
     require(dumped == seccomp.program_bytes(),
             'dumped filter differs from the pinned bytes')
-    return hashlib.sha256(dumped).hexdigest(), None
+    return hashlib.sha256(dumped).hexdigest(), None, stopped
 
 
-def run_chain(profile, filtered, code, capability):
+def run_chain(profile, filtered, code, capability, expected):
     argv = chain(profile, filtered, code)
     proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, close_fds=True)
@@ -187,7 +272,22 @@ def run_chain(profile, filtered, code, capability):
     if not filtered:
         require(state['seccomp'] == 0 and state['seccomp_filters'] == 0,
                 'unfiltered control inherited a seccomp filter: %r' % state)
-    loaded_sha256, dump_error = dump_bound(pid, filtered, capability)
+    # The handshake window: PHP has exec'd and reported its pid, so these are
+    # the credentials that will run the probe. They are re-measured below while
+    # the task is stopped for the filter request and both readings must agree.
+    live_credentials = check_credentials(
+        credentials(pid), expected, 'chain pid %d' % pid,
+        no_new_privs=(1 if filtered else None))
+    loaded_sha256, dump_error, stopped = dump_bound(pid, filtered, capability)
+    stopped_credentials = None
+    if stopped is not None:
+        require(stopped['status'] == state,
+                'filter state changed inside the stopped window: %r -> %r' % (
+                    state, stopped['status']))
+        stopped_credentials = check_credentials(
+            stopped['credentials'], expected, 'stopped pid %d' % pid, no_new_privs=1)
+        require(stopped_credentials == live_credentials,
+                'credentials changed between the handshake and the stopped window')
     second = proc.stdout.readline().strip()
     stderr = proc.stderr.read()
     rc = proc.wait(timeout=20)
@@ -199,7 +299,8 @@ def run_chain(profile, filtered, code, capability):
     return {'argv': argv, 'pid': pid, 'label': label, 'parents': parents,
             'status': state, 'stdout': second, 'stderr': stderr[-2000:], 'rc': rc,
             'values': values, 'loaded_sha256': loaded_sha256,
-            'filter_dump_error': dump_error}
+            'filter_dump_error': dump_error, 'credentials': live_credentials,
+            'stopped_credentials': stopped_credentials}
 
 
 def owned_install_attest(capability):
@@ -252,6 +353,27 @@ def journal_since(epoch, pid):
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+def run_captured(argv, timeout=30):
+    """Run one argv without a shell and retain the real child pid.
+
+    ``subprocess.run`` returns a CompletedProcess without ``pid``; the caller
+    needs the task id whose journal record proves the PAM failure, so the child
+    is started with Popen, drained with the same bounded timeout and explicitly
+    reaped here.
+    """
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, close_fds=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        stdout, stderr = proc.communicate()
+        raise
+    require(proc.pid > 1, 'captured child pid is not a real task id: %r' % proc.pid)
+    require(proc.returncode is not None, 'captured child was not reaped')
+    return proc.pid, proc.returncode, stdout, stderr
+
+
 def pam_runuser_regression():
     """The measured PR #500 blocker: a PAM credential drop cannot run under the filter.
 
@@ -265,16 +387,16 @@ def pam_runuser_regression():
     argv = [SETPRIV, '--seccomp-filter', seccomp.rule()['install_path'], '--no-new-privs', '--',
             RUNUSER, '--user', 'www-data', '--group', 'www-data', '--', '/usr/bin/true']
     started = time.time()
-    proc = subprocess.run(argv, capture_output=True, text=True, timeout=30, close_fds=True)
-    require(proc.returncode != 0,
+    pid, rc, _, stderr = run_captured(argv)
+    require(rc != 0,
             'runuser under the pinned filter unexpectedly succeeded; the measured PAM '
             'audit_open blocker no longer holds on this image')
-    require('failed to establish user credentials: System error' in proc.stderr,
+    require('failed to establish user credentials: System error' in stderr,
             'runuser under the pinned filter failed for another reason: %r'
-            % proc.stderr[-2000:])
+            % stderr[-2000:])
     deadline = time.monotonic() + 5.0
     while True:
-        lines = journal_since(started - 1, proc.pid)
+        lines = journal_since(started - 1, pid)
         matching = [line for line in lines
                     if 'PAM audit_open() failed: Operation not permitted' in line]
         if matching or time.monotonic() >= deadline:
@@ -282,7 +404,7 @@ def pam_runuser_regression():
         time.sleep(0.1)
     require(matching, 'no journal record proves PAM audit_open() was refused with EPERM: %r'
             % lines[-10:])
-    return {'argv': argv, 'rc': proc.returncode, 'stderr': proc.stderr[-2000:],
+    return {'argv': argv, 'pid': pid, 'rc': rc, 'stderr': stderr[-2000:],
             'journal': matching[-3:]}
 
 
@@ -355,11 +477,15 @@ def main(argv=None):
     pinned = seccomp.program_bytes()
     literal = chain(rule['profiles'][0], True, PROFILE_CODE)
     require(RUNUSER not in literal and literal[:1] == [SETPRIV]
-            and all(flag in literal for flag in ('--reuid', '--regid', '--init-groups',
-                                                 '--seccomp-filter', '--no-new-privs')),
-            'production chain is not the setpriv filter+credential-drop chain: %r' % literal)
+            and all(flag in literal for flag in (
+                '--reuid', '--regid', '--init-groups', '--seccomp-filter', '--no-new-privs',
+                '--bounding-set=-all', '--inh-caps=-all', '--ambient-caps=-all')),
+            'production chain is not the setpriv filter+credential+capability-drop chain: %r'
+            % literal)
+    expected = reviewed_identity()
     points = {'filter': {'install_path': str(installed), 'sha256': rule['filter_sha256'],
-                         'instructions': len(pinned) // 8}}
+                         'instructions': len(pinned) // 8},
+              'reviewed_identity': expected}
 
     # 0. Measured dump capability of this kernel; decides the evidence model.
     capability = seccomp.dump_capability()
@@ -381,8 +507,19 @@ def main(argv=None):
 
     # 2. Literal production chain: EPERM for AF_NETLINK, AppArmor denial for /etc/shadow.
     before = audit_offset()
-    profile_chain = run_chain(rule['profiles'][0], True, PROFILE_CODE, capability)
+    profile_chain = run_chain(rule['profiles'][0], True, PROFILE_CODE, capability, expected)
     points['filtered_profile_chain'] = profile_chain
+    points['setpriv_credential_drop_reaches_the_exact_uid_gid_groups'] = {
+        'handshake': profile_chain['credentials'],
+        'stopped': profile_chain['stopped_credentials'],
+        'reviewed': expected,
+    }
+    points['setpriv_credential_drop_zeroes_every_capability_set'] = {
+        'handshake': profile_chain['credentials']['caps'],
+        'stopped': (None if profile_chain['stopped_credentials'] is None
+                    else profile_chain['stopped_credentials']['caps']),
+        'sets': expected['capability_sets'],
+    }
     require(profile_chain['label'] is not None and
             enforce_label(profile_chain['label'], rule['profiles'][0]),
             'chain did not reach the exact enforce profile: %r' % profile_chain['label'])
@@ -406,7 +543,7 @@ def main(argv=None):
             'unexplained netlink AppArmor record')
 
     # 3. Same chain without the filter: AppArmor permits creation (distinction proof).
-    unfiltered = run_chain(rule['profiles'][0], False, PLAIN_CODE, capability)
+    unfiltered = run_chain(rule['profiles'][0], False, PLAIN_CODE, capability, expected)
     points['unfiltered_profile_chain'] = unfiltered
     require(enforce_label(unfiltered['label'], rule['profiles'][0]),
             'unfiltered control lost the exact profile')
@@ -415,7 +552,7 @@ def main(argv=None):
             % unfiltered['values'])
 
     # 4. Filter without AppArmor: EPERM for netlink, AF_UNIX still allowed.
-    unconfined = run_chain(None, True, UNCONFINED_CODE, capability)
+    unconfined = run_chain(None, True, UNCONFINED_CODE, capability, expected)
     points['filtered_unconfined_chain'] = unconfined
     require(unconfined['label'] == 'unconfined', 'unconfined control is confined: %r' % unconfined['label'])
     require(unconfined['values'].get('NETLINK') == '1' and

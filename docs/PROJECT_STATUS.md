@@ -1,5 +1,64 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 review evidence — measured credentials and zero capability sets)
+
+- **Review findings closed.** Fresh independent review approved the setpriv
+  design with no bypass, but held two evidence gaps: F2 (MEDIUM) the required
+  `setpriv_credential_drop_reaches_the_exact_uid_gid_groups` evidence was never
+  produced because `run_chain` read only the AppArmor label, `Seccomp` and
+  `NoNewPrivs`; F3 (LOW) the production chain retained the root-default
+  `CapBnd` while the collector's DAC witness zeroes every set.
+- **Capability drop.** The literal chain now also passes
+  `--bounding-set=-all --inh-caps=-all --ambient-caps=-all` in the same root
+  `setpriv` call, after the filter/NNP install and after the uid/gid/groups
+  drop. util-linux 2.41.3-3ubuntu2 (the VM's `20261115T000000Z` apt snapshot)
+  accepts the `+`/`-` list syntax with the special `all` value for all three
+  options. The installer preflight now requires the packaged `--help` to
+  advertise `--bounding-set`, `--inh-caps` and `--ambient-caps`, and the VM
+  provisioner checks the same option set before the chain runs.
+- **Measured identity.** `vm/seccomp-chain.py` now reads `/proc/<pid>/status`
+  twice for every chain: in the PHP handshake window and again while the task
+  is held stopped for the filter request. Both readings must agree and must
+  show `Uid`/`Gid` four times 33, exactly the `www-data` account's
+  supplementary groups (re-derived with `getgrouplist`, pinned as `[33]`), all
+  five of `CapInh`/`CapPrm`/`CapEff`/`CapBnd`/`CapAmb` zero, and
+  `NoNewPrivs: 1` on filtered chains. The evidence object carries the
+  `setpriv_credential_drop_reaches_the_exact_uid_gid_groups` and
+  `setpriv_credential_drop_zeroes_every_capability_set` keys; offline tests
+  reject a wrong uid/gid field, a foreign or empty group list and each nonzero
+  capability set.
+- **CI blocker fixed before this commit.** VM artifact `15606777251` (run
+  `46884108787`, job `143470827449`, extracted `/tmp/wpcg-primitives-4c`)
+  reached the PAM negative and crashed with
+  `AttributeError: 'CompletedProcess' object has no attribute 'pid'`:
+  `pam_runuser_regression` used `subprocess.run` but read `proc.pid` for the
+  journal `_PID=` lookup. It now starts the same argv with `Popen`, drains it
+  with the same bounded timeout, reaps it, and retains the real pid (setpriv
+  execs runuser in place). A real offline regression runs a child that prints
+  its own `$$` and exits 7, then asserts the retained pid equals that value.
+- **Dead path removed.** The `runuser` prefix is now built only inside the
+  synthetic `test_only` branch; the production branch verifies the seccomp
+  launcher and builds the setpriv chain directly.
+- **Pins:** package tree `67dbf101eff06249051b202043a06f90b5200b19`,
+  `SHA256SUMS`
+  `c2f95dfd06a4a604ba03b5496e4713299252d381689d9df1beede71be1ccca6e`, binding
+  `eb2f7da8eada27c7efe45cfa0121fe5f93f1ec37668727f43dcf9b25bdd8f7c7`, helper
+  artifact
+  `c18eb5b3965813c7a3d1d057e6c00f8d1bdcc07706bb0ef0a0dfd6f4e1de9f28`,
+  propagated through the environment contract, backend, installer, controller,
+  both manifests and the install document in dependency order. 1.0.30 and
+  helpers 2.1.4–2.1.20 stay byte-identical.
+- **Validation:** composite source suite **168 tests** (167 pass, 1
+  capability-gated skip); helper 2.1.21 full/runtime/Phase 2B/bootstrap/
+  first-install/review-regression suites and the artifact-consistency suite
+  pass, MySQL restore is the expected environment skip, and the coexistence
+  committed-tree test can only pass after this commit. No host, live seccomp
+  run, DB anchor or acceptance is claimed.
+- **State unchanged:** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; production activation remains
+  `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+
 ## Update — 2026-12-02 (PR #500 hosted failure — PAM's audit socket is AF_NETLINK, so runuser cannot run under the filter)
 
 - **Measured root cause.** Disposable-VM artifact `7bd5fb5e`

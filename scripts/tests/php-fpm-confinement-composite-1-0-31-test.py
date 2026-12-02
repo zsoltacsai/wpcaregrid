@@ -13,6 +13,7 @@ import subprocess
 import sys
 sys.dont_write_bytecode = True
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -125,12 +126,29 @@ class Catalog(unittest.TestCase):
         self.assertEqual(len(sec.program_bytes()), rule['filter_instructions'] * 8)
         self.assertTrue(rule['install_path'].startswith('/usr/lib/wpcaregrid/seccomp/'))
         self.assertEqual(rule['chain'], [
-            '/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --reuid www-data '
-            '--regid www-data --init-groups --',
+            '/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs '
+            '--bounding-set=-all --inh-caps=-all --ambient-caps=-all '
+            '--reuid www-data --regid www-data --init-groups --',
             '/usr/bin/aa-exec -p <profile> --'])
         self.assertNotIn('runuser', ' '.join(rule['chain']))
         self.assertIn('pam_audit.c', rule['credential_drop'])
         self.assertIn('setpriv', rule['credential_drop'])
+        self.assertIn('--bounding-set=-all', rule['credential_drop'])
+        self.assertEqual(rule['credential_identity'], {
+            'user': 'www-data', 'group': 'www-data', 'uid': 33, 'gid': 33,
+            'uid_gid_fields': ['real', 'effective', 'saved', 'fs'],
+            'supplementary_groups': [33],
+            'capability_sets': ['CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'],
+            'zero_capabilities': True, 'no_new_privs': 1})
+        self.assertEqual(rule['util_linux']['pinned_snapshot_version'], '2.41.3-3ubuntu2')
+        self.assertEqual(rule['util_linux']['apt_snapshot'], '20261115T000000Z')
+        self.assertEqual(rule['util_linux']['setpriv_options'], [
+            '--seccomp-filter', '--no-new-privs', '--bounding-set', '--inh-caps',
+            '--ambient-caps', '--reuid', '--regid', '--init-groups'])
+        self.assertIn('setpriv_credential_drop_reaches_the_exact_uid_gid_groups',
+                      rule['required_evidence'])
+        self.assertIn('setpriv_credential_drop_zeroes_every_capability_set',
+                      rule['required_evidence'])
         matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
         for profile in rule['profiles']:
             rows = [row for row in matrix['profiles'][profile]['network_checks']
@@ -2607,11 +2625,12 @@ class SeccompNetlink(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         filtered = module.chain('wpcaregrid-php-cli-production-deploy', True, 'CODE')
-        self.assertEqual(filtered[:10], [
+        self.assertEqual(filtered[:13], [
             '/usr/bin/setpriv', '--seccomp-filter', sec.rule()['install_path'],
-            '--no-new-privs', '--reuid', 'www-data', '--regid', 'www-data',
+            '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all',
+            '--ambient-caps=-all', '--reuid', 'www-data', '--regid', 'www-data',
             '--init-groups', '--'])
-        self.assertEqual(filtered[10:14], [
+        self.assertEqual(filtered[13:17], [
             '/usr/bin/aa-exec', '-p', 'wpcaregrid-php-cli-production-deploy', '--'])
         self.assertNotIn('/usr/sbin/runuser', filtered)
         unfiltered = module.chain('wpcaregrid-php-cli-production-deploy', False, 'CODE')
@@ -2619,12 +2638,59 @@ class SeccompNetlink(unittest.TestCase):
         self.assertNotIn('--seccomp-filter', unfiltered)
         self.assertNotIn('--no-new-privs', unfiltered)
         self.assertNotIn('/usr/sbin/runuser', unfiltered)
+        for flag in ('--bounding-set=-all', '--inh-caps=-all', '--ambient-caps=-all'):
+            self.assertIn(flag, unfiltered)
+
+    def test_vm_credential_measurement_rejects_nonzero_caps_and_wrong_identity(self):
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_credentials',
+                                                      PKG / 'vm/seccomp-chain.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sets = ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')
+        expected = {'uid': 33, 'gid': 33, 'supplementary_groups': [33],
+                    'capability_sets': list(sets)}
+        good = {'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33],
+                'caps': {key: '0000000000000000' for key in sets}, 'no_new_privs': 1}
+        self.assertEqual(module.check_credentials(good, expected, 'good', no_new_privs=1),
+                         good)
+        for field, value in (('uids', [33, 33, 33, 0]), ('gids', [33, 33, 0, 33]),
+                             ('groups', [33, 34]), ('groups', []),
+                             ('no_new_privs', 0)):
+            forged = copy.deepcopy(good)
+            forged[field] = value
+            with self.subTest(field=field, value=value), \
+                    self.assertRaises(ValueError):
+                module.check_credentials(forged, expected, 'forged', no_new_privs=1)
+        for key in sets:
+            forged = copy.deepcopy(good)
+            forged['caps'][key] = '0000000000000001'
+            with self.subTest(cap=key), \
+                    self.assertRaisesRegex(ValueError, 'retains capabilities'):
+                module.check_credentials(forged, expected, 'forged', no_new_privs=1)
+        with patch.object(module.pwd, 'getpwnam',
+                          return_value=SimpleNamespace(pw_uid=33, pw_gid=33)), \
+                patch.object(module.os, 'getgrouplist', return_value=[33, 34]):
+            with self.assertRaisesRegex(ValueError, 'account groups'):
+                module.reviewed_identity()
+
+    def test_vm_captured_child_retains_the_real_pid(self):
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_pid',
+                                                      PKG / 'vm/seccomp-chain.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        pid, rc, out, err = module.run_captured(
+            ['/bin/sh', '-c', 'printf "%s" "$$"; exit 7'], timeout=10)
+        self.assertGreater(pid, 1)
+        self.assertEqual(rc, 7)
+        self.assertEqual(out, str(pid))
+        self.assertEqual(err, '')
 
     def test_vm_chain_is_the_literal_production_argv_and_fails_closed(self):
         text = (PKG / 'vm/seccomp-chain.py').read_text()
         for token in ("'--seccomp-filter'", "'--no-new-privs'", "'--reuid', 'www-data'",
                       "'--regid', 'www-data'", "'--init-groups'", "AA_EXEC, '-p'",
-                      "'/usr/bin/php8.5'"):
+                      "'/usr/bin/php8.5'", "'--bounding-set=-all'", "'--inh-caps=-all'",
+                      "'--ambient-caps=-all'"):
             self.assertIn(token, text)
         for guard in ("require(profile_chain['values'].get('NETLINK') == '1'",
                       "require(unfiltered['values'].get('NETLINK') == '0'",
@@ -2632,6 +2698,17 @@ class SeccompNetlink(unittest.TestCase):
                       "require(shadow,", "require(not netlink,",
                       "require(profile_chain['status']['seccomp'] == 2"):
             self.assertIn(guard, text)
+        # The credential evidence is measured, never asserted from the argv.
+        for token in ("def credentials(pid)", "def reviewed_identity()",
+                      "def check_credentials(observed, expected, where",
+                      "live_credentials = check_credentials(",
+                      "stopped_credentials = check_credentials(",
+                      "require(stopped_credentials == live_credentials",
+                      "setpriv_credential_drop_reaches_the_exact_uid_gid_groups",
+                      "setpriv_credential_drop_zeroes_every_capability_set",
+                      "def run_captured(argv, timeout=30)",
+                      "pid, rc, _, stderr = run_captured(argv)"):
+            self.assertIn(token, text)
         self.assertNotIn('continue-on-error', text)
         self.assertNotIn('shell=True', text)
         # Credential drop belongs to setpriv, not PAM; the historical PAM chain is

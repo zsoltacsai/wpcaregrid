@@ -408,15 +408,23 @@ prepends
 
 ```text
 /usr/bin/setpriv --seccomp-filter /usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf --no-new-privs \
+--bounding-set=-all --inh-caps=-all --ambient-caps=-all \
 --reuid www-data --regid www-data --init-groups -- \
 /usr/bin/aa-exec -p <profile> -- /usr/bin/php8.5 ...
 ```
 
-so the filter is installed before the credential drop and the profile transition and cannot be removed by exec, `setpriv`, `aa-exec`
-or the PHP process. No Internet, packet, unix or other family access is granted: the filter denies only
-`AF_NETLINK` creation. The helper passes no inherited sockets to the CLI child (`close_fds`), so a
-`socket()` that the filter refuses is the only way for those profiles to obtain a netlink socket; a socket
-inherited from outside the chain is outside this bound, as with the inet inherited-socket amendment.
+so the filter is installed before the credential/capability drop and the profile transition and cannot be
+removed by exec, `setpriv`, `aa-exec` or the PHP process. No Internet, packet, unix or other family access is
+granted: the filter denies only `AF_NETLINK` creation. The helper passes no inherited sockets to the CLI child
+(`close_fds`), so a `socket()` that the filter refuses is the only way for those profiles to obtain a netlink
+socket; a socket inherited from outside the chain is outside this bound, as with the inet inherited-socket
+amendment.
+
+The three capability options matter: dropping uid/gid/groups alone leaves the root-default `CapBnd` in the
+exec'd CLI, while the collector's DAC witness zeroes every set. `--bounding-set=-all` plus
+`--inh-caps=-all`/`--ambient-caps=-all` makes `CapInh`, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` all zero,
+matching that witness. The pinned util-linux is `2.41.3-3ubuntu2` (apt snapshot `20261115T000000Z`), where the
+`+`/`-` capability-list syntax with the special `all` value exists for all three options.
 
 PAM is not in the chain. On the pinned image (libpam 1.7.0), `pam_setcred` writes
 an audit record through `pam_audit.c`'s `audit_open()`, which creates an
@@ -426,7 +434,8 @@ it can exec. The same `setpriv` invocation therefore drops
 `--reuid`/`--regid`/`--init-groups` itself, after installing the filter and
 before `aa-exec`; there is no PAM stage, no netlink socket and no abandoned
 audit record. `vm/seccomp-chain.py` keeps the historical `runuser` chain as a
-measured negative on the pinned image.
+measured negative on the pinned image and retains its real pid for the journal
+lookup.
 The filter is x86_64-only; on any other machine architecture it kills the process at its first syscall, so
 the Phase B helper must refuse to install it unless `uname -m` is `x86_64`.
 
@@ -485,9 +494,16 @@ and records: the measured dump capability, an attestation of the filter that thi
 the filtered profile chain's `EPERM` plus `Seccomp: 2`/one filter/`NoNewPrivs`, the same chain without the
 filter succeeding (so the denial is not AppArmor), an unconfined filtered chain denying `AF_NETLINK` while
 `AF_UNIX` still succeeds, the `i386` and x32 kill branches with unfiltered controls, an AppArmor denial record
-for `/etc/shadow` from the same pid, and the absence of any netlink record. The VM provisioner installs the
-pinned filter at the contract path and checks its SHA256 before use. `host-run.sh` fails the job on any nonzero
-`seccomp-chain` step.
+for `/etc/shadow` from the same pid, and the absence of any netlink record. For every executed chain it reads
+`/proc/<pid>/status` twice: in the PHP handshake window and again while the task is held stopped for the filter
+request. Both readings must be identical and must show `Uid`/`Gid` four times 33, exactly the `www-data`
+account's reviewed supplementary groups (`[33]`, re-derived with `getgrouplist` rather than assumed) and all
+five capability sets zero; `NoNewPrivs` must be 1 on every filtered chain. The two required-evidence keys
+`setpriv_credential_drop_reaches_the_exact_uid_gid_groups` and
+`setpriv_credential_drop_zeroes_every_capability_set` carry those measured readings. The PAM negative keeps
+the real `Popen` pid so the journal `_PID=` lookup cannot silently query the wrong task. The VM provisioner
+installs the pinned filter at the contract path, checks its SHA256, and checks that `setpriv --help` advertises
+the pinned option set before use. `host-run.sh` fails the job on any nonzero `seccomp-chain` step.
 
 Deployment consumption stays disabled and the production DB anchor stays null until independent review and
 fresh live evidence exist; this source change alone is not acceptance.

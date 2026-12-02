@@ -287,6 +287,14 @@ def install_seccomp():
     for executable in ('/usr/bin/setpriv', '/usr/sbin/runuser', '/usr/bin/aa-exec',
                        '/usr/bin/php8.5', '/usr/bin/journalctl'):
         require(Path(executable).is_file(), 'production chain executable missing: ' + executable)
+    # The pinned util-linux (2.41.3-3ubuntu2 in the 20261115T000000Z snapshot)
+    # must advertise every option the literal chain passes, including the three
+    # capability-list options that zero the sets after the credential drop.
+    help_text = run(['/usr/bin/setpriv', '--help'], timeout=30).stdout
+    required_options = rule['util_linux']['setpriv_options']
+    require(all(option in help_text for option in required_options),
+            'setpriv does not advertise the pinned options: ' +
+            ', '.join(o for o in required_options if o not in help_text))
     sockets = run(['/usr/bin/php8.5', '-d', 'display_errors=0', '-r',
                    'exit(function_exists("socket_create") ? 0 : 1);'], check=False, timeout=60)
     require(sockets.returncode == 0,

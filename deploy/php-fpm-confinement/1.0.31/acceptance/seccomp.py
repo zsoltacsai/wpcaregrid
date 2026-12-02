@@ -113,7 +113,37 @@ def rule():
             'seccomp fallback errno changed')
     require(isinstance(attestation.get('fallback_limit'), str) and
             attestation['fallback_limit'], 'seccomp fallback limit is undocumented')
+    identity = doc.get('credential_identity')
+    require(isinstance(identity, dict) and identity.get('user') == 'www-data' and
+            identity.get('group') == 'www-data' and identity.get('uid') == 33 and
+            identity.get('gid') == 33, 'seccomp credential identity changed')
+    require(identity.get('uid_gid_fields') == ['real', 'effective', 'saved', 'fs'],
+            'seccomp credential uid/gid fields changed')
+    require(identity.get('supplementary_groups') == [33],
+            'seccomp supplementary group pin changed')
+    require(identity.get('capability_sets') == ['CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'],
+            'seccomp capability set pin changed')
+    require(identity.get('zero_capabilities') is True and identity.get('no_new_privs') == 1,
+            'seccomp capability/no_new_privs claim changed')
+    util_linux = doc.get('util_linux')
+    require(isinstance(util_linux, dict) and util_linux.get('package') == 'util-linux' and
+            util_linux.get('pinned_snapshot_version') == '2.41.3-3ubuntu2' and
+            util_linux.get('apt_snapshot') == '20261115T000000Z',
+            'seccomp setpriv util-linux pin changed')
+    require(util_linux.get('setpriv_options') == [
+        '--seccomp-filter', '--no-new-privs', '--bounding-set', '--inh-caps',
+        '--ambient-caps', '--reuid', '--regid', '--init-groups'],
+        'seccomp setpriv option pin changed')
+    require(isinstance(util_linux.get('capability_syntax'), str) and
+            util_linux['capability_syntax'].startswith('--bounding-set=-all --inh-caps=-all '
+                                                       '--ambient-caps=-all'),
+            'seccomp capability syntax is undocumented')
     return doc
+
+
+def credential_identity():
+    """The reviewed post-exec identity every literal credential drop must reach."""
+    return rule()['credential_identity']
 
 
 def profiles():
@@ -288,6 +318,22 @@ def dump(pid):
     """
     with _stopped(pid):
         return _filter_bytes(pid)
+
+
+@contextlib.contextmanager
+def stopped(pid):
+    """Hold one task stopped while the caller reads /proc and the loaded filter.
+
+    The caller must issue no second attach inside the window: `_filter_bytes()`
+    is the request shape for an already stopped task.
+    """
+    with _stopped(pid):
+        yield
+
+
+def loaded_filter_bytes(pid):
+    """Read the loaded program from a task the caller already holds stopped."""
+    return _filter_bytes(pid)
 
 
 def kernel_config(key='CONFIG_CHECKPOINT_RESTORE'):

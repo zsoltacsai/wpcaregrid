@@ -27,10 +27,13 @@ unchanged. GO-13 changes only the production privilege and isolation model:
   after every application-PHP command and after release activation.
   Application PHP launched by this helper is limited to exact command lines and
   runs as ``www-data`` through one literal
-  ``setpriv --seccomp-filter <pinned> --no-new-privs --reuid www-data
-  --regid www-data --init-groups`` -> ``aa-exec -p <profile>`` chain, never the
-  FPM profile. PAM is deliberately not in the chain: libpam's setcred audit
-  record opens an AF_NETLINK socket that the pinned filter refuses with EPERM.
+  ``setpriv --seccomp-filter <pinned> --no-new-privs --bounding-set=-all
+  --inh-caps=-all --ambient-caps=-all --reuid www-data --regid www-data
+  --init-groups`` -> ``aa-exec -p <profile>`` chain, never the FPM profile. PAM
+  is deliberately not in the chain: libpam's setcred audit record opens an
+  AF_NETLINK socket that the pinned filter refuses with EPERM. The three
+  capability options zero every set, including the bounding set the collector's
+  DAC witness also zeroes.
   An unsupported architecture, missing/foreign filter or setpriv without the
   required flags refuses before any argv.
 
@@ -2600,9 +2603,12 @@ def _verify_seccomp_launcher() -> None:
     AppArmor on the pinned kernel does not mediate AF_NETLINK creation, so the
     seccomp filter is the enforcement boundary for every production CLI command.
     An unsupported architecture, a missing/foreign/changed filter, or a setpriv
-    that lacks ``--seccomp-filter``/``--no-new-privs``/``--reuid``/``--regid``/
-    ``--init-groups`` refuses before any argv. PAM is not used: libpam's setcred
-    audit record needs an AF_NETLINK socket, which the pinned filter refuses.
+    that lacks ``--seccomp-filter``/``--no-new-privs``/``--bounding-set``/
+    ``--inh-caps``/``--ambient-caps``/``--reuid``/``--regid``/``--init-groups``
+    refuses before any argv. PAM is not used: libpam's setcred audit record needs
+    an AF_NETLINK socket, which the pinned filter refuses. The three capability
+    options are what make the exec'd CLI's CapBnd zero like the collector's DAC
+    witness instead of retaining the root default bounding set.
     """
     _require(platform.machine() == SECCOMP_ARCH, "seccomp_arch_unsupported")
     # The contract module owns the pin; the module-level constants are exact
@@ -2642,21 +2648,25 @@ def _verify_seccomp_launcher() -> None:
     usage = result.stdout + b"\n" + result.stderr
     _require(len(usage) <= 64_000, "seccomp_tool_output_invalid")
     _require(all(token in usage for token in (
-        b"--seccomp-filter", b"--no-new-privs", b"--reuid", b"--regid", b"--init-groups")),
+        b"--seccomp-filter", b"--no-new-privs", b"--bounding-set", b"--inh-caps",
+        b"--ambient-caps", b"--reuid", b"--regid", b"--init-groups")),
         "seccomp_tool_unsupported")
 
 
 def _production_cli_prefix(fpm_user: str, fpm_group: str) -> list[str]:
-    """The literal production CLI chain: setpriv filter + credential drop -> aa-exec.
+    """The literal production CLI chain: setpriv filter + credential/capability drop -> aa-exec.
 
     One root setpriv invocation installs the pinned filter with ``--no-new-privs``
-    (its internal order is NNP, filter, then uid/gid/groups), drops to the FPM
-    identity with ``--reuid``/``--regid``/``--init-groups`` and execs ``aa-exec``.
-    No PAM/``runuser`` stage exists, so no PAM audit socket is opened under the
-    filter.
+    (its internal order is NNP, filter, then uid/gid/groups, then the bounding,
+    inheritable and ambient capability lists), drops to the FPM identity with
+    ``--reuid``/``--regid``/``--init-groups``, clears every capability set with
+    ``--bounding-set=-all``/``--inh-caps=-all``/``--ambient-caps=-all`` and execs
+    ``aa-exec``. No PAM/``runuser`` stage exists, so no PAM audit socket is opened
+    under the filter, and the exec'd CLI cannot retain the root bounding set.
     """
     return [
         SECCOMP_SETPRIV, "--seccomp-filter", str(SECCOMP_FILTER_PATH), "--no-new-privs",
+        "--bounding-set=-all", "--inh-caps=-all", "--ambient-caps=-all",
         "--reuid", fpm_user, "--regid", fpm_group, "--init-groups", "--",
     ]
 
@@ -2677,9 +2687,10 @@ def _run_as_php_fpm(profile: StagingProfile, argv: list[str], *, cwd: Path,
         except KeyError:
             raise DeployRefused("php_fpm_identity_unavailable") from None
         _require(bool(fpm_user) and bool(fpm_group), "php_fpm_identity_unavailable")
-        prefix = ["/usr/sbin/runuser", "--user", fpm_user,
-                  "--group", fpm_group, "--"]
         if profile.test_only:
+            # Synthetic tests only: no seccomp boundary exists outside production.
+            prefix = ["/usr/sbin/runuser", "--user", fpm_user,
+                      "--group", fpm_group, "--"]
             return _run_fixed([*prefix, *argv], cwd=cwd, timeout=timeout, maximum=maximum,
                               extra_env=extra_env, home=home, classify_failure=classify_failure)
         _verify_seccomp_launcher()

@@ -49,19 +49,31 @@ with exactly the pinned SHA-256. The production CLI chokepoint is the literal:
 
 ```text
 /usr/bin/setpriv --seccomp-filter /usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf \
-  --no-new-privs --reuid www-data --regid www-data --init-groups -- \
+  --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
+  --reuid www-data --regid www-data --init-groups -- \
   /usr/bin/aa-exec -p <profile> -- <exact application argv>
 ```
 
 One root `setpriv` call installs the filter, sets `no_new_privs`, drops to the
-exact FPM identity (`--reuid`/`--regid`/`--init-groups`) and only then execs
-`aa-exec`. PAM/`runuser` is deliberately absent: on the pinned image libpam
-1.7.0 writes its `setcred` audit record through `pam_audit.c` `audit_open()`,
-which creates an `AF_NETLINK`/`NETLINK_AUDIT` socket. The pinned filter refuses
-that socket with `EPERM`, so `runuser` would exit with `failed to establish user
-credentials: System error` before exec. Dropping credentials in `setpriv`
-avoids a PAM stage inside the filtered process and leaves no abandoned audit
-record.
+exact FPM identity (`--reuid`/`--regid`/`--init-groups`), clears every
+capability set (`--bounding-set=-all`/`--inh-caps=-all`/`--ambient-caps=-all`)
+and only then execs `aa-exec`. After exec the CLI has uid/gid 33 in all four
+fields, exactly the reviewed `www-data` supplementary groups (`[33]`) and
+`CapInh`/`CapPrm`/`CapEff`/`CapBnd`/`CapAmb` all zero; the bounding set is not
+left as the root default. PAM/`runuser` is deliberately absent: on the pinned
+image libpam 1.7.0 writes its `setcred` audit record through `pam_audit.c`
+`audit_open()`, which creates an `AF_NETLINK`/`NETLINK_AUDIT` socket. The pinned
+filter refuses that socket with `EPERM`, so `runuser` would exit with `failed to
+establish user credentials: System error` before exec. Dropping credentials in
+`setpriv` avoids a PAM stage inside the filtered process and leaves no abandoned
+audit record.
+
+The capability syntax is the pinned util-linux one: the VM's `20261115T000000Z`
+apt snapshot ships `util-linux 2.41.3-3ubuntu2`, where `setpriv` accepts a
+leading `+`/`-` capability list and the special value `all` for
+`--bounding-set`, `--inh-caps` and `--ambient-caps` (present since 2.33). The
+installer's preflight checks the packaged `--help` before any argv, and the VM
+provisioner does the same before the literal chain runs.
 
 The launcher fails closed **before any argv** when:
 
@@ -71,7 +83,8 @@ The launcher fails closed **before any argv** when:
 - `setpriv` or `aa-exec` is missing, not root-owned, writeable by group/other,
   or not executable;
 - `setpriv --help` does not advertise all of `--seccomp-filter`,
-  `--no-new-privs`, `--reuid`, `--regid` and `--init-groups`.
+  `--no-new-privs`, `--bounding-set`, `--inh-caps`, `--ambient-caps`,
+  `--reuid`, `--regid` and `--init-groups`.
 
 The filter denies `socket(AF_NETLINK, *, *)` with `EPERM`, kills a foreign audit
 architecture and kills the x32 syscall ABI. It grants no other access. AppArmor
@@ -159,13 +172,13 @@ production deployment.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_21.py` | `0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e` |
-| `scripts/deployment_backend_v2_1_21.py` | `03f8246cb143234f162126c565801017783fd146501c7e81c8dfd6382a78ddde` |
+| `scripts/deployment_backend_v2_1_21.py` | `c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96` |
 | `scripts/deployment_transaction_v2_1_21.py` | `a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68` |
-| `scripts/deployment_environment_contract_2_1_21.py` | `fb1f30e901ccd262718473df2c8254606b19327377b34b176d35a53c52f5dfbe` |
+| `scripts/deployment_environment_contract_2_1_21.py` | `7986893be36bfde1cb3bed1353598a5aa610753f1a34edf65f2a6c7320749778` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_21.py` | `765f35f3e0861d3ec813071596624e72cf749877b412ddc5624c7a108018adef` |
-| `scripts/install_production_helper_2_1_21.py` | `a20ed8aaff025c7ab875f45cccec0c083c5ce1a01cafcb5f8bd61cb276807c65` |
-| `helper artifact digest` | `0098b775e96865c4181cfda9e3af47fbdea3a29c7444204e41747e064b0bb1f9` |
+| `scripts/production_deploy_controller_2_1_21.py` | `09a25c29d15ee3f53e59bca9bb9a819e2645400dad16ee3b387028a66f0b2198` |
+| `scripts/install_production_helper_2_1_21.py` | `85512a7411b6756c9d941a71393f9e7bce438a083d86d64e4f209c32199e6247` |
+| `helper artifact digest` | `c18eb5b3965813c7a3d1d057e6c00f8d1bdcc07706bb0ef0a0dfd6f4e1de9f28` |
 
 Confinement binding digest:
-`09474732d62805a2b73c09d3a6d9ed89960884b68999a168e29ee2be5267285d`.
+`eb2f7da8eada27c7efe45cfa0121fe5f93f1ec37668727f43dcf9b25bdd8f7c7`.

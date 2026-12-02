@@ -87,6 +87,14 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(pin["service_source"],
                          dict(CONTRACT.confinement_binding()["service_source"]))
         self.assertEqual(pin["seccomp"], dict(CONTRACT.seccomp_binding()))
+        self.assertEqual(pin["seccomp"]["credential_identity"]["uid"], 33)
+        self.assertEqual(pin["seccomp"]["credential_identity"]["gid"], 33)
+        self.assertEqual(pin["seccomp"]["credential_identity"]["supplementary_groups"], [33])
+        self.assertEqual(pin["seccomp"]["credential_identity"]["capability_sets"],
+                         ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"])
+        self.assertEqual(pin["seccomp"]["util_linux"]["pinned_snapshot_version"],
+                         "2.41.3-3ubuntu2")
+        self.assertIn("--bounding-set=-all", pin["seccomp"]["chain"][0])
         self.assertEqual(pin["consumption"],
                          "BLOCKED_PENDING_COMPOSITE_ACCEPTANCE_AND_DB_ANCHOR")
         self.assertEqual(CONTRACT.CONFINEMENT_CONSUMPTION_APPROVED, False)
@@ -104,13 +112,18 @@ class ManifestTests(unittest.TestCase):
 
     def test_literal_seccomp_chain_precedes_aa_exec(self):
         prefix = BACKEND._production_cli_prefix("www-data", "www-data")
-        self.assertEqual(prefix[:4], ["/usr/bin/setpriv", "--seccomp-filter",
-                                      CONTRACT.SECCOMP_FILTER_PATH, "--no-new-privs"])
-        self.assertEqual(prefix[4:9], ["--reuid", "www-data", "--regid", "www-data",
-                                       "--init-groups"])
-        self.assertEqual(prefix[9], "--")
+        self.assertEqual(prefix[:7], ["/usr/bin/setpriv", "--seccomp-filter",
+                                      CONTRACT.SECCOMP_FILTER_PATH, "--no-new-privs",
+                                      "--bounding-set=-all", "--inh-caps=-all",
+                                      "--ambient-caps=-all"])
+        self.assertEqual(prefix[7:12], ["--reuid", "www-data", "--regid", "www-data",
+                                        "--init-groups"])
+        self.assertEqual(prefix[12], "--")
         self.assertNotIn("/usr/sbin/runuser", prefix)
         self.assertEqual(BACKEND.SECCOMP_AA_EXEC, CONTRACT.SECCOMP_AA_EXEC)
+        self.assertEqual(tuple(prefix[4:7]), CONTRACT.SECCOMP_CAPABILITY_DROP)
+        self.assertEqual((CONTRACT.SECCOMP_RUN_AS_UID, CONTRACT.SECCOMP_RUN_AS_GID,
+                          CONTRACT.SECCOMP_SUPPLEMENTARY_GROUPS), (33, 33, (33,)))
 
     def test_immediate_predecessor_metadata(self):
         self.assertEqual(MANIFEST['supersedes_helper_version'], '2.1.20')

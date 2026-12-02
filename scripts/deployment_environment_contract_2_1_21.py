@@ -47,8 +47,11 @@ that does not exactly match this module still refuses with
 The pinned AF_NETLINK filter is installed at
 ``/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf`` and loaded by
 ``setpriv --seccomp-filter ... --no-new-privs``; the same ``setpriv`` call then
-drops to ``www-data`` with ``--reuid``/``--regid``/``--init-groups`` before
-``aa-exec`` for all three production CLI classes. PAM (``runuser``) is
+drops to ``www-data`` with ``--reuid``/``--regid``/``--init-groups`` and clears
+every capability set with ``--bounding-set=-all``/``--inh-caps=-all``/
+``--ambient-caps=-all`` before ``aa-exec`` for all three production CLI classes.
+The exact command is pinned to util-linux 2.41.3 from the VM's apt snapshot.
+PAM (``runuser``) is
 deliberately absent: libpam opens an ``AF_NETLINK`` audit socket for its
 ``setcred`` record, which the pinned filter refuses with EPERM, so a PAM
 credential drop cannot run under this filter without losing the audit record
@@ -161,6 +164,24 @@ SECCOMP_SETPRIV = "/usr/bin/setpriv"
 SECCOMP_AA_EXEC = "/usr/bin/aa-exec"
 SECCOMP_RUN_AS_USER = "www-data"
 SECCOMP_RUN_AS_GROUP = "www-data"
+SECCOMP_RUN_AS_UID = 33
+SECCOMP_RUN_AS_GID = 33
+SECCOMP_SUPPLEMENTARY_GROUPS: tuple[int, ...] = (33,)
+SECCOMP_CAPABILITY_SETS: tuple[str, ...] = (
+    "CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb",
+)
+# Every capability set is cleared by the same setpriv invocation. Without the
+# bounding-set drop the exec'd CLI keeps the root default CapBnd, unlike the
+# collector's zeroed DAC witness.
+SECCOMP_CAPABILITY_DROP: tuple[str, ...] = (
+    "--bounding-set=-all", "--inh-caps=-all", "--ambient-caps=-all",
+)
+SECCOMP_UTIL_LINUX_VERSION = "2.41.3-3ubuntu2"
+SECCOMP_UTIL_LINUX_APT_SNAPSHOT = "20261115T000000Z"
+SECCOMP_SETPRIV_OPTIONS: tuple[str, ...] = (
+    "--seccomp-filter", "--no-new-privs", "--bounding-set", "--inh-caps",
+    "--ambient-caps", "--reuid", "--regid", "--init-groups",
+)
 SECCOMP_CLI_PROFILES: tuple[str, ...] = (
     "wpcaregrid-php-cli-production-build",
     "wpcaregrid-php-cli-production-deploy",
@@ -189,6 +210,14 @@ class SeccompPin:
     aa_exec: str
     run_as_user: str
     run_as_group: str
+    run_as_uid: int
+    run_as_gid: int
+    supplementary_groups: tuple[int, ...]
+    capability_sets: tuple[str, ...]
+    capability_drop: tuple[str, ...]
+    util_linux_version: str
+    util_linux_apt_snapshot: str
+    setpriv_options: tuple[str, ...]
     profiles: tuple[str, ...]
     syscall: str
     family: str
@@ -206,6 +235,14 @@ SECCOMP_PIN = SeccompPin(
     aa_exec=SECCOMP_AA_EXEC,
     run_as_user=SECCOMP_RUN_AS_USER,
     run_as_group=SECCOMP_RUN_AS_GROUP,
+    run_as_uid=SECCOMP_RUN_AS_UID,
+    run_as_gid=SECCOMP_RUN_AS_GID,
+    supplementary_groups=SECCOMP_SUPPLEMENTARY_GROUPS,
+    capability_sets=SECCOMP_CAPABILITY_SETS,
+    capability_drop=SECCOMP_CAPABILITY_DROP,
+    util_linux_version=SECCOMP_UTIL_LINUX_VERSION,
+    util_linux_apt_snapshot=SECCOMP_UTIL_LINUX_APT_SNAPSHOT,
+    setpriv_options=SECCOMP_SETPRIV_OPTIONS,
     profiles=SECCOMP_CLI_PROFILES,
     syscall=SECCOMP_SYSCALL,
     family=SECCOMP_FAMILY,
@@ -231,8 +268,8 @@ class ConfinementPin:
 # per-file hash are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.31",
-    sha256sums_sha256="448aa9c5e2dd4d8ffeecffb05704e78e80785e4a09950210c560869d2d4ce9a9",
-    package_tree="d133b788d8b573147a91a6ec270d2c7b9f8b2031",
+    sha256sums_sha256="c2f95dfd06a4a604ba03b5496e4713299252d381689d9df1beede71be1ccca6e",
+    package_tree="67dbf101eff06249051b202043a06f90b5200b19",
     service_source_package_version=SERVICE_SOURCE_PACKAGE_VERSION,
     service_source_sha256sums_sha256=SERVICE_SOURCE_SHA256SUMS_SHA256,
     service_source_package_tree=SERVICE_SOURCE_PACKAGE_TREE,
@@ -243,11 +280,11 @@ CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
         '/etc/apparmor.d/wpcaregrid-nginx':
             '01767c8ea7426d79f107fccd4a2a6581c59861b6b2d4491b462e481948a646ac',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-build':
-            'c81ecaa6af1248aaddb98e82a15308cce869e0c4c6d8e6b4c2e48d3f96336b90',
+            '3127e31184588e3efe1fb7ef390d2783dca22332555f5a981af550e66f19b214',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-deploy':
-            '379efc397c4b0ab6681705dadce6db54bf527612445ae9b5c23ff4a32ea265b1',
+            '07f2703c3d782b6ae82c5e4058c00d6383e8ed563048992fcb24e174d4a05251',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-phase2b':
-            'a45c76515bc365d56fda710d65273a50d0b9913f1aac30e15eb89b0c573e8a9d',
+            'ab205e6c4b38db9096c8447daec7e6c7820ffacf330fe9c635588e96342642cf',
         '/etc/apparmor.d/wpcaregrid-php-fpm-production':
             '7c4a53b11ded3e5313a918fa1ef7c0fd6e304f047388b60444318232b03f3f34',
         # Required prior 1.0.30 service files (1.0.31 ships no service units).
@@ -490,6 +527,13 @@ def _seccomp_pin() -> SeccompPin:
             or pin.filter_instructions != SECCOMP_FILTER_INSTRUCTIONS
             or pin.setpriv != SECCOMP_SETPRIV or pin.aa_exec != SECCOMP_AA_EXEC
             or pin.run_as_user != SECCOMP_RUN_AS_USER or pin.run_as_group != SECCOMP_RUN_AS_GROUP
+            or pin.run_as_uid != SECCOMP_RUN_AS_UID or pin.run_as_gid != SECCOMP_RUN_AS_GID
+            or tuple(pin.supplementary_groups) != SECCOMP_SUPPLEMENTARY_GROUPS
+            or tuple(pin.capability_sets) != SECCOMP_CAPABILITY_SETS
+            or tuple(pin.capability_drop) != SECCOMP_CAPABILITY_DROP
+            or pin.util_linux_version != SECCOMP_UTIL_LINUX_VERSION
+            or pin.util_linux_apt_snapshot != SECCOMP_UTIL_LINUX_APT_SNAPSHOT
+            or tuple(pin.setpriv_options) != SECCOMP_SETPRIV_OPTIONS
             or tuple(pin.profiles) != SECCOMP_CLI_PROFILES
             or pin.syscall != SECCOMP_SYSCALL or pin.family != SECCOMP_FAMILY
             or pin.action != SECCOMP_ACTION or pin.errno != SECCOMP_ERRNO):
@@ -511,9 +555,27 @@ def seccomp_binding() -> Mapping[str, object]:
         "family": pin.family,
         "action": pin.action,
         "errno": pin.errno,
-        "chain": [f"{pin.setpriv} --seccomp-filter <filter> --no-new-privs --reuid {pin.run_as_user} "
+        "chain": [f"{pin.setpriv} --seccomp-filter <filter> --no-new-privs "
+                  f"{' '.join(pin.capability_drop)} --reuid {pin.run_as_user} "
                   f"--regid {pin.run_as_group} --init-groups --",
                   f"{pin.aa_exec} -p <profile> --"],
+        "credential_identity": {
+            "user": pin.run_as_user,
+            "group": pin.run_as_group,
+            "uid": pin.run_as_uid,
+            "gid": pin.run_as_gid,
+            "uid_gid_fields": ["real", "effective", "saved", "fs"],
+            "supplementary_groups": list(pin.supplementary_groups),
+            "capability_sets": list(pin.capability_sets),
+            "zero_capabilities": True,
+            "no_new_privs": 1,
+        },
+        "util_linux": {
+            "package": "util-linux",
+            "pinned_snapshot_version": pin.util_linux_version,
+            "apt_snapshot": pin.util_linux_apt_snapshot,
+            "setpriv_options": list(pin.setpriv_options),
+        },
         "profiles": list(pin.profiles),
     }
 

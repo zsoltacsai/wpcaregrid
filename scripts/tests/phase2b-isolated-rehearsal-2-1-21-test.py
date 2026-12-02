@@ -263,11 +263,13 @@ class ExactRouteTests(unittest.TestCase):
                 mock.patch.object(BACKEND, "_verify_php_fpm_confinement") as verify:
             BACKEND._run_as_php_fpm(profile, list(command), cwd=Path("/release"), timeout=1)
         argv = run_fixed.call_args.args[0]
-        self.assertEqual(argv[:4], ["/usr/bin/setpriv", "--seccomp-filter",
-                                    CONTRACT.SECCOMP_FILTER_PATH, "--no-new-privs"])
-        self.assertEqual(argv[4:9], ["--reuid", "www-data", "--regid", "www-data",
-                                     "--init-groups"])
-        self.assertEqual(argv[9], "--")
+        self.assertEqual(argv[:7], ["/usr/bin/setpriv", "--seccomp-filter",
+                                    CONTRACT.SECCOMP_FILTER_PATH, "--no-new-privs",
+                                    "--bounding-set=-all", "--inh-caps=-all",
+                                    "--ambient-caps=-all"])
+        self.assertEqual(argv[7:12], ["--reuid", "www-data", "--regid", "www-data",
+                                      "--init-groups"])
+        self.assertEqual(argv[12], "--")
         self.assertIn("/usr/bin/aa-exec", argv)
         self.assertNotIn("runuser", " ".join(argv))
         self.assertIn(CONTRACT.PHASE2B_CLI_PROFILE, argv)
