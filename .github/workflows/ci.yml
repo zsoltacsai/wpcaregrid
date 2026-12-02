@@ -288,6 +288,7 @@ jobs:
           python3 scripts/tests/production-helper-2-1-21-coexistence-test.py
           python3 scripts/tests/production-helper-2-1-21-runtime-test.py
           python3 scripts/tests/phase2b-isolated-rehearsal-2-1-21-test.py
+          python3 scripts/tests/production-cutover-1-0-31-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py

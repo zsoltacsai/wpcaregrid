@@ -3474,9 +3474,13 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
                 break
         self.assertEqual(capture.bytes, len(payload))
         self.assertEqual(len(capture.kept), module.WITNESS_STDERR_KEEP)
-        self.assertEqual(capture.hash.hexdigest(), hashlib.sha256(payload).hexdigest())
         report = capture.report()
-        self.assertIn('stderr_sha256=' + hashlib.sha256(payload).hexdigest(), report)
+        # A configured credential must never expose a digest of raw stderr: the
+        # advertised digest is over the redacted retained excerpt instead.
+        self.assertNotIn('stderr_sha256=', report)
+        redacted_text = module.redacted(bytes(capture.kept), [user, password])
+        self.assertIn('stderr_redacted_excerpt_sha256='
+                      + hashlib.sha256(redacted_text.encode('ascii')).hexdigest(), report)
         self.assertIn('stderr_bytes=%d' % len(payload), report)
         self.assertIn('<redacted>', report)
         for secret in (user, password):
@@ -3484,6 +3488,23 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
             for length in range(len(secret), 7, -1):
                 self.assertNotIn(secret[:length], report)
         self.assertLess(len(report), 4096)
+
+    def test_witness_stderr_hash_is_the_raw_digest_only_without_credentials(self):
+        module = self.runtime()
+        err_r, err_w = os.pipe()
+        self.addCleanup(os.close, err_r)
+        self.addCleanup(os.close, err_w)
+        payload = b'ordinary PHP diagnostic without credentials\n'
+        os.write(err_w, payload)
+        capture = module.WitnessStderr(err_r, {'socket': '/s', 'user': None,
+                                               'password': None})
+        for _ in range(1000):
+            capture.drain()
+            if capture.bytes >= len(payload):
+                break
+        report = capture.report()
+        self.assertIn('stderr_sha256=' + hashlib.sha256(payload).hexdigest(), report)
+        self.assertNotIn('stderr_redacted_excerpt_sha256=', report)
 
     @classmethod
     def database_live(cls):

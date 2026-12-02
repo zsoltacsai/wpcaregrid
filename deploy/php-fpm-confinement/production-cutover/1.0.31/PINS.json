@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "artifact": "wpcg-production-cutover",
+  "version": "1.0.31",
+  "artifact_kind": "root-console-reversible-profile-service-cutover",
+  "status": "SOURCE_ONLY_NO_HOST_ACTION",
+  "host": {
+    "hostname": "stg1.wpcaregrid.com",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "arch": "x86_64"
+  },
+  "confinement": {
+    "package_version": "1.0.31",
+    "package_tree": "b4785c3c887bb16f26fb17b25e0806f69d7ff8ff",
+    "sha256sums_sha256": "9a107e9093d4d66901dae2eb8186f18af3e33628d1954517bde5c76c56ff38c3",
+    "contract_sha256": "ed04e7b6371a0cc2eee259d5fa49f8bd417cfac08e31b09d2ecd10e30bce67f1",
+    "profiles": [
+      "wpcaregrid-nginx",
+      "wpcaregrid-php-fpm-production",
+      "wpcaregrid-php-cli-production-build",
+      "wpcaregrid-php-cli-production-deploy",
+      "wpcaregrid-php-cli-production-phase2b"
+    ],
+    "files": {
+      "/etc/apparmor.d/abstractions/wpcaregrid-php-fpm-common": {
+        "source": "apparmor/abstractions/wpcaregrid-php-fpm-common",
+        "sha256": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6",
+        "mode": 420
+      },
+      "/etc/apparmor.d/wpcaregrid-nginx": {
+        "source": "apparmor/wpcaregrid-nginx",
+        "sha256": "01767c8ea7426d79f107fccd4a2a6581c59861b6b2d4491b462e481948a646ac",
+        "mode": 420
+      },
+      "/etc/apparmor.d/wpcaregrid-php-cli-production-build": {
+        "source": "apparmor/wpcaregrid-php-cli-production-build",
+        "sha256": "3127e31184588e3efe1fb7ef390d2783dca22332555f5a981af550e66f19b214",
+        "mode": 420
+      },
+      "/etc/apparmor.d/wpcaregrid-php-cli-production-deploy": {
+        "source": "apparmor/wpcaregrid-php-cli-production-deploy",
+        "sha256": "07f2703c3d782b6ae82c5e4058c00d6383e8ed563048992fcb24e174d4a05251",
+        "mode": 420
+      },
+      "/etc/apparmor.d/wpcaregrid-php-cli-production-phase2b": {
+        "source": "apparmor/wpcaregrid-php-cli-production-phase2b",
+        "sha256": "ab205e6c4b38db9096c8447daec7e6c7820ffacf330fe9c635588e96342642cf",
+        "mode": 420
+      },
+      "/etc/apparmor.d/wpcaregrid-php-fpm-production": {
+        "source": "apparmor/wpcaregrid-php-fpm-production",
+        "sha256": "7c4a53b11ded3e5313a918fa1ef7c0fd6e304f047388b60444318232b03f3f34",
+        "mode": 420
+      }
+    }
+  },
+  "service_source": {
+    "package_version": "1.0.30",
+    "package_tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
+    "sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
+    "files": {
+      "/etc/php/8.5/fpm-wpcaregrid-production/php-fpm.conf": {
+        "source": "php-fpm/production/php-fpm.conf",
+        "sha256": "ea60818bdb5f20b7030596100c2d1f3fc582dc5145bb7b506d58e27d5de94d2a",
+        "mode": 420
+      },
+      "/etc/php/8.5/fpm-wpcaregrid-production/pool.d/wpcaregrid-production.conf": {
+        "source": "php-fpm/production/pool.d/wpcaregrid-production.conf",
+        "sha256": "bb3d595b00efba81c317b3e855b1158bade325b4cb1e00523db13dd94b85e64c",
+        "mode": 420
+      },
+      "/etc/systemd/system/nginx.service.d/90-wpcaregrid-confinement.conf": {
+        "source": "systemd/nginx.service.d/90-wpcaregrid-confinement.conf",
+        "sha256": "e78e529cdbc49ab58875e0bac0be59a204d39ebbd9cbc6e23c5e4771f2528816",
+        "mode": 420
+      },
+      "/etc/systemd/system/wpcaregrid-production-php8.5-fpm.service": {
+        "source": "systemd/wpcaregrid-production-php8.5-fpm.service",
+        "sha256": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc",
+        "mode": 420
+      }
+    }
+  },
+  "previous_state": {
+    "profiles_package_version": "1.0.28",
+    "service_package_version": "1.0.30",
+    "files": {
+      "/etc/apparmor.d/abstractions/wpcaregrid-php-fpm-common": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6",
+      "/etc/apparmor.d/wpcaregrid-nginx": "9df2c8766a4715a6f9a3690cbc3699c667d17b2acae08961b1156752a98db983",
+      "/etc/apparmor.d/wpcaregrid-php-cli-production-build": "be8c1fda48be9b8c5437e72e7c4d245d67050a329374f139c3cee0f9bee437ea",
+      "/etc/apparmor.d/wpcaregrid-php-cli-production-deploy": "f5ecb2e02c025d5d33544494e808c15bfef0adb98a71a8c448abd03a084de2ca",
+      "/etc/apparmor.d/wpcaregrid-php-cli-production-phase2b": "a85b7ca74de6ee372f3e12f96c459fd70c864ec6f32af2e1b737b2b83121949c",
+      "/etc/apparmor.d/wpcaregrid-php-fpm-production": "8e861b5cdc38444718086b8c0a7d430a783ea20f5887583c4c2f0664784dd47b",
+      "/etc/php/8.5/fpm-wpcaregrid-production/php-fpm.conf": "ea60818bdb5f20b7030596100c2d1f3fc582dc5145bb7b506d58e27d5de94d2a",
+      "/etc/php/8.5/fpm-wpcaregrid-production/pool.d/wpcaregrid-production.conf": "bb3d595b00efba81c317b3e855b1158bade325b4cb1e00523db13dd94b85e64c",
+      "/etc/systemd/system/nginx.service.d/90-wpcaregrid-confinement.conf": "e78e529cdbc49ab58875e0bac0be59a204d39ebbd9cbc6e23c5e4771f2528816",
+      "/etc/systemd/system/wpcaregrid-production-php8.5-fpm.service": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc"
+    }
+  },
+  "helper": {
+    "version": "2.1.21",
+    "install_dir": "/usr/local/libexec/wpcaregrid-deploy/production/2.1.21",
+    "policy_path": "/etc/wpcaregrid-deploy/profiles/production-v2.1.21.json",
+    "seccomp_filter": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+    "seccomp_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+    "installer_sha256": "ec7d72dcd388bd89020d571cc6a03d9f936268400123fc100ec78ee4fada6c32",
+    "artifact_sha256": "1e8f0252c758dd22992d8303dc463459880029c5b1c0d3b42d011524359844bc",
+    "inbox": "/var/lib/wpcaregrid-deploy/production-helper-inbox/2.1.21",
+    "must_be_null": [
+      "app_root",
+      "application_link",
+      "release_root",
+      "incoming_root",
+      "inbox_root",
+      "state_root",
+      "backup_root",
+      "shared_env_file",
+      "shared_storage_root",
+      "shared_vendor_root",
+      "database",
+      "database_host",
+      "database_port",
+      "database_socket",
+      "database_server_uuid_sha256",
+      "isolated_database",
+      "isolated_database_host",
+      "isolated_database_port",
+      "isolated_database_uuid_sha256",
+      "host",
+      "mysql_version",
+      "deploy_user",
+      "deploy_uid",
+      "php_version",
+      "php_fpm_socket",
+      "php_fpm_unit",
+      "php_fpm_uid",
+      "php_fpm_gid",
+      "worker_programs",
+      "scheduler_unit",
+      "maintenance_marker",
+      "worker_fence_marker",
+      "scheduler_fence_marker",
+      "phase_b_policy_sha256",
+      "bootstrap_policy_sha256"
+    ],
+    "files": {
+      "wpcaregrid-deploy-production-priv": {
+        "sha256": "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e",
+        "mode": 493
+      },
+      "deployment_backend_v2_1_21.py": {
+        "sha256": "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96",
+        "mode": 420
+      },
+      "deployment_transaction_v2_1_21.py": {
+        "sha256": "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68",
+        "mode": 420
+      },
+      "deployment_environment_contract_2_1_21.py": {
+        "sha256": "ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc",
+        "mode": 420
+      },
+      "release_review_policy_v3_1.py": {
+        "sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
+        "mode": 420
+      },
+      "production_deploy_controller.py": {
+        "sha256": "50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db",
+        "mode": 420
+      }
+    },
+    "entrypoint_sha256": "0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e",
+    "backend_sha256": "c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96",
+    "transaction_module_sha256": "a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68",
+    "environment_contract_sha256": "ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc",
+    "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
+    "controller_sha256": "50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db"
+  },
+  "database_policy": {
+    "path": "/etc/wpcaregrid-deploy/composite-db-policy.json",
+    "required_for_cutover": false,
+    "consumption": "DEFERRED_NOT_REQUIRED_FOR_CUTOVER"
+  },
+  "state_root": "/var/lib/wpcaregrid-deploy/production-cutover-1.0.31",
+  "labels": {
+    "preflight_ready": "CUTOVER_PREFLIGHT=READY",
+    "preflight_blocked": "CUTOVER_PREFLIGHT=BLOCKED",
+    "verified": "CUTOVER=VERIFIED",
+    "refused": "CUTOVER=REFUSED",
+    "rolled_back": "CUTOVER_ROLLBACK=VERIFIED"
+  },
+  "binding_sha256": "4b2d84a8d9f319cdd349f08bce3ad5e6479c9ea4881f6e50081049fc32d5774e"
+}

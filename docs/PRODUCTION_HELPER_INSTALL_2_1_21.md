@@ -137,6 +137,17 @@ concrete and outside this source change:
 `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
 `phase_b_default` remains `DISABLED`; the bootstrap authority remains disabled.
 
+## Profile/service cutover path
+
+The missing 1.0.31 install path is now
+`deploy/php-fpm-confinement/production-cutover/1.0.31/`. It requires this helper and
+the pinned BPF installed **disabled first**, then performs a measured, reversible
+root-console cutover of the six 1.0.31 profiles plus the four exact 1.0.30 service
+files. It never writes the production DB policy, opens a route, reads a secret or
+enables helper consumption. The production DB anchor and composite acceptance stay
+separate gates; their absence is recorded, not bypassed. See that package's
+`README.md` for the exact `preflight` / `install` / `verify` / `rollback` sequence.
+
 ## Tests
 
 `scripts/tests/production-helper-2-1-21-*` and
@@ -177,11 +188,11 @@ production deployment.
 | `scripts/wpcaregrid-deploy-production-priv-2_1_21.py` | `0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e` |
 | `scripts/deployment_backend_v2_1_21.py` | `c6a608889cd308e8e4c3282705a05fc85fffe85cf8aea0dbb3849a61ad793f96` |
 | `scripts/deployment_transaction_v2_1_21.py` | `a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68` |
-| `scripts/deployment_environment_contract_2_1_21.py` | `3c6a52a3d4c4d2dc8a75f2a7a46c7f39edb6339f55588281b8349d94ef202898` |
+| `scripts/deployment_environment_contract_2_1_21.py` | `ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_21.py` | `bcf76ddf07fbce91774591202cf8794e19298139a41b64f0d91818bc7bdf4846` |
-| `scripts/install_production_helper_2_1_21.py` | `e96ad25fa2e27c3428fd00504617f9f12bf63f5639c11a328f9629f1f3bd7e3c` |
-| `helper artifact digest` | `3f7b0d8f1e1515f3bcfb3e670a49ea345ca008b997be000bf116efd98e1eca73` |
+| `scripts/production_deploy_controller_2_1_21.py` | `50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db` |
+| `scripts/install_production_helper_2_1_21.py` | `ec7d72dcd388bd89020d571cc6a03d9f936268400123fc100ec78ee4fada6c32` |
+| `helper artifact digest` | `1e8f0252c758dd22992d8303dc463459880029c5b1c0d3b42d011524359844bc` |
 
 Confinement binding digest:
-`d39baf46e937196cd88b190e0acee895007102ea2fc4e751c6ccd00af607a764`.
+`4b2d84a8d9f319cdd349f08bce3ad5e6479c9ea4881f6e50081049fc32d5774e`.

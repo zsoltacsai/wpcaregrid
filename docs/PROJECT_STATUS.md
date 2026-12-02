@@ -1,5 +1,51 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (production installability — 1.0.31 cutover path, exact VM head, measured host gap)
+
+- **Successful hosted VM (exact head).** Check suite `126928480373` on exact head
+  `ada77a3addcb8a4777cfb694f3d10ee65a57e048` completed **success** with exactly the three
+  required jobs: `source`, `vm-primitives`, `vm-full-collect`. This is the VM proof for the
+  1.0.31 composite verifier, not a production acceptance.
+- **Measured host gap (read-only inspection, no host change).** `stg1.wpcaregrid.com` currently
+  has the six confinement files matching **1.0.28** and the four service files matching
+  **1.0.30**. Helper **2.1.12** is installed and disabled; the 2.1.21 tree, policy, seccomp
+  filter and inbox are absent. The orchestrators stop at 1.0.30, so there was no reviewed
+  1.0.31 install/activation path. Root console is required; `deploy` has only the staging
+  helper grant and no noninteractive root.
+- **Missing path added.** `deploy/php-fpm-confinement/production-cutover/1.0.31/` is a
+  versioned, reversible root-console cutover with `preflight` → `install` → `verify` →
+  `rollback`. It requires helper 2.1.21 and the pinned BPF installed **disabled first**,
+  backs up the exact previous bytes/metadata, installs the six 1.0.31 profiles plus the four
+  **1.0.30** service files, reloads the five profiles from the installed source, restarts only
+  the existing FPM/Nginx units, attests the kernel's loaded source policy byte-for-byte, and
+  restores the recorded previous state on failure or explicit rollback. Exact root ownership,
+  symlink/hardlink, parent-chain, target-state, running-CLI and service-attachment checks are
+  measured before the first mutation. No secret, DB policy, route, network or helper
+  consumption is touched.
+- **No chicken/egg gate.** The production-scope DB anchor and composite acceptance are
+  recorded but **not** required for this profile/service cutover: the helper stays disabled
+  until those production proofs exist. No DB UUID, receipt or consumption approval was
+  invented.
+- **Stderr review fix.** `WitnessStderr` no longer exposes a SHA-256 of raw stderr when a
+  DB user/password is configured; it reports a digest over the redacted retained excerpt
+  under `stderr_redacted_excerpt_sha256`. The no-credential path keeps the raw stream digest.
+- **Pins (propagated in dependency order).** package tree
+  `b4785c3c887bb16f26fb17b25e0806f69d7ff8ff`, `SHA256SUMS`
+  `9a107e9093d4d66901dae2eb8186f18af3e33628d1954517bde5c76c56ff38c3`, binding
+  `4b2d84a8d9f319cdd349f08bce3ad5e6479c9ea4881f6e50081049fc32d5774e`, helper artifact
+  `1e8f0252c758dd22992d8303dc463459880029c5b1c0d3b42d011524359844bc`; environment contract
+  `ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc`, controller
+  `50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db`, installer
+  `ec7d72dcd388bd89020d571cc6a03d9f936268400123fc100ec78ee4fada6c32`. Cutover bundle
+  `SHA256SUMS` `c573e4814ab9ca49ca145409a86bb8934f6e7f43214fe11477b2e3d53c5c78a0`.
+  Deployment consumption stays disabled, the production DB anchor stays null and
+  `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Tests.** Cutover source suite 16 tests (pins, 1.0.30 service source, previous-state map,
+  helper-first plan, loaded-source equality, helper-enabled refusal, symlink/hardlink and
+  no-network/no-secret source boundary); composite source suite 201 tests (199 pass, 2
+  capability-gated skips); helper 2.1.21 full/runtime/bootstrap/first-install/coexistence/
+  review-regression and Phase 2B suites; pins checker OK. The host was not touched.
+
 ## Update — 2026-12-02 (PR #500 final verifier blocker — capability witness digest key set)
 
 - **Measured artifact.** `/tmp/wpcg-full-3e` (head

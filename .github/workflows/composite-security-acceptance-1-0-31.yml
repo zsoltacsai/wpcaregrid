@@ -5,7 +5,9 @@ on:
     paths:
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'deploy/php-fpm-confinement/1.0.30/**'
+      - 'deploy/php-fpm-confinement/production-cutover/1.0.31/**'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
+      - 'scripts/tests/production-cutover-1-0-31-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
@@ -13,7 +15,9 @@ on:
     paths:
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'deploy/php-fpm-confinement/1.0.30/**'
+      - 'deploy/php-fpm-confinement/production-cutover/1.0.31/**'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
+      - 'scripts/tests/production-cutover-1-0-31-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
@@ -36,9 +40,11 @@ jobs:
           python3 -m py_compile \
             deploy/php-fpm-confinement/1.0.31/acceptance/composite.py \
             deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py \
-            deploy/php-fpm-confinement/1.0.31/acceptance/execution.py
+            deploy/php-fpm-confinement/1.0.31/acceptance/execution.py \
+            deploy/php-fpm-confinement/production-cutover/1.0.31/cutover.py
           python3 scripts/check-composite-1-0-31-pins.py
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
+          python3 scripts/tests/production-cutover-1-0-31-test.py
           bash -n deploy/php-fpm-confinement/1.0.31/vm/host-run.sh
           bash -n deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh
 

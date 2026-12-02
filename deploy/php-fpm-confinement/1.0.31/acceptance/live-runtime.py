@@ -527,9 +527,13 @@ class WitnessStderr:
     """Bounded, credential-redacted stderr of one original PHP process.
 
     Nothing is stored unredacted: the configured user and password are replaced
-    before any byte is exposed, only the first WITNESS_STDERR_KEEP bytes are kept
-    and every byte is hashed so a truncated excerpt still reports a full digest.
+    before any byte is exposed, only the first WITNESS_STDERR_KEEP bytes are kept.
     Draining continues past the bound so the child can never block on a full pipe.
+
+    The full-stream digest is reported only when no credential is configured. If a
+    user/password is configured, a digest over the *redacted* retained excerpt is
+    reported under a distinct key instead: a SHA-256 of raw stderr that contained a
+    credential is still a credential-derived value and must not be exposed.
     """
     def __init__(self, fd, config):
         self.fd = fd
@@ -559,8 +563,15 @@ class WitnessStderr:
         require(not exposes_secret(text, self.secrets), 'credential in witness diagnostics')
         out = redacted(stdout, self.secrets)
         require(not exposes_secret(out, self.secrets), 'credential in witness diagnostics')
-        return ('stderr_bytes=%d stderr_sha256=%s stderr=%r stdout=%r'
-                % (self.bytes, self.hash.hexdigest(), text[-800:], out[-800:]))
+        if self.secrets:
+            # Never expose a digest of raw stderr that may contain a credential.
+            digest = hashlib.sha256(text.encode('ascii', 'replace')).hexdigest()
+            key = 'stderr_redacted_excerpt_sha256'
+        else:
+            digest = self.hash.hexdigest()
+            key = 'stderr_sha256'
+        return ('stderr_bytes=%d %s=%s stderr=%r stdout=%r'
+                % (self.bytes, key, digest, text[-800:], out[-800:]))
 
 
 def witness_frame(process, capture, audit, what):
