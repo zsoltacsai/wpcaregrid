@@ -363,6 +363,12 @@ operations and nothing in the profile grants unix/network); the `LINEAGE.json` p
 one file. The deploy and phase2b profiles carry the same legacy line and are left unchanged until a hosted
 row shows the same symptom there.
 
+Second finding of the same diagnostic (run 46776887700, additive groups): on the empty base profile a single
+explicit `audit deny network inet,` (or `inet stream`) leaves no record for the AF_INET create denial, while the
+implicit default deny of an allowlist profile and `audit deny network netlink` / the unix forms are audited. The
+cli-build profile grants no inet/inet6/network at all, so the six explicit `audit deny network inet*` lines were
+removed from that profile only (access unchanged: the implicit deny applies); the pin and a test were updated.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

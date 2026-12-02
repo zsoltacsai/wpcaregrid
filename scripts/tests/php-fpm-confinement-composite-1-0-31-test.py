@@ -1212,7 +1212,8 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         rules = [l.strip() for l in text.splitlines() if not l.strip().startswith('#')]
         self.assertNotIn('audit deny network (bind, listen, accept) unix stream,', rules)
         self.assertNotIn('audit deny network (bind, listen, accept) inet stream,', rules)
-        self.assertIn('audit deny network inet stream,', rules)
+        for silenced in ('inet', 'inet6', 'inet stream', 'inet6 stream', 'inet dgram', 'inet6 dgram'):
+            self.assertNotIn('audit deny network %s,' % silenced, rules)
         for need in ('audit deny unix (bind, listen, accept) type=stream,',
                      'audit deny unix (create) type=stream,'):
             self.assertIn(need, rules)
