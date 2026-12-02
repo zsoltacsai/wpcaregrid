@@ -1,5 +1,30 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (review fixes — seccomp dump instruction count, pin consistency, helper chain propagation)
+
+- **F1 (HIGH, fail-closed):** `acceptance/seccomp.py` `dump()` treated the
+  `PTRACE_SECCOMP_GET_FILTER` result as a byte length. The kernel returns an
+  instruction count (11 for the pinned filter), so the old slice copied 11 bytes
+  while the kernel wrote 88. The dump now copies `count * 8` after a bounds check
+  against the 64 KiB buffer. Regression coverage mocks an 11-instruction count
+  and asserts exactly 88 copied bytes, proves an overflowing count is refused,
+  and adds a real stopped-child dump gated on `CAP_SYS_ADMIN`/x86_64.
+- **F2 (LOW):** removed the tautological `seccomp_pin_mismatch` comparison in
+  `_verify_seccomp_launcher`; the environment contract owns the pin and the
+  backend constants are exact copies.
+- **F3 (LOW):** verification and execution now use the same `SECCOMP_AA_EXEC`
+  contract constant instead of a separate literal `AA_EXEC`.
+- **Pin propagation:** the changed 1.0.31 package tree `13fd6e2…` and
+  `SHA256SUMS` `73cb3ba…` plus the recomputed binding `34ba45f…` now flow through
+  the environment contract, backend, installer, controller, helper manifest and
+  install document. The helper artifact digest is `7ccb081…`; every aggregate
+  source digest was recomputed in dependency order. Predecessors 1.0.30/2.1.20
+  stay byte-identical.
+- **Validation:** `check-composite-1-0-31-pins.py` OK; composite source suite
+  **150 tests** (149 pass, 1 capability-gated skip); all helper 2.1.21 suites
+  pass (93 pass, 1 real-MySQL skip). State remains source-only HOLD: no host,
+  VM, live seccomp run, DB anchor or acceptance is claimed.
+
 ## Update — 2026-12-02 (helper 2.1.21 — 1.0.31 profiles + pinned seccomp, source only)
 
 - **Base/branch:** `2cc4b36059f4e2a18479273c9886cb74703b9f45`

@@ -124,8 +124,10 @@ concrete and outside this source change:
 - 1.0.31 package tree, `SHA256SUMS`, 1.0.30 service source and every file hash;
 - seccomp filter bytes, size, arch, profiles and canonical chain;
 - refusal of an enabled policy while composite acceptance/DB anchor are pending;
-- byte-immutability of 1.0.30, 1.0.31 and every 2.1.20 helper source against the
-  selected base commit;
+- byte-immutability of 1.0.30, the 1.0.31 profiles, seccomp filter, contract and
+  VM harness (only `acceptance/seccomp.py` and its `SHA256SUMS` carry the
+  instruction-count dump fix) and every 2.1.20 helper source against the selected
+  base commit;
 - the synthetic installer publishing the seven sources and the BPF, then
   verifying read-only (`NO_OP`);
 - seccomp fail-closed paths for foreign architecture, missing filter and
@@ -144,13 +146,13 @@ production deployment.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_21.py` | `0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e` |
-| `scripts/deployment_backend_v2_1_21.py` | `1e4db8d8b5decfb8b7ddc3686fb3732eaf37c2b7ad910403cf93c9a2efc55196` |
+| `scripts/deployment_backend_v2_1_21.py` | `c191e0e09ea1ab4661eddadbeb56c8962f654d94ae82bc60614eec731e735be9` |
 | `scripts/deployment_transaction_v2_1_21.py` | `a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68` |
-| `scripts/deployment_environment_contract_2_1_21.py` | `f5029110afa42532ab5ed623ef7e7a332b8ff978f7c51f3df114b3eb508904e0` |
+| `scripts/deployment_environment_contract_2_1_21.py` | `7563bad1de719f066d034652b9fb7fff31a0d36bb0d2ada869670b0bb45b4874` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_21.py` | `522bc4ee254823531f3b6a0f8963db32791ff7682c98251e353ff739690ce909` |
-| `scripts/install_production_helper_2_1_21.py` | `2f1a7869a31c2875644362e24536b7b400a4809b8f15953622a92ade46e2e151` |
-| `helper artifact digest` | `c3e1df12891de4fa6c5abc80a51be5bd155b32448bbe52ec3e7aed316ae68edd` |
+| `scripts/production_deploy_controller_2_1_21.py` | `9a58a55ff581e333c3828ab4161ebcb83fa1ba46485a015ddec8a5fb4df0dd81` |
+| `scripts/install_production_helper_2_1_21.py` | `0b1428ec9b99780d234d1bd514c22bb6cac96601e6dec5cbd0b0bb79292e1352` |
+| `helper artifact digest` | `7ccb081098ff7a0b53bc50696d912580f3d331f7c66172188350b4759e00ee44` |
 
 Confinement binding digest:
-`4422b0d04acc5d5b874dc2fa39abc8a2c800bdfb83d69a10421087f96a3ca8ae`.
+`34ba45f5900a17b03c5af03144e1638c72d6fbdf0e92d796bfdd9d098a50c4b4`.

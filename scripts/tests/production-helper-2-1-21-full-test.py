@@ -143,7 +143,14 @@ class ManifestTests(unittest.TestCase):
              "scripts/wpcaregrid-deploy-production-priv-2_1_20.py",
              "deploy/release-manifests/production-deployment-helper-2.1.20.json"],
             cwd=ROOT, text=True, capture_output=True, check=True).stdout
-        self.assertEqual(changed, "")
+        # The 1.0.31 acceptance harness carries the review fix for the ptrace
+        # instruction-count dump; its installed profiles, filter, contract, VM
+        # harness and the prior 1.0.30 package stay byte-identical to the base.
+        allowed = {
+            "deploy/php-fpm-confinement/1.0.31/SHA256SUMS",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py",
+        }
+        self.assertEqual(set(changed.splitlines()) - allowed, set())
 
     def test_rehearsal_contract_is_exact_and_uses_the_new_profile(self):
         self.assertEqual(CONTRACT.PHASE2B_CLI_PROFILE, "wpcaregrid-php-cli-production-phase2b")

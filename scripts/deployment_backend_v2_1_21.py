@@ -132,7 +132,6 @@ HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 ROOT_CONSOLE_UID = 0
 ROOT_CONSOLE_GID = 0
 MAX_TRANSFER_DIRECTORY_ENTRIES = 64
-AA_EXEC = "/usr/bin/aa-exec"
 # Pinned AF_NETLINK seccomp boundary loaded ahead of runuser/aa-exec for every
 # production CLI command. Contract bytes own the pin; nothing here is configurable.
 SECCOMP_FILTER_PATH = Path(_ENVIRONMENT_MODULE.SECCOMP_FILTER_PATH)
@@ -2602,10 +2601,8 @@ def _verify_seccomp_launcher() -> None:
     that lacks ``--seccomp-filter``/``--no-new-privs`` refuses before any argv.
     """
     _require(platform.machine() == SECCOMP_ARCH, "seccomp_arch_unsupported")
-    _require(SECCOMP_FILTER_PATH == Path(_ENVIRONMENT_MODULE.SECCOMP_FILTER_PATH)
-             and SECCOMP_FILTER_SHA256 == _ENVIRONMENT_MODULE.SECCOMP_FILTER_SHA256
-             and SECCOMP_FILTER_BYTES == _ENVIRONMENT_MODULE.SECCOMP_FILTER_BYTES,
-             "seccomp_pin_mismatch")
+    # The contract module owns the pin; the module-level constants are exact
+    # copies of it, so re-comparing them here would be tautological.
     try:
         info = SECCOMP_FILTER_PATH.lstat()
     except OSError:
@@ -2690,7 +2687,7 @@ def _run_as_php_fpm(profile: StagingProfile, argv: list[str], *, cwd: Path,
             cli_profile = _ENVIRONMENT_MODULE.PHASE2B_CLI_PROFILE
         else:
             raise DeployRefused("deploy_cli_command_not_allowed")
-        prefix += [AA_EXEC, "-p", cli_profile, "--"]
+        prefix += [SECCOMP_AA_EXEC, "-p", cli_profile, "--"]
         try:
             output = _run_fixed([*prefix, *argv], cwd=cwd, timeout=timeout, maximum=maximum,
                                 extra_env=extra_env, home=home, classify_failure=classify_failure)

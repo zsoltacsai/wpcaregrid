@@ -2137,6 +2137,86 @@ class SeccompNetlink(unittest.TestCase):
             with self.assertRaisesRegex(OSError, 'PTRACE_SEIZE refused'):
                 sec.dump(1)
 
+    def test_loaded_filter_dump_treats_ptrace_result_as_instruction_count(self):
+        # PTRACE_SECCOMP_GET_FILTER returns a count of 8-byte instructions, not
+        # a byte length. Returning 11 must copy 88 bytes (the pinned filter).
+        pattern = 0x5A
+        raw = ctypes.create_string_buffer(1 << 16)
+        ctypes.memset(raw, pattern, len(raw))
+
+        class Ptrace:
+            restype = None
+            argtypes = None
+            calls = []
+
+            def __call__(self, request, pid, addr, data, *rest):
+                Ptrace.calls.append(request)
+                if request == sec.PTRACE_SECCOMP_GET_FILTER:
+                    return sec.rule()['filter_instructions']
+                return 0
+
+        class Libc:
+            ptrace = Ptrace()
+
+        with patch.object(sec, '_libc', Libc()), \
+                patch.object(sec.os, 'waitpid', return_value=(1234, 0x7f)), \
+                patch.object(sec.ctypes, 'create_string_buffer', lambda size: raw):
+            loaded = sec.dump(1234)
+        self.assertEqual(sec.rule()['filter_instructions'], 11)
+        self.assertEqual(len(loaded), 11 * 8)
+        self.assertEqual(loaded, bytes([pattern]) * 88)
+        self.assertIn(sec.PTRACE_DETACH, Ptrace.calls)
+
+    def test_loaded_filter_dump_refuses_a_count_that_overflows_the_buffer(self):
+        class Ptrace:
+            restype = None
+            argtypes = None
+
+            def __call__(self, request, pid, addr, data, *rest):
+                if request == sec.PTRACE_SECCOMP_GET_FILTER:
+                    return (1 << 16) // 8 + 1
+                return 0
+
+        class Libc:
+            ptrace = Ptrace()
+
+        with patch.object(sec, '_libc', Libc()), \
+                patch.object(sec.os, 'waitpid', return_value=(1234, 0x7f)):
+            with self.assertRaisesRegex(ValueError, 'seccomp filter exceeds dump buffer'):
+                sec.dump(1234)
+
+    @unittest.skipUnless(os.geteuid() == 0 and os.uname().machine == 'x86_64',
+                         'PTRACE_SECCOMP_GET_FILTER needs CAP_SYS_ADMIN on x86_64')
+    def test_real_dump_returns_the_exact_installed_filter_bytes(self):
+        import signal
+
+        read_fd, write_fd = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                os.close(read_fd)
+                sec.install(sec.program_bytes())
+                os.write(write_fd, b'1')
+                os.close(write_fd)
+                signal.pause()
+            except BaseException:
+                os._exit(45)
+        os.close(write_fd)
+        try:
+            self.assertEqual(os.read(read_fd, 1), b'1')
+            os.close(read_fd)
+            try:
+                loaded = sec.dump(pid)
+            except (OSError, ValueError) as exc:
+                self.skipTest('ptrace dump unavailable in this environment: %s' % exc)
+            self.assertEqual(loaded, sec.program_bytes())
+        finally:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            os.waitpid(pid, 0)
+
     def test_filter_source_has_the_arch_and_x32_guards(self):
         source = (PKG / sec.rule()['filter_source']).read_text()
         self.assertIn('AUDIT_ARCH_X86_64', source)

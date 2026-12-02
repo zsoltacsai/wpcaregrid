@@ -214,7 +214,9 @@ def dump(pid):
         buffer = ctypes.create_string_buffer(1 << 16)
         size = _libc.ptrace(PTRACE_SECCOMP_GET_FILTER, pid, None, ctypes.byref(buffer))
         require(size > 0, 'PTRACE_SECCOMP_GET_FILTER failed errno=' + str(ctypes.get_errno()))
-        return bytes(buffer.raw[:size])
+        # PTRACE_SECCOMP_GET_FILTER returns an instruction count, not bytes.
+        require(size * 8 <= len(buffer), 'seccomp filter exceeds dump buffer')
+        return bytes(buffer.raw[:size * 8])
     finally:
         _libc.ptrace(PTRACE_DETACH, pid, None, None)
 
