@@ -148,6 +148,8 @@ def verify_seccomp_row(profile, ident, row, spec, plan, raw_records):
     rule = seccomp_rule()
     require(profile in rule['profiles'], 'seccomp row on a non-production CLI profile: ' + ident)
     require(seccomp.applies(spec), 'seccomp row is not the pinned AF_NETLINK create deny: ' + ident)
+    require(row.get('kind') == 'net' and row.get('spec') == spec,
+            'seccomp row kind/spec substitution: ' + ident)
     require(row.get('mechanism') == 'seccomp' and row.get('audit') is None,
             'seccomp row substituted with an audit-attributed mechanism: ' + ident)
     base, control, conf = row.get('baseline'), row.get('apparmor_control'), row.get('confined')
@@ -161,11 +163,18 @@ def verify_seccomp_row(profile, ident, row, spec, plan, raw_records):
                 'seccomp call credentials/capabilities: ' + ident)
     require(base['identity']['label'] == 'unconfined' and base['errno'] == 0,
             'unconfined kernel baseline failed: ' + ident)
+    require((base.get('seccomp_state') or {}).get('seccomp') == 0,
+            'unconfined baseline inherited a seccomp filter: ' + ident)
     require(control.get('seccomp') is None and enforce_label(control['identity']['label'], profile),
             'AppArmor control is not the exact profile without a filter: ' + ident)
+    require((control.get('seccomp_state') or {}).get('seccomp') == 0,
+            'AppArmor control was already filtered; distinction unproven: ' + ident)
     require(control['errno'] == 0,
             'AppArmor control refused the syscall; seccomp/AppArmor distinction unproven: ' + ident)
     require(enforce_label(conf['identity']['label'], profile), 'seccomp call label: ' + ident)
+    require((conf.get('seccomp_state') or {}).get('seccomp') == 2 and
+            (conf.get('seccomp_state') or {}).get('seccomp_filters') == 1,
+            'filtered call did not run under exactly one seccomp filter: ' + ident)
     require(conf['errno'] == seccomp.expected_errno() and conf.get('step') == 'socket',
             'seccomp denial missing (errno=%s step=%s): %s' % (
                 conf.get('errno'), conf.get('step'), ident))

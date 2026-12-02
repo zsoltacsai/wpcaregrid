@@ -1984,16 +1984,19 @@ class SeccompNetlink(unittest.TestCase):
     def row(self, profile=None, errno_confined=errno.EPERM):
         profile = profile or self.PROFILE
         base = {'pid': 41, 'errno': 0, 'step': 'socket', 't0': 200, 't1': 300,
-                'identity': self.identity('unconfined'), 'seccomp': None}
+                'identity': self.identity('unconfined'), 'seccomp': None,
+                'seccomp_state': {'seccomp': 0, 'seccomp_filters': -1, 'no_new_privs': 1}}
         control = {'pid': 42, 'errno': 0, 'step': 'socket', 't0': 320, 't1': 420,
-                   'identity': self.identity(profile + ' (enforce)'), 'seccomp': None}
+                   'identity': self.identity(profile + ' (enforce)'), 'seccomp': None,
+                   'seccomp_state': {'seccomp': 0, 'seccomp_filters': -1, 'no_new_privs': 1}}
         attestation = {'filter_sha256': sec.rule()['filter_sha256'],
                        'loaded_sha256': sec.rule()['filter_sha256'],
                        'instructions': sec.rule()['filter_instructions'],
                        'mode': 2, 'filters': 1, 'no_new_privs': 1, 'pid': 43, 'dump': 'ptrace_get_filter',
                        'post_exec': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}}
         confined = {'pid': 43, 'errno': errno_confined, 'step': 'socket', 't0': 440, 't1': 540,
-                    'identity': self.identity(profile + ' (enforce)'), 'seccomp': attestation}
+                    'identity': self.identity(profile + ' (enforce)'), 'seccomp': attestation,
+                    'seccomp_state': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}}
         return {'kind': 'net', 'mechanism': 'seccomp',
                 'spec': {'action': 'create', 'expect': 'deny', 'family': 'AF_NETLINK', 'type': 'SOCK_RAW'},
                 'baseline': base, 'apparmor_control': control, 'confined': confined,
@@ -2097,6 +2100,7 @@ class SeccompNetlink(unittest.TestCase):
             (lambda r: r.update(audit={}), 'substituted with an audit-attributed'),
             (lambda r: r.update(mechanism='apparmor'), 'substituted with an audit-attributed'),
             (lambda r: r['baseline'].update(errno=errno.EACCES), 'unconfined kernel baseline'),
+            (lambda r: r['apparmor_control']['seccomp_state'].update(seccomp=2), 'already filtered'),
             (lambda r: r['audit_absence'].update(matched=1), 'claims an AppArmor denial'),
         ]
         for mutate, reason in mutations:

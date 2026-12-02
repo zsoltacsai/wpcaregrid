@@ -340,8 +340,12 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
         observed = ns.attest_probe(pid, None if baseline else profile, expected_ns,
                                    plan['probe_sha256'], *credentials,
                                    expected_fds=[0, 1, 2, 3] if inherited_fd is not None or network_socket is not None else None)
+        # Kernel-observed filter state of this very process after exec. The
+        # AppArmor control for a seccomp row must show mode 0 (no inherited
+        # filter); the filtered call must show mode 2 with exactly our one filter.
+        seccomp_state = _seccomp.status(pid)
         if attestation is not None:
-            post = _seccomp.status(pid)
+            post = seccomp_state
             require(post['seccomp'] == 2 and post['seccomp_filters'] == 1 and
                     post['no_new_privs'] == 1,
                     'seccomp filter/state lost across exec')
@@ -438,7 +442,7 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
             result['child'] = calibration_child
         result.update(t0=t0, t1=t1, identity=observed, namespace=expected_ns,
                       host_namespace=host_ns, fd_targets=fd_targets, mountinfo=mountinfo,
-                      target_identity=target_identity)
+                      target_identity=target_identity, seccomp_state=seccomp_state)
         if attestation is not None:
             result['seccomp'] = attestation
         else:
