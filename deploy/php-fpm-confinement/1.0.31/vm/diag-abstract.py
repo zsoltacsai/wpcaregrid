@@ -196,9 +196,10 @@ for label, text in sorted(VARIANTS.items()):
         print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr.strip().splitlines()[-1][:160] if (pb.stdout.strip() or pb.stderr.strip()) else 'no-output'), len(bl),
               sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in bl})))
     if label.startswith('wpcg-ud-'):
-        for typ in ('SOCK_DGRAM', 'SOCK_SEQPACKET', 'SOCK_STREAM'):
-            code = ("import socket,errno\ntry: socket.socket(socket.AF_UNIX,socket.%s); print('ok')\n"
-                    "except OSError as e: print(errno.errorcode.get(e.errno,e.errno))\n") % typ
+        for fam, typ in (('AF_UNIX', 'SOCK_DGRAM'), ('AF_UNIX', 'SOCK_SEQPACKET'), ('AF_UNIX', 'SOCK_STREAM'),
+                         ('AF_NETLINK', 'SOCK_RAW'), ('AF_PACKET', 'SOCK_RAW')):
+            code = ("import socket,errno\ntry: socket.socket(socket.%s,socket.%s); print('ok')\n"
+                    "except OSError as e: print(errno.errorcode.get(e.errno,e.errno))\n") % (fam, typ)
             off = Path('/var/log/audit/audit.log').stat().st_size
             rc3, out3, err3 = run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups', 'aa-exec', '-p', label,
                                    '--', '/usr/bin/python3', '-I', '-S', '-c', code])
@@ -206,7 +207,7 @@ for label, text in sorted(VARIANTS.items()):
             with open('/var/log/audit/audit.log', 'rb') as fh:
                 fh.seek(off); new = fh.read().decode('utf-8', 'replace')
             ul = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
-            print('   UNIXCREATE %s %s -> %s avc=%d ops=%s' % (label, typ, out3.strip() or err3[-60:], len(ul),
+            print('   UNIXCREATE %s %s %s -> %s avc=%d ops=%s' % (label, fam, typ, out3.strip() or err3[-60:], len(ul),
                   sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in ul})))
     if label in ('wpcg-diag-real', 'wpcg-loo-all'):
         for fam in ('AF_INET', 'AF_INET6'):

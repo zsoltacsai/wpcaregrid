@@ -305,7 +305,7 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                 if allow:
                     require(base['errno'] == conf['errno'] == 0, 'dynamic allow failed: ' + ident)
                 else:
-                    require(conf['errno'] in {1,13}, 'dynamic denial failed: ' + ident)
+                    require(conf['errno'] in {1,13}, 'dynamic denial failed: %s (confined errno=%s step=%s baseline errno=%s)' % (ident, conf['errno'], conf.get('step'), base['errno']))
                     if kind == 'peer':
                         names={target,target.rstrip('/'),target.rstrip('/')+'/'}
                         constraints={op:{'name':names} for op in ('open','readlink','file_perm','getattr')}
