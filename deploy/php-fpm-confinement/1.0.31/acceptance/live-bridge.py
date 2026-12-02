@@ -191,7 +191,7 @@ def verify_inventory_pair(before, after, plan):
 
 def dynamic_catalog(inventory):
     legacy = load_pinned('verify-acceptance.py', 'composite_legacy_catalog')
-    matrix = __import__('composite').netlink_amended_matrix(read_json(HERE / 'legacy-matrix.json'))
+    matrix = read_json(HERE / 'legacy-matrix.json')
     peers = {role: sorted(p['pid'] for p in inventory['processes']
                           if p['unit'] == unit and p['uids'] == [33] * 4)
              for role, unit in matrix['role_units'].items()}

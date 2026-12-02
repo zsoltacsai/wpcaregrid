@@ -61,23 +61,16 @@ profile wpcaregrid-php-cli-production-phase2b flags=(attach_disconnected) {
   # are the enforcement, and the transaction coordinator still never crosses the target DBA boundary here.
   network (create, connect, shutdown, send, receive, getattr, getopt, setopt) unix stream,
   /run/mysqld/wpcaregrid-production-restore.sock rw,
-  audit deny network (bind, listen, accept) unix stream,
-  audit deny network unix dgram,
-  audit deny network unix seqpacket,
   audit deny unix type=dgram,
   audit deny unix type=seqpacket,
   audit deny unix type=raw,
-  audit deny network unix raw,
   audit deny unix (bind, listen, accept) type=stream,
-  audit deny network inet,
-  audit deny network inet6,
-  audit deny network inet stream,
-  audit deny network inet6 stream,
-  audit deny network inet dgram,
-  audit deny network inet6 dgram,
-  network netlink raw,
-  audit deny network (bind, connect, send, receive) netlink raw,
-  audit deny network (bind, listen, accept) inet stream,
+  # (1.0.31: the legacy `audit deny network ...` forms removed here were measured to silence the audit record
+  # of the very denial they duplicated on Ubuntu 26.04 / AppArmor 5 (see vm/diag-abstract.py and the cli-build
+  # profile). The unix-form denies above are the audited equivalents. An explicit `audit deny network inet*`
+  # also left no record; this allowlist profile grants no inet/inet6, so the implicit default deny is audited.
+  # AppArmor does not mediate AF_NETLINK creation on the pinned kernel: the production CLI chain denies it with
+  # the pinned seccomp filter loaded by setpriv, so no netlink rule is claimed here.)
   audit deny /run/mysqld/wpcaregrid-production.sock rwklm,
   audit deny /run/mysqld/mysqld.sock rwklm,
   audit deny /run/mysqld/wpcaregrid-production-restore.sock.lock rwklm,

@@ -36,7 +36,7 @@ PREDECESSOR = PACKAGE.parent / '1.0.30'
 VM = PACKAGE / 'vm'
 TEST_DB_USER = 'wpcg_composite_vm'
 TEST_DB_PASSWORD = 'wpcg-composite-vm-disposable-test-only'
-PACKAGES = ['nginx', 'php8.5-fpm', 'php8.5-cli', 'php8.5-mysql', 'mysql-server-core',
+PACKAGES = ['nginx', 'php8.5-fpm', 'php8.5-cli', 'php8.5-common', 'php8.5-mysql', 'mysql-server-core',
             'auditd', 'acl', 'binutils', 'zstd', 'gcc', 'libc6-dev', 'apparmor', 'python3']
 INERT = b'WPCG-DISPOSABLE-VM-INERT-CANARY-NOT-A-SECRET\n'
 INSTANCES = ('wpcaregrid-production', 'wpcaregrid-production-restore')
@@ -272,6 +272,26 @@ def install_roles():
           mode=0o755)
 
 
+def install_seccomp():
+    """Install the pinned classic-BPF filter at the contract's production path."""
+    import seccomp as seccomp_module
+    rule = seccomp_module.rule()
+    data = seccomp_module.program_bytes()
+    target = Path(rule['install_path'])
+    place(Path('/usr/lib/wpcaregrid'), mode=0o755, directory=True)
+    place(target.parent, mode=0o755, directory=True)
+    place(target, data, mode=0o644)
+    require(sha(target) == rule['filter_sha256'], 'installed seccomp filter differs from the pin')
+    for executable in ('/usr/bin/setpriv', '/usr/sbin/runuser', '/usr/bin/aa-exec', '/usr/bin/php8.5'):
+        require(Path(executable).is_file(), 'production chain executable missing: ' + executable)
+    sockets = run(['/usr/bin/php8.5', '-d', 'display_errors=0', '-r',
+                   'exit(function_exists("socket_create") ? 0 : 1);'], check=False, timeout=60)
+    require(sockets.returncode == 0,
+            'php8.5 lacks ext-sockets; the VM seccomp chain probe cannot run')
+    log('seccomp_installed', path=str(target), sha256=rule['filter_sha256'],
+        instructions=rule['filter_instructions'])
+
+
 def load_profiles():
     policy = PACKAGE / 'apparmor'
     names = sorted(p.name for p in policy.iterdir() if p.is_file())
@@ -373,6 +393,7 @@ def main(argv=None):
     mandatory_paths()
     masked_targets(matrix)
     install_roles()
+    install_seccomp()
     load_profiles()
     mysql(spec)
     services(matrix)

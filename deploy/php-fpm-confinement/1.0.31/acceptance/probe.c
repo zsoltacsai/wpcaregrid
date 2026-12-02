@@ -99,6 +99,7 @@ static int operation(const char *path, const char *mode) {
         /* Netlink follow-up operations create their socket inside the confined probe.
          * AF_INET/AF_INET6 action witnesses keep using the supervisor-attested fd 3. */
         int in_profile = family == AF_NETLINK && action != 0;
+        g_step = "socket";
         int fd = action && !in_profile ? 3 : socket(family, type | SOCK_CLOEXEC, 0);
         if (fd < 0) return errno;
         int rc = 0;

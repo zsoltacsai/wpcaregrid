@@ -1,5 +1,13 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (1.0.31 composite — pinned seccomp AF_NETLINK denial replaces the withdrawn AppArmor amendment)
+
+- **Owner decision (PR #500):** the "allow AF_NETLINK create, audit-deny post-create" AppArmor amendment is withdrawn because the pinned kernel/AppArmor does not mediate netlink at all (measured: create succeeds under every candidate rule, no audit record). Enforcement moves to a pinned x86_64 seccomp filter: `seccomp/netlink-deny-x86_64.c` / `.bpf` (11 classic-BPF instructions, SHA256 `2267…c78d`). It returns `EPERM` for `socket(AF_NETLINK, *, *)`, allows everything else, kills any non-`AUDIT_ARCH_X86_64` entry and kills the x32 syscall bit. No other family is restricted.
+- **Production chain:** the root-console helper must run `setpriv --seccomp-filter <pinned path> --no-new-privs -- runuser --user www-data --group www-data -- aa-exec -p <profile> -- php8.5 …`. The filter is installed before the profile transition and survives exec/setuid.
+- **Acceptance:** the collector runs three observed calls for the unchanged `netlink-raw-create` row (unconfined baseline, profile without filter, profile with filter), attests the loaded bytes by `PTRACE_SECCOMP_GET_FILTER` on the still-unconfined launcher task, requires `Seccomp: 2`/one filter/`NoNewPrivs` after exec, and requires no AppArmor record for that pid. `vm/seccomp-chain.py` runs the literal chain in the disposable VM, both modes, with EPERM/allow/audit controls and a filter byte dump; `host-run.sh` fails on a nonzero `seccomp-chain` step.
+- **Audit-silencing legacy rules:** the measured `audit deny network (bind, listen, accept) unix stream`, `audit deny network unix *` and `audit deny network inet*` forms are now removed from deploy and phase2b too, matching build; the audited unix-form denies remain. No access widens.
+- **State unchanged:** `runtime_enabled=false`, `deployment_consumption_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`, production DB anchor `sha256`/`provenance` null. The seccomp filter, chain and collector path have **not** run on a live host or the hosted VM yet; the disposable VM run is still required. Source suite: 147 tests pass.
+
 ## Update — 2026-12-01 (1.0.31 composite — Owner-approved self-signal profile line)
 
 - **Owner decision:** approved one added line per 1.0.31 profile, `signal (send, receive) peer=unconfined//&<profile>,`, because the Ubuntu 26.04 converted stack label otherwise blocks a profile from signalling itself (first hosted C calibration row). Both existing deny families already name the stack form. Source only; the production-side effect is that master→worker signals stay possible under a stack label.

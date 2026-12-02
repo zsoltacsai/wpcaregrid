@@ -326,22 +326,42 @@
       }
     ]
   },
-  "netlink_socket_amendment": {
-    "owner_decision": "2026-12-02 Owner decision (PR #500): AF_NETLINK/SOCK_RAW creation may succeed in the three production CLI profiles solely to permit in-profile post-create checks. Bind, connect, send and receive must each fail with EACCES/EPERM and have matching AppArmor audit evidence. The policy must deny bind/connect/send/receive for netlink raw sockets; no other network family is allowed by this amendment.",
-    "profile_roles": [
-      "production-build-cli",
-      "production-deploy-cli",
-      "production-phase2b-cli"
+  "seccomp_netlink_denial": {
+    "owner_decision": "2026-12-02 Owner decision (PR #500): AF_NETLINK socket creation is refused by a pinned x86_64 seccomp filter loaded ahead of the three production CLI profiles. AppArmor does not mediate AF_NETLINK creation on the pinned Ubuntu 26.04 / kernel 7.0.0 / AppArmor 5 stack (measured: AF_NETLINK/SOCK_RAW creation succeeds under every candidate network rule and no audit record exists), so the former post-create AppArmor amendment is withdrawn. The filter denies socket(AF_NETLINK, any type, any protocol) with EPERM before any LSM hook, kills a foreign audit architecture and kills the x32 syscall ABI. No Internet, packet, unix or other family access is granted by this change.",
+    "mechanism": "seccomp",
+    "arch": "x86_64",
+    "filter_source": "seccomp/netlink-deny-x86_64.c",
+    "filter_file": "seccomp/netlink-deny-x86_64.bpf",
+    "filter_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+    "filter_instructions": 11,
+    "install_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+    "chain": [
+      "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --",
+      "/usr/sbin/runuser --user www-data --group www-data --",
+      "/usr/bin/aa-exec -p <profile> --"
     ],
+    "profiles": [
+      "wpcaregrid-php-cli-production-build",
+      "wpcaregrid-php-cli-production-deploy",
+      "wpcaregrid-php-cli-production-phase2b"
+    ],
+    "syscall": "socket",
     "family": "AF_NETLINK",
-    "type": "SOCK_RAW",
-    "allowed_action": "create",
-    "denied_actions": [
-      "bind",
-      "connect",
-      "send",
-      "receive"
+    "action": "create",
+    "errno": "EPERM",
+    "required_evidence": [
+      "unconfined_kernel_baseline_ok",
+      "profile_control_without_filter_ok",
+      "filtered_errno_eperm_at_socket",
+      "seccomp_mode_filter",
+      "exactly_one_loaded_filter",
+      "loaded_filter_bytes_equal_pinned",
+      "no_new_privs",
+      "no_apparmor_denial_record_for_the_call_pid",
+      "arch_x86_64_guard",
+      "x32_syscall_guard",
+      "af_netlink_only_unix_stream_create_still_allowed"
     ],
-    "required_audit": true
+    "enforcement_boundary": "The pinned filter is installed by setpriv in the production root-console chain and by the collector's launcher in the disposable VM. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter or any AppArmor record for the denied call HOLDs."
   }
 }

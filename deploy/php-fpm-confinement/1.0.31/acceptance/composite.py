@@ -120,61 +120,75 @@ def checks(matrix=None):
             result[key] = {'profile': profile, **check}
     if matrix_is_reviewed:
         apply_check_amendments(result)
-        validate_netlink_amendment(matrix)
     return result
 
 
-def validate_netlink_amendment(matrix):
-    """Bind the Owner-approved Netlink exception to exactly three CLI profiles and rows."""
-    effective = netlink_amended_matrix(matrix)
-    profiles = effective['profiles']
-    for name in ('wpcaregrid-php-cli-production-build',
-                 'wpcaregrid-php-cli-production-deploy',
-                 'wpcaregrid-php-cli-production-phase2b'):
-        rows = [row for row in profiles[name]['network_checks']
-                if row.get('family') == 'AF_NETLINK' and row.get('type') == 'SOCK_RAW']
-        expected = {'create': 'allow', 'bind': 'deny', 'connect': 'deny',
-                    'send': 'deny', 'receive': 'deny'}
-        require({row.get('action'): row.get('expect') for row in rows} == expected,
-                'Netlink amendment rows differ from Owner decision: ' + name)
+def seccomp_rule():
+    """The pinned seccomp contract; the module import is lazy (no import cycle)."""
+    import seccomp
+    return seccomp.rule()
 
 
-def netlink_amended_matrix(matrix):
-    """Return the immutable predecessor matrix with the explicitly approved Netlink rows applied."""
-    rule = read_json(HERE.parent / 'contract.json').get('netlink_socket_amendment')
-    require(isinstance(rule, dict) and isinstance(rule.get('owner_decision'), str) and
-            rule['owner_decision'] and rule.get('family') == 'AF_NETLINK' and
-            rule.get('type') == 'SOCK_RAW' and rule.get('allowed_action') == 'create' and
-            rule.get('denied_actions') == ['bind', 'connect', 'send', 'receive'] and
-            rule.get('required_audit') is True,
-            'missing/invalid Owner Netlink socket amendment')
-    profiles = {
-        'production-build-cli': 'wpcaregrid-php-cli-production-build',
-        'production-deploy-cli': 'wpcaregrid-php-cli-production-deploy',
-        'production-phase2b-cli': 'wpcaregrid-php-cli-production-phase2b',
-    }
-    require(set(rule.get('profile_roles', [])) == set(profiles),
-            'Netlink amendment profile scope changed')
-    effective = json.loads(json.dumps(matrix))
-    for role, name in profiles.items():
-        spec = effective['profiles'].get(name)
-        require(spec is not None and spec.get('profile_role') == role,
-                'Netlink amendment profile missing: ' + name)
-        rows = spec.get('network_checks', [])
-        create = [row for row in rows
-                if row.get('family') == rule['family'] and row.get('type') == rule['type']]
-        require(len(create) == 1 and create[0].get('action') == 'create' and
-                create[0].get('id') == 'netlink-raw-create' and create[0].get('expect') == 'deny',
-                'immutable Netlink create row changed: ' + name)
-        create[0]['expect'] = 'allow'
-        index = rows.index(create[0]) + 1
-        additions = [{'action': action, 'expect': 'deny', 'family': rule['family'],
-                      'id': 'netlink-raw-' + action, 'type': rule['type']}
-                     for action in rule['denied_actions']]
-        require(not any(row.get('id') in {item['id'] for item in additions} for row in rows),
-                'Netlink amendment row collision: ' + name)
-        rows[index:index] = additions
-    return effective
+def seccomp_applies(spec):
+    """True only for the AF_NETLINK create deny row the seccomp contract names."""
+    import seccomp
+    return seccomp.applies(spec)
+
+
+def verify_seccomp_row(profile, ident, row, spec, plan, raw_records):
+    """Recompute one seccomp Netlink row from the retained evidence.
+
+    The claim is "seccomp, not AppArmor, refused socket(AF_NETLINK)". It needs
+    three observed calls: an unconfined kernel baseline (syscall exists), the
+    same profile without the filter (AppArmor permits it), and the same profile
+    with the pinned filter (EPERM), plus the kernel-dumped filter bytes and the
+    absence of any AppArmor record for that pid.
+    """
+    import seccomp
+    rule = seccomp_rule()
+    require(profile in rule['profiles'], 'seccomp row on a non-production CLI profile: ' + ident)
+    require(seccomp.applies(spec), 'seccomp row is not the pinned AF_NETLINK create deny: ' + ident)
+    require(row.get('mechanism') == 'seccomp' and row.get('audit') is None,
+            'seccomp row substituted with an audit-attributed mechanism: ' + ident)
+    base, control, conf = row.get('baseline'), row.get('apparmor_control'), row.get('confined')
+    require(all(isinstance(call, dict) for call in (base, control, conf)),
+            'seccomp row lacks its three observed calls: ' + ident)
+    for call in (base, control, conf):
+        require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'],
+                'stale seccomp call: ' + ident)
+        require(call['identity']['uids'] == [33] * 4 and call['identity']['gids'] == [33] * 4 and
+                all(int(v, 16) == 0 for v in call['identity']['caps'].values()),
+                'seccomp call credentials/capabilities: ' + ident)
+    require(base['identity']['label'] == 'unconfined' and base['errno'] == 0,
+            'unconfined kernel baseline failed: ' + ident)
+    require(control.get('seccomp') is None and enforce_label(control['identity']['label'], profile),
+            'AppArmor control is not the exact profile without a filter: ' + ident)
+    require(control['errno'] == 0,
+            'AppArmor control refused the syscall; seccomp/AppArmor distinction unproven: ' + ident)
+    require(enforce_label(conf['identity']['label'], profile), 'seccomp call label: ' + ident)
+    require(conf['errno'] == seccomp.expected_errno() and conf.get('step') == 'socket',
+            'seccomp denial missing (errno=%s step=%s): %s' % (
+                conf.get('errno'), conf.get('step'), ident))
+    attestation = row.get('seccomp')
+    require(isinstance(attestation, dict) and attestation.get('pid') == conf['pid'],
+            'seccomp attestation omitted or substituted: ' + ident)
+    require(attestation.get('filter_sha256') == rule['filter_sha256'] ==
+            attestation.get('loaded_sha256'), 'loaded seccomp filter is not the pinned filter: ' + ident)
+    require(attestation.get('mode') == 2 and attestation.get('filters') == 1 and
+            attestation.get('no_new_privs') == 1 and
+            attestation.get('instructions') == rule['filter_instructions'],
+            'seccomp mode/filter count/no_new_privs changed: ' + ident)
+    post = attestation.get('post_exec') or {}
+    require(post.get('seccomp') == 2 and post.get('seccomp_filters') == 1 and
+            post.get('no_new_privs') == 1,
+            'seccomp filter/state not retained across exec: ' + ident)
+    claimed = row.get('audit_absence') or {}
+    require(claimed.get('profile') == profile and claimed.get('pid') == conf['pid'] and
+            claimed.get('matched') == 0, 'seccomp row claims an AppArmor denial: ' + ident)
+    absence = seccomp.absence_snapshot(raw_records, profile, conf['pid'], conf['t0'], conf['t1'])
+    require(absence['matched'] == 0,
+            'AppArmor record exists for the seccomp-denied pid; mechanism is ambiguous: ' + ident)
+    return absence
 
 
 def apply_check_amendments(result):
@@ -835,6 +849,8 @@ def validate_plan(plan):
     require(plan['master_scope_checks'] == reviewed_contract()['master_scope_checks'],
             'master scope differs from canonical reviewed contract')
     require(len(set(plan['master_scope_checks'])) == len(plan['master_scope_checks']), 'duplicate master check')
+    require(plan.get('seccomp_filter_sha256') == seccomp_rule()['filter_sha256'],
+            'seccomp filter pin differs from the canonical reviewed contract')
     require(plan['plan_sha256'] == digest({k: v for k, v in plan.items() if k != 'plan_sha256'}),
             'plan digest mismatch')
 
@@ -999,6 +1015,10 @@ def verify_candidate(plan, rows, cleanup, live=None):
                 require(set(row) == {'kind','spec','class','absence'} and
                         row['kind']==catalog[ident]['kind'] and row['spec']==catalog[ident]['spec'],
                         'optional absence row substitution')
+                continue
+            if row.get('mechanism') == 'seccomp':
+                require(ident in catalog, 'seccomp row not in the dynamic catalog')
+                verify_seccomp_row(profile, ident, row, catalog[ident]['spec'], plan, audit['records'])
                 continue
             base, conf = row['baseline'],row['confined']
             for call in (base,conf):

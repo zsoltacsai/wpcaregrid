@@ -14,6 +14,7 @@ import subprocess
 import time
 from composite import (AUDIT_BASE_PRECISIONS_NS, AUDIT_COARSE_CLOCK_SLACK_NS, HERE, binding, canonical, digest,
                        exclusive_json, identity, require, sha)
+import seccomp as _seccomp
 
 
 def namespace_module():
@@ -95,6 +96,35 @@ class Audit:
             if time.monotonic() >= deadline:
                 return False
             select.select([self.sock] if getattr(self, 'sock', None) is not None else [], [], [], .02)
+
+    def absence(self, profile, pid, t0, t1, timeout=3.0):
+        """Prove that no AppArmor denial exists for one pid/profile.
+
+        A seccomp denial happens before any LSM hook, so a correct seccomp row
+        has no AppArmor record at all. Absence is asserted only after a bounded
+        wait for asynchronous delivery; the retained raw audit is re-checked by
+        verify_candidate, independently of this claim. Both the direct profile
+        and the converted `unconfined//&profile` stack form count as a record.
+        """
+        labels = ('profile="%s"' % profile, 'profile="unconfined//&%s"' % profile)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.drain()
+            if any('apparmor="DENIED"' in record['raw'] and ' pid=%s ' % pid in record['raw'] and
+                   any(label in record['raw'] for label in labels) for record in self.records):
+                break
+            select.select([self.sock] if getattr(self, 'sock', None) is not None else [], [], [], .02)
+        self.drain()
+        hits = []
+        for record in self.records:
+            if 'apparmor="DENIED"' not in record['raw']:
+                continue
+            if ' pid=%s ' % pid not in record['raw'] or not any(label in record['raw'] for label in labels):
+                continue
+            hits.append(record)
+        require(not hits, 'AppArmor record present for a seccomp-only call: profile=%s pid=%s' % (profile, pid))
+        return {'profile': profile, 'pid': pid, 'window': [t0, t1], 'matched': 0,
+                'records': len(self.records), 'waited_ns': int(timeout * 1e9)}
 
     def denial(self, profile, pid, path, access, t0, t1, boot, operations=None, peer=None, constraints=None, aliases=None):
         self.wait_for_pid_denial(profile, pid)
@@ -219,10 +249,21 @@ def protocol_json(text):
         raise ValueError('probe protocol line is not JSON: ' + text.strip()[:400]) from None
 
 
-def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, baseline=False, inherited_fd=None, layout=None, network_socket=None):
+def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, baseline=False, inherited_fd=None, layout=None, network_socket=None, seccomp=None):
     ns = namespace_module()
     r_in, w_in = os.pipe2(os.O_CLOEXEC)
     r_out, w_out = os.pipe2(os.O_CLOEXEC)
+    sync = None
+    if seccomp is not None:
+        # Filter attestation handshake. The launcher writes FILTER_READY only after
+        # loading the pinned program, then waits for the supervisor's kernel dump.
+        # It is still unconfined and is the same TID that execs into the probe; the
+        # pinned CLI profiles deny ptrace, so the confined task itself cannot be
+        # dumped. The filter cannot be removed by exec, and the supervisor re-reads
+        # the post-exec kernel state.
+        c2f_r, c2f_w = os.pipe2(os.O_CLOEXEC)
+        f2c_r, f2c_w = os.pipe2(os.O_CLOEXEC)
+        sync = (c2f_r, c2f_w, f2c_r, f2c_w)
     pid = os.fork()
     if pid == 0:
         try:
@@ -231,6 +272,8 @@ def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, bas
             for fd in (r_in, w_in, r_out, w_out):
                 if fd > 2:
                     os.close(fd)
+            if sync is not None:
+                os.close(sync[0]); os.close(sync[3])
             if inherited_fd is not None:
                 os.dup2(0, 3, inheritable=True)
                 os.dup2(inherited_fd, 0)
@@ -261,20 +304,34 @@ def spawn(plan, probe, profile, target, access, uid, gid, groups, synthetic, bas
                 require(not os.path.islink(executable), 'symlink executable bind target')
                 ns.mount(str(probe), executable, None, 4096)
             ns.drop_and_exec(transition, None if baseline else profile, executable,
-                             target, access, uid, gid, groups)
+                             target, access, uid, gid, groups, seccomp=seccomp,
+                             sync=None if sync is None else (sync[2], sync[1]))
         except BaseException as exc:
             os.write(2, ('SETUP_FAILED: ' + str(exc) + '\n').encode())
             os._exit(78)
     os.close(r_in); os.close(w_out)
-    return pid, w_in, r_out
+    if sync is not None:
+        os.close(sync[1]); os.close(sync[2])
+        sync = (sync[0], sync[3])
+    return pid, w_in, r_out, sync
 
 
-def call(plan, probe, profile, target, access, credentials, synthetic, audit, baseline=False, inherited_fd=None, layout=None, network_socket=None):
+def call(plan, probe, profile, target, access, credentials, synthetic, audit, baseline=False, inherited_fd=None, layout=None, network_socket=None, seccomp=None):
     ns = namespace_module()
     host_ns = os.readlink('/proc/self/ns/mnt')
-    pid, go, out = spawn(plan, probe, profile, target, access, *credentials, synthetic, baseline, inherited_fd, layout, network_socket)
+    pid, go, out, sync = spawn(plan, probe, profile, target, access, *credentials, synthetic, baseline, inherited_fd, layout, network_socket, seccomp)
     reaped = False
+    attestation = None
     try:
+        if sync is not None:
+            sync_r, sync_w = sync
+            try:
+                require(select.select([sync_r], [], [], 15)[0], 'seccomp filter attestation timeout')
+                require(os.read(sync_r, 1) == b'F', 'probe failed before seccomp attestation')
+                attestation = _seccomp.attest(pid, seccomp)
+                os.write(sync_w, b'P')
+            finally:
+                os.close(sync_r); os.close(sync_w)
         ready = protocol_json(line(out, audit))
         require(ready.get('ready') is True and ready['pid'] == pid, 'probe readiness failed')
         observed = identity(pid)
@@ -283,6 +340,12 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
         observed = ns.attest_probe(pid, None if baseline else profile, expected_ns,
                                    plan['probe_sha256'], *credentials,
                                    expected_fds=[0, 1, 2, 3] if inherited_fd is not None or network_socket is not None else None)
+        if attestation is not None:
+            post = _seccomp.status(pid)
+            require(post['seccomp'] == 2 and post['seccomp_filters'] == 1 and
+                    post['no_new_privs'] == 1,
+                    'seccomp filter/state lost across exec')
+            attestation = dict(attestation, post_exec=post)
         fd_targets = {str(i): os.readlink(f'/proc/{pid}/fd/{i}')
                       for i in range(4 if inherited_fd is not None or network_socket is not None else 3)}
         require(all(v.startswith('pipe:[') for k, v in fd_targets.items()
@@ -376,6 +439,10 @@ def call(plan, probe, profile, target, access, credentials, synthetic, audit, ba
         result.update(t0=t0, t1=t1, identity=observed, namespace=expected_ns,
                       host_namespace=host_ns, fd_targets=fd_targets, mountinfo=mountinfo,
                       target_identity=target_identity)
+        if attestation is not None:
+            result['seccomp'] = attestation
+        else:
+            result['seccomp'] = None
         return result
     finally:
         os.close(go); os.close(out)

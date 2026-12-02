@@ -56,6 +56,10 @@ record "mode=$MODE"
 cd "$PKG/acceptance" || { record "chdir.rc=1"; }
 export PYTHONDONTWRITEBYTECODE=1
 if step provision 1800 python3 vm-provision.py --host-attestation "$SRC/host-attestation.json"; then
+  SECCOMP_OUT=/run/wpcg-composite-e2e-seccomp
+  mkdir -p "$SECCOMP_OUT"
+  chmod 0700 "$SECCOMP_OUT"
+  step seccomp-chain 300 python3 "$PKG/vm/seccomp-chain.py" --output "$SECCOMP_OUT/evidence.json"
   case "$MODE" in
     primitives)
       step integration 900 env WPCG_ISOLATED_VM_TEST=1 python3 vm-integration.py -v \

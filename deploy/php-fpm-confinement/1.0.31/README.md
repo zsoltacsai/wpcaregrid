@@ -219,7 +219,10 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 134 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 147 tests, including actual static C syscalls, real AF_UNIX,
+real seccomp installation in a forked kernel process (AF_NETLINK `EPERM`, AF_UNIX
+allowed, filter survives `execve`, the x32 syscall bit is killed), compiled-C
+versus pinned filter byte equality, the three-call seccomp row verifier,
 leaf-symlink file/executable creation and new absence, root-scope, DB trust
 (production null-anchor HOLD, disposable-scope acceptance, rejection of test
 material in production scope, positive production parser, binding tampering,
@@ -234,9 +237,11 @@ complete live A/B/C result.
 
 1. `source` (15 min): pins, offline suite, shell syntax.
 2. `vm-primitives` (60 min, VM bound 2900 s): real kernel primitives
-   (worker/root denials, CLI allow/exec deny, Python leaf symlink).
+   (worker/root denials, CLI allow/exec deny, Python leaf symlink) and the
+   literal `setpriv`/`runuser`/`aa-exec` seccomp chain.
 3. `vm-full-collect` (75 min, VM bound 3600 s): the complete owned
-   `execution.collect` A/B/C transaction plus cleanup.
+   `execution.collect` A/B/C transaction plus cleanup, after the same seccomp
+   chain step.
 
 There is no self-hosted label, no `continue-on-error`, no `if: false` and no
 skip. `vm/host-run.sh` fails closed without `/dev/kvm` (no TCG fallback:
@@ -245,12 +250,13 @@ image pinned in `contract.json` by URL + SHA256 and refuses a mismatch, boots
 QEMU/KVM with a per-run DMI serial nonce and the fixed asset tag, passes the
 two package trees on a read-only virtio disk, and receives a tar stream on an
 output disk. Inside the VM, cloud-init runs `vm/guest-run.sh`, which runs
-`acceptance/vm-provision.py` and then `acceptance/vm-integration.py`; every step
-is `timeout`-bounded and its rc/duration is recorded. Missing status, a VM
-timeout or any nonzero step fails the job. Evidence (`/run/wpcg-composite-e2e-*`),
-journal, audit log, aa-status, package versions and the DB test policy are
-uploaded as artifacts on success and failure. The fixed public test password is
-redacted in the guest and again on the host.
+`acceptance/vm-provision.py`, then `vm/seccomp-chain.py`, then
+`acceptance/vm-integration.py`; every step is `timeout`-bounded and its
+rc/duration is recorded. Missing status, a VM timeout, a nonzero
+`seccomp-chain` step or any other nonzero step fails the job. Evidence
+(`/run/wpcg-composite-e2e-*`), journal, audit log, aa-status, package versions
+and the DB test policy are uploaded as artifacts on success and failure. The
+fixed public test password is redacted in the guest and again on the host.
 
 The provisioner refuses to change anything until the disposable proof holds,
 then installs nginx, php8.5-fpm/cli/mysql (PDO), mysql-server-core (MySQL 8.4 series, enforced), auditd,
@@ -374,33 +380,67 @@ deny of the real `wpcaregrid-php-cli-production-build` profile the stream create
 AppArmor record, and that removing only `audit deny network (bind, listen, accept) unix stream,` restores the
 record (`operation="create"`); minimal profiles log normally. That legacy `network` rule duplicated
 `audit deny unix (bind, listen, accept) type=stream,` and quieted the audit bits on Ubuntu 26.04 / AppArmor 5.
-It is removed from the cli-build profile only (no access widens: the unix-form rule denies the same
-operations and nothing in the profile grants unix/network); the `LINEAGE.json` pin is updated for that
-one file. The deploy and phase2b profiles carry the same legacy line and are left unchanged until a hosted
-row shows the same symptom there.
+It is removed from all three CLI profiles (no access widens: the unix-form rule denies the same operations and
+nothing in the profiles grants unix/network), and the `LINEAGE.json` pins are updated for exactly those files.
+The deploy and phase2b profiles had carried the same measured legacy forms; they are now consistent with
+build. `vm/diag-abstract.py` still isolates the behaviour in throwaway profiles only.
 
 Second finding of the same diagnostic (run 46776887700, additive groups): on the empty base profile a single
 explicit `audit deny network inet,` (or `inet stream`) leaves no record for the AF_INET create denial, while the
-implicit default deny of an allowlist profile and `audit deny network netlink` / the unix forms are audited. The
-cli-build profile grants no inet/inet6/network at all, so the six explicit `audit deny network inet*` lines were
-removed from that profile only (access unchanged: the implicit deny applies); the pin and a test were updated.
+implicit default deny of an allowlist profile and the unix forms are audited. The six explicit
+`audit deny network inet*` lines are removed from all three CLI profiles (access unchanged: the implicit deny
+applies); the pins and a test were updated.
 
-### Owner decision: AF_NETLINK raw post-create boundary
+### Owner decision: AF_NETLINK is denied by pinned seccomp, not AppArmor
 
 The hosted full-collection run on 2026-12-02 showed that `AF_NETLINK/SOCK_RAW` creation succeeds on the pinned
 Ubuntu 26.04 / kernel 7.0.0-43 / AppArmor 5.0.2 stack, including under each tested candidate `network netlink`
-deny form. The collector correctly failed the old `netlink-raw-create` denial expectation; the audit stream had
-no Netlink denial to attribute. Owner decision for PR #500: permit raw Netlink socket creation only in the three
-production CLI profiles so the probe can create the socket inside the confined process, then require
-`bind`, `connect`, `send`, and `receive` to fail and match an AppArmor audit record. The profiles explicitly
-allow `network netlink raw` creation and audit-deny those four operations. The matrix contains one allow row
-and four independently audited denial rows per CLI profile. This is a narrow exception to the former claim that
-all socket creation is denied; no Internet, packet, or Unix network access is granted by this amendment.
+deny form, and that `bind`/`connect` on it produce no AppArmor record. The former "allow create, audit-deny
+post-create operations" amendment was therefore withdrawn: AppArmor cannot carry this claim on the pinned
+kernel.
 
-The VM diagnostic now tests all five operations against the isolated candidate rules and all three renamed CLI
-profiles, emits parser enforcement warnings and expanded network rules, and uses text-defined additive groups
-instead of indexes into a changing rule list. The source-only tests do not establish that the kernel enforces
-the new post-create denials. The hosted disposable-VM run remains required before this amendment is evidenced.
+The Owner decision for PR #500 is a pinned seccomp boundary instead. `seccomp/netlink-deny-x86_64.c` emits the
+11-instruction classic-BPF program pinned byte for byte as `seccomp/netlink-deny-x86_64.bpf`
+(`filter_sha256` in `contract.json`). It returns `EPERM` for `socket(AF_NETLINK, *, *)`, allows every other
+syscall, kills any audit architecture other than `AUDIT_ARCH_X86_64` (so the `int 0x80` entry cannot bypass the
+check) and kills any syscall number with the x32 bit (`0x40000000`) set. The production root-console chain
+prepends
+
+```text
+/usr/bin/setpriv --seccomp-filter /usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf --no-new-privs -- \
+/usr/sbin/runuser --user www-data --group www-data -- \
+/usr/bin/aa-exec -p <profile> -- /usr/bin/php8.5 ...
+```
+
+so the filter is installed before the profile transition and cannot be removed by exec, `runuser`, `aa-exec`
+or the PHP process. No Internet, packet, unix or other family access is granted: the filter denies only
+`AF_NETLINK` creation. The helper passes no inherited sockets to the CLI child (`close_fds`), so a
+`socket()` that the filter refuses is the only way for those profiles to obtain a netlink socket; a socket
+inherited from outside the chain is outside this bound, as with the inet inherited-socket amendment.
+The filter is x86_64-only; on any other machine architecture it kills the process at its first syscall, so
+the Phase B helper must refuse to install it unless `uname -m` is `x86_64`.
+
+The three CLI profiles no longer carry any netlink allow or deny rule; their audited unix and implicit inet
+rules remain. The unchanged legacy matrix keeps exactly one `netlink-raw-create` deny row per CLI profile.
+The collector now runs three observed calls for that row: an unconfined baseline (kernel permits the syscall),
+the same profile without the filter (AppArmor permits it) and the same profile with the pinned filter
+(`EPERM` at the `socket` step). It attests the loaded program by `PTRACE_SECCOMP_GET_FILTER` while the task is
+still the unconfined launcher that will exec into the probe (the pinned profiles deny ptrace, so a confined
+task cannot be dumped), requires `Seccomp: 2`, exactly one filter and `NoNewPrivs: 1` after exec, and requires
+that no AppArmor record exists for that pid. A flag, a status line, a profile name or an imported receipt
+cannot stand in for the dumped bytes. `verify_candidate` recomputes every one of these conditions from the
+retained evidence.
+
+`vm/seccomp-chain.py` runs the literal chain above inside the disposable VM (both modes, after provisioning)
+and records: a kernel dump of the filter that `setpriv` loaded into an unconfined task, the filtered profile
+chain's `EPERM` plus `Seccomp: 2`/one filter/`NoNewPrivs`, the same chain without the filter succeeding (so the
+denial is not AppArmor), an unconfined filtered chain denying `AF_NETLINK` while `AF_UNIX` still succeeds, an
+AppArmor denial record for `/etc/shadow` from the same pid, and the absence of any netlink record. The VM
+provisioner installs the pinned filter at the contract path and checks its SHA256 before use. `host-run.sh`
+fails the job on any nonzero `seccomp-chain` step.
+
+Deployment consumption stays disabled and the production DB anchor stays null until independent review and
+fresh live evidence exist; this source change alone is not acceptance.
 
 ### Known VM fixture divergence: nginx log ownership
 

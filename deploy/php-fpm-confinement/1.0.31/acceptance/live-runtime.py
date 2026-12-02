@@ -179,24 +179,26 @@ def annotated_call(profile, ident, kind, phase, target, operation, thunk):
             exc, phase, profile, ident, kind, target, operation)) from None
 
 
-def dynamic_call(plan,probe,profile,target,operation,groups,audit,baseline):
+def dynamic_call(plan,probe,profile,target,operation,groups,audit,baseline,seccomp=None):
     if operation in {'connect','scm'} or operation.startswith('banner:'):
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM|socket.SOCK_CLOEXEC) as channel:
             return call(plan,probe,profile,target,'unix:'+operation,(33,33,groups),False,audit,baseline,
                         network_socket=channel)
     if operation.startswith('net:') and not operation.endswith(':0'):
         _,family,type_,_=operation.split(':')
-        # Netlink needs the socket created under the confined profile so these rows
-        # prove post-create mediation, rather than behavior on an inherited socket.
+        # A netlink action row (should none exist after the seccomp decision) creates
+        # its socket inside the confined probe; every other family and action uses
+        # the supervisor-attested preopened socket so the action syscall is reached.
         if int(family) == socket.AF_NETLINK:
-            return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline)
+            return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline,
+                        seccomp=seccomp)
         # Distinct bounded action witness: create is tested separately. The
         # supervisor supplies one observed unbound socket, so bind/connect reaches
         # that syscall even when the exact profile denies socket creation.
         with socket.socket(int(family),int(type_)|socket.SOCK_CLOEXEC) as channel:
             return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline,
                         network_socket=channel)
-    return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline)
+    return call(plan,probe,profile,target,operation,(33,33,groups),False,audit,baseline,seccomp=seccomp)
 
 
 def optional_absence(kind, spec, inventory, frozen, ipv6_absence):
@@ -291,11 +293,34 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                 masked_peer = kind in {'peer-vm','peer'} and base['errno'] in {1,13} and (
                     kind == 'peer-vm' or spec.get('entry') == 'mem')
                 require(reached or masked_peer, 'dynamic baseline failed: ' + profile + ':' + ident)
+                allow = kind == 'control' or spec.get('expect') == 'allow'
+                composite = __import__('composite')
+                if kind == 'net' and not allow and composite.seccomp_applies(spec):
+                    import seccomp as seccomp_module
+                    program = seccomp_module.program_bytes()
+                    # Control: the exact profile without the filter. It must succeed,
+                    # or the denial cannot be attributed to seccomp rather than AppArmor.
+                    control = annotated_call(profile, ident, kind, 'apparmor-control', target, operation,
+                                             lambda: dynamic_call(plan,probe,profile,target,operation,groups,audit,False))
+                    require(control['errno'] == 0,
+                            'AppArmor control refused the syscall; seccomp/AppArmor distinction unproven: %s:%s'
+                            % (profile, ident))
+                    conf = annotated_call(profile, ident, kind, 'seccomp', target, operation,
+                                          lambda: dynamic_call(plan,probe,profile,target,operation,groups,audit,False,
+                                                               seccomp=program))
+                    require(conf['errno'] == seccomp_module.expected_errno(),
+                            'seccomp denial failed: %s (errno=%s step=%s)' % (ident, conf['errno'], conf.get('step')))
+                    require(conf.get('seccomp') is not None, 'seccomp filter attestation missing: ' + ident)
+                    absence = audit.absence(profile, conf['pid'], conf['t0'], conf['t1'])
+                    rows[ident] = {'kind': kind, 'spec': spec, 'mechanism': 'seccomp',
+                                   'baseline': base, 'apparmor_control': control, 'confined': conf,
+                                   'seccomp': conf['seccomp'], 'audit': None,
+                                   'audit_absence': absence, 'baseline_masked_by_kernel': False,
+                                   'socket_identity': None}
+                    continue
                 conf = annotated_call(profile, ident, kind, 'confined', target, operation,
                                       lambda: dynamic_call(plan,probe,profile,target,operation,groups,audit,False))
-                allow = kind == 'control' or spec.get('expect') == 'allow'
                 hit = None
-                composite = __import__('composite')
                 unmediated = (kind == 'net' and not allow and base['errno'] == conf['errno'] == 0 and
                               composite.inherited_socket_applies(spec))
                 if unmediated:

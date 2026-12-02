@@ -10,6 +10,7 @@ from composite import (HERE, CONTRACT, DISPOSABLE_RESULT, VERSION, binding, chec
                        digest, exclusive_json, identity, read_json, require, sha,
                        hardlink_aliases, layout_of, mask_mechanism, socket_target, synthetic_b, verify_candidate, worker_open)
 import dbanchor
+import seccomp as seccomp_module
 from hostproof import policy_snapshot, FrozenServices
 from supervisor import Audit, kernel_proof, namespace_module
 
@@ -68,6 +69,7 @@ def collect(config_path, output_path, credential_fd):
     database, db_anchor = database_policy()
     contract = read_json(HERE.parent/'contract.json')
     source=source_inventory()
+    seccomp_module.program_bytes()  # pinned filter bytes must exist and match before any output
     runtime=load_runtime()
     policy_before=policy_snapshot()
     output=Path(output_path).absolute()
@@ -90,6 +92,7 @@ def collect(config_path, output_path, credential_fd):
           'source_sha256':digest(source),'tree_sha256':digest(source),
           'profile_sha256':digest({k:v for k,v in source.items() if k.startswith('apparmor/')}),
           'loaded_profile_sha256':digest(policy_before),'probe_sha256':sha(probe),
+          'seccomp_filter_sha256':seccomp_module.rule()['filter_sha256'],
           'start_ns':now,'end_ns':now+960_000_000_000,'masked_roots':namespace_module().MASKS,
           'master_scope_checks':contract['master_scope_checks'],'database':database,
           'database_policy':db_anchor}

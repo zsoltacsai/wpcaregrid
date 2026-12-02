@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import time
+import seccomp as seccomp_module
 from composite import (HERE, canonical, digest, enforce_label, exclusive_json, identity,
                        read_json, require, sha)
 
@@ -98,7 +99,8 @@ def bind_probe(plan, probe_fd, profile):
     return executable
 
 
-def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, groups):
+def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, groups,
+                  seccomp=None, sync=None):
     # The kernel consumes this at the immediately following exec. No intermediate
     # program runs and no chroot/pivot_root or AppArmor policy change is used.
     if profile is not None:
@@ -114,6 +116,14 @@ def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, gr
     data = (ctypes.c_uint32 * 6)(0, 0, 0, 0, 0, 0)
     require(libc.capset(header, data) == 0, 'capset failed')
     require(libc.prctl(38, 1, 0, 0, 0) == 0, 'no_new_privs failed')
+    if seccomp is not None:
+        # Same task, still unconfined until the exec below. The supervisor dumps
+        # this exact loaded program by ptrace here; the program then survives exec.
+        require(sync is not None, 'seccomp attestation handshake missing')
+        seccomp_module.install(seccomp)
+        os.write(sync[1], b'F')
+        require(os.read(sync[0], 1) == b'P', 'seccomp attestation not released')
+        os.close(sync[0]); os.close(sync[1])
     intentional_fd = access == 'inherited' or access.startswith('unix:') or (access.startswith('net:') and not access.endswith(':0'))
     os.closerange(4 if intentional_fd else 3, resource.getrlimit(resource.RLIMIT_NOFILE)[0])
     os.execve(executable, [executable, path, access], {'LANG': 'C'})

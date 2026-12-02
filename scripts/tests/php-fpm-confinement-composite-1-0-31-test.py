@@ -21,13 +21,15 @@ PKG = ROOT / 'deploy/php-fpm-confinement/1.0.31'
 ACCEPT = PKG / 'acceptance'
 sys.path.insert(0, str(ACCEPT))
 import composite as c
+import seccomp as sec
 
 
 def plan():
     p = {'contract': c.CONTRACT, 'version': c.VERSION, 'run_id': 'a' * 64,
          'boot_id': 'b' * 32, 'source_sha256': 'c' * 64, 'tree_sha256': 'd' * 64,
          'profile_sha256': 'e' * 64, 'loaded_profile_sha256': 'f' * 64,
-         'probe_sha256': '1' * 64, 'start_ns': 100, 'end_ns': 1000,
+         'probe_sha256': '1' * 64, 'seccomp_filter_sha256': sec.rule()['filter_sha256'],
+         'start_ns': 100, 'end_ns': 1000,
          'master_scope_checks': c.reviewed_contract()['master_scope_checks'], 'masked_roots': ['/etc', '/var']}
     p['plan_sha256'] = c.digest(p)
     return p
@@ -108,22 +110,43 @@ class Catalog(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     c.checks()
 
-    def test_owner_netlink_amendment_is_limited_to_cli_post_create_actions(self):
-        matrix = c.netlink_amended_matrix(c.read_json(ACCEPT / 'legacy-matrix.json'))
-        contract = c.reviewed_contract()['netlink_socket_amendment']
-        self.assertIn('Owner decision', contract['owner_decision'])
-        self.assertEqual(contract['denied_actions'], ['bind', 'connect', 'send', 'receive'])
-        for profile in ('wpcaregrid-php-cli-production-build',
-                        'wpcaregrid-php-cli-production-deploy',
-                        'wpcaregrid-php-cli-production-phase2b'):
-            rows = {row['action']: row for row in matrix['profiles'][profile]['network_checks']
-                    if row['family'] == 'AF_NETLINK' and row['type'] == 'SOCK_RAW'}
-            self.assertEqual(set(rows), {'create', 'bind', 'connect', 'send', 'receive'})
-            self.assertEqual(rows['create']['expect'], 'allow')
-            self.assertTrue(all(rows[action]['expect'] == 'deny'
-                                for action in ('bind', 'connect', 'send', 'receive')))
+    def test_seccomp_netlink_contract_replaces_the_withdrawn_amendment(self):
+        contract = c.reviewed_contract()
+        self.assertNotIn('netlink_socket_amendment', contract)
+        rule = c.seccomp_rule()
+        self.assertIn('Owner decision', rule['owner_decision'])
+        self.assertEqual(rule['mechanism'], 'seccomp')
+        self.assertEqual(rule['arch'], 'x86_64')
+        self.assertEqual(rule['syscall'], 'socket')
+        self.assertEqual(rule['family'], 'AF_NETLINK')
+        self.assertEqual(rule['action'], 'create')
+        self.assertEqual(rule['errno'], 'EPERM')
+        self.assertEqual(rule['filter_sha256'], c.sha(PKG / rule['filter_file']))
+        self.assertEqual(len(sec.program_bytes()), rule['filter_instructions'] * 8)
+        self.assertTrue(rule['install_path'].startswith('/usr/lib/wpcaregrid/seccomp/'))
+        self.assertEqual(rule['chain'], [
+            '/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --',
+            '/usr/sbin/runuser --user www-data --group www-data --',
+            '/usr/bin/aa-exec -p <profile> --'])
+        matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
+        for profile in rule['profiles']:
+            rows = [row for row in matrix['profiles'][profile]['network_checks']
+                    if row.get('family') == 'AF_NETLINK']
+            self.assertEqual(len(rows), 1, profile)
+            self.assertEqual((rows[0]['id'], rows[0]['action'], rows[0]['type'], rows[0]['expect']),
+                             ('netlink-raw-create', 'create', 'SOCK_RAW', 'deny'))
         self.assertEqual(len(c.checks()), sum(len(s['checks']) for s in matrix['profiles'].values()) +
-                         len(c.reviewed_contract()['check_amendments']['add']))
+                         len(contract['check_amendments']['add']))
+        # The filter pin is part of every plan and cannot be supplied by a caller.
+        p = plan()
+        p['seccomp_filter_sha256'] = '0' * 64
+        p['plan_sha256'] = c.digest({k: v for k, v in p.items() if k != 'plan_sha256'})
+        with self.assertRaisesRegex(ValueError, 'seccomp filter pin'):
+            c.validate_plan(p)
+        self.assertFalse(contract['deployment_consumption_enabled'])
+        self.assertIsNone(contract['owner_acceptance'])
+        self.assertIsNone(contract['database_policy']['sha256'])
+        self.assertIsNone(contract['database_policy']['provenance'])
 
     def test_all_live_false_and_optional_entries_retained(self):
         matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
@@ -464,10 +487,8 @@ class LiveInventoryBridge(unittest.TestCase):
                         'wpcaregrid-php-cli-production-phase2b'):
             rows = {entry['spec']['action']: entry['spec'] for key, entry in catalog[profile].items()
                     if key.startswith('net:netlink-raw-')}
-            self.assertEqual(set(rows), {'create', 'bind', 'connect', 'send', 'receive'})
-            self.assertEqual(rows['create']['expect'], 'allow')
-            self.assertTrue(all(rows[action]['expect'] == 'deny'
-                                for action in ('bind', 'connect', 'send', 'receive')))
+            self.assertEqual(set(rows), {'create'})
+            self.assertEqual(rows['create']['expect'], 'deny')
 
 
 class RealStaticProbe(unittest.TestCase):
@@ -1263,8 +1284,43 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
                      'audit deny unix (create) type=stream,'):
             self.assertIn(need, rules)
         grants = [rule for rule in rules if re.match(r'^(network|unix)\b', rule)]
-        self.assertEqual(grants, ['network netlink raw,'])
-        self.assertIn('audit deny network (bind, connect, send, receive) netlink raw,', rules)
+        self.assertEqual(grants, [])
+        self.assertFalse([rule for rule in rules if 'netlink' in rule])
+
+    def test_deploy_and_phase2b_remove_the_same_audit_silencing_forms(self):
+        # The measured silencing forms are removed from all three CLI profiles so a
+        # denied syscall is always attributed; the audited unix-form denies remain.
+        for name in ('wpcaregrid-php-cli-production-build',
+                     'wpcaregrid-php-cli-production-deploy',
+                     'wpcaregrid-php-cli-production-phase2b'):
+            rules = [l.strip() for l in (PKG / 'apparmor' / name).read_text().splitlines()
+                     if not l.strip().startswith('#')]
+            for silenced in ('audit deny network (bind, listen, accept) unix stream,',
+                             'audit deny network unix dgram,',
+                             'audit deny network unix seqpacket,',
+                             'audit deny network unix raw,',
+                             'audit deny network inet,',
+                             'audit deny network inet6,',
+                             'audit deny network inet stream,',
+                             'audit deny network inet6 stream,',
+                             'audit deny network inet dgram,',
+                             'audit deny network inet6 dgram,',
+                             'audit deny network (bind, listen, accept) inet stream,',
+                             'network netlink raw,',
+                             'audit deny network (bind, connect, send, receive) netlink raw,'):
+                self.assertNotIn(silenced, rules, name + ' still has ' + silenced)
+            for need in ('audit deny unix type=dgram,', 'audit deny unix type=seqpacket,',
+                         'audit deny unix type=raw,',
+                         'audit deny unix (bind, listen, accept) type=stream,'):
+                self.assertIn(need, rules, name + ' lost ' + need)
+            self.assertFalse([rule for rule in rules if 'netlink' in rule], name)
+            if name == 'wpcaregrid-php-cli-production-build':
+                self.assertIn('audit deny unix (create) type=stream,', rules)
+            else:
+                # These two profiles must create a unix stream socket for their DB witness.
+                self.assertIn('network (create, connect, shutdown, send, receive, getattr, getopt, setopt) unix stream,',
+                              rules)
+                self.assertNotIn('audit deny unix (create) type=stream,', rules)
 
     def test_probe_canary_length_matches_the_written_canary(self):
         import re
@@ -1905,7 +1961,209 @@ class ProcfsSubsetMask(unittest.TestCase):
         self.assertIsNone(c.mask_mechanism(CHECK, witness(errno.EACCES)))
 
 
-class WorkflowPolicy(unittest.TestCase):
+class SeccompNetlink(unittest.TestCase):
+    PROFILE = 'wpcaregrid-php-cli-production-build'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.builder = Path(cls.tmp.name) / 'filter-builder'
+        subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror',
+                        str(PKG / sec.rule()['filter_source']), '-o', str(cls.builder)],
+                       check=True, capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    @staticmethod
+    def identity(label):
+        return {'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33], 'label': label,
+                'caps': {k: '0000000000000000' for k in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')}}
+
+    def row(self, profile=None, errno_confined=errno.EPERM):
+        profile = profile or self.PROFILE
+        base = {'pid': 41, 'errno': 0, 'step': 'socket', 't0': 200, 't1': 300,
+                'identity': self.identity('unconfined'), 'seccomp': None}
+        control = {'pid': 42, 'errno': 0, 'step': 'socket', 't0': 320, 't1': 420,
+                   'identity': self.identity(profile + ' (enforce)'), 'seccomp': None}
+        attestation = {'filter_sha256': sec.rule()['filter_sha256'],
+                       'loaded_sha256': sec.rule()['filter_sha256'],
+                       'instructions': sec.rule()['filter_instructions'],
+                       'mode': 2, 'filters': 1, 'no_new_privs': 1, 'pid': 43, 'dump': 'ptrace_get_filter',
+                       'post_exec': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1}}
+        confined = {'pid': 43, 'errno': errno_confined, 'step': 'socket', 't0': 440, 't1': 540,
+                    'identity': self.identity(profile + ' (enforce)'), 'seccomp': attestation}
+        return {'kind': 'net', 'mechanism': 'seccomp',
+                'spec': {'action': 'create', 'expect': 'deny', 'family': 'AF_NETLINK', 'type': 'SOCK_RAW'},
+                'baseline': base, 'apparmor_control': control, 'confined': confined,
+                'seccomp': confined['seccomp'], 'audit': None,
+                'audit_absence': {'profile': profile, 'pid': 43, 'matched': 0, 'window': [440, 540]}}
+
+    def test_compiled_source_is_the_pinned_program(self):
+        emitted = Path(self.tmp.name) / 'emitted.bpf'
+        subprocess.run([str(self.builder), str(emitted)], check=True)
+        self.assertEqual(emitted.read_bytes(), sec.program_bytes())
+        self.assertEqual(len(sec.decode(sec.program_bytes())), 11)
+        with patch.object(sec, 'rule', return_value=dict(sec.rule(), filter_sha256='0' * 64)):
+            with self.assertRaisesRegex(ValueError, 'pinned seccomp filter bytes changed'):
+                sec.program_bytes()
+
+    def test_program_denies_only_af_netlink_and_kills_other_abis(self):
+        data = sec.program_bytes()
+        self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_X86_64, 41, 16),
+                         {'action': 'errno', 'errno': errno.EPERM})
+        self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_X86_64, 41, 1), {'action': 'allow'})
+        self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_X86_64, 0, 0), {'action': 'allow'})
+        self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_I386, 41, 16), {'action': 'kill_process'})
+        self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_X86_64, sec.X32_SYSCALL_BIT + 41, 16),
+                         {'action': 'kill_process'})
+        self.assertEqual(sec.simulate(data, sec.AUDIT_ARCH_X86_64, sec.X32_SYSCALL_BIT, 0),
+                         {'action': 'kill_process'})
+
+    def test_real_kernel_denies_netlink_after_exec_and_kills_x32(self):
+        data = sec.program_bytes()
+        # A real filtered process: AF_NETLINK -> EPERM, AF_UNIX stream -> created.
+        pid = os.fork()
+        if pid == 0:
+            try:
+                sec.install(data)
+                import socket as socket_module
+                try:
+                    socket_module.socket(socket_module.AF_NETLINK, socket_module.SOCK_RAW, 0)
+                    os._exit(40)
+                except OSError as exc:
+                    if exc.errno != errno.EPERM:
+                        os.write(2, ('CHILD_NETLINK_ERRNO=%d\n' % exc.errno).encode())
+                        os._exit(44)
+                created = socket_module.socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM, 0)
+                created.close()
+                os._exit(0)
+            except BaseException as exc:
+                os.write(2, ('CHILD_EXC=%s:%s\n' % (type(exc).__name__, exc)).encode())
+                os._exit(41)
+        _, status = os.waitpid(pid, 0)
+        self.assertTrue(os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status)
+        # The filter survives execve.
+        pid = os.fork()
+        if pid == 0:
+            try:
+                sec.install(data)
+                program = ('import socket\n'
+                           'try:\n socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 0)\n'
+                           'except OSError as e: raise SystemExit(0 if e.errno==1 else 1)\n'
+                           'raise SystemExit(2)\n')
+                os.execv(sys.executable, [sys.executable, '-c', program])
+            except BaseException:
+                os._exit(41)
+        _, status = os.waitpid(pid, 0)
+        self.assertTrue(os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status)
+        # The x32 syscall-number guard is enforced by the kernel, before dispatch.
+        pid = os.fork()
+        if pid == 0:
+            try:
+                sec.install(data)
+                import ctypes as ctypes_module
+                ctypes_module.CDLL(None, use_errno=True).syscall(
+                    ctypes_module.c_long(sec.X32_SYSCALL_BIT + 41), ctypes_module.c_int(16),
+                    ctypes_module.c_int(3), ctypes_module.c_int(0))
+                os._exit(42)
+            except BaseException:
+                os._exit(43)
+        _, status = os.waitpid(pid, 0)
+        self.assertTrue(os.WIFSIGNALED(status) and os.WTERMSIG(status) == 31, status)
+
+    def test_verify_accepts_only_three_call_seccomp_evidence(self):
+        p = plan()
+        row = self.row()
+        absence = c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row,
+                                       row['spec'], p, [])
+        self.assertEqual(absence['matched'], 0)
+        raw = [{'raw': 'type=AVC apparmor="DENIED" operation="open" profile="%s" pid=43 name="/etc/shadow"'
+                        % self.PROFILE}]
+        with self.assertRaisesRegex(ValueError, 'AppArmor record exists'):
+            c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row, row['spec'], p, raw)
+
+    def test_verify_rejects_substitution_and_missing_attestation(self):
+        p = plan()
+        mutations = [
+            (lambda r: r['apparmor_control'].update(errno=errno.EACCES), 'AppArmor control refused'),
+            (lambda r: r['confined'].update(errno=errno.EACCES), 'seccomp denial missing'),
+            (lambda r: r['confined'].update(step='none'), 'seccomp denial missing'),
+            (lambda r: r['seccomp'].update(loaded_sha256='0' * 64), 'not the pinned filter'),
+            (lambda r: r['seccomp'].update(filters=2), 'filter count'),
+            (lambda r: r['seccomp'].update(no_new_privs=0), 'filter count'),
+            (lambda r: r['seccomp'].update(pid=99), 'substituted'),
+            (lambda r: r.update(audit={}), 'substituted with an audit-attributed'),
+            (lambda r: r.update(mechanism='apparmor'), 'substituted with an audit-attributed'),
+            (lambda r: r['baseline'].update(errno=errno.EACCES), 'unconfined kernel baseline'),
+            (lambda r: r['audit_absence'].update(matched=1), 'claims an AppArmor denial'),
+        ]
+        for mutate, reason in mutations:
+            row = self.row()
+            mutate(row)
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(ValueError, reason):
+                    c.verify_seccomp_row(self.PROFILE, 'net:netlink-raw-create', row, row['spec'], p, [])
+        with self.assertRaisesRegex(ValueError, 'non-production CLI profile'):
+            c.verify_seccomp_row('wpcaregrid-php-fpm-production', 'net:netlink-raw-create',
+                                 self.row(), self.row()['spec'], p, [])
+
+    def test_applies_only_to_the_netlink_create_row(self):
+        self.assertTrue(sec.applies({'action': 'create', 'expect': 'deny',
+                                     'family': 'AF_NETLINK', 'type': 'SOCK_RAW'}))
+        for spec in ({'action': 'bind', 'expect': 'deny', 'family': 'AF_NETLINK', 'type': 'SOCK_RAW'},
+                     {'action': 'create', 'expect': 'allow', 'family': 'AF_NETLINK', 'type': 'SOCK_RAW'},
+                     {'action': 'create', 'expect': 'deny', 'family': 'AF_INET', 'type': 'SOCK_STREAM'}):
+            self.assertFalse(sec.applies(spec))
+
+    def test_loaded_filter_dump_fails_closed_when_ptrace_is_refused(self):
+        class Ptrace:
+            restype = None
+            argtypes = None
+
+            @staticmethod
+            def __call__(*args):
+                return -1
+
+        class Libc:
+            ptrace = Ptrace()
+
+        with patch.object(sec, '_libc', Libc()):
+            with self.assertRaisesRegex(OSError, 'PTRACE_SEIZE refused'):
+                sec.dump(1)
+
+    def test_filter_source_has_the_arch_and_x32_guards(self):
+        source = (PKG / sec.rule()['filter_source']).read_text()
+        self.assertIn('AUDIT_ARCH_X86_64', source)
+        self.assertIn('X32_SYSCALL_BIT', source)
+        self.assertIn('SECCOMP_RET_KILL_PROCESS', source)
+        self.assertIn('SECCOMP_RET_ERRNO | EPERM', source)
+        self.assertIn('AF_NETLINK', source)
+        self.assertIn('_Static_assert(sizeof(struct sock_filter) == 8', source)
+
+    def test_vm_chain_is_the_literal_production_argv_and_fails_closed(self):
+        text = (PKG / 'vm/seccomp-chain.py').read_text()
+        for token in ("'--seccomp-filter'", "'--no-new-privs'", "'--user', 'www-data'",
+                      "'--group', 'www-data'", "AA_EXEC, '-p'", "'/usr/bin/php8.5'"):
+            self.assertIn(token, text)
+        for guard in ("require(profile_chain['values'].get('NETLINK') == '1'",
+                      "require(unfiltered['values'].get('NETLINK') == '0'",
+                      "require(unconfined['values'].get('NETLINK') == '1' and",
+                      "require(shadow,", "require(not netlink,",
+                      "require(profile_chain['status']['seccomp'] == 2"):
+            self.assertIn(guard, text)
+        self.assertNotIn('continue-on-error', text)
+        self.assertNotIn('shell=True', text)
+        provision = (ACCEPT / 'vm-provision.py').read_text()
+        self.assertIn('install_seccomp()', provision)
+        self.assertIn("require(sha(target) == rule['filter_sha256']", provision)
+        self.assertIn("place(target, data, mode=0o644)", provision)
+        guest = (PKG / 'vm/guest-run.sh').read_text()
+        self.assertIn('seccomp-chain.py', guest)
+
+
+
     WF=ROOT/'.github/workflows/composite-security-acceptance-1-0-31.yml'
 
     def setUp(self):
@@ -1951,6 +2209,8 @@ class WorkflowPolicy(unittest.TestCase):
         self.assertIn('host-run.sh full',full)
         guest=(PKG/'vm/guest-run.sh').read_text()
         self.assertIn('KernelIntegration.test_complete_owned_abc_collection',guest)
+        self.assertIn('vm/seccomp-chain.py',guest)
+        self.assertIn('seccomp-chain 300',guest)
         vm=(ACCEPT/'vm-integration.py').read_text()
         self.assertIn('from execution import collect',vm)
         self.assertIn('self.assertEqual(collect(config,root/',vm)
@@ -1972,7 +2232,8 @@ class WorkflowPolicy(unittest.TestCase):
         self.assertIn('sha256sum -c',host)
         self.assertIn('accel=kvm',host)
         self.assertNotIn('tcg',host.lower().replace('refusing tcg fallback','').replace('no tcg fallback',''))
-        for required in ("grep -qx 'guest.done=1'","grep -qx 'provision.rc=0'","grep -qx 'integration.rc=0'",
+        for required in ("grep -qx 'guest.done=1'","grep -qx 'provision.rc=0'",
+                         "grep -qx 'seccomp-chain.rc=0'","grep -qx 'integration.rc=0'",
                          '[ "$qemu_rc" -eq 0 ] || fail','timeout --kill-after=60'):
             self.assertIn(required,host)
         self.assertIn('[REDACTED-TEST-PASSWORD]',host)

@@ -115,13 +115,12 @@ GROUPS = {
                    'audit deny network inet6 stream,', 'audit deny network inet6 dgram,'],
     'e-unix-network': ['audit deny network unix dgram,', 'audit deny network unix seqpacket,',
                        'audit deny network unix stream,'],
-    'f-netlink': ['audit deny network netlink,'],
     'g-inet-plus-raw': ['deny network inet raw,', 'deny network inet6 raw,', 'deny network packet,',
                         'audit deny network inet,', 'audit deny network inet stream,'],
     'h-unix-form': ['audit deny unix (connect, send, receive) peer=(addr=@**),',
                     'audit deny unix (bind, listen, accept) addr=@**,',
                     'audit deny unix type=dgram,', 'audit deny unix type=seqpacket,',
-                    'audit deny unix type=raw,', 'audit deny network netlink,',
+                    'audit deny unix type=raw,',
                     'audit deny unix (bind, listen, accept) type=stream,'],
 }
 for gname, rules in GROUPS.items():
@@ -162,20 +161,26 @@ for uname_, urule in UD_RULES.items():
                      if not re.match(r'^\s*(audit\s+)?deny\s+(network\s+unix\s+(dgram|seqpacket|raw)|unix\s+type=(dgram|seqpacket|raw))\s*,', l))
     VARIANTS[label_] = body.rstrip().rstrip('}') + urule + '  /usr/bin/python3* rix,\n  /usr/lib/python3*/** mr,\n}\n'
 
-# AF_NETLINK create: which rule text actually denies (and logs) it? Isolated on the empty base profile.
-NL_RULES = {
-    'none': '',
-    'net-audit': '  audit deny network netlink,\n',
-    'net-quiet': '  deny network netlink,\n',
-    'raw-audit': '  audit deny network netlink raw,\n',
-    'dgram-audit': '  audit deny network netlink dgram,\n',
-    'create-audit': '  audit deny network (create) netlink,\n',
-    'create-raw-audit': '  audit deny network (create) netlink raw,\n',
-    'all-types': '  audit deny network netlink raw,\n  audit deny network netlink dgram,\n',
-    'proto': '  audit deny network netlink stream,\n  audit deny network netlink seqpacket,\n  audit deny network netlink raw,\n  audit deny network netlink dgram,\n',
-}
-for nname_, nrule in NL_RULES.items():
-    VARIANTS['wpcg-nl-' + nname_] = BASE % ('wpcg-nl-' + nname_) + nrule + '}\n'
+# The former AF_NETLINK post-create candidate matrix is withdrawn: on the pinned kernel
+# AppArmor does not mediate netlink creation or follow-up operations at all. The
+# enforcement boundary is the pinned seccomp filter (vm/seccomp-chain.py). This
+# diagnostic only prints the pinned program so a failure can be inspected.
+try:
+    sys.path.insert(0, str(POLICY.parent / 'acceptance'))
+    import seccomp
+    print('== seccomp pin', seccomp.rule()['filter_sha256'],
+          'instructions', seccomp.rule()['filter_instructions'])
+    for insn in seccomp.decode(seccomp.program_bytes()):
+        print('   %02d code=%#06x jt=%d jf=%d k=%#010x' % (
+            insn['at'], insn['code'], insn['jt'], insn['jf'], insn['k']))
+    print('   semantic',
+          'netlink=%r unix=%r i386=%r x32=%r' % (
+              seccomp.simulate(seccomp.program_bytes(), seccomp.AUDIT_ARCH_X86_64, 41, 16),
+              seccomp.simulate(seccomp.program_bytes(), seccomp.AUDIT_ARCH_X86_64, 41, 1),
+              seccomp.simulate(seccomp.program_bytes(), seccomp.AUDIT_ARCH_I386, 41, 16),
+              seccomp.simulate(seccomp.program_bytes(), seccomp.AUDIT_ARCH_X86_64, 0x40000000 + 41, 16)))
+except Exception as exc:  # diagnostic only; vm/seccomp-chain.py owns the hard failure
+    print('   seccomp pin unavailable:', type(exc).__name__, exc)
 
 name = 'wpcg-diag-' + os.urandom(8).hex()
 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -245,7 +250,7 @@ for label, text in sorted(VARIANTS.items()):
         bl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
         print('   BIND %s -> %s avc=%d ops=%s' % (label, (pb.stdout.strip() or pb.stderr.strip().splitlines()[-1][:160] if (pb.stdout.strip() or pb.stderr.strip()) else 'no-output'), len(bl),
               sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in bl})))
-    if label.startswith(('wpcg-ud-', 'wpcg-nl-')):
+    if label.startswith('wpcg-ud-'):
         for fam, typ in (('AF_UNIX', 'SOCK_DGRAM'), ('AF_UNIX', 'SOCK_SEQPACKET'), ('AF_UNIX', 'SOCK_STREAM'),
                          ('AF_NETLINK', 'SOCK_RAW'), ('AF_NETLINK', 'SOCK_DGRAM'), ('AF_PACKET', 'SOCK_RAW')):
             code = ("import socket,errno\ntry: socket.socket(socket.%s,socket.%s); print('ok')\n"
@@ -259,28 +264,6 @@ for label, text in sorted(VARIANTS.items()):
             ul = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
             print('   UNIXCREATE %s %s %s -> %s avc=%d ops=%s' % (label, fam, typ, out3.strip() or err3[-60:], len(ul),
                   sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in ul})))
-    if label.startswith(('wpcg-nl-', 'wpcg-diag-real-')):
-        for action in ('create', 'bind', 'connect', 'send', 'receive'):
-            code = ("import socket,struct,errno,sys\n"
-                    "try:\n s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,0)\n"
-                    " if sys.argv[1]=='bind': s.bind((0,0))\n"
-                    " elif sys.argv[1]=='connect': s.connect((0,0))\n"
-                    " elif sys.argv[1]=='send':\n"
-                    "  msg=struct.pack('=IHHII',32,18,0x301,1,0)+struct.pack('=BBHiII',0,0,0,0,0,0); s.sendto(msg,(0,0))\n"
-                    " elif sys.argv[1]=='receive':\n"
-                    "  try: s.recvfrom(256,socket.MSG_DONTWAIT)\n"
-                    "  except BlockingIOError: pass\n"
-                    " print(sys.argv[1]+'=ok')\n"
-                    "except OSError as e: print(sys.argv[1]+'='+errno.errorcode.get(e.errno,str(e.errno)))\n")
-            off = Path('/var/log/audit/audit.log').stat().st_size
-            rc4, out4, err4 = run(['setpriv', '--reuid=33', '--regid=33', '--clear-groups',
-                                   'aa-exec', '-p', label, '--', '/usr/bin/python3', '-I', '-S', '-c', code, action])
-            time.sleep(0.6)
-            with open('/var/log/audit/audit.log', 'rb') as fh:
-                fh.seek(off); new = fh.read().decode('utf-8', 'replace')
-            nl = [l for l in new.splitlines() if 'apparmor="DENIED"' in l and ('profile="%s"' % label) in l]
-            ops4 = sorted({(re.search(r'operation="(\w+)"', l) or [0, '?'])[1] for l in nl})
-            print('   NETLINK %s %s -> %s avc=%d ops=%s' % (label, action, out4.strip() or err4[-80:], len(nl), ops4))
     if label in ('wpcg-diag-real-build', 'wpcg-diag-real-deploy',
                  'wpcg-diag-real-phase2b', 'wpcg-loo-all'):
         for fam in ('AF_INET', 'AF_INET6'):
