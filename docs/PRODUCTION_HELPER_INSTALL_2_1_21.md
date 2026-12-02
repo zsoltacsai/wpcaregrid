@@ -49,20 +49,29 @@ with exactly the pinned SHA-256. The production CLI chokepoint is the literal:
 
 ```text
 /usr/bin/setpriv --seccomp-filter /usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf \
-  --no-new-privs -- \
-  /usr/sbin/runuser --user www-data --group www-data -- \
+  --no-new-privs --reuid www-data --regid www-data --init-groups -- \
   /usr/bin/aa-exec -p <profile> -- <exact application argv>
 ```
+
+One root `setpriv` call installs the filter, sets `no_new_privs`, drops to the
+exact FPM identity (`--reuid`/`--regid`/`--init-groups`) and only then execs
+`aa-exec`. PAM/`runuser` is deliberately absent: on the pinned image libpam
+1.7.0 writes its `setcred` audit record through `pam_audit.c` `audit_open()`,
+which creates an `AF_NETLINK`/`NETLINK_AUDIT` socket. The pinned filter refuses
+that socket with `EPERM`, so `runuser` would exit with `failed to establish user
+credentials: System error` before exec. Dropping credentials in `setpriv`
+avoids a PAM stage inside the filtered process and leaves no abandoned audit
+record.
 
 The launcher fails closed **before any argv** when:
 
 - the machine is not `x86_64`;
 - the filter is absent, a symlink, not root:root 0644/nlink 1, wrong size or
   hash;
-- `setpriv`, `runuser` or `aa-exec` is missing, not root-owned, writeable by
-  group/other, or not executable;
-- `setpriv --help` does not advertise both `--seccomp-filter` and
-  `--no-new-privs`.
+- `setpriv` or `aa-exec` is missing, not root-owned, writeable by group/other,
+  or not executable;
+- `setpriv --help` does not advertise all of `--seccomp-filter`,
+  `--no-new-privs`, `--reuid`, `--regid` and `--init-groups`.
 
 The filter denies `socket(AF_NETLINK, *, *)` with `EPERM`, kills a foreign audit
 architecture and kills the x32 syscall ABI. It grants no other access. AppArmor
@@ -124,10 +133,12 @@ concrete and outside this source change:
 - 1.0.31 package tree, `SHA256SUMS`, 1.0.30 service source and every file hash;
 - seccomp filter bytes, size, arch, profiles and canonical chain;
 - refusal of an enabled policy while composite acceptance/DB anchor are pending;
-- byte-immutability of 1.0.30, the 1.0.31 profiles, seccomp filter, contract and
-  VM harness (only `acceptance/seccomp.py` and its `SHA256SUMS` carry the
-  instruction-count dump fix) and every 2.1.20 helper source against the selected
-  base commit;
+- byte-immutability of 1.0.30 against its base and of the unchanged 1.0.31
+  policy bytes, plus every 2.1.20 helper source against the selected base
+  commit; the reviewed 1.0.31 change is the PAM-avoiding credential drop in the
+  three CLI profile comments, the VM seccomp chain (with the measured
+  `runuser`/`pam_audit.c` negative), `vm-provision.py`, the contract and the
+  package `SHA256SUMS`/tree;
 - the synthetic installer publishing the seven sources and the BPF, then
   verifying read-only (`NO_OP`);
 - seccomp fail-closed paths for foreign architecture, missing filter and
@@ -135,9 +146,11 @@ concrete and outside this source change:
 - the unchanged Phase 2B isolated route, bootstrap admission and first-install
   pipeline.
 
-Local result: **93 tests pass** across the 2.1.21 full/coexistence/runtime/
+Local result: **94 tests pass** across the 2.1.21 full/coexistence/runtime/
 bootstrap/first-install/review-regression and Phase 2B suites (the real-MySQL
-restore test skips without the explicit CI service). These are source tests.
+restore test skips without the explicit CI service; the coexistence Git-tree
+check only passes once the new package tree is committed). These are source
+tests.
 They are **not** host acceptance, AppArmor load, composite acceptance or a
 production deployment.
 
@@ -146,13 +159,13 @@ production deployment.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_21.py` | `0b8fcf02cad6f26bc177e99493456e7ca532b5c02ca1bb4494c0259c5dab311e` |
-| `scripts/deployment_backend_v2_1_21.py` | `c191e0e09ea1ab4661eddadbeb56c8962f654d94ae82bc60614eec731e735be9` |
+| `scripts/deployment_backend_v2_1_21.py` | `03f8246cb143234f162126c565801017783fd146501c7e81c8dfd6382a78ddde` |
 | `scripts/deployment_transaction_v2_1_21.py` | `a54132703aa5a0651945e5dcc752d7d33bbcc87f50006ff47ed34c3f07238f68` |
-| `scripts/deployment_environment_contract_2_1_21.py` | `d9fdcf9ccb00187bd9bcbbd9692715d99531882d8204f8bbfdcd33361f5632e4` |
+| `scripts/deployment_environment_contract_2_1_21.py` | `fb1f30e901ccd262718473df2c8254606b19327377b34b176d35a53c52f5dfbe` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_21.py` | `31bd3ceee79d4ab672e7cb13e70178519231d6adf15865edc884fb4560793850` |
-| `scripts/install_production_helper_2_1_21.py` | `28b3719a4f8e1c56745cfa340cfebafbd972dda902e7f47fc46bf3b04983df24` |
-| `helper artifact digest` | `a4277667a5b1d5c9d39d5794f1475ed217f2eab47e580f025a94a8fd99f37c14` |
+| `scripts/production_deploy_controller_2_1_21.py` | `765f35f3e0861d3ec813071596624e72cf749877b412ddc5624c7a108018adef` |
+| `scripts/install_production_helper_2_1_21.py` | `a20ed8aaff025c7ab875f45cccec0c083c5ce1a01cafcb5f8bd61cb276807c65` |
+| `helper artifact digest` | `0098b775e96865c4181cfda9e3af47fbdea3a29c7444204e41747e064b0bb1f9` |
 
 Confinement binding digest:
-`5b15cf2c56a65c2a9254aca7c61ce800063437e8b81874b6f12fe3a65b81d2ed`.
+`09474732d62805a2b73c09d3a6d9ed89960884b68999a168e29ee2be5267285d`.

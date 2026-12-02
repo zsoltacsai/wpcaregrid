@@ -329,6 +329,7 @@
   "seccomp_netlink_denial": {
     "owner_decision": "2026-12-02 Owner decision (PR #500): AF_NETLINK socket creation is refused by a pinned x86_64 seccomp filter loaded ahead of the three production CLI profiles. AppArmor does not mediate AF_NETLINK creation on the pinned Ubuntu 26.04 / kernel 7.0.0 / AppArmor 5 stack (measured: AF_NETLINK/SOCK_RAW creation succeeds under every candidate network rule and no audit record exists), so the former post-create AppArmor amendment is withdrawn. The filter denies socket(AF_NETLINK, any type, any protocol) with EPERM before any LSM hook, kills a foreign audit architecture and kills the x32 syscall ABI. No Internet, packet, unix or other family access is granted by this change.",
     "mechanism": "seccomp",
+    "credential_drop": "2026-12-02 Owner decision (PR #500, measured VM blocker): the credential drop is performed by the same root setpriv invocation with --reuid www-data --regid www-data --init-groups, never by PAM/runuser. The pinned libpam (1.7.0) opens an AF_NETLINK NETLINK_AUDIT socket in pam_audit.c audit_open() to write its setcred record; the filter refuses it with EPERM and runuser exits with 'failed to establish user credentials: System error'. setpriv drops uid/gid/groups itself, still after installing the filter, with no PAM stage and no abandoned audit record.",
     "arch": "x86_64",
     "filter_source": "seccomp/netlink-deny-x86_64.c",
     "filter_file": "seccomp/netlink-deny-x86_64.bpf",
@@ -336,8 +337,7 @@
     "filter_instructions": 11,
     "install_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
     "chain": [
-      "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --",
-      "/usr/sbin/runuser --user www-data --group www-data --",
+      "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --reuid www-data --regid www-data --init-groups --",
       "/usr/bin/aa-exec -p <profile> --"
     ],
     "profiles": [
@@ -362,9 +362,11 @@
       "af_netlink_only_unix_stream_create_still_allowed",
       "loaded_filter_bytes_equal_pinned_when_the_kernel_can_dump",
       "owned_install_plus_measured_behaviour_when_the_kernel_cannot_dump",
-      "attestation_mode_consistent_with_the_measured_dump_capability"
+      "attestation_mode_consistent_with_the_measured_dump_capability",
+      "pam_runuser_under_the_filter_fails_at_pam_audit_open",
+      "setpriv_credential_drop_reaches_the_exact_uid_gid_groups"
     ],
-    "enforcement_boundary": "The pinned filter is installed by setpriv in the production root-console chain and by the collector's launcher in the disposable VM. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter or any AppArmor record for the denied call HOLDs.",
+    "enforcement_boundary": "The pinned filter is installed by the same root setpriv invocation that drops credentials with --reuid/--regid/--init-groups and then execs aa-exec in the production root-console chain, and by the collector's launcher in the disposable VM. There is no PAM stage under the filter: measured on the pinned image, libpam's setcred audit record calls audit_open(), the AF_NETLINK socket is refused with EPERM, and runuser exits 'failed to establish user credentials: System error'. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter, a credential drop that is not the exact FPM identity, or any AppArmor record for the denied call HOLDs.",
     "attestation": {
       "primary": "ptrace_get_filter",
       "primary_requires": [

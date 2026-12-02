@@ -116,10 +116,8 @@ class HelperRuntimeTests(unittest.TestCase):
             filt.write_bytes(raw)
             filt.chmod(0o644)
             fake_setpriv = root / "setpriv"
-            fake_runuser = root / "runuser"
-            for tool in (fake_setpriv, fake_runuser):
-                tool.write_text("#!/bin/sh\nexit 0\n")
-                tool.chmod(0o755)
+            fake_setpriv.write_text("#!/bin/sh\nexit 0\n")
+            fake_setpriv.chmod(0o755)
             with patch.object(BACKEND.platform, "machine", return_value="x86_64"), \
                     patch.object(BACKEND, "SECCOMP_FILTER_PATH", filt), \
                     patch.object(BACKEND, "SECCOMP_FILTER_SHA256", hashlib.sha256(raw).hexdigest()), \
@@ -132,11 +130,44 @@ class HelperRuntimeTests(unittest.TestCase):
                                  hashlib.sha256(raw).hexdigest()), \
                     patch.object(BACKEND._ENVIRONMENT_MODULE, "SECCOMP_FILTER_BYTES", len(raw)), \
                     patch.object(BACKEND, "SECCOMP_SETPRIV", str(fake_setpriv)), \
-                    patch.object(BACKEND, "SECCOMP_RUNUSER", str(fake_runuser)), \
                     patch.object(BACKEND, "SECCOMP_AA_EXEC", str(root / "missing-aa-exec")):
                 with self.assertRaises(BACKEND.DeployRefused) as caught:
                     BACKEND._verify_seccomp_launcher()
                 self.assertEqual(str(caught.exception), "seccomp_tool_unavailable")
+
+    def test_seccomp_launcher_requires_the_credential_drop_options(self):
+        raw = (ROOT.parent / "deploy/php-fpm-confinement/1.0.31/seccomp"
+               / "netlink-deny-x86_64.bpf").read_bytes()
+        for advertised, accepted in (
+                ("--seccomp-filter --no-new-privs --reuid --regid", False),
+                ("--seccomp-filter --no-new-privs --reuid --regid --init-groups", True)):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                filt = root / "filter.bpf"
+                filt.write_bytes(raw)
+                filt.chmod(0o644)
+                setpriv = root / "setpriv"
+                setpriv.write_text("#!/bin/sh\nprintf '%s\\n' '" + advertised + "'\n")
+                setpriv.chmod(0o755)
+                aa_exec = root / "aa-exec"
+                aa_exec.write_text("#!/bin/sh\nexit 0\n")
+                aa_exec.chmod(0o755)
+                with patch.object(BACKEND.platform, "machine", return_value="x86_64"), \
+                        patch.object(BACKEND, "SECCOMP_FILTER_PATH", filt), \
+                        patch.object(BACKEND, "SECCOMP_FILTER_SHA256",
+                                     hashlib.sha256(raw).hexdigest()), \
+                        patch.object(BACKEND, "SECCOMP_FILTER_BYTES", len(raw)), \
+                        patch.object(BACKEND, "ROOT_CONSOLE_UID", os.getuid()), \
+                        patch.object(BACKEND, "ROOT_CONSOLE_GID", os.getgid()), \
+                        patch.object(BACKEND, "_verify_directory_chain", return_value=None), \
+                        patch.object(BACKEND, "SECCOMP_SETPRIV", str(setpriv)), \
+                        patch.object(BACKEND, "SECCOMP_AA_EXEC", str(aa_exec)):
+                    if accepted:
+                        self.assertIsNone(BACKEND._verify_seccomp_launcher())
+                    else:
+                        with self.assertRaises(BACKEND.DeployRefused) as caught:
+                            BACKEND._verify_seccomp_launcher()
+                        self.assertEqual(str(caught.exception), "seccomp_tool_unsupported")
 
     def test_active_sentinel_cgroup_is_collected_for_rejection(self):
         with tempfile.TemporaryDirectory() as temp:

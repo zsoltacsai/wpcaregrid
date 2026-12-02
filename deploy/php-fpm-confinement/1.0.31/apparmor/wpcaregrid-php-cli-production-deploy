@@ -1,7 +1,8 @@
 # wpcaregrid-php-fpm-confinement 1.0.25 -- production DB probe and target migration CLI (PHP 8.5, www-data)
 # Install as /etc/apparmor.d/wpcaregrid-php-cli-production-deploy. Selected ONLY by the production
 # root-console helper, per command, as
-#   runuser --user www-data --group www-data -- /usr/bin/aa-exec -p wpcaregrid-php-cli-production-deploy -- /usr/bin/php8.5 ...
+#   setpriv --seccomp-filter <pinned> --no-new-privs --reuid www-data --regid www-data
+#   --init-groups -- /usr/bin/aa-exec -p wpcaregrid-php-cli-production-deploy -- /usr/bin/php8.5 ...
 # It is not bound to any systemd unit, has no drop-in and no exec-path attachment: each CLI run is a
 # short-lived root-console child, never a service. The production FPM profile is deliberately NOT widened
 # for this; this is a separate, enforce-attached profile on the same www-data UID so it can be proven in

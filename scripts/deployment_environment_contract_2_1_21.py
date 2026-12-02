@@ -46,9 +46,14 @@ that does not exactly match this module still refuses with
 
 The pinned AF_NETLINK filter is installed at
 ``/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf`` and loaded by
-``setpriv --seccomp-filter ... --no-new-privs`` ahead of ``runuser`` and
-``aa-exec`` for all three production CLI classes. Its bytes, path, x86_64
-architecture, tool support and loaded order are part of the binding.
+``setpriv --seccomp-filter ... --no-new-privs``; the same ``setpriv`` call then
+drops to ``www-data`` with ``--reuid``/``--regid``/``--init-groups`` before
+``aa-exec`` for all three production CLI classes. PAM (``runuser``) is
+deliberately absent: libpam opens an ``AF_NETLINK`` audit socket for its
+``setcred`` record, which the pinned filter refuses with EPERM, so a PAM
+credential drop cannot run under this filter without losing the audit record
+or the login. Its bytes, path, x86_64 architecture, credential drop, tool
+support and loaded order are part of the binding.
 
 Deployment consumption stays **blocked**: 1.0.31's composite acceptance has not
 run on a trusted host and its production database anchor is still null. Binding
@@ -142,16 +147,20 @@ SERVICE_SOURCE_SHA256SUMS_SHA256 = "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7a
 SERVICE_SOURCE_PACKAGE_TREE = "9ea566b67376f75da68ff389cb258f7c5ff6fc24"
 SERVICE_SOURCE_FILES: tuple[str, ...] = (_P_MASTER, _P_POOL, _X_DROPIN, _P_UNIT)
 
-# Pinned AF_NETLINK denial, loaded before aa-exec by setpriv. The same filter is
-# installed by the root helper installer and verified here by path and bytes.
+# Pinned AF_NETLINK denial, loaded before the credential drop and aa-exec by one
+# setpriv invocation. The same filter is installed by the root helper installer
+# and verified here by path and bytes. Credential drop uses setpriv directly (no
+# PAM): libpam's setcred audit record opens an AF_NETLINK socket, which this
+# filter refuses with EPERM (measured VM blocker, PR #500).
 SECCOMP_ARCH = "x86_64"
 SECCOMP_FILTER_PATH = "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf"
 SECCOMP_FILTER_SHA256 = "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d"
 SECCOMP_FILTER_BYTES = 88
 SECCOMP_FILTER_INSTRUCTIONS = 11
 SECCOMP_SETPRIV = "/usr/bin/setpriv"
-SECCOMP_RUNUSER = "/usr/sbin/runuser"
 SECCOMP_AA_EXEC = "/usr/bin/aa-exec"
+SECCOMP_RUN_AS_USER = "www-data"
+SECCOMP_RUN_AS_GROUP = "www-data"
 SECCOMP_CLI_PROFILES: tuple[str, ...] = (
     "wpcaregrid-php-cli-production-build",
     "wpcaregrid-php-cli-production-deploy",
@@ -177,8 +186,9 @@ class SeccompPin:
     filter_bytes: int
     filter_instructions: int
     setpriv: str
-    runuser: str
     aa_exec: str
+    run_as_user: str
+    run_as_group: str
     profiles: tuple[str, ...]
     syscall: str
     family: str
@@ -193,8 +203,9 @@ SECCOMP_PIN = SeccompPin(
     filter_bytes=SECCOMP_FILTER_BYTES,
     filter_instructions=SECCOMP_FILTER_INSTRUCTIONS,
     setpriv=SECCOMP_SETPRIV,
-    runuser=SECCOMP_RUNUSER,
     aa_exec=SECCOMP_AA_EXEC,
+    run_as_user=SECCOMP_RUN_AS_USER,
+    run_as_group=SECCOMP_RUN_AS_GROUP,
     profiles=SECCOMP_CLI_PROFILES,
     syscall=SECCOMP_SYSCALL,
     family=SECCOMP_FAMILY,
@@ -220,8 +231,8 @@ class ConfinementPin:
 # per-file hash are re-derived from the package bytes. No intermediate/unset pin exists.
 CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
     package_version="1.0.31",
-    sha256sums_sha256="25d88ce444fb79f5b180f34e0aa7cf81f9e1b4307155e3f446369b91178bb6d6",
-    package_tree="ec3a8cc462178e66196ffc3c3fc6bc9ca8eb3489",
+    sha256sums_sha256="448aa9c5e2dd4d8ffeecffb05704e78e80785e4a09950210c560869d2d4ce9a9",
+    package_tree="d133b788d8b573147a91a6ec270d2c7b9f8b2031",
     service_source_package_version=SERVICE_SOURCE_PACKAGE_VERSION,
     service_source_sha256sums_sha256=SERVICE_SOURCE_SHA256SUMS_SHA256,
     service_source_package_tree=SERVICE_SOURCE_PACKAGE_TREE,
@@ -232,11 +243,11 @@ CONFINEMENT_PIN: ConfinementPin | None = ConfinementPin(
         '/etc/apparmor.d/wpcaregrid-nginx':
             '01767c8ea7426d79f107fccd4a2a6581c59861b6b2d4491b462e481948a646ac',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-build':
-            'dbd19dbe71469fb9bb72aaa02e3f15a2c5fb4f5b72a5a4f6602b05a587f7c3ca',
+            'c81ecaa6af1248aaddb98e82a15308cce869e0c4c6d8e6b4c2e48d3f96336b90',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-deploy':
-            '7ddb7d6ff09b9ea0071f8b48817520107ea09a50b2eaaa9980f7b7e767b33c3d',
+            '379efc397c4b0ab6681705dadce6db54bf527612445ae9b5c23ff4a32ea265b1',
         '/etc/apparmor.d/wpcaregrid-php-cli-production-phase2b':
-            '2f90b6a0a94f8a4e52bee01be060a1248652473f22798870b6bccef2697f9d08',
+            'a45c76515bc365d56fda710d65273a50d0b9913f1aac30e15eb89b0c573e8a9d',
         '/etc/apparmor.d/wpcaregrid-php-fpm-production':
             '7c4a53b11ded3e5313a918fa1ef7c0fd6e304f047388b60444318232b03f3f34',
         # Required prior 1.0.30 service files (1.0.31 ships no service units).
@@ -477,8 +488,9 @@ def _seccomp_pin() -> SeccompPin:
             or pin.filter_path != SECCOMP_FILTER_PATH or not _sha(pin.filter_sha256)
             or pin.filter_sha256 != SECCOMP_FILTER_SHA256 or pin.filter_bytes != SECCOMP_FILTER_BYTES
             or pin.filter_instructions != SECCOMP_FILTER_INSTRUCTIONS
-            or pin.setpriv != SECCOMP_SETPRIV or pin.runuser != SECCOMP_RUNUSER
-            or pin.aa_exec != SECCOMP_AA_EXEC or tuple(pin.profiles) != SECCOMP_CLI_PROFILES
+            or pin.setpriv != SECCOMP_SETPRIV or pin.aa_exec != SECCOMP_AA_EXEC
+            or pin.run_as_user != SECCOMP_RUN_AS_USER or pin.run_as_group != SECCOMP_RUN_AS_GROUP
+            or tuple(pin.profiles) != SECCOMP_CLI_PROFILES
             or pin.syscall != SECCOMP_SYSCALL or pin.family != SECCOMP_FAMILY
             or pin.action != SECCOMP_ACTION or pin.errno != SECCOMP_ERRNO):
         raise EnvironmentRefused("seccomp_pin_invalid")
@@ -499,8 +511,8 @@ def seccomp_binding() -> Mapping[str, object]:
         "family": pin.family,
         "action": pin.action,
         "errno": pin.errno,
-        "chain": [f"{pin.setpriv} --seccomp-filter <filter> --no-new-privs --",
-                  f"{pin.runuser} --user www-data --group www-data --",
+        "chain": [f"{pin.setpriv} --seccomp-filter <filter> --no-new-privs --reuid {pin.run_as_user} "
+                  f"--regid {pin.run_as_group} --init-groups --",
                   f"{pin.aa_exec} -p <profile> --"],
         "profiles": list(pin.profiles),
     }

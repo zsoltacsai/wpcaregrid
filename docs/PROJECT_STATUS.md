@@ -1,5 +1,59 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 hosted failure — PAM's audit socket is AF_NETLINK, so runuser cannot run under the filter)
+
+- **Measured root cause.** Disposable-VM artifact `7bd5fb5e`
+  (`/tmp/wpcg-primitives-7bd`) measured `seccomp_dump_capability available=true`,
+  then failed the production chain with
+  `chain did not report its pid: '' (stderr='runuser: failed to establish user
+  credentials: System error')`. The same artifact's journal has exactly
+  `runuser[11037]: PAM audit_open() failed: Operation not permitted`. libpam
+  1.7.0's `pam_audit.c` writes every `pam_setcred` record through
+  `audit_open()`, which is `socket(PF_NETLINK, SOCK_RAW, NETLINK_AUDIT)`. The
+  pinned filter denies every `AF_NETLINK` create with `EPERM`, so `pam_setcred`
+  returns `PAM_SYSTEM_ERR` and `runuser` exits before exec. This is not the
+  filter being wrong: it is a real conflict between the filter and a PAM stage
+  that must open an audit socket. The earlier `a040447f` run never reached this
+  point because it aborted at the unfiltered-setpriv dump race.
+- **Fix — one setpriv call installs the filter and drops credentials, no PAM.**
+  The literal production chain is now
+  `setpriv --seccomp-filter <pinned> --no-new-privs --reuid www-data --regid
+  www-data --init-groups -- aa-exec -p <profile> -- php8.5 …`. util-linux
+  setpriv executes in the order NNP → seccomp filter → `setresuid` →
+  `setresgid` → `initgroups`, so the filter is still installed with root
+  authority before the uid/gid/groups drop and before `aa-exec`; the resulting
+  credentials are real/effective/saved/fs uid 33, gid 33 and supplementary
+  groups `[33]`, and NNP/filter survive exec. No PAM stage exists inside the
+  filtered process, so no `AF_NETLINK` audit socket is attempted and no PAM
+  audit record is silently dropped. The same chain is used by the helper and
+  the VM harness.
+- **Measured negative regression.** `vm/seccomp-chain.py` now also runs the
+  historical `setpriv … -- runuser …` chain and requires (a) a nonzero exit,
+  (b) the exact `failed to establish user credentials: System error` stderr and
+  (c) the bounded journal record `PAM audit_open() failed: Operation not
+  permitted` for that runuser pid. It also requires that the literal production
+  argv contains no `runuser` and does contain `--reuid`/`--regid`/
+  `--init-groups`. An offline test loads the VM module and asserts the exact
+  filtered and unfiltered argv; `_verify_seccomp_launcher` now also fails closed
+  unless `setpriv --help` advertises `--reuid`, `--regid` and `--init-groups`.
+- **Pins:** package tree `d133b788d8b573147a91a6ec270d2c7b9f8b2031`, `SHA256SUMS`
+  `448aa9c5e2dd4d8ffeecffb05704e78e80785e4a09950210c560869d2d4ce9a9`, binding
+  `09474732d62805a2b73c09d3a6d9ed89960884b68999a168e29ee2be5267285d`, helper
+  artifact `0098b775e96865c4181cfda9e3af47fbdea3a29c7444204e41747e064b0bb1f9`,
+  propagated through the environment contract, backend, installer, controller,
+  manifest and install document. The 1.0.31 profile comments, `LINEAGE.json`
+  `policy_files`, contract, README and VM harness changed; 1.0.30 and helpers
+  2.1.4–2.1.20 stay byte-identical.
+- **Validation:** pins checker OK; composite source suite **166 tests** (165 pass,
+  1 capability-gated skip); helper 2.1.21 and Phase 2B suites pass except the
+  coexistence tree test, which compares the pin with the committed Git tree and
+  can only pass after this commit. No host, live seccomp run, DB anchor or
+  acceptance is claimed.
+- **State unchanged:** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; production activation remains
+  `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+
 ## Update — 2026-12-02 (PR #500 hosted failure — the dump raced setpriv's seccomp_load)
 
 - **Measured root cause.** Hosted run `46869507814` (job `143419794931`, artifact

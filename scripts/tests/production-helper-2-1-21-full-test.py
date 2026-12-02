@@ -104,10 +104,13 @@ class ManifestTests(unittest.TestCase):
 
     def test_literal_seccomp_chain_precedes_aa_exec(self):
         prefix = BACKEND._production_cli_prefix("www-data", "www-data")
-        self.assertEqual(prefix[:5], ["/usr/bin/setpriv", "--seccomp-filter",
-                                      CONTRACT.SECCOMP_FILTER_PATH, "--no-new-privs", "--"])
-        self.assertEqual(prefix[5:11], ["/usr/sbin/runuser", "--user", "www-data",
-                                        "--group", "www-data", "--"])
+        self.assertEqual(prefix[:4], ["/usr/bin/setpriv", "--seccomp-filter",
+                                      CONTRACT.SECCOMP_FILTER_PATH, "--no-new-privs"])
+        self.assertEqual(prefix[4:9], ["--reuid", "www-data", "--regid", "www-data",
+                                       "--init-groups"])
+        self.assertEqual(prefix[9], "--")
+        self.assertNotIn("/usr/sbin/runuser", prefix)
+        self.assertEqual(BACKEND.SECCOMP_AA_EXEC, CONTRACT.SECCOMP_AA_EXEC)
 
     def test_immediate_predecessor_metadata(self):
         self.assertEqual(MANIFEST['supersedes_helper_version'], '2.1.20')
@@ -144,10 +147,11 @@ class ManifestTests(unittest.TestCase):
              "deploy/release-manifests/production-deployment-helper-2.1.20.json"],
             cwd=ROOT, text=True, capture_output=True, check=True).stdout
         # The 1.0.31 acceptance harness carries the review fixes: the ptrace
-        # instruction-count dump, and the measured dump-capability attestation
-        # model (status-first classification, owned-install fallback, guard
-        # witness). Its installed profiles, filter, service source and the 1.0.30
-        # package stay byte-identical to the base.
+        # instruction-count dump, the measured dump-capability attestation model
+        # and the measured PAM blocker (the filter refuses libpam's AF_NETLINK
+        # audit socket, so the chain drops credentials with setpriv). The three
+        # CLI profile comments name the new chain; the 1.0.30 package and every
+        # other installed profile byte stay identical to the base.
         allowed = {
             "deploy/php-fpm-confinement/1.0.31/README.md",
             "deploy/php-fpm-confinement/1.0.31/SHA256SUMS",
@@ -157,6 +161,11 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-chain.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-guard-probe.c",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/vm-provision.py",
+            "deploy/php-fpm-confinement/1.0.31/LINEAGE.json",
+            "deploy/php-fpm-confinement/1.0.31/apparmor/wpcaregrid-php-cli-production-build",
+            "deploy/php-fpm-confinement/1.0.31/apparmor/wpcaregrid-php-cli-production-deploy",
+            "deploy/php-fpm-confinement/1.0.31/apparmor/wpcaregrid-php-cli-production-phase2b",
         }
         self.assertEqual(set(changed.splitlines()) - allowed, set())
 

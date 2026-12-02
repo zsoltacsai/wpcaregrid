@@ -125,9 +125,12 @@ class Catalog(unittest.TestCase):
         self.assertEqual(len(sec.program_bytes()), rule['filter_instructions'] * 8)
         self.assertTrue(rule['install_path'].startswith('/usr/lib/wpcaregrid/seccomp/'))
         self.assertEqual(rule['chain'], [
-            '/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --',
-            '/usr/sbin/runuser --user www-data --group www-data --',
+            '/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --reuid www-data '
+            '--regid www-data --init-groups --',
             '/usr/bin/aa-exec -p <profile> --'])
+        self.assertNotIn('runuser', ' '.join(rule['chain']))
+        self.assertIn('pam_audit.c', rule['credential_drop'])
+        self.assertIn('setpriv', rule['credential_drop'])
         matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
         for profile in rule['profiles']:
             rows = [row for row in matrix['profiles'][profile]['network_checks']
@@ -2598,10 +2601,30 @@ class SeccompNetlink(unittest.TestCase):
         self.assertIn('AF_NETLINK', source)
         self.assertIn('_Static_assert(sizeof(struct sock_filter) == 8', source)
 
+    def test_vm_chain_argv_is_the_production_chain_without_pam(self):
+        spec = importlib.util.spec_from_file_location('seccomp_chain_vm_argv',
+                                                      PKG / 'vm/seccomp-chain.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        filtered = module.chain('wpcaregrid-php-cli-production-deploy', True, 'CODE')
+        self.assertEqual(filtered[:10], [
+            '/usr/bin/setpriv', '--seccomp-filter', sec.rule()['install_path'],
+            '--no-new-privs', '--reuid', 'www-data', '--regid', 'www-data',
+            '--init-groups', '--'])
+        self.assertEqual(filtered[10:14], [
+            '/usr/bin/aa-exec', '-p', 'wpcaregrid-php-cli-production-deploy', '--'])
+        self.assertNotIn('/usr/sbin/runuser', filtered)
+        unfiltered = module.chain('wpcaregrid-php-cli-production-deploy', False, 'CODE')
+        self.assertEqual(unfiltered[0], '/usr/bin/setpriv')
+        self.assertNotIn('--seccomp-filter', unfiltered)
+        self.assertNotIn('--no-new-privs', unfiltered)
+        self.assertNotIn('/usr/sbin/runuser', unfiltered)
+
     def test_vm_chain_is_the_literal_production_argv_and_fails_closed(self):
         text = (PKG / 'vm/seccomp-chain.py').read_text()
-        for token in ("'--seccomp-filter'", "'--no-new-privs'", "'--user', 'www-data'",
-                      "'--group', 'www-data'", "AA_EXEC, '-p'", "'/usr/bin/php8.5'"):
+        for token in ("'--seccomp-filter'", "'--no-new-privs'", "'--reuid', 'www-data'",
+                      "'--regid', 'www-data'", "'--init-groups'", "AA_EXEC, '-p'",
+                      "'/usr/bin/php8.5'"):
             self.assertIn(token, text)
         for guard in ("require(profile_chain['values'].get('NETLINK') == '1'",
                       "require(unfiltered['values'].get('NETLINK') == '0'",
@@ -2611,6 +2634,11 @@ class SeccompNetlink(unittest.TestCase):
             self.assertIn(guard, text)
         self.assertNotIn('continue-on-error', text)
         self.assertNotIn('shell=True', text)
+        # Credential drop belongs to setpriv, not PAM; the historical PAM chain is
+        # kept only as the measured negative that explains why.
+        self.assertIn("require(RUNUSER not in literal", text)
+        self.assertIn("points['pam_runuser_blocker'] = pam_runuser_regression()", text)
+        self.assertIn("'PAM audit_open() failed: Operation not permitted'", text)
         # The unfiltered control is never dumped (a no-filter task answers ENOENT).
         self.assertIn("if not filtered:", text)
         self.assertIn("require(state['seccomp'] == 0 and state['seccomp_filters'] == 0", text)

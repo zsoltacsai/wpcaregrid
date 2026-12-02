@@ -26,11 +26,13 @@ unchanged. GO-13 changes only the production privilege and isolation model:
   and a passing root-collected schema-3 observation before every operation,
   after every application-PHP command and after release activation.
   Application PHP launched by this helper is limited to exact command lines and
-  runs as ``www-data`` through the literal
-  ``setpriv --seccomp-filter <pinned> --no-new-privs`` -> ``runuser`` ->
-  ``aa-exec -p <profile>`` chain, never the FPM profile. An unsupported
-  architecture, missing/foreign filter or setpriv without the required flags
-  refuses before any argv.
+  runs as ``www-data`` through one literal
+  ``setpriv --seccomp-filter <pinned> --no-new-privs --reuid www-data
+  --regid www-data --init-groups`` -> ``aa-exec -p <profile>`` chain, never the
+  FPM profile. PAM is deliberately not in the chain: libpam's setcred audit
+  record opens an AF_NETLINK socket that the pinned filter refuses with EPERM.
+  An unsupported architecture, missing/foreign filter or setpriv without the
+  required flags refuses before any argv.
 
 See docs/PRODUCTION_HELPER_INSTALL_2_1_21.md.
 """
@@ -132,14 +134,14 @@ HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 ROOT_CONSOLE_UID = 0
 ROOT_CONSOLE_GID = 0
 MAX_TRANSFER_DIRECTORY_ENTRIES = 64
-# Pinned AF_NETLINK seccomp boundary loaded ahead of runuser/aa-exec for every
-# production CLI command. Contract bytes own the pin; nothing here is configurable.
+# Pinned AF_NETLINK seccomp boundary installed by one root setpriv invocation
+# that then drops credentials without PAM and execs aa-exec for every production
+# CLI command. Contract bytes own the pin; nothing here is configurable.
 SECCOMP_FILTER_PATH = Path(_ENVIRONMENT_MODULE.SECCOMP_FILTER_PATH)
 SECCOMP_FILTER_SHA256 = _ENVIRONMENT_MODULE.SECCOMP_FILTER_SHA256
 SECCOMP_FILTER_BYTES = _ENVIRONMENT_MODULE.SECCOMP_FILTER_BYTES
 SECCOMP_ARCH = _ENVIRONMENT_MODULE.SECCOMP_ARCH
 SECCOMP_SETPRIV = _ENVIRONMENT_MODULE.SECCOMP_SETPRIV
-SECCOMP_RUNUSER = _ENVIRONMENT_MODULE.SECCOMP_RUNUSER
 SECCOMP_AA_EXEC = _ENVIRONMENT_MODULE.SECCOMP_AA_EXEC
 # Host interfaces read by the root-only confinement collector (patched only by synthetic tests).
 CONFINEMENT_PROC_ROOT = Path("/proc")
@@ -2167,7 +2169,7 @@ def _run_fixed(argv: list[str], *, cwd: Path | None = None, timeout: float = 15.
                      and "\x00" not in value for key, value in extra_env.items()), "runtime_probe_environment_invalid")
         environment.update(extra_env)
     try:
-        # A timed-out runuser/aa-exec command may have grandchildren. Put the
+        # A timed-out setpriv/aa-exec command may have grandchildren. Put the
         # whole command tree in its own session so timeout cleanup cannot leave
         # PHP descendants holding cache or storage descriptors.
         process = subprocess.Popen(argv, cwd=cwd, env=environment,
@@ -2598,7 +2600,9 @@ def _verify_seccomp_launcher() -> None:
     AppArmor on the pinned kernel does not mediate AF_NETLINK creation, so the
     seccomp filter is the enforcement boundary for every production CLI command.
     An unsupported architecture, a missing/foreign/changed filter, or a setpriv
-    that lacks ``--seccomp-filter``/``--no-new-privs`` refuses before any argv.
+    that lacks ``--seccomp-filter``/``--no-new-privs``/``--reuid``/``--regid``/
+    ``--init-groups`` refuses before any argv. PAM is not used: libpam's setcred
+    audit record needs an AF_NETLINK socket, which the pinned filter refuses.
     """
     _require(platform.machine() == SECCOMP_ARCH, "seccomp_arch_unsupported")
     # The contract module owns the pin; the module-level constants are exact
@@ -2617,7 +2621,7 @@ def _verify_seccomp_launcher() -> None:
                                  expected_uid=ROOT_CONSOLE_UID, expected_mode=0o644)
     _require(hashlib.sha256(raw).hexdigest() == SECCOMP_FILTER_SHA256,
              "seccomp_filter_hash_mismatch")
-    for tool in (SECCOMP_SETPRIV, SECCOMP_RUNUSER, SECCOMP_AA_EXEC):
+    for tool in (SECCOMP_SETPRIV, SECCOMP_AA_EXEC):
         path = Path(tool)
         try:
             tool_info = path.lstat()
@@ -2637,15 +2641,23 @@ def _verify_seccomp_launcher() -> None:
         raise DeployRefused("seccomp_tool_unavailable") from None
     usage = result.stdout + b"\n" + result.stderr
     _require(len(usage) <= 64_000, "seccomp_tool_output_invalid")
-    _require(b"--seccomp-filter" in usage and b"--no-new-privs" in usage,
-             "seccomp_tool_unsupported")
+    _require(all(token in usage for token in (
+        b"--seccomp-filter", b"--no-new-privs", b"--reuid", b"--regid", b"--init-groups")),
+        "seccomp_tool_unsupported")
 
 
 def _production_cli_prefix(fpm_user: str, fpm_group: str) -> list[str]:
-    """The literal production CLI chain: setpriv filter -> runuser -> aa-exec."""
+    """The literal production CLI chain: setpriv filter + credential drop -> aa-exec.
+
+    One root setpriv invocation installs the pinned filter with ``--no-new-privs``
+    (its internal order is NNP, filter, then uid/gid/groups), drops to the FPM
+    identity with ``--reuid``/``--regid``/``--init-groups`` and execs ``aa-exec``.
+    No PAM/``runuser`` stage exists, so no PAM audit socket is opened under the
+    filter.
+    """
     return [
-        SECCOMP_SETPRIV, "--seccomp-filter", str(SECCOMP_FILTER_PATH), "--no-new-privs", "--",
-        SECCOMP_RUNUSER, "--user", fpm_user, "--group", fpm_group, "--",
+        SECCOMP_SETPRIV, "--seccomp-filter", str(SECCOMP_FILTER_PATH), "--no-new-privs",
+        "--reuid", fpm_user, "--regid", fpm_group, "--init-groups", "--",
     ]
 
 

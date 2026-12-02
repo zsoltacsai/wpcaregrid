@@ -282,7 +282,10 @@ def install_seccomp():
     place(target.parent, mode=0o755, directory=True)
     place(target, data, mode=0o644)
     require(sha(target) == rule['filter_sha256'], 'installed seccomp filter differs from the pin')
-    for executable in ('/usr/bin/setpriv', '/usr/sbin/runuser', '/usr/bin/aa-exec', '/usr/bin/php8.5'):
+    # runuser is not in the production chain; the VM keeps it only for the
+    # measured PAM blocker negative (journalctl reads its audit_open record).
+    for executable in ('/usr/bin/setpriv', '/usr/sbin/runuser', '/usr/bin/aa-exec',
+                       '/usr/bin/php8.5', '/usr/bin/journalctl'):
         require(Path(executable).is_file(), 'production chain executable missing: ' + executable)
     sockets = run(['/usr/bin/php8.5', '-d', 'display_errors=0', '-r',
                    'exit(function_exists("socket_create") ? 0 : 1);'], check=False, timeout=60)

@@ -238,7 +238,7 @@ complete live A/B/C result.
 1. `source` (15 min): pins, offline suite, shell syntax.
 2. `vm-primitives` (60 min, VM bound 2900 s): real kernel primitives
    (worker/root denials, CLI allow/exec deny, Python leaf symlink) and the
-   literal `setpriv`/`runuser`/`aa-exec` seccomp chain.
+   literal `setpriv` filter-and-credential-drop/`aa-exec` seccomp chain.
 3. `vm-full-collect` (75 min, VM bound 3600 s): the complete owned
    `execution.collect` A/B/C transaction plus cleanup, after the same seccomp
    chain step.
@@ -407,16 +407,26 @@ check) and kills any syscall number with the x32 bit (`0x40000000`) set. The pro
 prepends
 
 ```text
-/usr/bin/setpriv --seccomp-filter /usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf --no-new-privs -- \
-/usr/sbin/runuser --user www-data --group www-data -- \
+/usr/bin/setpriv --seccomp-filter /usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf --no-new-privs \
+--reuid www-data --regid www-data --init-groups -- \
 /usr/bin/aa-exec -p <profile> -- /usr/bin/php8.5 ...
 ```
 
-so the filter is installed before the profile transition and cannot be removed by exec, `runuser`, `aa-exec`
+so the filter is installed before the credential drop and the profile transition and cannot be removed by exec, `setpriv`, `aa-exec`
 or the PHP process. No Internet, packet, unix or other family access is granted: the filter denies only
 `AF_NETLINK` creation. The helper passes no inherited sockets to the CLI child (`close_fds`), so a
 `socket()` that the filter refuses is the only way for those profiles to obtain a netlink socket; a socket
 inherited from outside the chain is outside this bound, as with the inet inherited-socket amendment.
+
+PAM is not in the chain. On the pinned image (libpam 1.7.0), `pam_setcred` writes
+an audit record through `pam_audit.c`'s `audit_open()`, which creates an
+`AF_NETLINK`/`NETLINK_AUDIT` socket. Under this filter that call gets `EPERM`, so
+`runuser` fails with `failed to establish user credentials: System error` before
+it can exec. The same `setpriv` invocation therefore drops
+`--reuid`/`--regid`/`--init-groups` itself, after installing the filter and
+before `aa-exec`; there is no PAM stage, no netlink socket and no abandoned
+audit record. `vm/seccomp-chain.py` keeps the historical `runuser` chain as a
+measured negative on the pinned image.
 The filter is x86_64-only; on any other machine architecture it kills the process at its first syscall, so
 the Phase B helper must refuse to install it unless `uname -m` is `x86_64`.
 
