@@ -174,6 +174,10 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/acceptance/live-runtime.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/namespace-producer.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py",
+            # One ptrace denial is two audit records (actor and peer profile) and a
+            # kernel-masked /proc/<pid>/mem baseline can still be mediated by
+            # AppArmor; supervisor.py binds both against the raw audit.
+            "deploy/php-fpm-confinement/1.0.31/acceptance/supervisor.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-chain.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-guard-probe.c",
             "deploy/php-fpm-confinement/1.0.31/acceptance/vm-provision.py",

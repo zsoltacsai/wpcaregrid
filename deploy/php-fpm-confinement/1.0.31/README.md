@@ -225,7 +225,7 @@ python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
 python3 deploy/php-fpm-confinement/1.0.31/acceptance/runner.py --catalog
 ```
 
-The local suite has 147 tests, including actual static C syscalls, real AF_UNIX,
+The local suite has 194 tests, including actual static C syscalls, real AF_UNIX,
 real seccomp installation in a forked kernel process (AF_NETLINK `EPERM`, AF_UNIX
 allowed, filter survives `execve`, the x32 syscall bit is killed), compiled-C
 versus pinned filter byte equality, the three-call seccomp row verifier,
@@ -692,6 +692,55 @@ The static source tests cover the real fork/reap (a reused PID is refused, never
 substitutions (missing lifetime, live-at-inventory, present-in-inventory, unattributed sender, wrong
 shape/identity, dropped cleanup record) and the source order. The after inventory in the hosted VM is the
 remaining proof, because only the VM has the frozen service cgroups and the same-uid collector.
+
+### Measured blocker: two-record ptrace attribution and kernel-masked peer memory (2026-12-02)
+
+The next hosted run (artifact `/tmp/wpcg-full-859`, head `859a876b`) passed provision, the seccomp chain,
+the whole static A/B phase, the dynamic C phase, the DB stage, both inventories and thaw, then failed at
+`acceptance/execution.py:201` `raw_audit=audit.finish()` →
+`acceptance/supervisor.py:201` `require(i in self.used, 'unexplained AppArmor denial')`.
+
+The retained raw audit (`audit-raw.json`, 7 880 records, 960 `apparmor="DENIED"` with `wpcaregrid-`
+profiles) and the row attributions (`row-*.json`, `C-dynamic.json`, `C-database.json`) were replayed
+offline. Exactly 160 denied records were unattributed, in two measured groups:
+
+1. **140 cross-profile ptrace peer records.** A ptrace denial is **one kernel event with two audit
+   records**, one per side of the access check, sharing the audit serial: the actor record
+   (`profile="wpcaregrid-nginx" requested_mask="read" peer="unconfined//&wpcaregrid-php-fpm-production"`)
+   and its peer record (`profile="wpcaregrid-php-fpm-production" requested_mask="readby"
+   peer="unconfined//&wpcaregrid-nginx"`). `Audit.denial()` filtered records by the caller's profile, so
+   it consumed the actor record and left the peer-profile half unexplained. Same-profile calibration
+   probes matched both records directly; the cross-profile `peer:*:maps|exe|cwd/|root/|ns/mnt|fdinfo/`
+   rows did not.
+2. **20 `open /proc/<pid>/mem` denials on kernel-masked peer rows.** For `peer:*:mem` the **unconfined
+   baseline** is refused by the kernel's own attach check (EACCES, no LSM record), so
+   `baseline_masked_by_kernel` was set and attribution was skipped. The retained audit proves the
+   **confined** open *was* mediated: `operation="open" profile="wpcaregrid-nginx"
+   name="/proc/10808/mem" pid=17990 requested_mask="r" denied_mask="r"`. Equal errno was never proof of
+   an unmediated call.
+
+Fix, without weakening the requirement that every denial be explained:
+
+1. `Audit.ptrace_companions()` binds the same-serial, same-pid, mask-inverted, profile/peer-inverted
+   record(s) of a ptrace denial and marks them used. `Audit.denial()` records them in
+   `companion_indices`/`companion_records`; `composite.verify_ptrace_companion()` recomputes the
+   inversion from the raw record, so a companion can never be borrowed from another event.
+2. Kernel-masked peer rows attribute through `Audit.denial_optional()`: a denial is consumed when the
+   kernel emitted one (the `/proc/<pid>/mem` case), and `None` is returned only after a bounded wait
+   proves no record for that exact pid/profile exists. `composite.verify_masked_denial()` binds such a
+   record to the reviewed target (`/proc/<pid>/<entry>` or the exact peer label), and the verifier
+   re-checks the absence claim from the raw audit instead of trusting equal errno.
+3. `Audit.finish()` still requires every `wpcaregrid-` denial to be used, but now reports the first six
+   unattributed events with an **allow-listed** field set (profile, pid, comm, operation, name/peer,
+   masks, serial, time, index), never the raw line. `verify_candidate` independently re-derives
+   `denied ⊆ used` and rejects a used index that is not a denied record.
+
+Offline replay of the retained evidence with the fixed logic: 140 companions bound, 20 masked `/proc/*/mem`
+records attributed from the audit, 20 `process_vm_readv` masked rows proven record-free, `finish()`
+satisfied with 960/960 denied records used. The full verifier could not be replayed end-to-end because
+`evidence.json`/`result.json` are only written after a successful transaction (the failure artifacts
+retain plan, rows, C evidence and the raw audit); the hosted VM run remains the proof for the whole
+transaction.
 
 ### Known VM fixture divergence: nginx log ownership
 

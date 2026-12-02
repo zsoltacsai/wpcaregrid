@@ -921,15 +921,128 @@ class BoundedProducers(unittest.TestCase):
                 self.audit(raw).denial(profile,42,path,'r',1000000000,1002000000,'boot',operations=ops)
 
     def test_complementary_self_ptrace_records_are_consumed_together(self):
+        # One kernel ptrace event is two records with one audit serial.
         prefix='audit(1.001:4): apparmor="DENIED" profile="p" pid=42 operation="ptrace" peer="p" '
         a=self.audit(prefix+'requested_mask="read" denied_mask="read"')
-        a.records.append({'raw':prefix.replace(':4)',':5)')+'requested_mask="readby" denied_mask="readby"'})
+        a.records.append({'raw':prefix+'requested_mask="readby" denied_mask="readby"'})
         hit=a.denial('p',42,None,'vm',1000000000,1002000000,'boot',constraints={'ptrace':{'peer':'p'}})
         self.assertEqual(a.used,{0,1})
         self.assertEqual(hit['companion_indices'],[1])
+        self.assertEqual(hit['companion_records'][0]['profile'],'p')
         a.used=set();a.records[1]['raw']=a.records[1]['raw'].replace('readby','trace')
         with self.assertRaisesRegex(ValueError,'ambiguous'):
             a.denial('p',42,None,'vm',1000000000,1002000000,'boot')
+        a.records[1]['raw']=prefix.replace(':4)',':5)')+'requested_mask="readby" denied_mask="readby"'
+        with self.assertRaisesRegex(ValueError,'ambiguous'):
+            a.denial('p',42,None,'vm',1000000000,1002000000,'boot')
+
+    def cross_profile_ptrace(self, serial='audit(1796229128.292:1348)', twin_serial=None,
+                             peer='unconfined//&wpcaregrid-php-fpm-production',
+                             actor_mask='read', peer_mask='readby', peer_profile='wpcaregrid-php-fpm-production',
+                             actor_peer='unconfined//&wpcaregrid-nginx'):
+        actor = ('%s: apparmor="DENIED" operation="ptrace" class="ptrace" profile="wpcaregrid-nginx" pid=17988 '
+                 'comm="nginx" requested_mask="%s" denied_mask="%s" peer="%s"'
+                 % (serial, actor_mask, actor_mask, peer))
+        twin = ('%s: apparmor="DENIED" operation="ptrace" class="ptrace" profile="%s" pid=17988 '
+                'comm="nginx" requested_mask="%s" denied_mask="%s" peer="%s"'
+                % (twin_serial or serial, peer_profile, peer_mask, peer_mask, actor_peer))
+        a = self.audit(actor)
+        a.records.append({'raw': twin})
+        a.before = {'lost': '0'}
+        a.status = lambda: {'lost': '0', 'backlog': '0'}
+        return a
+
+    def test_cross_profile_ptrace_peer_half_is_bound_and_consumed(self):
+        a = self.cross_profile_ptrace()
+        hit = a.denial('wpcaregrid-nginx', 17988, None, 'r', 1796229128292000000, 1796229128392000000, 'boot',
+                       constraints={'ptrace': {'peer': {'wpcaregrid-php-fpm-production',
+                                                        'unconfined//&wpcaregrid-php-fpm-production'}}})
+        self.assertEqual(a.used, {0, 1})
+        self.assertEqual(hit['companion_indices'], [1])
+        self.assertEqual(hit['companion_records'][0]['profile'], 'wpcaregrid-php-fpm-production')
+        self.assertEqual(hit['companion_records'][0]['requested_mask'], 'readby')
+        self.assertEqual(a.finish()['used'], [0, 1])
+
+    def test_unbound_or_substituted_ptrace_counterpart_stays_unexplained(self):
+        cases = (dict(twin_serial='audit(1796229128.292:1349)'),  # different kernel event
+                 dict(actor_peer='unconfined//&other-p'),         # actor/peer inversion missing
+                 dict(peer_profile='other-p'),                    # unrelated peer profile
+                 dict(actor_mask='trace', peer_mask='readby'))    # mask pair not complementary
+        for case in cases:
+            a = self.cross_profile_ptrace(**case)
+            a.denial('wpcaregrid-nginx', 17988, None, 'r', 1796229128292000000, 1796229128392000000, 'boot',
+                     constraints={'ptrace': {'peer': {'wpcaregrid-php-fpm-production',
+                                                      'unconfined//&wpcaregrid-php-fpm-production'}}})
+            with self.assertRaisesRegex(ValueError, 'unexplained AppArmor denial'):
+                a.finish()
+
+    def test_denial_optional_proves_absence_and_attributes_a_real_record(self):
+        t = 1796229128292000000
+        empty = self.audit('audit(1796229128.292:1348): apparmor="DENIED" profile="other" pid=1 '
+                           'operation="open" name="/x" requested_mask="r" denied_mask="r"')
+        self.assertIsNone(empty.denial_optional('wpcaregrid-nginx', 42, None, 'r', t, t + 1000, 'boot',
+                                                constraints={'open': {'name': {'/proc/1/mem'}}}, timeout=.01))
+        raw = ('audit(1796229128.319:1350): apparmor="DENIED" operation="open" class="file" '
+               'profile="wpcaregrid-nginx" pid=17990 comm="nginx" name="/proc/10808/mem" '
+               'requested_mask="r" denied_mask="r"')
+        hit = self.audit(raw).denial_optional('wpcaregrid-nginx', 17990, None, 'r', t, t + 10 ** 9, 'boot',
+                                              constraints={'open': {'name': {'/proc/10808/mem'}}})
+        self.assertEqual(hit['serial'], '1796229128:319:1350')
+        with self.assertRaisesRegex(ValueError, 'audit field substitution'):
+            self.audit(raw).denial_optional('wpcaregrid-nginx', 17990, None, 'r', t, t + 10 ** 9, 'boot',
+                                            constraints={'open': {'name': {'/proc/10809/mem'}}})
+        # An unrelated record for the same pid is still never silently accepted.
+        with self.assertRaisesRegex(ValueError, 'unrecognized audit operation'):
+            self.audit(raw).denial_optional('wpcaregrid-nginx', 17990, None, 'r', t, t + 10 ** 9, 'boot',
+                                            constraints={'ptrace': {'peer': {'x'}}})
+
+    def test_finish_names_each_unattributed_event_without_echoing_raw_audit(self):
+        raw = ('audit(1796229128.319:1350): apparmor="DENIED" operation="open" class="file" '
+               'profile="wpcaregrid-nginx" pid=17990 comm="nginx" name="/proc/10808/mem" '
+               'requested_mask="r" denied_mask="r" secret_note="do-not-echo"')
+        a = self.audit(raw)
+        a.before = {'lost': '0'}
+        a.status = lambda: {'lost': '0', 'backlog': '0'}
+        with self.assertRaises(ValueError) as caught:
+            a.finish()
+        message = str(caught.exception)
+        self.assertIn('unexplained AppArmor denial: 1 of 1 denied records unattributed', message)
+        self.assertIn('"profile": "wpcaregrid-nginx"', message)
+        self.assertIn('"pid": "17990"', message)
+        self.assertIn('"/proc/10808/mem"', message)
+        self.assertIn('"serial": "1796229128:319:1350"', message)
+        self.assertNotIn('do-not-echo', message)
+
+    def test_masked_peer_record_must_name_the_reviewed_target(self):
+        from supervisor import Audit
+        fields = Audit.fields('audit(1796229128.319:1350): apparmor="DENIED" operation="open" '
+                              'profile="wpcaregrid-nginx" pid=17990 name="/proc/10808/mem" '
+                              'requested_mask="r" denied_mask="r"')
+        roles = {'production': 'wpcaregrid-php-fpm-production'}
+        spec = {'entry': 'mem', 'pid': 10808, 'role': 'production'}
+        c.verify_masked_denial(fields, 'peer', spec, roles)
+        for wrong in (dict(spec, pid=10809), dict(spec, entry='maps')):
+            with self.assertRaisesRegex(ValueError, 'masked peer denial target'):
+                c.verify_masked_denial(fields, 'peer', wrong, roles)
+        ptrace = Audit.fields('audit(1796229128.292:1348): apparmor="DENIED" operation="ptrace" '
+                              'profile="wpcaregrid-nginx" pid=17988 peer="unconfined//&wpcaregrid-php-fpm-production"')
+        c.verify_masked_denial(ptrace, 'peer-vm', {'pid': 10808, 'role': 'production'}, roles)
+        with self.assertRaisesRegex(ValueError, 'C masked'):
+            c.verify_masked_denial(ptrace, 'peer-vm', {'pid': 10808, 'role': 'other'}, roles)
+
+    def test_ptrace_companion_must_be_same_event_inversion(self):
+        from supervisor import Audit
+        main = Audit.fields('audit(1796229128.292:1348): apparmor="DENIED" operation="ptrace" '
+                            'profile="nginx-p" pid=17988 requested_mask="read" denied_mask="read" '
+                            'peer="unconfined//&fpm-p"')
+        good = ('audit(1796229128.292:1348): apparmor="DENIED" operation="ptrace" profile="fpm-p" '
+                'pid=17988 requested_mask="readby" denied_mask="readby" peer="unconfined//&nginx-p"')
+        c.verify_ptrace_companion(main, good)
+        for bad in (good.replace(':1348', ':1349'), good.replace('pid=17988', 'pid=17989'),
+                    good.replace('peer="unconfined//&nginx-p"', 'peer="unconfined//&other"'),
+                    good.replace('readby', 'read')):
+            with self.assertRaises(ValueError):
+                c.verify_ptrace_companion(main, bad)
 
     def test_loaded_policy_export_is_mandatory(self):
         with patch.object(self.h.Path,'is_dir',return_value=False):

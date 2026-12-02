@@ -1,5 +1,57 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 final-audit blocker — unexplained AppArmor denial)
+
+- **Measured artifact.** `/tmp/wpcg-full-859` (head `859a876bffd7fb7982b70fd5a15d86a234ab12a6`)
+  passed provision, the seccomp chain, the whole static A/B phase, the dynamic C phase, the DB stage,
+  both inventories and thaw, then failed at `execution.py:201` `raw_audit=audit.finish()` →
+  `supervisor.py:201` `require(i in self.used, 'unexplained AppArmor denial')`.
+- **Root cause, measured from the retained audit (no blanket exclusion).** Offline replay of
+  `audit-raw.json` (7 880 records, 960 `apparmor="DENIED"` with `wpcaregrid-` profiles) against
+  `row-*.json`, `C-dynamic.json` and `C-database.json` found exactly 160 unattributed denials:
+  1. **140 cross-profile ptrace peer records.** One ptrace denial is one kernel event with two audit
+     records sharing the serial: the actor record on the caller's profile (`requested_mask="read"`,
+     peer `unconfined//&wpcaregrid-php-fpm-production`) and the peer-profile record
+     (`requested_mask="readby"`, peer `unconfined//&wpcaregrid-nginx`). `Audit.denial()` filtered by
+     the caller's profile, so the peer half was never consumed. Same-profile calibration pairs already
+     matched both records directly; only cross-profile `peer:*` rows left a half.
+  2. **20 `/proc/<pid>/mem` denials on kernel-masked peer rows.** The unconfined baseline is refused by
+     the kernel's own attach check (EACCES, no LSM record), so `baseline_masked_by_kernel` skipped
+     attribution, yet the confined open **was** mediated and retained
+     (`operation="open" profile="wpcaregrid-nginx" name="/proc/10808/mem" pid=17990`). Equal errno was
+     not proof of an unmediated call.
+- **Fix (package 1.0.31, source only, every denial still explained).**
+  `Audit.ptrace_companions()` binds the same-serial, same-pid, mask-inverted, profile/peer-inverted
+  record(s) of a ptrace denial and marks them used; `composite.verify_ptrace_companion()` recomputes the
+  inversion from the raw record. Kernel-masked peer rows use `Audit.denial_optional()`: a denial is
+  consumed when the kernel emitted one, and `None` is returned only after a bounded wait proves absence
+  for that exact pid/profile; `composite.verify_masked_denial()` binds it to the reviewed
+  `/proc/<pid>/<entry>` target or exact peer label and re-checks the absence claim from the raw audit.
+  `Audit.finish()` still requires every `wpcaregrid-` denial to be used and now reports the first six
+  unattributed events with an allow-listed field set (never the raw line); `verify_candidate` also
+  re-derives `denied ⊆ used` and rejects a used index that is not a denied record.
+- **Offline replay proof.** With the fixed logic the retained evidence yields 140 bound companions,
+  20 masked `/proc/*/mem` records attributed, 20 `process_vm_readv` masked rows proven record-free and
+  `finish()` satisfied 960/960. The full verifier cannot be replayed end-to-end because
+  `evidence.json`/`result.json` are only written after a successful transaction; the failure artifacts
+  retain plan, rows, C evidence and the raw audit.
+- **Pins (propagated in dependency order).** package tree
+  `5c04d2cb0127d1c1e88d16b9693f454e13c572f9`, `SHA256SUMS`
+  `3e54d2ceb8e21d98a13eb712c17fef41d3143a4d4db79b1d321e7ae62a3571f6`, binding
+  `e4409ee83fe6adc0b6a4cf826557c85760f437c4a0cd870069da96d61590c23d`, helper artifact
+  `699da752ac43851162e8b90a84c9ce2e795d9d73e856a2b0cb2e0057e0c4b2eb`; environment contract
+  `f0a9b0ab16ec20375499f1c2bd57f3aca262af497ead93dee2231466b709d0c4`, controller
+  `03d3f9b7f0663b8738c3978011dbd23e0c14bf5b60b5774f689356c4587df1a1`, installer
+  `08c7e431fe369cf614d2b511bca62808ded613cec45269a5d23ab6c654cfc5d8`. Deployment consumption
+  stays disabled, the production DB anchor stays null and `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Validation:** composite source suite (194 tests, 1 capability skip) and the helper 2.1.21
+  full/bootstrap/first-install/review-regression/runtime and Phase 2B suites pass; pins
+  checker OK; the offline audit replay above. The `coexistence` committed-tree assertion passes only
+  after this change is committed.
+- **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect
+  (including the final verifier); then independent concrete review, a reviewed production DB anchor
+  and explicit Owner acceptance. No merge, no deployment consumer and no live host were touched.
+
 ## Update — 2026-12-02 (PR #500 after-inventory blocker — our own SCM sender lifetime)
 
 - **Measured artifact.** `/tmp/wpcg-full-817` (head `8173b3809e8b322411b33adce13a2e623d557974`)

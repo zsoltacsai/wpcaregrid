@@ -12,9 +12,15 @@ import socket
 import struct
 import subprocess
 import time
-from composite import (AUDIT_BASE_PRECISIONS_NS, AUDIT_COARSE_CLOCK_SLACK_NS, HERE, binding, canonical, digest,
-                       exclusive_json, identity, require, sha)
+from composite import (AUDIT_BASE_PRECISIONS_NS, AUDIT_COARSE_CLOCK_SLACK_NS, HERE, STACK_PREFIX, binding,
+                       canonical, digest, exclusive_json, identity, require, sha)
 import seccomp as _seccomp
+
+# A ptrace denial is one kernel event with two audit records (one per side of the
+# access check). Same-profile probes match both records directly; a cross-profile
+# peer probe reports the actor's mask on the actor profile and the complementary
+# mask on the peer profile, so the second record must be consumed as a companion.
+PTRACE_PAIR_MASKS = ({'read', 'readby'}, {'trace', 'tracedby'})
 
 
 def namespace_module():
@@ -81,6 +87,28 @@ class Audit:
         result['time_ns'] = int(stamp[1]) * 10**9 + int(stamp[2].ljust(9, '0'))
         result['serial'] = ':'.join(stamp.groups())
         return result
+
+    @staticmethod
+    def unstack(label):
+        """Profile name of an exact `unconfined//&profile` stack, else the label unchanged."""
+        return label[len(STACK_PREFIX):] if isinstance(label, str) and label.startswith(STACK_PREFIX) else label
+
+    @classmethod
+    def denial_summary(cls, raw):
+        """Allow-listed audit fields for diagnostics. Unparsable records stay opaque.
+
+        Never echo the raw line: a diagnostic may be printed or retained, so only the
+        kernel fields that name this event's profile, pid and target are copied.
+        """
+        try:
+            fields = cls.fields(raw)
+        except ValueError:
+            return {'fields': 'unparsable'}
+        summary = {k: fields.get(k) for k in ('apparmor', 'operation', 'class', 'profile', 'pid', 'comm',
+                                              'name', 'requested_mask', 'denied_mask', 'peer', 'serial')
+                   if fields.get(k) is not None}
+        summary['time_ns'] = fields['time_ns']
+        return summary
 
     def wait_for_pid_denial(self, profile, pid, timeout=3.0):
         """Audit records reach the multicast socket asynchronously; wait (bounded) until at least one
@@ -179,16 +207,79 @@ class Audit:
                         json.dumps(near[-12:], sort_keys=True)))
         if len(hits)==2:
             fields=[f for _,f in hits]
-            require(all(f.get('operation')=='ptrace' and f.get('requested_mask')==f.get('denied_mask')
+            require(fields[0].get('serial')==fields[1].get('serial') and
+                    all(f.get('operation')=='ptrace' and f.get('requested_mask')==f.get('denied_mask')
                         for f in fields) and
                     {f.get('requested_mask') for f in fields} in ({'read','readby'},{'trace','tracedby'}) and
                     fields[0].get('peer')==fields[1].get('peer'), 'ambiguous denial pair')
-        for index,_ in hits:
+        pair = [index for index, _ in hits]
+        companions = []
+        for index in pair:
+            companions += [j for j in self.ptrace_companions(index) if j not in pair]
+        for index in pair + companions:
             require(index not in self.used, 'audit event replay')
             self.used.add(index)
         i, f = hits[0]
+        all_companions = pair[1:] + companions
         return {'profile': profile, 'pid': pid, 'boot_id': boot, 'path': path, 'access': access,
-                'time_ns': f['time_ns'], 'timestamp_precision_ns': f['timestamp_precision_ns'], 'serial': f['serial'], 'raw_index': i, 'companion_indices':[index for index,_ in hits[1:]]}
+                'time_ns': f['time_ns'], 'timestamp_precision_ns': f['timestamp_precision_ns'], 'serial': f['serial'],
+                'raw_index': i, 'companion_indices': all_companions,
+                'companion_records': [dict(self.denial_summary(self.records[index]['raw']), raw_index=index)
+                                      for index in all_companions]}
+
+    def ptrace_companions(self, index):
+        """Indices of the complementary peer-profile record(s) of one ptrace denial.
+
+        A cross-profile ptrace denial names the actor profile in one record and the
+        peer profile in the other with complementary masks; both are the same kernel
+        event (same serial, pid and peer inversion) and both must be consumed, never
+        ignored, so finish() can still require every denial to be explained. A
+        same-profile pair returns its second record as well.
+        """
+        fields = self.fields(self.records[index]['raw'])
+        if fields.get('operation') != 'ptrace':
+            return []
+        found = []
+        serial_tag = ':' + fields['serial'].rsplit(':', 1)[1] + ')'
+        for j, record in enumerate(self.records):
+            if j == index or 'apparmor="DENIED"' not in record['raw'] or serial_tag not in record['raw']:
+                continue
+            g = self.fields(record['raw'])
+            if g.get('serial') != fields['serial'] or g.get('operation') != 'ptrace':
+                continue
+            if g.get('pid') != fields.get('pid') or g.get('requested_mask') != g.get('denied_mask'):
+                continue
+            if {fields.get('requested_mask'), g.get('requested_mask')} not in PTRACE_PAIR_MASKS:
+                continue
+            if (self.unstack(g.get('peer')) != fields.get('profile') or
+                    self.unstack(fields.get('peer')) != g.get('profile')):
+                continue
+            found.append(j)
+        return found
+
+    def denial_optional(self, profile, pid, path, access, t0, t1, boot, operations=None, peer=None,
+                        constraints=None, aliases=None, timeout=3.0):
+        """Attribute this call's denial only when the kernel actually emitted one.
+
+        Used for a kernel-masked peer baseline: equal EACCES/EPERM is not proof that the
+        confined call was unmediated. The retained audit decides. No record at all for
+        this exact pid/profile is proven absence; any record must satisfy the same exact
+        constraints as denial(), so an unrelated event can never be silently skipped.
+        """
+        labels = ('profile="%s"' % profile, 'profile="%s%s"' % (STACK_PREFIX, profile))
+        deadline = time.monotonic() + timeout
+        while True:
+            self.drain()
+            seen = [record for record in self.records
+                    if 'apparmor="DENIED"' in record['raw'] and ' pid=%s ' % pid in record['raw'] and
+                    any(label in record['raw'] for label in labels)]
+            if seen or time.monotonic() >= deadline:
+                break
+            select.select([self.sock] if getattr(self, 'sock', None) is not None else [], [], [], .02)
+        if not seen:
+            return None
+        return self.denial(profile, pid, path, access, t0, t1, boot, operations=operations, peer=peer,
+                           constraints=constraints, aliases=aliases)
 
     def finish(self):
         self.drain()
@@ -196,9 +287,14 @@ class Audit:
         self.drain()
         require(after['lost'] == self.before['lost'] and after['backlog'] == '0' and
                 all(after.get(k)==self.before.get(k) for k in ('enabled','pid')), 'audit loss/backlog/daemon change')
-        for i, r in enumerate(self.records):
-            if 'apparmor="DENIED"' in r['raw'] and 'wpcaregrid-' in r['raw']:
-                require(i in self.used, 'unexplained AppArmor denial')
+        relevant = [i for i, r in enumerate(self.records)
+                    if 'apparmor="DENIED"' in r['raw'] and 'wpcaregrid-' in r['raw']]
+        unexplained = [i for i in relevant if i not in self.used]
+        require(not unexplained, 'unexplained AppArmor denial: %d of %d denied records unattributed; ' % (
+                    len(unexplained), len(relevant)) +
+                json.dumps([dict(self.denial_summary(self.records[i]['raw']), raw_index=i)
+                            for i in unexplained[:6]], sort_keys=True) +
+                (' (showing 6)' if len(unexplained) > 6 else ''))
         return {'before': self.before, 'after': after, 'records': self.records,
                 'used': sorted(self.used), 'sha256': digest(self.records)}
 

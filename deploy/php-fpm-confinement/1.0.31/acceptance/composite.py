@@ -60,6 +60,63 @@ def peer_labels(profile):
     return {profile, STACK_PREFIX + profile}
 
 
+def unstack_label(label):
+    """Profile name of an exact `unconfined//&profile` stack, else the label unchanged."""
+    return label[len(STACK_PREFIX):] if isinstance(label, str) and label.startswith(STACK_PREFIX) else label
+
+
+# One ptrace denial is two audit records, one per side of the access check. A
+# same-profile probe matches both directly; a cross-profile peer probe reports the
+# actor mask on the actor profile and the complementary mask on the peer profile.
+PTRACE_PAIR_MASKS = ({'read', 'readby'}, {'trace', 'tracedby'})
+
+
+def verify_ptrace_companion(main, raw):
+    """The second record of the same kernel ptrace event must be its exact inverse."""
+    from supervisor import Audit
+    other = Audit.fields(raw)
+    require(other.get('apparmor') == 'DENIED' and other.get('operation') == 'ptrace' and
+            main.get('operation') == 'ptrace', 'C audit companion is not a ptrace denial')
+    require(other.get('serial') == main.get('serial'), 'C audit companion serial mismatch')
+    require(other.get('pid') == main.get('pid'), 'C audit companion pid mismatch')
+    require(other.get('requested_mask') == other.get('denied_mask'), 'C audit companion mask incomplete')
+    require({main.get('requested_mask'), other.get('requested_mask')} in PTRACE_PAIR_MASKS,
+            'C audit companion mask pair')
+    require(unstack_label(other.get('peer')) == main.get('profile') and
+            unstack_label(main.get('peer')) == other.get('profile'), 'C audit companion profiles')
+
+
+def verify_masked_denial(fields, kind, spec, role_profiles):
+    """A kernel-masked peer baseline may still be AppArmor-mediated: bind the record to the row target."""
+    require(kind in {'peer', 'peer-vm'} and spec.get('role') in role_profiles, 'C masked denial kind')
+    peers = peer_labels(role_profiles[spec['role']])
+    if kind == 'peer-vm':
+        require(fields.get('operation') == 'ptrace' and fields.get('peer') in peers,
+                'C masked peer-vm denial target')
+        return
+    target = '/proc/%s/%s' % (spec['pid'], spec['entry'])
+    if fields.get('operation') == 'ptrace':
+        require(fields.get('peer') in peers, 'C masked peer ptrace target')
+        return
+    require(fields.get('operation') in {'open', 'readlink', 'file_perm', 'getattr'} and
+            fields.get('name') in {target, target.rstrip('/'), target.rstrip('/') + '/'},
+            'C masked peer denial target')
+
+
+def denial_records_for(records, profile, pid, t0, t1):
+    """Raw audit indices for one exact pid/profile inside one call's timestamp window."""
+    from supervisor import Audit
+    found = []
+    for i, record in enumerate(records):
+        if 'apparmor="DENIED"' not in record['raw']:
+            continue
+        f = Audit.fields(record['raw'])
+        if (f.get('profile') == profile and f.get('pid') == str(pid) and
+                f['time_ns'] <= t1 and t0 < f['time_ns'] + f['timestamp_precision_ns']):
+            found.append(i)
+    return found
+
+
 def enforce_profile(label):
     """Profile name of an exact enforce label (see enforce_label), else None."""
     if not isinstance(label, str) or not label.endswith(ENFORCE_SUFFIX):
@@ -1216,6 +1273,7 @@ def verify_candidate(plan, rows, cleanup, live=None):
     require(dynamic['binding'] == binding(plan) and dynamic['synthetic'] is False, 'synthetic C substitution')
     require(dynamic['catalog'] == expected and set(dynamic['profiles']) == set(expected), 'dynamic catalog omission')
     audit = live['audit']
+    matrix = read_json(HERE / 'legacy-matrix.json')
     require(audit['sha256'] == digest(audit['records']) and
             audit['before']['lost'] == audit['after']['lost'] and audit['after']['backlog'] == '0',
             'raw audit loss/digest mismatch')
@@ -1265,19 +1323,22 @@ def verify_candidate(plan, rows, cleanup, live=None):
                     continue
                 require(conf['errno']==0 if allow else conf['errno'] in DENIED, 'C syscall outcome')
             if conf['errno'] in DENIED and row.get('baseline_masked_by_kernel') is True:
-                # Kernel refusal before AppArmor for both calls; no audit record may be claimed.
                 require(ident != 'fd0' and catalog.get(ident,{}).get('kind') in {'peer','peer-vm'} and
-                        base['errno'] in DENIED and conf['errno'] == base['errno'] and row['audit'] is None,
+                        base['errno'] in DENIED and conf['errno'] == base['errno'],
                         'C kernel-masked peer row substitution')
-                continue
+                if row['audit'] is None:
+                    # Absence is a claim about the retained audit, not about equal errno:
+                    # the confined call may still be mediated by AppArmor while the
+                    # unconfined baseline is refused by the kernel's own attach check.
+                    require(not denial_records_for(audit['records'], profile, conf['pid'],
+                                                   conf['t0'], conf['t1']),
+                            'C kernel-masked row has an unattributed AppArmor denial')
+                    continue
             if conf['errno'] in DENIED:
                 hit=row['audit']
                 index=hit['raw_index']
                 require(index not in used and index in audit['used'], 'C audit replay')
                 used.add(index)
-                for companion in hit.get('companion_indices',[]):
-                    require(companion not in used and companion in audit['used'],'C audit companion replay')
-                    used.add(companion)
                 from supervisor import Audit
                 fields=Audit.fields(audit['records'][index]['raw'])
                 require(fields.get('apparmor')=='DENIED' and fields.get('profile')==profile and
@@ -1285,6 +1346,20 @@ def verify_candidate(plan, rows, cleanup, live=None):
                         fields['time_ns'] <= conf['t1'] and
                         conf['t0'] < fields['time_ns'] + fields['timestamp_precision_ns'],
                         'C audit attribution mismatch')
+                for companion in hit.get('companion_indices',[]):
+                    require(companion not in used and companion in audit['used'],'C audit companion replay')
+                    used.add(companion)
+                    verify_ptrace_companion(fields, audit['records'][companion]['raw'])
+                if row.get('baseline_masked_by_kernel') is True:
+                    # A kernel-masked row that now carries an AppArmor record must bind
+                    # the record to the row's exact reviewed target, not just the pid.
+                    verify_masked_denial(fields, catalog[ident]['kind'],
+                                         catalog[ident]['spec'], matrix['role_profiles'])
+    denied = {i for i, r in enumerate(audit['records'])
+              if 'apparmor="DENIED"' in r['raw'] and 'wpcaregrid-' in r['raw']}
+    require(denied <= set(audit['used']), 'unexplained AppArmor denial in retained audit')
+    require(all(0 <= i < len(audit['records']) and 'apparmor="DENIED"' in audit['records'][i]['raw']
+                for i in audit['used']), 'audit used index is not a denied record')
     for row in rows:
         if row['A']['call'].get('operation') == 'unix-connect':
             profile = checks()[row['id']]['profile']

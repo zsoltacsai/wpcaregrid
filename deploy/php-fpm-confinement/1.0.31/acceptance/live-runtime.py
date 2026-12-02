@@ -412,19 +412,22 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
                                      for op in operation_names}
                     if masked_peer:
                         # The kernel refused the unconfined baseline too (non-dumpable peer or
-                        # ptrace/Yama), before any LSM hook: no AppArmor record exists for either
-                        # call. Never counted as an AppArmor denial; the mandatory descendant
-                        # calibration rows carry the AppArmor ptrace proof. Same errno required.
+                        # ptrace/Yama), so the baseline is not a positive control. It is not
+                        # proof that the confined call was unmediated either: /proc/<pid>/mem is
+                        # refused by the kernel's own attach check for the unconfined baseline
+                        # while AppArmor still mediates the confined open. Attribute exactly when
+                        # the retained audit emitted a record for this call; a proven absence
+                        # stays None and finish() still requires every record to be explained.
                         require(conf['errno'] == base['errno'],
                                 'kernel-masked peer changed errno: ' + profile + ':' + ident)
-                    else:
-                        try:
-                            hit = audit.denial(profile,conf['pid'],None,operation,conf['t0'],conf['t1'],
-                                               plan['boot_id'],constraints=constraints)
-                        except ValueError as exc:
-                            raise ValueError('%s [C row %s:%s kind=%s baseline_errno=%s confined_errno=%s baseline_step=%s confined_step=%s]' % (
-                                exc, profile, ident, kind, base['errno'], conf['errno'],
-                                base.get('step'), conf.get('step'))) from None
+                    attribute = audit.denial_optional if masked_peer else audit.denial
+                    try:
+                        hit = attribute(profile,conf['pid'],None,operation,conf['t0'],conf['t1'],
+                                        plan['boot_id'],constraints=constraints)
+                    except ValueError as exc:
+                        raise ValueError('%s [C row %s:%s kind=%s baseline_errno=%s confined_errno=%s baseline_step=%s confined_step=%s]' % (
+                            exc, profile, ident, kind, base['errno'], conf['errno'],
+                            base.get('step'), conf.get('step'))) from None
                 if before_socket:
                     require(before_socket == socket_identity(target), 'live socket changed')
                 rows[ident] = {'kind': kind, 'spec': spec, 'baseline': base, 'confined': conf,
