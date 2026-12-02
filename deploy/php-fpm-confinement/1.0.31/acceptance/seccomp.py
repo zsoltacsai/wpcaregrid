@@ -380,13 +380,53 @@ def kernel_config(key='CONFIG_CHECKPOINT_RESTORE'):
     return {'path': None, 'key': key, 'value': None}
 
 
-def _capability_material(filter_sha256, instructions, available, errno_value, cause, before,
-                         config=None, conflict=False):
+# The exact fields the capability digest covers. `loaded_sha256` is deliberately
+# outside this set: the kernel-dumped bytes are pinned independently, and the
+# field does not exist on the measured fallback. The producer seals with this
+# projection and the verifier re-opens it, so the two sides cannot drift into a
+# hand-built digest over a different key set.
+CAPABILITY_FIELDS = ('filter_sha256', 'instructions', 'available', 'errno', 'cause',
+                     'before_request', 'kernel_release', 'kernel_config', 'config_conflict')
+
+
+def capability_document(filter_sha256, instructions, available, errno_value, cause, before,
+                        config=None, conflict=False):
+    """The measured material, exactly the fields the digest binds."""
     return {'filter_sha256': filter_sha256, 'instructions': instructions, 'available': available,
             'errno': errno_value, 'cause': cause, 'before_request': before,
             'kernel_release': os.uname().release,
             'kernel_config': kernel_config() if config is None else config,
             'config_conflict': conflict}
+
+
+def seal_capability(material, loaded_sha256=None):
+    """Seal measured material the one way the verifier reopens it.
+
+    The digest covers CAPABILITY_FIELDS only. The optional dumped bytes are
+    attached next to the seal, never inside it, because the fallback shape has
+    no such field and the bytes are checked against the pin separately.
+    """
+    require(isinstance(material, dict) and set(material) == set(CAPABILITY_FIELDS),
+            'seccomp capability material shape changed')
+    witness = dict(material, capability_sha256=digest(material))
+    if material['available'] is True:
+        witness['loaded_sha256'] = loaded_sha256
+    else:
+        require(loaded_sha256 is None,
+                'seccomp capability fallback cannot carry loaded bytes')
+    return witness
+
+
+def capability_material(witness):
+    """Project a sealed witness onto the exact producer digest material.
+
+    Missing fields are a hard failure; extra fields are judged by the verifier's
+    exact shape check. This is the only projection either side may use.
+    """
+    require(isinstance(witness, dict), 'seccomp dump capability witness missing')
+    missing = [name for name in CAPABILITY_FIELDS if name not in witness]
+    require(not missing, 'seccomp dump capability missing fields: ' + ', '.join(missing))
+    return {name: witness[name] for name in CAPABILITY_FIELDS}
 
 
 _capability = None
@@ -456,17 +496,16 @@ def dump_capability(force=False):
             except DumpUnavailable:
                 config = kernel_config()
                 cause, conflict = _classify_unavailable(before, config)
-                material = _capability_material(doc['filter_sha256'], doc['filter_instructions'],
-                                                False, _errno.EINVAL, cause, before,
-                                                config=config, conflict=conflict)
-                _capability = dict(material, capability_sha256=digest(material))
+                material = capability_document(doc['filter_sha256'], doc['filter_instructions'],
+                                               False, _errno.EINVAL, cause, before,
+                                               config=config, conflict=conflict)
+                _capability = seal_capability(material)
                 return _capability
         require(loaded == data,
                 'owned seccomp install loaded different bytes than the pinned filter')
-        material = _capability_material(doc['filter_sha256'], doc['filter_instructions'],
-                                        True, None, None, before)
-        _capability = dict(material, capability_sha256=digest(material),
-                           loaded_sha256=hashlib.sha256(loaded).hexdigest())
+        material = capability_document(doc['filter_sha256'], doc['filter_instructions'],
+                                       True, None, None, before)
+        _capability = seal_capability(material, hashlib.sha256(loaded).hexdigest())
         return _capability
     finally:
         try:

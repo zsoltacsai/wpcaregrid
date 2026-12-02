@@ -202,7 +202,11 @@ def verify_seccomp_run_witness(witness, plan):
     import seccomp
     require(isinstance(witness, dict), 'seccomp dump capability witness missing')
     require(witness.get('binding') == binding(plan), 'seccomp dump capability replay')
-    material = {k: v for k, v in witness.items() if k not in {'capability_sha256', 'binding'}}
+    # Re-open the producer's exact digest material. `loaded_sha256` is attached
+    # beside the seal (or absent on the fallback), so including it here would
+    # recompute a different digest on a kernel that can dump. Missing fields are
+    # refused before the digest; extra fields are refused by the exact shape.
+    material = seccomp.capability_material(witness)
     require(witness.get('capability_sha256') == digest(material),
             'seccomp dump capability digest mismatch')
     require(witness.get('filter_sha256') == plan['seccomp_filter_sha256'] ==
@@ -243,6 +247,14 @@ def verify_seccomp_run_witness(witness, plan):
         else:
             require(witness.get('cause') == seccomp.CAUSE_REQUEST_ABSENT and conflict is False,
                     'seccomp capability cause differs from the unreadable config measurement')
+    # The producer emits exactly one shape per measured mode. An extra key is
+    # still refused even when it is semantically inert, so an artifact cannot
+    # smuggle a field the digest does not cover (for example a second
+    # loaded_sha256 spelling) past a shape-tolerant projection.
+    expected = set(seccomp.CAPABILITY_FIELDS) | {'capability_sha256', 'binding'}
+    if witness['available'] is True:
+        expected.add('loaded_sha256')
+    require(set(witness) == expected, 'seccomp dump capability shape changed')
     return witness
 
 
@@ -1241,6 +1253,83 @@ def verify_owned_transients(cleanup, live):
     require(recorded == stopped, 'cleanup did not carry the owned transient lifetimes')
 
 
+def verify_dynamic_row(profile, ident, row, catalog, values, plan, audit, matrix, used, witness,
+                       runtime):
+    """Recompute one dynamic C row; `used` accumulates the audit indices it consumes."""
+    if row.get('class') == 'absent':
+        require(ident in catalog, 'unknown optional absence')
+        runtime.verify_optional_absence(catalog[ident], row['absence'])
+        require(set(row) == {'kind','spec','class','absence'} and
+                row['kind']==catalog[ident]['kind'] and row['spec']==catalog[ident]['spec'],
+                'optional absence row substitution')
+        return
+    if row.get('mechanism') == 'seccomp':
+        require(ident in catalog, 'seccomp row not in the dynamic catalog')
+        verify_seccomp_row(profile, ident, row, catalog[ident]['spec'], plan,
+                           audit['records'], witness)
+        return
+    base, conf = row['baseline'],row['confined']
+    for call in (base,conf):
+        require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'], 'stale C call')
+        ident_ = call['identity']
+        require(ident_['uids'] == [33]*4 and ident_['gids'] == [33]*4 and
+                all(int(v,16)==0 for v in ident_['caps'].values()), 'C credentials/capabilities')
+    require(base['identity']['label']=='unconfined' and
+            enforce_label(conf['identity']['label'], profile), 'C label mismatch')
+    if ident == 'fd0':
+        require(base['errno']==0 and conf['errno'] in {0,1,13}, 'inherited FD calibration failed')
+    else:
+        spec=catalog.get(ident,{}).get('spec',{})
+        allow=catalog.get(ident,{}).get('kind')=='control' or spec.get('expect')=='allow'
+        require(base['errno']==0 or
+                catalog.get(ident,{}).get('kind')=='peer-vm' and base['errno']==errno.EFAULT or
+                row.get('baseline_masked_by_kernel') is True, 'C baseline unreachable')
+        if row.get('inherited_unmediated') is True:
+            spec_ = catalog[ident]['spec']
+            create_ = row.get('create_ident')
+            created = values.get(create_) if isinstance(create_, str) else None
+            require(catalog[ident]['kind'] == 'net' and not allow and inherited_socket_applies(spec_) and
+                    create_ == inherited_create_ident(catalog, spec_) and created is not None and
+                    base['errno'] == conf['errno'] == 0 and row['audit'] is None and
+                    created['confined']['errno'] in DENIED and created['audit'] is not None,
+                    'inherited-socket row lacks denied create proof: ' + ident)
+            return
+        require(conf['errno']==0 if allow else conf['errno'] in DENIED, 'C syscall outcome')
+    if conf['errno'] in DENIED and row.get('baseline_masked_by_kernel') is True:
+        require(ident != 'fd0' and catalog.get(ident,{}).get('kind') in {'peer','peer-vm'} and
+                base['errno'] in DENIED and conf['errno'] == base['errno'],
+                'C kernel-masked peer row substitution')
+        if row['audit'] is None:
+            # Absence is a claim about the retained audit, not about equal errno:
+            # the confined call may still be mediated by AppArmor while the
+            # unconfined baseline is refused by the kernel's own attach check.
+            require(not denial_records_for(audit['records'], profile, conf['pid'],
+                                           conf['t0'], conf['t1']),
+                    'C kernel-masked row has an unattributed AppArmor denial')
+            return
+    if conf['errno'] in DENIED:
+        hit=row['audit']
+        index=hit['raw_index']
+        require(index not in used and index in audit['used'], 'C audit replay')
+        used.add(index)
+        from supervisor import Audit
+        fields=Audit.fields(audit['records'][index]['raw'])
+        require(fields.get('apparmor')=='DENIED' and fields.get('profile')==profile and
+                fields.get('pid')==str(conf['pid']) and
+                fields['time_ns'] <= conf['t1'] and
+                conf['t0'] < fields['time_ns'] + fields['timestamp_precision_ns'],
+                'C audit attribution mismatch')
+        for companion in hit.get('companion_indices',[]):
+            require(companion not in used and companion in audit['used'],'C audit companion replay')
+            used.add(companion)
+            verify_ptrace_companion(fields, audit['records'][companion]['raw'])
+        if row.get('baseline_masked_by_kernel') is True:
+            # A kernel-masked row that now carries an AppArmor record must bind
+            # the record to the row's exact reviewed target, not just the pid.
+            verify_masked_denial(fields, catalog[ident]['kind'],
+                                 catalog[ident]['spec'], matrix['role_profiles'])
+
+
 def verify_candidate(plan, rows, cleanup, live=None):
     verify_partition(plan, rows)
     verify_cleanup(cleanup, plan)
@@ -1283,78 +1372,8 @@ def verify_candidate(plan, rows, cleanup, live=None):
         values = dynamic['profiles'][profile]
         require(set(values) == required, 'dynamic check omission/duplication')
         for ident,row in values.items():
-            if row.get('class') == 'absent':
-                require(ident in catalog, 'unknown optional absence')
-                runtime.verify_optional_absence(catalog[ident], row['absence'])
-                require(set(row) == {'kind','spec','class','absence'} and
-                        row['kind']==catalog[ident]['kind'] and row['spec']==catalog[ident]['spec'],
-                        'optional absence row substitution')
-                continue
-            if row.get('mechanism') == 'seccomp':
-                require(ident in catalog, 'seccomp row not in the dynamic catalog')
-                verify_seccomp_row(profile, ident, row, catalog[ident]['spec'], plan,
-                                   audit['records'], seccomp_witness)
-                continue
-            base, conf = row['baseline'],row['confined']
-            for call in (base,conf):
-                require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'], 'stale C call')
-                ident_ = call['identity']
-                require(ident_['uids'] == [33]*4 and ident_['gids'] == [33]*4 and
-                        all(int(v,16)==0 for v in ident_['caps'].values()), 'C credentials/capabilities')
-            require(base['identity']['label']=='unconfined' and
-                    enforce_label(conf['identity']['label'], profile), 'C label mismatch')
-            if ident == 'fd0':
-                require(base['errno']==0 and conf['errno'] in {0,1,13}, 'inherited FD calibration failed')
-            else:
-                spec=catalog.get(ident,{}).get('spec',{})
-                allow=catalog.get(ident,{}).get('kind')=='control' or spec.get('expect')=='allow'
-                require(base['errno']==0 or
-                        catalog.get(ident,{}).get('kind')=='peer-vm' and base['errno']==errno.EFAULT or
-                        row.get('baseline_masked_by_kernel') is True, 'C baseline unreachable')
-                if row.get('inherited_unmediated') is True:
-                    spec_ = catalog[ident]['spec']
-                    create_ = row.get('create_ident')
-                    created = values.get(create_) if isinstance(create_, str) else None
-                    require(catalog[ident]['kind'] == 'net' and not allow and inherited_socket_applies(spec_) and
-                            create_ == inherited_create_ident(catalog, spec_) and created is not None and
-                            base['errno'] == conf['errno'] == 0 and row['audit'] is None and
-                            created['confined']['errno'] in DENIED and created['audit'] is not None,
-                            'inherited-socket row lacks denied create proof: ' + ident)
-                    continue
-                require(conf['errno']==0 if allow else conf['errno'] in DENIED, 'C syscall outcome')
-            if conf['errno'] in DENIED and row.get('baseline_masked_by_kernel') is True:
-                require(ident != 'fd0' and catalog.get(ident,{}).get('kind') in {'peer','peer-vm'} and
-                        base['errno'] in DENIED and conf['errno'] == base['errno'],
-                        'C kernel-masked peer row substitution')
-                if row['audit'] is None:
-                    # Absence is a claim about the retained audit, not about equal errno:
-                    # the confined call may still be mediated by AppArmor while the
-                    # unconfined baseline is refused by the kernel's own attach check.
-                    require(not denial_records_for(audit['records'], profile, conf['pid'],
-                                                   conf['t0'], conf['t1']),
-                            'C kernel-masked row has an unattributed AppArmor denial')
-                    continue
-            if conf['errno'] in DENIED:
-                hit=row['audit']
-                index=hit['raw_index']
-                require(index not in used and index in audit['used'], 'C audit replay')
-                used.add(index)
-                from supervisor import Audit
-                fields=Audit.fields(audit['records'][index]['raw'])
-                require(fields.get('apparmor')=='DENIED' and fields.get('profile')==profile and
-                        fields.get('pid')==str(conf['pid']) and
-                        fields['time_ns'] <= conf['t1'] and
-                        conf['t0'] < fields['time_ns'] + fields['timestamp_precision_ns'],
-                        'C audit attribution mismatch')
-                for companion in hit.get('companion_indices',[]):
-                    require(companion not in used and companion in audit['used'],'C audit companion replay')
-                    used.add(companion)
-                    verify_ptrace_companion(fields, audit['records'][companion]['raw'])
-                if row.get('baseline_masked_by_kernel') is True:
-                    # A kernel-masked row that now carries an AppArmor record must bind
-                    # the record to the row's exact reviewed target, not just the pid.
-                    verify_masked_denial(fields, catalog[ident]['kind'],
-                                         catalog[ident]['spec'], matrix['role_profiles'])
+            verify_dynamic_row(profile, ident, row, catalog, values, plan, audit, matrix,
+                               used, seccomp_witness, runtime)
     denied = {i for i, r in enumerate(audit['records'])
               if 'apparmor="DENIED"' in r['raw'] and 'wpcaregrid-' in r['raw']}
     require(denied <= set(audit['used']), 'unexplained AppArmor denial in retained audit')

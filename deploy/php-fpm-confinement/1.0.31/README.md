@@ -742,6 +742,62 @@ satisfied with 960/960 denied records used. The full verifier could not be repla
 retain plan, rows, C evidence and the raw audit); the hosted VM run remains the proof for the whole
 transaction.
 
+### Measured blocker: capability witness digest key set (2026-12-02, artifact `/tmp/wpcg-full-3e`)
+
+The next hosted run (head `3e176a98`) passed provision, the seccomp chain, the whole static A/B phase,
+the dynamic C phase, the DB stage, both inventories, thaw, cleanup and `audit.finish()`, then failed inside
+`verify_candidate`:
+
+```text
+composite.py:1248 verify_seccomp_run_witness(live.get('seccomp'), plan)
+composite.py:206  require(witness.get('capability_sha256') == digest(material),
+                          'seccomp dump capability digest mismatch')
+```
+
+`dump_capability()` measured `available=true` on this kernel (the VM can read the loaded BPF program), and
+the retained `seccomp-capability.json` shows the exact producer shape:
+
+| field | sealed material | attached after the digest |
+|---|---|---|
+| `filter_sha256`, `instructions`, `available`, `errno`, `cause`, `before_request`, `kernel_release`, `kernel_config`, `config_conflict` | yes | — |
+| `loaded_sha256` | **no** | yes, only when `available=true` |
+| `capability_sha256` | — | the digest itself |
+| `binding` | — | added by `execution.py` for replay |
+
+The producer seals the nine measured fields. The verifier filtered only `capability_sha256` and `binding`
+out of the whole witness, so it recomputed the digest with `loaded_sha256` included:
+
+```text
+claimed           ce38a6972a0169e86ddafa23a74eb7c3d29b13712cb8b42c5702bbfa49c0fa61
+verifier digest   46ddc4448f22127fd8063289f10ad09f28238d6ea8870351e71df604e2d39f7f
+digest without loaded_sha256 = claimed
+```
+
+The measured fallback path (`available=false`) has no `loaded_sha256` key at all, which is why only a
+dumping kernel reached this. The fix is one shared projection, not a tolerance for extra keys:
+
+1. `seccomp.CAPABILITY_FIELDS`, `capability_document()`, `seal_capability()` and `capability_material()`
+   are the producer and verifier's only projection. The producer seals through them; the verifier reopens
+   through them. `loaded_sha256` stays outside the digest and is pinned to the filter independently.
+2. `verify_seccomp_run_witness()` refuses a missing measured field before the digest, recomputes the
+   digest from the producer projection, and then requires the exact shape of the measured mode
+   (fallback: no `loaded_sha256`; dumping: exactly one). Unknown fields, caller-supplied digests and a
+   `loaded_sha256` that differs from the pin are refused.
+3. The dynamic row verifier is now a named `verify_dynamic_row()` used by `verify_candidate`, so the whole
+   retained C phase can be replayed with the same code instead of a copied loop.
+
+Offline replay of artifact `/tmp/wpcg-full-3e`: `verify_partition` OK, `verify_cleanup` OK,
+`verify_seccomp_run_witness` OK, **383/383** dynamic rows OK through `verify_dynamic_row` (including the
+three real seccomp rows), `verify_owned_transients` OK, `verify_database` OK, and the retained audit still
+uses **960/960** denied records with zero unexplained. `verify_inventory_pair`, the service/original
+attestations, the policy snapshots and thaw are executed by `collect()` before `verify_candidate`, but the
+failure artifact did not persist their live documents, so they cannot be re-executed offline.
+
+To close that reproduction gap, `collect()` now writes `verifier-input.json` (the exact
+`{plan, rows, cleanup, live}` passed to `verify_candidate`) **before** verification. It carries no result
+token; `evidence.json`/`result.json` remain success-only. `runner.py --verify verifier-input.json` replays
+a failed run with the same offline verifier.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

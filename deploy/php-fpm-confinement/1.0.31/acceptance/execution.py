@@ -209,6 +209,13 @@ def collect(config_path, output_path, credential_fd):
         # chosen an attestation mode that the kernel no longer supports.
         remeasured=dict(seccomp_module.dump_capability(force=True),binding=binding(plan))
         require(remeasured==live['seccomp'],'seccomp dump capability changed during collection')
+        # Retain the exact verifier input before verification. evidence.json is
+        # only written after a successful transaction, so without this a failure
+        # artifact cannot be replayed: the inventories, service attestations,
+        # policy snapshots and thaw record exist only in this live dict. This is
+        # an untrusted reproduction input, never evidence of a PASS.
+        exclusive_json(output/'verifier-input.json',
+                       {'plan':plan,'rows':rows,'cleanup':cleanup,'live':live})
         # Only this in-process transaction may emit a fresh composite PASS. The
         # offline JSON verifier has no admission authority, even for valid data.
         verify_candidate(plan,rows,cleanup,live)

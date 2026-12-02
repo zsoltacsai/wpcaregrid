@@ -634,6 +634,22 @@ class OwnedTransients(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'cleanup did not carry'):
             c.verify_owned_transients({'children_stopped': []}, live)
 
+    def test_failed_collection_retains_the_exact_verifier_input(self):
+        """A failure artifact can be replayed: the verifier input is written first.
+
+        evidence.json/result.json stay success-only. The reproduction file carries
+        the same plan/rows/cleanup/live and no result token, so it is never
+        mistaken for a PASS.
+        """
+        execution = (ACCEPT / 'execution.py').read_text()
+        verify = execution.index('verify_candidate(plan,rows,cleanup,live)')
+        write = execution.index("exclusive_json(output/'verifier-input.json'")
+        self.assertLess(write, verify)
+        self.assertLess(verify, execution.index("exclusive_json(output/'result.json'"))
+        self.assertNotIn("'result':CONTRACT", execution[write:verify])
+        runner = (ACCEPT / 'runner.py').read_text()
+        self.assertIn("data['plan'], data['rows'], data['cleanup'], data.get('live')", runner)
+
     def test_source_ends_owned_children_before_the_frozen_after_inventory(self):
         execution = (ACCEPT / 'execution.py').read_text()
         stop = execution.index("resources.stop_children('before-after-inventory')")
@@ -2230,28 +2246,35 @@ class ProcfsSubsetMask(unittest.TestCase):
 
 
 def seccomp_witness(available=False, plan_=None, **overrides):
-    """A measured run-level dump-capability witness, digest included."""
+    """Seal a witness through the producer's own material/seal functions.
+
+    The fixture never computes its own digest: it calls the same
+    `capability_document` -> `seal_capability` path `dump_capability()` uses, so
+    a producer/verifier key-set drift fails these tests instead of hiding in a
+    hand-maintained dictionary.
+    """
     p = plan() if plan_ is None else plan_
     pin = sec.rule()['filter_sha256']
-    material = {'filter_sha256': pin,
-                'instructions': sec.rule()['filter_instructions'],
-                'available': available,
-                'errno': None if available else errno.EINVAL,
-                'cause': None if available else sec.CAUSE_CHECKPOINT_RESTORE,
-                'before_request': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
-                'kernel_release': os.uname().release,
-                'kernel_config': {'path': '/boot/config-test',
-                                  'key': 'CONFIG_CHECKPOINT_RESTORE',
-                                  'value': 'y' if available else 'n'},
-                'config_conflict': False,
-                'loaded_sha256': pin if available else None}
+    material = sec.capability_document(
+        pin, sec.rule()['filter_instructions'], available,
+        None if available else errno.EINVAL,
+        None if available else sec.CAUSE_CHECKPOINT_RESTORE,
+        {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
+        config={'path': '/boot/config-test', 'key': 'CONFIG_CHECKPOINT_RESTORE',
+                'value': 'y' if available else 'n'})
     material.update(overrides)
-    return dict(material, capability_sha256=c.digest(material), binding=c.binding(p))
+    witness = sec.seal_capability(material, pin if available else None)
+    return dict(witness, binding=c.binding(p))
 
 
 def resealed(w):
-    material = {k: v for k, v in w.items() if k not in {'capability_sha256', 'binding'}}
-    return dict(material, capability_sha256=c.digest(material), binding=w['binding'])
+    """Recompute the producer digest over the producer projection, keeping extras.
+
+    Unknown/extra/loaded keys stay in the candidate so the verifier's own exact
+    shape and pinned-bytes checks, not this helper, decide their fate.
+    """
+    material = sec.capability_material(w)
+    return dict(w, capability_sha256=c.digest(material))
 
 
 class SeccompNetlink(unittest.TestCase):
@@ -2458,16 +2481,12 @@ class SeccompNetlink(unittest.TestCase):
     @staticmethod
     def _capability(available):
         pin = sec.rule()['filter_sha256']
-        material = {'filter_sha256': pin, 'instructions': 11, 'available': available,
-                    'errno': None if available else errno.EINVAL,
-                    'cause': None if available else sec.CAUSE_CHECKPOINT_RESTORE,
-                    'before_request': {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
-                    'kernel_release': os.uname().release,
-                    'kernel_config': {'path': None, 'key': 'CONFIG_CHECKPOINT_RESTORE',
-                                      'value': None},
-                    'config_conflict': False,
-                    'loaded_sha256': pin if available else None}
-        return dict(material, capability_sha256=c.digest(material))
+        material = sec.capability_document(
+            pin, 11, available, None if available else errno.EINVAL,
+            None if available else sec.CAUSE_CHECKPOINT_RESTORE,
+            {'seccomp': 2, 'seccomp_filters': 1, 'no_new_privs': 1},
+            config={'path': None, 'key': 'CONFIG_CHECKPOINT_RESTORE', 'value': None})
+        return sec.seal_capability(material, pin if available else None)
 
     def _attest(self, available, filter_bytes):
         import contextlib
@@ -2724,6 +2743,73 @@ class SeccompNetlink(unittest.TestCase):
                                 cause=sec.CAUSE_REQUEST_ABSENT)
         with self.assertRaisesRegex(ValueError, 'another dump-capability measurement'):
             self.verify(self.row(available=False), other)
+
+    def test_producer_seal_roundtrips_through_the_verifier_for_both_models(self):
+        """The producer's own seal is the only fixture; both shapes round-trip."""
+        for available in (False, True):
+            witness = seccomp_witness(available=available)
+            with self.subTest(available=available):
+                self.assertEqual(set(sec.capability_material(witness)),
+                                 set(sec.CAPABILITY_FIELDS))
+                self.assertEqual('loaded_sha256' in witness, available)
+                verified = c.verify_seccomp_run_witness(witness, plan())
+                self.assertIs(verified, witness)
+                self.assertEqual(self.verify(self.row(available=available), witness)['matched'], 0)
+
+    @unittest.skipUnless(os.geteuid() == 0 and os.uname().machine == 'x86_64',
+                         'PTRACE_SECCOMP_GET_FILTER needs CAP_SYS_ADMIN on x86_64')
+    def test_real_dump_capability_roundtrips_through_the_verifier(self):
+        """A measured capability on this kernel, not a hand-built matching dict."""
+        sec.reset_capability()
+        measured = dict(sec.dump_capability(force=True), binding=c.binding(plan()))
+        self.assertEqual(set(sec.capability_material(measured)), set(sec.CAPABILITY_FIELDS))
+        self.assertEqual(set(measured), set(sec.CAPABILITY_FIELDS) |
+                         {'capability_sha256', 'binding'} |
+                         ({'loaded_sha256'} if measured['available'] else set()))
+        self.assertIs(c.verify_seccomp_run_witness(measured, plan()), measured)
+
+    def test_loaded_bytes_are_outside_the_digest_and_still_pinned(self):
+        """The dumped hash is bound by the filter pin, not by the capability digest.
+
+        This is the measured PR #500 defect in one test: the producer deliberately
+        seals without `loaded_sha256`, so a verifier that includes it (the old
+        dict-comprehension projection) recomputes a different digest.
+        """
+        witness = seccomp_witness(available=True)
+        self.assertNotIn('loaded_sha256', sec.capability_material(witness))
+        # The old projection over every key except the seal/binding, reproduced
+        # exactly, must not equal the producer seal.
+        old_projection = {k: v for k, v in witness.items()
+                          if k not in {'capability_sha256', 'binding'}}
+        self.assertNotEqual(witness['capability_sha256'], c.digest(old_projection))
+        # Changing the dumped bytes without resealing leaves the digest valid but
+        # is refused by the independent filter pin.
+        for substituted in ('0' * 64, 'f' * 64):
+            candidate = dict(witness, loaded_sha256=substituted)
+            with self.subTest(substituted=substituted):
+                with self.assertRaisesRegex(ValueError, 'claims a dump without the pinned bytes'):
+                    c.verify_seccomp_run_witness(candidate, plan())
+
+    def test_verifier_refuses_missing_or_extra_capability_fields(self):
+        missing = dict(seccomp_witness())
+        missing.pop('kernel_release')
+        with self.assertRaisesRegex(ValueError, 'missing fields: kernel_release'):
+            c.verify_seccomp_run_witness(missing, plan())
+        extra = resealed(dict(seccomp_witness(), also_loaded_sha256='0' * 64))
+        with self.assertRaisesRegex(ValueError, 'shape changed'):
+            c.verify_seccomp_run_witness(extra, plan())
+        fallback_with_loaded = resealed(dict(seccomp_witness(), loaded_sha256=None))
+        with self.assertRaisesRegex(ValueError, 'shape changed'):
+            c.verify_seccomp_run_witness(fallback_with_loaded, plan())
+
+    def test_verifier_refuses_a_digest_over_the_wrong_projection(self):
+        """A re-sealed candidate using the old (loaded-inclusive) recipe is refused."""
+        witness = seccomp_witness(available=True)
+        material = {k: v for k, v in witness.items()
+                    if k not in {'capability_sha256', 'binding'}}
+        wrong = dict(witness, capability_sha256=c.digest(material))
+        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            c.verify_seccomp_run_witness(wrong, plan())
 
     # --- ptrace dump mechanics ----------------------------------------------
 

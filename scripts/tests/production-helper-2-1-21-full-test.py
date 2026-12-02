@@ -174,6 +174,9 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/acceptance/live-runtime.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/namespace-producer.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py",
+            # The pre-verification verifier-input.json lets a failed transaction
+            # be replayed offline; runner.py --verify reads the same shape.
+            "deploy/php-fpm-confinement/1.0.31/acceptance/runner.py",
             # One ptrace denial is two audit records (actor and peer profile) and a
             # kernel-masked /proc/<pid>/mem baseline can still be mediated by
             # AppArmor; supervisor.py binds both against the raw audit.

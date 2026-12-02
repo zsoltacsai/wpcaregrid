@@ -2,7 +2,9 @@
 """Composite source collector with deployment admission disabled.
 
 The --catalog action is offline and retains every predecessor file check.
---collect owns a complete supervised collection; --verify is diagnostic only.
+--collect owns a complete supervised collection; --verify is diagnostic only and
+accepts either successful evidence.json or the pre-verification verifier-input.json
+that a failed collection retains for exact offline reproduction.
 No acknowledgment/waiver flag or deployment consumption authority exists.
 """
 import argparse
