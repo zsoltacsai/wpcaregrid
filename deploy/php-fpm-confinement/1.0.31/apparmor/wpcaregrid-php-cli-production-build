@@ -48,12 +48,12 @@ profile wpcaregrid-php-cli-production-build flags=(attach_disconnected) {
   # query from DDL on an allowed socket, so that is helper policy, not something this profile enforces).
   # (Removed in 1.0.31: the legacy `network (bind, listen, accept) unix stream` deny duplicated the unix rule below
   # and, on Ubuntu 26.04 / AppArmor 5, silenced the audit record of the stream create/connect denials.)
-  audit deny network unix dgram,
-  audit deny network unix seqpacket,
+  # (1.0.31: the `audit deny network unix dgram|seqpacket|raw` forms were removed: on Ubuntu 26.04 / AppArmor 5 an
+  # explicit audit-flagged `network unix dgram` denies but leaves no audit record, while the unix-form rule below
+  # denies and logs the create. Measured in vm/diag-abstract.py; without any explicit rule dgram create is allowed.)
   audit deny unix type=dgram,
   audit deny unix type=seqpacket,
   audit deny unix type=raw,
-  audit deny network unix raw,
   audit deny unix (bind, listen, accept) type=stream,
   # (1.0.31: the explicit `audit deny network inet*` rules were removed. On Ubuntu 26.04 / AppArmor 5 an explicit
   # `audit deny network inet` leaves no audit record for the create denial, whereas the implicit default deny

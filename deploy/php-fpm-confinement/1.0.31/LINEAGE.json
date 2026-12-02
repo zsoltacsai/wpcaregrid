@@ -17,7 +17,7 @@
   },
   "policy_files": {
     "apparmor/wpcaregrid-nginx": "01767c8ea7426d79f107fccd4a2a6581c59861b6b2d4491b462e481948a646ac",
-    "apparmor/wpcaregrid-php-cli-production-build": "1fbcc964cae4f92a3b9e1aaa2a76fd81fb2145ad26f363ebacc0b0a51be12cbb",
+    "apparmor/wpcaregrid-php-cli-production-build": "5260ec4354c5445857e3bcb5fb2fa2566b6224884516bd9b5c6a6b4026cde26a",
     "apparmor/wpcaregrid-php-cli-production-deploy": "d7c84274bf592dd611d0288689ba821460c9356aca9ff4d24cf8db58e3791bda",
     "apparmor/wpcaregrid-php-cli-production-phase2b": "2ad23b9b99e55eac24758c1a541bfd7be553279f685e8a3cded575686f75b184",
     "apparmor/wpcaregrid-php-fpm-production": "7c4a53b11ded3e5313a918fa1ef7c0fd6e304f047388b60444318232b03f3f34",
