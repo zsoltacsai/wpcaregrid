@@ -612,6 +612,40 @@ the loaded `mysql` driver, an empty stderr and exit 0, retrying only a not-yet-l
 provision time instead of 55 s into the integration step; the owned transaction still proves the confined
 run, the peer identity and the UUID match.
 
+### Measured blocker: PHP's own stdin stream descriptor (2026-12-02)
+
+The next hosted run (artifact `/tmp/wpcg-full-f6`, head `f6d8bb24`) fixed the module order and reached
+`live-runtime.original_php`'s attestation, then failed with `ValueError: probe has extra descriptors` from
+`namespace-producer.attest_probe` (called at `live-runtime.py:580`). The live descriptor set was not
+`[0,1,2]`.
+
+Root cause, measured against the same pinned binary: the witness began with
+`$in = fopen("php://stdin", "r")`. PHP's `php://stdin` stream wrapper duplicates the underlying fd 0 into a
+fresh descriptor; the measured process had fd 3 as an **O_RDONLY FIFO with the same pipe inode as fd 0**
+(access flags `00`, no CLOEXEC). It was not an inherited socket or file, but the strict three-descriptor
+invariant correctly refused it. A probe that reads only fd numbers cannot tell a harmless PHP-owned
+duplicate from a leaked descriptor, so the fix does not weaken the invariant.
+
+1. The witness uses the CLI `STDIN` constant instead of `fopen("php://stdin")`. The CLI defines `STDIN` as a
+   resource over inherited fd 0, so no duplicate exists: the measured descriptor set is exactly
+   `[0 read FIFO, 1 write FIFO, 2 write FIFO]`. The result frame reports `is_resource(STDIN)` and the
+   verifier requires it, so the reviewed stream form is part of the evidence.
+2. `namespace-producer.descriptor_snapshot()` records fd number, kind (fifo/socket/file/char/...),
+   access direction, permission bits, device/inode, CLOEXEC and the truncated symlink target; it reads no
+   descriptor content. `verify_descriptors()` requires exactly fd 0/1/2, all live FIFOs with the reviewed
+   directions and no CLOEXEC. Any extra descriptor, socket, regular file or character device (including
+   `/dev/null`) fails with its metadata in the message, so the next run is actionable without allowing
+   arbitrary fds. `verify_database()` independently re-checks the recorded descriptor evidence for the
+   baseline, confined and build runs.
+3. `vm-provision.database_preflight()` applies the same descriptor check to its unconfined witness before
+   writing the DB policy, so a witness-stream regression fails at provision instead of in the DB stage.
+
+Local proof (no VM, no AppArmor, no host change): the old `fopen("php://stdin")` form reproduced fd 3
+(`fifo`, `read`, same inode/target as fd 0) and the new verifier rejected it with that exact metadata; the
+`STDIN` form produced only fd 0/1/2 and passed, the ready/result frames were clean, `drivers=["mysql"]`,
+`stdin=true`, exit 0 and zero stderr bytes. The full DB stage and final verifier still require the hosted VM
+run because they depend on the confined mysqld peers.
+
 ### Known VM fixture divergence: nginx log ownership
 
 Stock Ubuntu `nginx-common` creates `/var/log/nginx/{access,error}.log` as `www-data:adm 0640`.

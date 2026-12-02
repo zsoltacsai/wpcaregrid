@@ -172,6 +172,7 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/acceptance/composite.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/execution.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/live-runtime.py",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/namespace-producer.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-chain.py",
             "deploy/php-fpm-confinement/1.0.31/vm/seccomp-guard-probe.c",

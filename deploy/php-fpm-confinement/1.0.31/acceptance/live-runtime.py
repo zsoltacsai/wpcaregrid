@@ -423,17 +423,16 @@ def collect_dynamic(plan, probe, inventory, audit, resources, groups):
 
 
 PHP_WITNESS = r'''
-$in = fopen("php://stdin", "r");
 echo json_encode(["ready"=>true,"pid"=>getmypid()])."\n"; flush();
-if (fgetc($in) !== "G") exit(77);
-$c = json_decode(fgets($in), true, 16, JSON_THROW_ON_ERROR);
+if (fgetc(STDIN) !== "G") exit(77);
+$c = json_decode(fgets(STDIN), true, 16, JSON_THROW_ON_ERROR);
 if ($c["socket"] !== null) {
   $p = new PDO("mysql:unix_socket=".$c["socket"], $c["user"], $c["password"], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
   $u = $p->query("SELECT @@server_uuid")->fetchColumn();
 } else $u = null;
 echo json_encode(["pid"=>getmypid(),"uuid"=>$u,"php"=>PHP_VERSION,
-                  "drivers"=>PDO::getAvailableDrivers()])."\n"; flush();
-if (fgetc($in) !== "X") exit(77);
+                  "drivers"=>PDO::getAvailableDrivers(),"stdin"=>is_resource(STDIN)])."\n"; flush();
+if (fgetc(STDIN) !== "X") exit(77);
 '''
 
 PHP_EXECUTABLE = '/usr/bin/php8.5'
@@ -553,6 +552,14 @@ def witness_frame(process, capture, audit, what):
                 return frame
 
 
+def witness_descriptors(pid):
+    """The exact original-PHP descriptor set, shared with the provision preflight."""
+    ns = namespace_module()
+    descriptors = ns.descriptor_snapshot(pid)
+    ns.verify_descriptors(descriptors, [0, 1, 2], protocol_pipes=True)
+    return descriptors
+
+
 def original_php(plan, profile, config, audit, groups, baseline=False):
     ns = namespace_module()
     executable = PHP_EXECUTABLE
@@ -577,14 +584,22 @@ def original_php(plan, profile, config, audit, groups, baseline=False):
         ready = witness_frame(process, capture, audit, 'ready')
         require(ready.get('ready') is True and ready.get('pid') == process.pid,
                 'original PHP not ready: ' + json.dumps(ready)[:200])
+        # PHP CLI defines STDIN/STDOUT/STDERR as resources over the inherited
+        # fds 0/1/2. `fopen("php://stdin")` would duplicate fd 0 into a fresh
+        # descriptor (measured fd 3, same pipe inode, O_RDONLY); the witness uses
+        # the CLI constant so the strict three-descriptor invariant still holds.
+        descriptors = ns.descriptor_snapshot(process.pid)
         actual = ns.attest_probe(process.pid, None if baseline else profile,
-                                os.readlink('/proc/self/ns/mnt'), pinned,33,33,groups)
+                                os.readlink('/proc/self/ns/mnt'), pinned,33,33,groups,
+                                expected_fds=[0,1,2], protocol_pipes=True,
+                                descriptors=descriptors)
         t0=time.time_ns()
         process.stdin.write(b'G'+json.dumps(config,separators=(',',':')).encode()+b'\n'); process.stdin.flush()
         result = witness_frame(process, capture, audit, 'result')
         require(result.get('pid') == process.pid and sha(executable) == pinned, 'original PHP executable churn')
         require('mysql' in result.get('drivers') or [], 'PDO mysql driver not loaded: '
                 + json.dumps(result.get('drivers'))[:200])
+        require(result.get('stdin') is True, 'original PHP did not use the CLI stdin resource')
         require(identity(process.pid) == actual, 'PHP identity churn')
         process.stdin.write(b'X');process.stdin.flush()
         code = process.wait(timeout=10)
@@ -593,7 +608,7 @@ def original_php(plan, profile, config, audit, groups, baseline=False):
         require(capture.bytes == 0, 'original PHP wrote diagnostics: ' + capture.report())
         return {'identity':actual,'executable_sha256':pinned,'argv_sha256':digest(argv[1:]),
                 'modules':list(PHP_MODULES),'t0':t0,'t1':time.time_ns(),'result':result,
-                'synthetic':False}
+                'descriptors':descriptors,'synthetic':False}
     finally:
         if process.poll() is None: process.kill();process.wait()
         process.stdin.close();process.stdout.close();process.stderr.close()

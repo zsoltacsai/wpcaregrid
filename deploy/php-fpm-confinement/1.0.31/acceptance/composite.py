@@ -1064,6 +1064,31 @@ def verify_cleanup(cleanup, plan):
             'audit capture loss or incomplete')
 
 
+def verify_witness_descriptors(descriptors):
+    """Require the exact three-descriptor original-PHP protocol set.
+
+    A PHP CLI ``fopen("php://stdin")`` adds a read-only duplicate of fd 0 (same
+    pipe inode) to the live process, which the strict attester rejects. The
+    reviewed witness uses the CLI ``STDIN`` resource, so only the three inherited
+    protocol pipes exist. Each entry is checked for type, direction, mode,
+    inode/device metadata and the absence of CLOEXEC; an inherited socket,
+    regular file or /dev/null character device can never satisfy this shape.
+    """
+    require(isinstance(descriptors, list) and len(descriptors) == 3,
+            'original PHP descriptor set mismatch')
+    for fd, access in ((0, 'read'), (1, 'write'), (2, 'write')):
+        matches = [d for d in descriptors if isinstance(d, dict) and d.get('fd') == fd]
+        require(len(matches) == 1, 'original PHP descriptor %d missing/duplicated' % fd)
+        d = matches[0]
+        require(set(d) == {'fd', 'kind', 'access', 'mode', 'dev', 'ino', 'cloexec', 'target'},
+                'original PHP descriptor %d metadata shape' % fd)
+        require(d['kind'] == 'fifo' and d['access'] == access and d['cloexec'] is False and
+                isinstance(d['target'], str) and d['target'].startswith('pipe:[') and
+                isinstance(d['dev'], int) and isinstance(d['ino'], int) and
+                isinstance(d['mode'], str) and isinstance(d['cloexec'], bool),
+                'original PHP descriptor %d is not the reviewed protocol pipe: %r' % (fd, d))
+
+
 def verify_database(plan, live):
     """The original-PHP DB evidence: identity, labels, driver and pinned UUID.
 
@@ -1095,6 +1120,8 @@ def verify_database(plan, live):
             require(call['result']['pid']==call['identity']['pid'], 'original PHP result pid mismatch')
             require(plan['start_ns']<=call['t0']<=call['t1']<=plan['end_ns'],'stale original PHP call')
             require('mysql' in (call['result'].get('drivers') or []),'MySQL PDO driver not loaded')
+            require(call['result'].get('stdin') is True,'original PHP did not use the CLI stdin resource')
+            verify_witness_descriptors(call.get('descriptors'))
         require(db['baseline']['executable_sha256']==db['confined']['executable_sha256'],
                 'original PHP executable mismatch')
         require(db['baseline']['result']['php']==db['confined']['result']['php'],
@@ -1108,6 +1135,8 @@ def verify_database(plan, live):
     require(build['result']['uuid'] is None and isinstance(build['result']['php'],str) and
             build['executable_sha256']==executable and 'mysql' in (build['result'].get('drivers') or []),
             'build original PHP result mismatch')
+    require(build['result'].get('stdin') is True,'build original PHP did not use the CLI stdin resource')
+    verify_witness_descriptors(build.get('descriptors'))
 
 
 def verify_candidate(plan, rows, cleanup, live=None):

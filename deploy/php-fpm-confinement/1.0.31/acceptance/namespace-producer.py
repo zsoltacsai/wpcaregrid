@@ -129,7 +129,88 @@ def drop_and_exec(transition_fd, profile, executable, path, access, uid, gid, gr
     os.execve(executable, [executable, path, access], {'LANG': 'C'})
 
 
-def attest_probe(pid, profile, namespace, probe_sha256, uid, gid, groups, expected_fds=None):
+DESCRIPTOR_KINDS = {stat.S_IFIFO: 'fifo', stat.S_IFSOCK: 'socket', stat.S_IFREG: 'file',
+                    stat.S_IFCHR: 'char', stat.S_IFDIR: 'dir', stat.S_IFBLK: 'block'}
+DESCRIPTOR_ACCESS = {os.O_RDONLY: 'read', os.O_WRONLY: 'write', os.O_RDWR: 'readwrite'}
+# The only descriptors a supervised witness may inherit: the protocol pipes. fd 0
+# is the GO/frame channel; fd 1 and fd 2 are the write-only output channels. A
+# PHP CLI `fopen("php://stdin")` duplicates fd 0 into a fresh descriptor, so the
+# witness uses the CLI `STDIN` resource instead. Every extra descriptor is
+# rejected with its exact type/access/inode/target in the diagnostic.
+PROTOCOL_FDS = (0, 1, 2)
+PROTOCOL_ACCESS = {0: 'read', 1: 'write', 2: 'write'}
+
+
+def descriptor_snapshot(pid):
+    """Describe every /proc/<pid>/fd entry without reading any descriptor content.
+
+    Only kernel metadata is exposed: fd number, kind, access mode, permission bits,
+    CLOEXEC and the symlink target (``pipe:[N]``, ``socket:[N]`` or a pathname).
+    The target is diagnostic only and is truncated; it is never used as an identity
+    by itself. No descriptor is opened, read or written here.
+    """
+    base = Path('/proc') / str(pid)
+    try:
+        entries = sorted((base / 'fd').iterdir(), key=lambda p: int(p.name))
+    except (FileNotFoundError, NotADirectoryError):
+        raise ValueError('probe descriptor view disappeared') from None
+    result = []
+    for entry in entries:
+        fd = int(entry.name)
+        try:
+            target = os.readlink(entry)
+            info = (base / 'fdinfo' / entry.name).read_text().splitlines()
+            st = os.stat(entry)
+        except (FileNotFoundError, ProcessLookupError):
+            raise ValueError('probe descriptor %d disappeared during attestation' % fd) from None
+        flags = next((int(line.split()[1], 8) for line in info if line.startswith('flags:')), None)
+        require(flags is not None, 'descriptor %d has no fdinfo flags' % fd)
+        result.append({
+            'fd': fd,
+            'kind': DESCRIPTOR_KINDS.get(stat.S_IFMT(st.st_mode), 'other'),
+            'access': DESCRIPTOR_ACCESS.get(flags & 3, 'unknown'),
+            'mode': '%04o' % (stat.S_IMODE(st.st_mode)),
+            'dev': st.st_dev,
+            'ino': st.st_ino,
+            'cloexec': bool(flags & os.O_CLOEXEC),
+            'target': target if len(target) <= 160 else target[:157] + '...',
+        })
+    return result
+
+
+def descriptor_summary(descriptors):
+    return ', '.join('%d:%s:%s:mode=%s:cloexec=%s:%s'
+                     % (d['fd'], d['kind'], d['access'], d['mode'],
+                        'yes' if d['cloexec'] else 'no', d['target'])
+                     for d in descriptors) or 'none'
+
+
+def verify_descriptors(descriptors, expected_fds=None, protocol_pipes=False):
+    """Reject any descriptor set not exactly the reviewed one, with metadata.
+
+    ``protocol_pipes`` additionally requires fd 0/1/2 to be live protocol FIFOs
+    with the reviewed access direction and without CLOEXEC. Any socket, regular
+    file, character device (including /dev/null) or duplicate protocol stream is
+    therefore an exact failure naming the fd, not a broad allowance.
+    """
+    expected = list(PROTOCOL_FDS if expected_fds is None else expected_fds)
+    actual = sorted(d['fd'] for d in descriptors)
+    require(actual == sorted(expected),
+            'probe descriptor set mismatch: expected=%s actual=%s descriptors=[%s]'
+            % (expected, actual, descriptor_summary(descriptors)))
+    by_fd = {d['fd']: d for d in descriptors}
+    if protocol_pipes:
+        for fd in PROTOCOL_FDS:
+            d = by_fd[fd]
+            require(d['kind'] == 'fifo' and d['target'].startswith('pipe:['),
+                    'protocol descriptor %d is not a pipe: %s' % (fd, descriptor_summary([d])))
+            require(d['access'] == PROTOCOL_ACCESS[fd] and d['cloexec'] is False,
+                    'protocol descriptor %d has wrong access/cloexec: %s'
+                    % (fd, descriptor_summary([d])))
+
+
+def attest_probe(pid, profile, namespace, probe_sha256, uid, gid, groups, expected_fds=None,
+                 protocol_pipes=False, descriptors=None):
     observed = identity(pid)  # Supervisor retains the real host /proc view.
     require(observed['label'] == 'unconfined' if profile is None else enforce_label(observed['label'], profile),
             'wrong exact enforce label')
@@ -138,8 +219,9 @@ def attest_probe(pid, profile, namespace, probe_sha256, uid, gid, groups, expect
             observed['groups'] == sorted(groups), 'probe credentials mismatch')
     require(all(int(v, 16) == 0 for v in observed['caps'].values()), 'probe retains capabilities')
     base = Path('/proc') / str(pid)
-    fds = sorted(int(p.name) for p in (base / 'fd').iterdir())
-    require(fds == (expected_fds or [0, 1, 2]), 'probe has extra descriptors')
+    if descriptors is None:
+        descriptors = descriptor_snapshot(pid)
+    verify_descriptors(descriptors, expected_fds, protocol_pipes)
     require(sha(base / 'exe') == probe_sha256, 'wrong probe executable')
     return observed
 

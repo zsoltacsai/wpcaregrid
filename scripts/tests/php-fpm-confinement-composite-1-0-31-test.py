@@ -3007,6 +3007,25 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
+    @staticmethod
+    def producer():
+        spec = importlib.util.spec_from_file_location('composite_witness_producer',
+                                                      ACCEPT / 'namespace-producer.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @staticmethod
+    def descriptors():
+        return [
+            {'fd': 0, 'kind': 'fifo', 'access': 'read', 'mode': '0600',
+             'dev': 16, 'ino': 101, 'cloexec': False, 'target': 'pipe:[101]'},
+            {'fd': 1, 'kind': 'fifo', 'access': 'write', 'mode': '0600',
+             'dev': 16, 'ino': 102, 'cloexec': False, 'target': 'pipe:[102]'},
+            {'fd': 2, 'kind': 'fifo', 'access': 'write', 'mode': '0600',
+             'dev': 16, 'ino': 103, 'cloexec': False, 'target': 'pipe:[103]'},
+        ]
+
     class Silent:
         """A never-readable stand-in for supervisor.Audit (no rows in these tests)."""
         def __init__(self):
@@ -3034,6 +3053,50 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
         self.assertNotIn("'-d','extension=pdo','-d','extension=pdo_mysql'", source)
         self.assertIn("PHP_MODULES = ('pdo', 'mysqlnd', 'pdo_mysql')", source)
         self.assertIn('"drivers"=>PDO::getAvailableDrivers()', source)
+
+    def test_witness_uses_cli_stdin_without_duplicating_fd0(self):
+        # Measured on php8.5-cli 8.5.4: `fopen("php://stdin","r")` opens fd 3 as a
+        # read-only duplicate of the fd 0 pipe. The CLI `STDIN` resource reads fd 0
+        # directly, so the strict [0,1,2] attestation remains true.
+        source = (ACCEPT / 'live-runtime.py').read_text()
+        self.assertNotIn('$in = fopen', source)
+        self.assertIn('fgetc(STDIN)', source)
+        self.assertIn('fgets(STDIN)', source)
+        self.assertIn('"stdin"=>is_resource(STDIN)', source)
+        witness = self.runtime().PHP_WITNESS
+        self.assertNotIn('php://stdin', witness)
+        self.assertIn('fgetc(STDIN)', witness)
+        self.assertIn('is_resource(STDIN)', witness)
+
+    def test_descriptor_verifier_accepts_only_the_three_protocol_pipes(self):
+        producer = self.producer()
+        self.assertIsNone(producer.verify_descriptors(self.descriptors(), [0, 1, 2], True))
+
+    def test_descriptor_failures_name_the_measured_php_duplicate_and_other_types(self):
+        producer = self.producer()
+        # The exact measured pre-fix shape: fd 3 is the same FIFO inode as fd 0,
+        # read-only. It must be rejected, and the diagnostic must name all of it.
+        duplicate = self.descriptors() + [
+            {'fd': 3, 'kind': 'fifo', 'access': 'read', 'mode': '0600', 'dev': 16,
+             'ino': 101, 'cloexec': False, 'target': 'pipe:[101]'}]
+        with self.assertRaisesRegex(ValueError, r'descriptor set mismatch.*3:fifo:read.*pipe:\[101\]'):
+            producer.verify_descriptors(duplicate, [0, 1, 2], True)
+        for replacement, message in (
+                ({'kind': 'socket', 'target': 'socket:[9]'}, r'1:socket:write'),
+                ({'kind': 'file', 'target': '/tmp/leak'}, r'1:file:write'),
+                ({'kind': 'char', 'target': '/dev/null'}, r'1:char:write'),
+                ({'kind': 'fifo', 'target': 'pipe:[999]', 'access': 'read'}, r'1:fifo:read'),
+                ({'kind': 'fifo', 'target': 'pipe:[999]', 'cloexec': True}, r'1:fifo:write')):
+            broken = self.descriptors()
+            broken[1].update(replacement)
+            with self.assertRaisesRegex(ValueError, message):
+                producer.verify_descriptors(broken, [0, 1, 2], True)
+        with self.assertRaisesRegex(ValueError, r'expected=\[0, 1, 2\].*actual=\[0, 1\]'):
+            producer.verify_descriptors(self.descriptors()[:2], [0, 1, 2], True)
+
+    def test_preflight_checks_the_same_descriptor_invariant(self):
+        source = (ACCEPT / 'vm-provision.py').read_text()
+        self.assertIn('module.witness_descriptors(process.pid)', source)
 
     def test_the_measured_blank_startup_line_is_exactly_the_old_failure(self):
         # The artifact's JSONDecodeError, reproduced from the measured bytes.
@@ -3089,8 +3152,8 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
                 self.assertNotIn(secret[:length], report)
         self.assertLess(len(report), 4096)
 
-    @staticmethod
-    def database_live():
+    @classmethod
+    def database_live(cls):
         p = plan()
         p['database'] = {
             name: {'uuid': '11111111-2222-3333-4444-55555555555%d' % index,
@@ -3110,8 +3173,9 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
             return {'identity': ident(pid, label), 'executable_sha256': 'a' * 64,
                     'argv_sha256': 'c' * 64, 'modules': ['pdo', 'mysqlnd', 'pdo_mysql'],
                     't0': p['start_ns'] + 1, 't1': p['start_ns'] + 2, 'synthetic': False,
+                    'descriptors': cls.descriptors(),
                     'result': {'pid': pid, 'uuid': uuid, 'php': '8.5.4',
-                               'drivers': ['mysql']}}
+                               'drivers': ['mysql'], 'stdin': True}}
 
         dbs = {}
         for index, name in enumerate(('production', 'restore')):
@@ -3158,6 +3222,20 @@ class OriginalPhpDatabaseWitness(unittest.TestCase):
             'build-uuid': lambda live: db(live, 'build_exec')['result']
                                        .update(uuid='11111111-2222-3333-4444-555555555551'),
             'build-label': lambda live: db(live, 'build_exec')['identity'].update(label='unconfined'),
+            'descriptor-extra': lambda live: db(live, 'production')['baseline']['descriptors'].append(
+                {'fd': 3, 'kind': 'fifo', 'access': 'read', 'mode': '0600', 'dev': 16,
+                 'ino': 101, 'cloexec': False, 'target': 'pipe:[101]'}),
+            'descriptor-socket': lambda live: db(live, 'restore')['confined']['descriptors'][2].update(
+                kind='socket', target='socket:[9]'),
+            'descriptor-file': lambda live: db(live, 'production')['confined']['descriptors'][1].update(
+                kind='file', target='/tmp/leak'),
+            'descriptor-access': lambda live: db(live, 'production')['baseline']['descriptors'][1].update(
+                access='read'),
+            'descriptor-cloexec': lambda live: db(live, 'production')['baseline']['descriptors'][0].update(
+                cloexec=True),
+            'descriptor-omission': lambda live: db(live, 'restore')['baseline']['descriptors'].pop(),
+            'stdin': lambda live: db(live, 'production')['baseline']['result'].update(stdin=False),
+            'build-descriptor': lambda live: db(live, 'build_exec').pop('descriptors'),
         }
         for label, mutate in cases.items():
             p, live = self.database_live()

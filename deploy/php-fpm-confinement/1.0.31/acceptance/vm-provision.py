@@ -409,6 +409,10 @@ def database_preflight(spec):
             ready = module.witness_frame(process, capture, audit, 'ready')
             require(ready.get('ready') is True and ready.get('pid') == process.pid,
                     'provision original PHP not ready: ' + json.dumps(ready)[:200])
+            # Same strict descriptor invariant as the owned DB stage: exactly the
+            # three protocol pipes, no PHP duplicate of fd 0 and no inherited file
+            # or socket. This catches a witness regression at provision time.
+            module.witness_descriptors(process.pid)
             process.stdin.write(b'G' + json.dumps(config, separators=(',', ':')).encode() + b'\n')
             process.stdin.flush()
             result = module.witness_frame(process, capture, audit, 'result')

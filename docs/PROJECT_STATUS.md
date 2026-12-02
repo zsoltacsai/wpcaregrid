@@ -1,5 +1,55 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-02 (PR #500 DB stage blocker — PHP's own stdin duplicate descriptor)
+
+- **Measured artifact.** `/tmp/wpcg-full-f6` (head `f6d8bb240676803e3a5bfaa055a02f83c8cf60ea`)
+  reached the DB stage with the module-order fix and failed at
+  `execution.collect` → `live-runtime.collect_database` → `live-runtime.original_php:580`
+  with `ValueError: probe has extra descriptors` from
+  `namespace-producer.attest_probe:142`. The seccomp chain and the whole dynamic C phase passed
+  in the same run; the failure was the **baseline** (unconfined) original-PHP witness.
+- **Root cause (reproduced on the pinned binary).** The witness opened
+  `fopen("php://stdin", "r")`. PHP's `php://stdin` wrapper duplicates the underlying fd 0 into a
+  fresh descriptor, so the measured process had a fourth fd: fd 3, an O_RDONLY FIFO with the
+  **same pipe inode as fd 0**, no CLOEXEC. It was PHP's own protocol stream, not an inherited
+  socket or file, but the strict `[0,1,2]` attester correctly refused any extra descriptor.
+  Verified locally with `php8.5-cli 8.5.4-0ubuntu1` (+`php8.5-common`, `php8.5-mysql`) extracted
+  from the pinned snapshot `20261115T000000Z`.
+- **Fix (package 1.0.31, source only).** The witness uses the CLI `STDIN` constant, which reads
+  fd 0 without duplicating it; the result frame reports `is_resource(STDIN)` and the verifier
+  requires it. `namespace-producer.descriptor_snapshot()` records fd number, kind, access
+  direction, mode, device/inode, CLOEXEC and a truncated target without reading descriptor
+  content; `verify_descriptors()` requires exactly fd 0/1/2 as live protocol FIFOs with the
+  reviewed directions and no CLOEXEC, and rejects any extra descriptor, socket, regular file or
+  character device (including `/dev/null`) with that metadata in the diagnostic. The invariant is
+  not broadened to arbitrary fds. `original_php` records the descriptor snapshot in its evidence,
+  `verify_database` re-checks it for baseline, confined and build runs, and
+  `vm-provision.database_preflight()` applies the same check before writing the DB policy.
+- **Local proof executed on this host** (no VM, no AppArmor, no host change): the old
+  `fopen("php://stdin")` form reproduced fd 3 (`fifo`, `read`, same inode/target as fd 0) and
+  the new verifier rejected it with that exact metadata; the `STDIN` form produced only fd 0/1/2,
+  clean ready/result frames, `drivers=["mysql"]`, `stdin=true`, exit 0 and zero stderr bytes.
+  The confined DB peers and the full DB stage still require the hosted VM run.
+- **Pins:** package tree `5e0a536a32f8ecf7221adc846d4fcf316dff2f02`, `SHA256SUMS`
+  `9d373a4e9bc41619335f5446ce0d4d0f0aa3ee850148319fb24ae8c00136f769`, binding
+  `1e609ed211326a1ea1396b26a917b4f7a4e6f3ed6e7ce8df35f095b34267f3de`, helper artifact
+  `48f087d0b2e1a8dbca9a910923dc9fdb25a13f1e7948c3fff633be90fb8d41de`. The environment
+  contract is `e8c8ba6cde2408998ecdf3b0c5c2a29106630d3d30d30eead16b82a9cf5994db`, the
+  controller `e25f14765249ec46db63202fff58f65054f758a582f9927368bb4717b7cdcf65` and the
+  installer `1aac35d1446e9fa4e8e44a80f56939a2c9f9833c9f94454610dcf4b99200df8f`.
+  `deployment_consumption_enabled` stays false, the production DB anchor stays null and
+  `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Validation:** composite source suite 181 tests OK (1 capability skip; 4 new regressions:
+  CLI `STDIN` source/shape, exact descriptor acceptance, the measured fd-3 duplicate plus
+  socket/file/char/access/CLOEXEC/omission rejection with metadata, and the provision preflight
+  descriptor check); helper 2.1.21 full/runtime/coexistence/bootstrap/first-install/
+  review-regression/mysql-restore and Phase 2B suites OK; pins checker OK. The
+  `coexistence` committed-tree assertion is expected to pass only after this change is committed.
+- **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect
+  (DB stage and descriptor evidence included); then independent concrete review, a reviewed
+  production DB anchor for real DB identity, and explicit Owner acceptance. No merge, no
+  deployment consumer and no live host were touched.
+
 ## Update — 2026-12-02 (PR #500 DB stage blocker — the original-PHP witness argv, fixed and preflighted)
 
 - **Measured artifact.** `/tmp/wpcg-full-ae` (head `ae23aad1`) reached the DB stage for
