@@ -21,8 +21,9 @@
   `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3`. Built with
   Node `v22.23.5`/npm `10.9.9`; generated `public/build` is byte-identical to the
   committed tree. Re-read through the 2.1.23 `_extract_archive` contract: PASS.
-- **Docs:** [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md)
-  and [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json)
+- **Docs:** [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md),
+  [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json)
+  and [`PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json`](PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json)
   record the exact migration/destructive impact, environment prerequisites, bootstrap
   policy values, fixture-removal plan and remaining gates. The 1.0.1 activation doc now
   includes the missing `--evidence-dir` argument so the host check re-verifies the

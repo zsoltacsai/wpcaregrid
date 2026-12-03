@@ -83,7 +83,8 @@
     "artifact_bytes": 48578560,
     "source_archive_sha256": "f29ddea6cac42e58f943e159a9e316fa522c79dce65a6793a3f7259552bbba03",
     "release_manifest_path_in_archive": "release-manifest.json",
-    "release_manifest_sha256": "57f156d71747ac3568ef5fbf35032ded78eb6f1241560fbea8421de28fe57983",
+    "release_manifest_embedded_sha256": "19b056bc7d8f5930f16e9ef528338549f957d90a795c3ddce2a7474f20ed423a",
+    "release_manifest_pretty_copy_sha256": "57f156d71747ac3568ef5fbf35032ded78eb6f1241560fbea8421de28fe57983",
     "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
     "files": 3078,
     "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
@@ -202,6 +203,7 @@
   },
   "migration_impact": {
     "inventory_path": "/tmp/opencode/wpcg-release-ed4159dd/migration-inventory.json",
+    "repository_inventory": "docs/PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json",
     "count": 76,
     "new_since_5e0e784": [
       "2026_11_15_000001_verify_phase2b_trigger_definers"

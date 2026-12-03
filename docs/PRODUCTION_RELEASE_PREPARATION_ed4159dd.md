@@ -92,7 +92,8 @@ worktree, no ref mutation) and a disposable Node build tree. It reproduces
 | Artifact SHA-256 | `e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349` |
 | Size | 48,578,560 bytes |
 | Source archive SHA-256 | `f29ddea6cac42e58f943e159a9e316fa522c79dce65a6793a3f7259552bbba03` |
-| `release-manifest.json` SHA-256 | `57f156d71747ac3568ef5fbf35032ded78eb6f1241560fbea8421de28fe57983` |
+| `release-manifest.json` (embedded) SHA-256 | `19b056bc7d8f5930f16e9ef528338549f957d90a795c3ddce2a7474f20ed423a` |
+| `release-manifest.json` (pretty review copy) SHA-256 | `57f156d71747ac3568ef5fbf35032ded78eb6f1241560fbea8421de28fe57983` |
 | `files_sha256` | `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3` |
 | Files | 3,078 |
 | Migration inventory SHA-256 | `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762` |
@@ -157,9 +158,10 @@ synthetic: a deliberately non-secret webhook value in
 
 ## Migration inventory and destructive impact
 
-The full sorted inventory (name, path, Git blob SHA, content SHA-256) is at
-`/tmp/opencode/wpcg-release-ed4159dd/migration-inventory.json`
-(SHA-256 `4daca567c3ea60f4d99f3aa735eca7b251c4b86425d9e90b4843522f4efd96c8`).
+The full sorted inventory (name, path, Git blob SHA, content SHA-256) is committed at
+[`PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json`](PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json)
+(SHA-256 `4daca567c3ea60f4d99f3aa735eca7b251c4b86425d9e90b4843522f4efd96c8`) and staged
+at `/tmp/opencode/wpcg-release-ed4159dd/migration-inventory.json`.
 
 - **76 migrations**, sorted. The only new migration since `5e0e784` is
   `2026_11_15_000001_verify_phase2b_trigger_definers`.
