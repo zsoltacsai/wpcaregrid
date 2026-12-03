@@ -79,17 +79,20 @@ needs, on the measured host:
 | Prerequisite | Class | Source |
 | --- | --- | --- |
 | `/run/php/wpcaregrid-production-php8.5-fpm.sock` | mandatory allow | matrix (nginx/FPM) |
+| `/run/mysqld/wpcaregrid-production.sock` | mandatory allow | production MySQL service (deploy profile) |
+| `/run/mysqld/wpcaregrid-production-restore.sock` | mandatory allow | restore MySQL service (phase2b profile) |
 | `/run/systemd/journal/stdout` | mandatory deny | matrix (CLI) |
 | `/run/mysqld/mysqld.sock` | mandatory deny | `live-bridge.py` |
 | `/run/mysqld/wpcaregrid-acceptance/canary.sock` | mandatory deny | `sibling_canary` (this tool) |
 | `.../releases/wpcg-fixture/public/wpcg-probe-escape` → `/etc/wpcaregrid-deploy/wpcg-fixture-canary` | mandatory symlink escape | matrix |
 
-`wpcaregrid-production.sock`, `wpcaregrid-production-restore.sock`, the vendor
-socket duplicates and the staging/legacy FPM sockets are optional rows in the
-profile catalogs; absence is an explicit `absent` class, never a silent pass.
-The collector itself creates the staging directory, abstract socket, IPv4/IPv6
-listeners, SCM sender, home canary and the live symlink escape inventory; those
-are not host prerequisites.
+Only optional **deny** rows can classify an absent socket as `absent`;
+optional allow rows still require a reachable baseline. The production and
+restore sockets above are therefore mandatory.
+The collector creates the staging directory, abstract socket, IPv4/IPv6
+listeners, SCM sender and home canary. The escape symlink is a host fixture:
+verify it exists with the exact matrix target before collection. The fixture
+preparation workflow owns that prerequisite; the collector only validates it.
 
 ## Risks / operator notes
 
