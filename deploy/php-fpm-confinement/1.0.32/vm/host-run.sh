@@ -150,7 +150,18 @@ PW='wpcg-composite-vm-disposable-test-only'
 cat "$WORK/out/status"
 [ "$qemu_rc" -eq 0 ] || fail "qemu exited $qemu_rc"
 grep -qx 'guest.done=1' "$WORK/out/status" || fail "guest did not finish"
-grep -qx 'provision.rc=0' "$WORK/out/status" || fail "disposable VM provisioning failed"
+if ! grep -qx 'provision.rc=0' "$WORK/out/status"; then
+  # Surface the provisioner's own bounded reason in the GitHub annotation/check-run
+  # output. The full log stays in the artifact; this only makes a failure actionable
+  # without an authenticated log download.
+  if [ -s "$WORK/out/logs/provision.log" ]; then
+    grep -a '"event": "provision_failed"' "$WORK/out/logs/provision.log" | tail -n 1 | cut -c1-900 | \
+      while IFS= read -r line; do echo "::error::provision_failed: $line"; done
+    tail -n 8 "$WORK/out/logs/provision.log" | cut -c1-900 | \
+      while IFS= read -r line; do echo "::error::provision log: $line"; done
+  fi
+  fail "disposable VM provisioning failed"
+fi
 grep -qx 'seccomp-chain.rc=0' "$WORK/out/status" || fail "pinned seccomp production chain failed"
 grep -qx 'integration.rc=0' "$WORK/out/status" || fail "VM $MODE tests failed"
 echo "VM $MODE run completed (DISPOSABLE_TEST_ONLY; not production or Owner acceptance)"
