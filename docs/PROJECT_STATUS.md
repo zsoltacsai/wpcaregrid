@@ -2,6 +2,9 @@
 
 ## Update — 2026-12-03 (admission 1.0.1, helper 2.1.23, cutover 1.0.32; source only)
 
+- **Implementation head:** `0c32f332` on `t3/composite-1-0-31-disposable-vm-ci`
+  (this status note is the immediate follow-up commit).
+
 - **Admission 1.0.1 fixes the measured-host refusal.** New
   `deploy/php-fpm-confinement/production-admission/1.0.1/` hashes the **raw**
   `/etc/machine-id` bytes (trailing newline included) and declares
