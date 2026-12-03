@@ -90,7 +90,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: composite-1-0-31-${{ github.ref }}
+  group: composite-1-0-31-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   source:
