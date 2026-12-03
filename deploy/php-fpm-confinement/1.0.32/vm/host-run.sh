@@ -162,6 +162,18 @@ if ! grep -qx 'provision.rc=0' "$WORK/out/status"; then
   fi
   fail "disposable VM provisioning failed"
 fi
-grep -qx 'seccomp-chain.rc=0' "$WORK/out/status" || fail "pinned seccomp production chain failed"
-grep -qx 'integration.rc=0' "$WORK/out/status" || fail "VM $MODE tests failed"
+if ! grep -qx 'seccomp-chain.rc=0' "$WORK/out/status"; then
+  if [ -s "$WORK/out/logs/seccomp-chain.log" ]; then
+    tail -n 12 "$WORK/out/logs/seccomp-chain.log" | cut -c1-900 | \
+      while IFS= read -r line; do echo "::error::seccomp-chain: $line"; done
+  fi
+  fail "pinned seccomp production chain failed"
+fi
+if ! grep -qx 'integration.rc=0' "$WORK/out/status"; then
+  if [ -s "$WORK/out/logs/integration.log" ]; then
+    tail -n 30 "$WORK/out/logs/integration.log" | cut -c1-900 | \
+      while IFS= read -r line; do echo "::error::integration: $line"; done
+  fi
+  fail "VM $MODE tests failed"
+fi
 echo "VM $MODE run completed (DISPOSABLE_TEST_ONLY; not production or Owner acceptance)"
