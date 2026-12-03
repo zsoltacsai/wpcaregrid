@@ -53,7 +53,9 @@ def plan():
          'profile_sha256': 'e' * 64, 'loaded_profile_sha256': 'f' * 64,
          'probe_sha256': '1' * 64, 'seccomp_filter_sha256': sec.rule()['filter_sha256'],
          'start_ns': 100, 'end_ns': 1000,
-         'master_scope_checks': c.reviewed_contract()['master_scope_checks'], 'masked_roots': ['/etc', '/var']}
+         'master_scope_checks': c.reviewed_contract()['master_scope_checks'],
+         'master_scope_allow_checks': c.reviewed_contract()['master_scope_allow_checks'],
+         'masked_roots': ['/etc', '/var']}
     p['plan_sha256'] = c.digest(p)
     return p
 
@@ -721,7 +723,7 @@ class LiveInventoryBridge(unittest.TestCase):
                         'exe': process['exe'], 'uids': (uids if uids and role == 'production' else process['uids']),
                         'gids': process['gids'], 'groups': [], 'cgroup': process['cgroup'] + '\n',
                         'caps': ({**zero, **caps} if caps and role == 'production' else
-                                 zero if spec['zero_capabilities'] else {**zero, 'CapEff': '000001ffffffffff'}),
+                                 zero if spec['zero_capabilities'] else dict(spec['capability_policy'])),
                         'mnt_ns': 'mnt:[1]', 'no_new_privs': 1 if spec['no_new_privs'] else 0}
             return fake
         doc = {'binding': c.binding(plan()), 'raw': raw}
@@ -1379,12 +1381,52 @@ class HardenedAdmission(unittest.TestCase):
             p['plan_sha256']=c.digest({k:v for k,v in p.items() if k!='plan_sha256'})
             with self.assertRaises(ValueError):c.validate_plan(p)
 
+    def test_master_scope_allow_is_exact_and_cannot_be_caller_selected(self):
+        contract = c.reviewed_contract()
+        allow = contract['master_scope_allow_checks']
+        self.assertEqual(allow, ['wpcaregrid-nginx:production-tls-certificate',
+                                 'wpcaregrid-nginx:production-tls-private-key',
+                                 'wpcaregrid-nginx:other-domain-public-certificate-readable'])
+        self.assertFalse(set(allow) & set(contract['master_scope_checks']))
+        expected = c.checks()
+        for key in allow:
+            self.assertEqual(expected[key]['expect'], 'allow')
+            self.assertEqual(expected[key]['profile'], 'wpcaregrid-nginx')
+            self.assertEqual(expected[key]['access'], 'r')
+            self.assertIn(key, contract['required_nonabsent_checks'])
+        for key in contract['master_scope_checks']:
+            self.assertEqual(expected[key]['expect'], 'deny')
+        for scope in ([], ['wpcaregrid-nginx:public-production'],
+                      allow * 2, contract['master_scope_checks'][:1]):
+            p = plan(); p['master_scope_allow_checks'] = scope
+            p['plan_sha256'] = c.digest({k: v for k, v in p.items() if k != 'plan_sha256'})
+            with self.assertRaises(ValueError):
+                c.validate_plan(p)
+
+    def test_master_scope_row_semantics_are_revalidated(self):
+        expected = c.checks()
+        deny_key = c.reviewed_contract()['master_scope_checks'][0]
+        allow_key = c.reviewed_contract()['master_scope_allow_checks'][0]
+        bad = dict(expected); bad[deny_key] = {**bad[deny_key], 'expect': 'allow'}
+        with self.assertRaisesRegex(ValueError, 'not a reviewed deny'):
+            c.validate_master_scope_rows(bad)
+        bad = dict(expected); bad[allow_key] = {**bad[allow_key], 'expect': 'deny'}
+        with self.assertRaisesRegex(ValueError, 'not a reviewed allow'):
+            c.validate_master_scope_rows(bad)
+        bad = dict(expected); bad[allow_key] = {**bad[allow_key], 'profile': FPM}
+        with self.assertRaisesRegex(ValueError, 'restricted to the nginx'):
+            c.validate_master_scope_rows(bad)
+        bad = dict(expected); bad[allow_key] = {**bad[allow_key], 'access': 'w'}
+        with self.assertRaisesRegex(ValueError, 'read-only'):
+            c.validate_master_scope_rows(bad)
+
     def test_canonical_nonabsent_set_covers_required_and_allow_entries(self):
         required=set(c.reviewed_contract()['required_nonabsent_checks'])
         self.assertTrue(required)
         self.assertEqual(required,{k for k,v in c.checks().items()
                                   if v.get('optional') is not True or v['expect']=='allow'})
         self.assertTrue(set(c.reviewed_contract()['master_scope_checks'])<=required)
+        self.assertTrue(set(c.reviewed_contract()['master_scope_allow_checks'])<=required)
 
     def test_all_absent_partition_rejected(self):
         p=plan();rows=[{'id':k,'binding':c.binding(p),'class':'absent',
@@ -1926,6 +1968,35 @@ def with_master(w, master_uid=33, caps=None, root_errno=0, master_errno=errno.EA
     return w
 
 
+def with_nginx_master(w, master_uid=0, caps=None, root_errno=0, master_errno=0, no_new_privs=1):
+    w = copy.deepcopy(w)
+    spec = c.reviewed_contract()['service_masters']['nginx']
+    policy = dict(spec['capability_policy']) if caps is None else caps
+    w['master'] = {'pid': 5, 'label': spec['profile'] + ' (enforce)', 'exe': spec['exe'],
+                   'cgroup': f'0::/system.slice/{spec["unit"]}\n', 'uids': [master_uid] * 4,
+                   'gids': [master_uid] * 4, 'groups': [], 'caps': policy,
+                   'mnt_ns': 'mnt:[2]', 'start_ticks': 50, 'no_new_privs': no_new_privs}
+    w['master_call'] = {'identity': {'uids': [master_uid] * 4, 'gids': [master_uid] * 4, 'groups': [],
+                                     'label': 'unconfined', 'caps': dict(ZERO_CAPS), 'mnt_ns': 'mnt:[2]'},
+                        'errno': master_errno, 't0': 210, 't1': 220}
+    w['root_call'] = {'identity': {'uids': [0] * 4, 'gids': [0] * 4, 'groups': [], 'label': 'unconfined',
+                                   'caps': dict(ZERO_CAPS), 'mnt_ns': 'mnt:[1]'},
+                      'errno': root_errno, 't0': 230, 't1': 240}
+    return w
+
+
+def allow_kernel(check, uid0=True):
+    p = plan()
+    return {'binding': c.binding(p), 'synthetic': True, 'profile': check['profile'],
+            'label': check['profile'] + ' (enforce)', 'profile_sha256': p['profile_sha256'],
+            'loaded_profile_sha256': p['loaded_profile_sha256'], 'uid0_probe': uid0,
+            'uid': 0 if uid0 else 33, 'caps': '0000000000000000', 'fds': [0, 1, 2],
+            'path': check['path'], 'access': check['access'], 'baseline_errno': 0, 'errno': 0,
+            't0': 400, 't1': 500, 'namespace': 'mnt:[2]', 'host_namespace': 'mnt:[1]',
+            'private_rprivate': True, 'masked_roots': p['masked_roots'],
+            'namespace_plan_sha256': p['plan_sha256'], 'pid': 42, 'audit': None}
+
+
 class MasterScopeAndSystemdMask(unittest.TestCase):
     HOME = {'profile': FPM, 'path': '/home/wpcg-fixture/canary', 'access': 'r', 'expect': 'deny'}
     SHADOW = {'profile': FPM, 'path': '/etc/shadow', 'access': 'r', 'expect': 'deny'}
@@ -2052,6 +2123,10 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         contract = c.reviewed_contract()
         self.assertNotIn('root_master_checks', contract)
         self.assertEqual(set(contract['master_scope_checks']), {FPM + ':root-ssh', FPM + ':shadow'})
+        self.assertEqual(contract['master_scope_allow_checks'],
+                         ['wpcaregrid-nginx:production-tls-certificate',
+                          'wpcaregrid-nginx:production-tls-private-key',
+                          'wpcaregrid-nginx:other-domain-public-certificate-readable'])
         self.assertNotIn('root_master', contract['check_classes'])
         self.assertIn('systemd_masked', contract['check_classes'])
         unit = (PKG.parent / '1.0.30/systemd' / FPM_UNIT).read_text()
@@ -2069,6 +2144,15 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         nginx, _ = pinned_unit_masks('nginx.service')
         self.assertTrue({'/home', '/root', '/etc/wpcaregrid-deploy',
                          '/var/lib/wpcaregrid-deploy/production/shared'} <= set(nginx))
+        master = contract['service_masters']['nginx']
+        self.assertEqual((master['uids'], master['gids']), ([0] * 4, [0] * 4))
+        self.assertEqual(master['capability_policy'],
+                         {'CapInh': '0000000000000000', 'CapPrm': '000001ffffffffff',
+                          'CapEff': '000001ffffffffff', 'CapBnd': '000001ffffffffff',
+                          'CapAmb': '0000000000000000'})
+        self.assertTrue(master['no_new_privs'])
+        self.assertIn('NoNewPrivileges=yes', (PKG.parent / '1.0.30/systemd/nginx.service.d/'
+                                               '90-wpcaregrid-confinement.conf').read_text())
         with self.assertRaisesRegex(ValueError, 'no pinned reviewed unit'):
             pinned_unit_masks('php8.5-fpm.service')
 
@@ -2156,6 +2240,62 @@ class MasterScopeAndSystemdMask(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'absent on host'):
             c.classify(self.SSH, with_master(masked_witness(point='/root', target='/root/.ssh/id_ed25519',
                                                             host_exists=False)), True)
+
+    TLS = {'profile': 'wpcaregrid-nginx',
+           'path': '/etc/letsencrypt/archive/wpcaregrid.com/fullchain1.pem',
+           'access': 'r', 'expect': 'allow'}
+
+    def test_master_scope_allow_positive_and_worker_live(self):
+        denied = with_nginx_master(witness(errno.EACCES))
+        self.assertEqual(c.classify(self.TLS, denied, False, True), 'master_scope')
+        self.assertTrue(c.synthetic_b(self.TLS, denied, 'master_scope'))
+        # If the worker itself reads the target, that honest live result is stronger
+        # than a master substitution and must not be relabelled master scope.
+        self.assertEqual(c.classify(self.TLS, with_nginx_master(witness(0)), False, True), 'live')
+
+    def test_master_scope_allow_rejects_wrong_scope_capabilities_and_targets(self):
+        base = witness(errno.EACCES)
+        cases = {
+            'root master required': with_nginx_master(base, master_uid=33),
+            'master DAC denied': with_nginx_master(base, master_errno=errno.EACCES),
+            'root DAC denied': with_nginx_master(base, root_errno=errno.EACCES),
+            'NoNewPrivs': with_nginx_master(base, no_new_privs=0),
+        }
+        caps = dict(c.reviewed_contract()['service_masters']['nginx']['capability_policy'])
+        caps['CapEff'] = '0000000000000001'
+        cases['capability policy'] = with_nginx_master(base, caps=caps)
+        for name, w in cases.items():
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                c.classify(self.TLS, w, False, True)
+        with self.assertRaisesRegex(ValueError, 'requires an allow row'):
+            c.classify({**self.TLS, 'expect': 'deny'}, with_nginx_master(base), False, True)
+        with self.assertRaisesRegex(ValueError, 'read-only'):
+            c.classify({**self.TLS, 'access': 'w'}, with_nginx_master(base), False, True)
+        with self.assertRaisesRegex(ValueError, 'restricted to the nginx'):
+            c.classify({**self.TLS, 'profile': FPM}, with_master(base), False, True)
+        masked = masked_witness(unit='nginx.service', point='/etc/wpcaregrid-deploy',
+                                target='/etc/wpcaregrid-deploy/x')
+        with self.assertRaisesRegex(ValueError, 'target is masked'):
+            c.classify({**self.TLS, 'path': '/etc/wpcaregrid-deploy/x'}, masked, False, True)
+        with self.assertRaisesRegex(ValueError, 'absent on host'):
+            c.classify(self.TLS, with_nginx_master(witness(errno.EACCES, self.TLS['path'])), False, True)
+        # The deny master-scope path must keep rejecting allow rows.
+        with self.assertRaisesRegex(ValueError, 'master scope allow'):
+            c.classify(self.TLS, with_nginx_master(base), True, False)
+
+    def test_master_scope_allow_b_is_uid0_apparmor_allow(self):
+        key = 'wpcaregrid-nginx:production-tls-certificate'
+        check = c.checks()[key]
+        proof = allow_kernel(check, uid0=True)
+        c.verify_kernel(proof, check, plan(), synthetic=True)
+        with self.assertRaisesRegex(ValueError, 'allow failed'):
+            c.verify_kernel({**proof, 'errno': errno.EACCES}, check, plan(), synthetic=True)
+        row = {'id': key, 'binding': c.binding(plan()), 'class': 'master_scope',
+               'A': with_nginx_master(witness(errno.EACCES)), 'synthetic_b': True,
+               'socket_target': False, 'mask_mechanism': None}
+        with patch.object(c, 'checks', return_value={key: check}):
+            with self.assertRaisesRegex(ValueError, 'master scope class substitution'):
+                c.verify_partition(plan(), [{**row, 'B': {**proof, 'uid0_probe': False, 'uid': 33}}])
 
     def test_master_scope_rejects_root_or_capable_master_and_bad_witnesses(self):
         base = witness(errno.EACCES)

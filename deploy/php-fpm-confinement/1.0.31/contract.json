@@ -36,7 +36,13 @@
     "wpcaregrid-php-fpm-production:root-ssh",
     "wpcaregrid-php-fpm-production:shadow"
   ],
+  "master_scope_allow_checks": [
+    "wpcaregrid-nginx:production-tls-certificate",
+    "wpcaregrid-nginx:production-tls-private-key",
+    "wpcaregrid-nginx:other-domain-public-certificate-readable"
+  ],
   "master_scope": "Reviewed-unit master scope. The observed master must match service_masters exactly; for production FPM that is uid/gid 33 with zero inheritable/permitted/effective/ambient capabilities (a root or capable master fails). Rows also need the master DAC witness, a separate zero-capability root DAC witness in the host namespace, and a mandatory synthetic uid 0 B AppArmor denial.",
+  "master_scope_allow": "Reviewed nginx root-master allow scope, restricted to the exact master_scope_allow_checks rows. nginx loads TLS material in its uid/gid 0 master; its www-data workers must remain DAC-denied. The observed master must equal service_masters.nginx exactly (uid/gid, capability_policy, executable, unit cgroup, profile and NoNewPrivs). A row needs: the actual worker DAC result EACCES/EPERM on an existing, unmasked object; a zero-capability root DAC call in the master namespace that succeeds; a separate zero-capability root DAC call in the host namespace that succeeds; and the synthetic uid 0 B AppArmor allow. A capability-based root read is never accepted as the profile proof; if root cannot read the object without capabilities the row HOLDs. If the worker itself succeeds, the row is an ordinary live allow, not master scope. Allow rows outside this exact list, deny rows, non-nginx profiles, write probes, systemd masks and any target absent on the host are HOLD.",
   "service_masters": {
     "nginx": {
       "profile": "wpcaregrid-nginx",
@@ -54,10 +60,18 @@
         0,
         0
       ],
+      "capability_policy": {
+        "CapInh": "0000000000000000",
+        "CapPrm": "000001ffffffffff",
+        "CapEff": "000001ffffffffff",
+        "CapBnd": "000001ffffffffff",
+        "CapAmb": "0000000000000000"
+      },
+      "capability_source": "measured stg1.wpcaregrid.com 2026-12-03: nginx master CapInh/CapAmb zero, CapPrm=CapEff=CapBnd=000001ffffffffff, NoNewPrivs=1; the reviewed 1.0.30 drop-in sets NoNewPrivileges=yes and leaves the distribution root master (no User=)",
       "zero_capabilities": false,
       "source": "distribution nginx.service plus reviewed 1.0.30 drop-in: no User=, master stays root",
       "empty_bounding_set": false,
-      "no_new_privs": false
+      "no_new_privs": true
     },
     "production": {
       "profile": "wpcaregrid-php-fpm-production",

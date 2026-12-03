@@ -213,6 +213,10 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/acceptance/dbanchor.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.json",
+            # Exact nginx root-master capability attestation and the allow-scope
+            # plan/VM producer wiring for the reviewed TLS rows.
+            "deploy/php-fpm-confinement/1.0.31/acceptance/live-bridge.py",
+            "deploy/php-fpm-confinement/1.0.31/acceptance/vm-integration.py",
             "deploy/php-fpm-confinement/1.0.31/vm/systemd/mysql@.service",
             "deploy/php-fpm-confinement/1.0.31/LINEAGE.json",
             "deploy/php-fpm-confinement/1.0.31/apparmor/wpcaregrid-php-cli-production-build",

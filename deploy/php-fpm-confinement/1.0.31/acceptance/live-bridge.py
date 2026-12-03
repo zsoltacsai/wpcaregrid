@@ -109,6 +109,9 @@ def attest_service_masters(document, plan):
                     'reviewed unprivileged master is root or holds capabilities: ' + role)
         if spec.get('empty_bounding_set'):
             require(int(observed['caps']['CapBnd'], 16) == 0, 'master bounding set not empty: ' + role)
+        if spec.get('capability_policy'):
+            require(observed['caps'] == spec['capability_policy'],
+                    'master capability policy differs: ' + role)
         if spec.get('no_new_privs'):
             require(observed.get('no_new_privs') == 1, 'master lacks NoNewPrivs: ' + role)
         result[role] = observed
@@ -130,6 +133,8 @@ def verify_service_masters(attestation, document, plan):
             require(observed['uids'] != [0] * 4 and zero_caps(observed), 'master capability attestation')
         if spec.get('empty_bounding_set'):
             require(int(observed['caps']['CapBnd'], 16) == 0, 'master capability attestation')
+        if spec.get('capability_policy'):
+            require(observed['caps'] == spec['capability_policy'], 'master capability attestation')
         if spec.get('no_new_privs'):
             require(observed.get('no_new_privs') == 1, 'master capability attestation')
 

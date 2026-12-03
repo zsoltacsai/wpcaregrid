@@ -51,7 +51,27 @@ an existing object (or a complete systemd mask proof), the master DAC witness
 (in the master's namespace, EACCES/EPERM required), a separate zero-capability
 root DAC witness in the host namespace that must succeed, and the synthetic
 uid 0 B AppArmor denial. The row's master pid and start time must equal the
-attested master in `live.service_masters`. Master-scope allow rows HOLD.
+attested master in `live.service_masters`. Deny master-scope rows require a
+denied master DAC result; an allow row in `master_scope_checks` HOLDs.
+
+`master_scope_allow_checks` is a separate, exact allow partition for the nginx
+TLS rows whose real reader is the root master (`production-tls-certificate`,
+`production-tls-private-key`, `other-domain-public-certificate-readable`). nginx
+loads TLS material in its uid/gid 0 master; its www-data workers must remain
+DAC-denied. The observed master must equal `service_masters.nginx` exactly:
+uid/gid 0, the pinned `capability_policy`
+(`CapPrm=CapEff=CapBnd=000001ffffffffff`, `CapInh=CapAmb=0`), executable, unit
+cgroup, profile and `NoNewPrivs`. A row needs the actual worker DAC result
+EACCES/EPERM on an existing, unmasked object, a zero-capability root DAC call
+in the master namespace that succeeds, a separate zero-capability root DAC call
+in the host namespace that succeeds, and the synthetic uid 0 B AppArmor allow.
+The capability policy is attested but never used as the proof: if root cannot
+read the object without capabilities, the row HOLDs. If the worker itself reads
+the target, the honest `live` result is used and the row is not relabelled. A
+deny row, a non-nginx profile, a write probe, a systemd mask, a missing target
+or any row outside the exact list is a HOLD. The immutable matrix and the
+AppArmor profiles are unchanged; no host certificate is chmodded, and the
+worker denial remains the measured security property.
 
 `systemd_masked` is a separate class for deny rows (never `absent`, never
 `live`). The reviewed units hide paths from their workers (`ProtectHome=yes`,
@@ -425,6 +445,29 @@ row `other-domain-tls-private-key-denied` (deny `/etc/letsencrypt/archive/other.
 with its fixture), so a private-key leak would still HOLD. The immutable 1.0.30 matrix copy and the
 AppArmor profiles are unchanged. An amendment must keep the replaced row's profile/path/access,
 additions must be exact deny rows, and an empty owner decision is refused.
+
+### Owner decision (2026-12-03): nginx root-master TLS allow scope
+
+The supervised production collection at `c635e898` stopped at row 30,
+`wpcaregrid-nginx:production-tls-certificate` (allow). The measured chain is
+`/etc/letsencrypt/archive` mode `0700 root:root`, so the uid 33 worker receives
+EACCES before the file. The real reader is the nginx root master (uid/gid 0),
+which loads TLS material; the worker does not need it. The former matrix row is
+an allow row, so `classify()` correctly refused to accept a DAC-masked allow.
+
+The Owner accepted an explicit, source-pinned **root-master allow scope** rather
+than a host chmod, a fixture that hides the condition, a dropped row or a
+masked-allow acceptance. `contract.json` now pins the exact
+`master_scope_allow_checks` list and the nginx `capability_policy`. The verifier
+requires the exact attested nginx master, a denied worker DAC result on an
+existing unmasked object, zero-capability root DAC success in the master and
+host namespaces, and a synthetic uid 0 B AppArmor **allow**. The B proof is the
+profile-level assurance; a capable-root DAC bypass is never substituted. The
+private-key deny rows (`other-domain-tls-private-key-denied`,
+`generic-private-key-denied`) stay independent worker deny rows and are not in
+the allow partition. The immutable 1.0.30 matrix copy and every AppArmor profile
+are unchanged; no host certificate, ACL or mode was modified, and no production
+PASS or acceptance flag is claimed here.
 
 ### Owner decision (2026-12-02): inet bind/connect on the harness-created socket
 

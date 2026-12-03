@@ -1,5 +1,59 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (composite nginx TLS rows use an exact root-master allow scope)
+
+- **Measured production failure, not an infrastructure flake.** The supervised
+  collection at `c635e898` stopped at row 30,
+  `wpcaregrid-nginx:production-tls-certificate` (allow), with
+  `COLLECTION_FAILED: allow target is masked`. The measured chain is
+  `/etc/letsencrypt/archive` mode `0700 root:root`; the uid 33 nginx worker gets
+  EACCES, while the real TLS reader is the nginx root master (uid/gid 0). The
+  row was an allow row, so the collector correctly refused a DAC-masked allow.
+- **Explicit source-pinned decision, no masked-allow acceptance.** `contract.json`
+  now carries `master_scope_allow_checks` with exactly three nginx allow rows:
+  `production-tls-certificate`, `production-tls-private-key` and
+  `other-domain-public-certificate-readable`. `master_scope_allow` documents the
+  scope. The required proof is: the exact attested nginx master (uid/gid 0,
+  pinned `capability_policy`, executable, unit cgroup, profile and
+  `NoNewPrivs`); an EACCES/EPERM worker DAC result on an existing unmasked
+  object; a zero-capability root DAC success in the master namespace; a separate
+  zero-capability root DAC success in the host namespace; and a synthetic uid 0
+  B AppArmor **allow** under the exact profile. The capable-root policy is
+  attested, never used as the proof. A worker that can read the target is an
+  ordinary `live` allow, not a master substitution.
+- **Independence retained.** The private-key deny rows
+  (`other-domain-tls-private-key-denied`, `generic-private-key-denied`) remain
+  independent worker deny rows and are not in the allow partition. Deny
+  master-scope rows (`root-ssh`, `shadow`) keep the uid 33/zero-capability
+  deny proof. The immutable 1.0.30 matrix, every AppArmor profile, the
+  `required_nonabsent_checks` set and the host certificate mode are unchanged;
+  no row was dropped and no masked allow is accepted.
+- **Tests.** Composite suite: **241 tests** (239 pass, 2 capability-gated
+  skips). New cases cover positive master-allow and worker-live classification,
+  wrong uid/capability/NoNewPrivs/DAC results, deny/write/non-nginx/mask/absent
+  rejection, the synthetic uid 0 B allow, exact allow-list pinning, plan
+  selection rejection and contract row-semantic revalidation. Cutover 19;
+  helper 2.1.21 full 13, first-install 14, bootstrap 8, runtime 7,
+  review-regression 10, coexistence 5 (post-commit), Phase 2B rehearsal 38;
+  pins checker OK.
+- **Pins (propagated in dependency order).** package tree
+  `67123ad9d320be2c8376860d453005f1ce1584d0`, `SHA256SUMS`
+  `a4a52f11467fd0d907fcfa00de8bcc83a606c1cecd10eadedd3565c0cac3c3c1`, contract
+  `1d0632cdf1bb9b24dfa88eee2dee69bfd93c11e4015e6ad233e0e61a7e8ca632`, binding
+  `867b29cdd89f5d8e14bb8f66ef0ccb7f1bc080a3a3d84e7fb722ccd29fb575ef`, helper
+  artifact `31a9e9badd473a253d43f657bc61174fa9f89df8b14107ff45ad0145ac75ffe6`;
+  environment contract
+  `760eb1e15811f752c777475d33f101dbac0cccd1deefd56ef66671ba10ba184e`,
+  controller `d67c87caac0d51cf1a67342d25feb029dfeb956c44270419b3b8549aca67f19b`,
+  installer `e8df21f8f947ce184fe8a18a39ffd118732c1a9c1823f2ca9c29fda65835bf76`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `220521166e048eb605b0a19d2a43fd6fe2ebe2fc56611660c62e2181b678f299`.
+- **Remaining gates.** This is source only: no host/VPS/root console, fixture,
+  certificate, ACL, service or acceptance run was used. Exact-head hosted CI
+  and a fresh supervised production collection plus independent review are
+  still required. `deployment_consumption_enabled=false`, `runtime_enabled=false`,
+  `owner_acceptance=null` and `live_acceptance=NOT_RUN` remain.
+
 ## Update — 2026-12-03 (composite collector ACL analysis closes the row-21 HOLD source-only)
 
 - **Measured production failure, not an infrastructure flake.** The retained

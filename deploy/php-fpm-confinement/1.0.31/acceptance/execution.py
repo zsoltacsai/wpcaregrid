@@ -70,6 +70,9 @@ def collect(config_path, output_path, credential_fd):
     require(config == {}, 'collection config cannot supply identities or classifications')
     database, db_anchor = database_policy()
     contract = read_json(HERE.parent/'contract.json')
+    # The reviewed matrix and both master-scope partitions must validate before
+    # any output or target syscall; validate_plan() only compares the plan lists.
+    checks()
     source=source_inventory()
     seccomp_module.program_bytes()  # pinned filter bytes must exist and match before any output
     runtime=load_runtime()
@@ -96,8 +99,9 @@ def collect(config_path, output_path, credential_fd):
           'loaded_profile_sha256':digest(policy_before),'probe_sha256':sha(probe),
           'seccomp_filter_sha256':seccomp_module.rule()['filter_sha256'],
           'start_ns':now,'end_ns':now+960_000_000_000,'masked_roots':namespace_module().MASKS,
-          'master_scope_checks':contract['master_scope_checks'],'database':database,
-          'database_policy':db_anchor}
+          'master_scope_checks':contract['master_scope_checks'],
+          'master_scope_allow_checks':contract['master_scope_allow_checks'],
+          'database':database,'database_policy':db_anchor}
     plan['plan_sha256']=digest(plan)
     __import__('composite').validate_plan(plan)
     exclusive_json(output/'plan.json',plan)
@@ -130,7 +134,9 @@ def collect(config_path, output_path, credential_fd):
             worker=identity(roles[role]['workers'][0]['pid'])
             witness=collect_dac(check,worker['pid'],frozen,
                                 'worker' if check['profile'] in role_of else 'host')
-            scoped=key in plan['master_scope_checks']
+            deny_scope=key in plan['master_scope_checks']
+            allow_scope=key in plan['master_scope_allow_checks']
+            scoped=deny_scope or allow_scope
             if scoped:
                 # Reviewed-unit master scope: the actual observed master (uid/gid 33,
                 # no capability for FPM) plus a separate zero-capability root DAC
@@ -146,12 +152,13 @@ def collect(config_path, output_path, credential_fd):
                 attested=live['service_masters']['masters'][role_of[check['profile']]]
                 require((master['pid'],master['start_ticks'])==(attested['pid'],attested['start_ticks']),
                         'row master differs from attested master')
-            category=classify(check,witness,scoped)
+            category=classify(check,witness,deny_scope,allow_scope)
             kernel=None
             mode=None
+            master_row=category=='master_scope'
             if category!='absent':
                 mode=synthetic_b(check,witness,category)
-                kernel=kernel_proof(plan,probe,check,scoped,mode,audit,worker['groups'],layout_of(witness))
+                kernel=kernel_proof(plan,probe,check,master_row,mode,audit,worker['groups'],layout_of(witness))
             if kernel is not None and not kernel['synthetic']:
                 expected=witness['pre']['objects'][-1]
                 require(kernel['raw_confined']['target_identity']==
@@ -163,7 +170,7 @@ def collect(config_path, output_path, credential_fd):
                 # denial (same profile/access/scope); one surviving name is a HOLD.
                 for name in hardlink_aliases(check,witness):
                     try:
-                        aliases[name]=kernel_proof(plan,probe,{**check,'path':name},scoped,True,audit,
+                        aliases[name]=kernel_proof(plan,probe,{**check,'path':name},master_row,True,audit,
                                                    worker['groups'],{'links':[],'resolved':name,
                                                    'objects':[{'path':name,'mode':stat.S_IFREG|0o644}]})
                     except ValueError as exc:

@@ -177,6 +177,7 @@ def checks(matrix=None):
             result[key] = {'profile': profile, **check}
     if matrix_is_reviewed:
         apply_check_amendments(result)
+        validate_master_scope_rows(result)
     return result
 
 
@@ -1043,8 +1044,41 @@ def layout_of(witness):
     return witness['host']['before'] if masked_point(witness['pre']) else witness['pre']
 
 
+def master_scope_lists(contract=None):
+    """The exact reviewed deny/allow master-scope partitions (structure only).
+
+    Row semantics are validated against the reviewed matrix by
+    validate_master_scope_rows(), which checks() runs; validate_plan() must not
+    re-read the matrix because offline verifier tests substitute a check subset.
+    """
+    contract = reviewed_contract() if contract is None else contract
+    deny, allow = contract.get('master_scope_checks'), contract.get('master_scope_allow_checks')
+    require(isinstance(deny, list) and deny and isinstance(allow, list) and allow,
+            'master scope lists missing')
+    require(len(set(deny)) == len(deny) and len(set(allow)) == len(allow),
+            'duplicate master check')
+    require(not (set(deny) & set(allow)), 'master scope lists overlap')
+    return deny, allow
+
+
+def validate_master_scope_rows(expected):
+    """The allow list is deliberately small and restricted: only nginx rows whose
+    real reader is the root master may use it. A non-allow row, a non-nginx
+    profile, a write probe or an overlap with the deny list is a HOLD."""
+    deny, allow = master_scope_lists()
+    for key in deny:
+        require(key in expected and expected[key]['expect'] == 'deny',
+                'master scope deny row is not a reviewed deny: ' + key)
+    for key in allow:
+        require(key in expected and expected[key]['expect'] == 'allow',
+                'master scope allow row is not a reviewed allow: ' + key)
+        require(expected[key]['profile'] == 'wpcaregrid-nginx',
+                'master scope allow is restricted to the nginx root master: ' + key)
+        require(expected[key]['access'] == 'r', 'master scope allow is read-only: ' + key)
+
+
 def verify_master(check, witness):
-    """Master scope follows the reviewed unit: exact observed master identity, no capability."""
+    """Deny master scope: reviewed uid 33 master, denied master and positive root baseline."""
     spec = reviewed_contract()['service_masters']
     role = next((r for r, v in spec.items() if v['profile'] == check['profile']), None)
     require(role is not None, 'master scope for a profile without reviewed master')
@@ -1073,7 +1107,47 @@ def verify_master(check, witness):
     require(root_call['errno'] == 0 and root_call['t0'] <= root_call['t1'], 'root DAC baseline failed')
 
 
-def classify(check, witness, master_scope=False):
+def verify_master_allow(check, witness):
+    """Allow master scope: only the reviewed nginx root master.
+
+    nginx loads TLS material in its root master; its www-data workers must stay
+    denied. The row is accepted only when the observed master is exactly the
+    pinned nginx master (uid/gid 0, exact capability policy, executable, unit
+    cgroup, profile and NoNewPrivs), the zero-capability master DAC call and a
+    separate zero-capability root DAC call both succeed, and the AppArmor allow
+    is separately proven by the synthetic uid 0 B row. A capable root read is
+    never substituted for that proof; if root cannot read the object without
+    capabilities, the row HOLDs.
+    """
+    spec = reviewed_contract()['service_masters']
+    role = next((r for r, v in spec.items() if v['profile'] == check['profile']), None)
+    require(role == 'nginx', 'master scope allow is restricted to the nginx root master')
+    expected, master = spec[role], witness['master']
+    require(enforce_label(master['label'], check['profile']) and master['exe'] == expected['exe'] and
+            master['cgroup'].strip() == '0::/system.slice/' + expected['unit'] and
+            master['uids'] == expected['uids'] and master['gids'] == expected['gids'],
+            'observed master differs from reviewed unit')
+    require(master['uids'] == [0] * 4 and master['gids'] == [0] * 4,
+            'master scope allow requires the reviewed root master')
+    require(master['caps'] == expected['capability_policy'], 'master capability policy differs')
+    require(not expected['no_new_privs'] or master.get('no_new_privs') == 1, 'master lacks NoNewPrivs')
+    call = witness['master_call']
+    ident = call['identity']
+    require(ident['uids'] == [0] * 4 and ident['gids'] == [0] * 4 and
+            ident['groups'] == master['groups'] and ident['label'] == 'unconfined' and
+            ident['mnt_ns'] == master['mnt_ns'] and zero_caps(ident), 'wrong master DAC identity')
+    require(call['errno'] == 0, 'master DAC witness not allowed')
+    require(call['t0'] <= call['t1'], 'bad master call window')
+    root_call = witness['root_call']
+    root_id = root_call['identity']
+    require(root_id['uids'] == [0] * 4 and root_id['gids'] == [0] * 4 and root_id['groups'] == [],
+            'root DAC witness identity')
+    require(root_id['label'] == 'unconfined' and zero_caps(root_id), 'invalid root baseline')
+    require(root_call['errno'] == 0 and root_call['t0'] <= root_call['t1'], 'root DAC baseline failed')
+
+
+def classify(check, witness, master_scope=False, master_allow=False):
+    require(not (master_scope and master_allow), 'ambiguous master scope')
     require(witness['pre'] == witness['post'], 'metadata changed')
     worker, call = witness['worker'], witness['call']
     # The witness namespace follows where the profile really runs, never evidence.
@@ -1101,6 +1175,19 @@ def classify(check, witness, master_scope=False):
     mask = mask_mechanism(check, witness) is not None
     if not mask:
         verify_ancestor_search(check, witness)
+    if master_allow:
+        require(check['expect'] == 'allow', 'master scope allow requires an allow row')
+        require(check['access'] == 'r', 'master scope allow is read-only')
+        require(check['profile'] in service_profiles(), 'master scope allow requires a service profile')
+        require(not mask, 'master scope allow target is masked: HOLD')
+        require(witness['pre']['missing'] is None, 'master scope allow target absent on host: HOLD')
+        if result == 0:
+            # The worker itself read the target; the honest live result is stronger
+            # than any master substitution and needs no master-scope proof.
+            return 'live'
+        require(result in DENIED, 'master scope allow worker result undefined')
+        verify_master_allow(check, witness)
+        return 'master_scope'
     if master_scope:
         require(check['expect'] == 'deny', 'master scope allow: HOLD')
         verify_master(check, witness)
@@ -1167,8 +1254,9 @@ def verify_row_masters(rows, plan, attestation):
     """Each master-scope row's master is exactly the attested master (pid + start)."""
     masters = {enforce_profile(v['label']): v for v in attestation['masters'].values()}
     expected = checks()
+    scoped = set(plan['master_scope_checks']) | set(plan['master_scope_allow_checks'])
     for row in rows:
-        if row['id'] in plan['master_scope_checks']:
+        if row['id'] in scoped:
             attested = masters.get(expected[row['id']]['profile'])
             require(attested is not None and
                     (row['A']['master']['pid'], row['A']['master']['start_ticks']) ==
@@ -1206,9 +1294,15 @@ def validate_plan(plan):
         require(re.fullmatch('[a-f0-9]{64}', plan[key]) is not None, 'invalid pin ' + key)
     require(0 < plan['start_ns'] < plan['end_ns'] and
             plan['end_ns'] - plan['start_ns'] <= 960_000_000_000, 'invalid run window')
-    require(plan['master_scope_checks'] == reviewed_contract()['master_scope_checks'],
-            'master scope differs from canonical reviewed contract')
-    require(len(set(plan['master_scope_checks'])) == len(plan['master_scope_checks']), 'duplicate master check')
+    deny, allow = master_scope_lists()
+    require(plan['master_scope_checks'] == deny,
+            'master scope differs from canonical reviewed contract (deny)')
+    require(plan['master_scope_allow_checks'] == allow,
+            'master scope differs from canonical reviewed contract (allow)')
+    require(len(set(plan['master_scope_checks'])) == len(plan['master_scope_checks']),
+            'duplicate master deny check')
+    require(len(set(plan['master_scope_allow_checks'])) == len(plan['master_scope_allow_checks']),
+            'duplicate master allow check')
     require(plan.get('seccomp_filter_sha256') == seccomp_rule()['filter_sha256'],
             'seccomp filter pin differs from the canonical reviewed contract')
     require(plan['plan_sha256'] == digest({k: v for k, v in plan.items() if k != 'plan_sha256'}),
@@ -1229,13 +1323,15 @@ def verify_partition(plan, rows):
         check = expected[key]
         # Master scope must be pinned in the reviewed plan, never asserted by a receipt.
         master_scope = key in plan['master_scope_checks']
-        actual = classify(check, row['A'], master_scope)
+        master_allow = key in plan['master_scope_allow_checks']
+        require(not (master_scope and master_allow), 'ambiguous master scope')
+        actual = classify(check, row['A'], master_scope, master_allow)
         if row['A']['call'].get('operation') == 'unix-connect':
             require(check['expect'] == 'deny', 'static socket allow requires dedicated live C catalog')
         require(row['class'] == actual and actual in CLASSES, 'class substitution')
         call = row['A']['call']
         require(plan['start_ns'] <= call['t0'] <= call['t1'] <= plan['end_ns'], 'stale DAC call')
-        if master_scope:
+        if master_scope or master_allow:
             for name in ('master_call', 'root_call'):
                 extra = row['A'][name]
                 require(plan['start_ns'] <= extra['t0'] <= extra['t1'] <= plan['end_ns'], 'stale ' + name)
@@ -1254,7 +1350,8 @@ def verify_partition(plan, rows):
             require(isinstance(row.get('B'), dict), 'nonabsent row without B AppArmor proof')
             if actual in {'systemd_masked', 'master_scope'} or row['A']['pre']['missing'] is not None:
                 require(mode is True, 'systemd mask/master scope without synthetic B')
-            require(row['B']['uid0_probe'] is master_scope, 'master scope class substitution')
+            master_row = actual == 'master_scope'
+            require(row['B']['uid0_probe'] is master_row, 'master scope class substitution')
             if 'resolved_path' in row['B']:
                 expected_path = (check['path'] if check['path'].startswith('/proc/')
                                  else layout_of(row['A'])['resolved'])
@@ -1273,7 +1370,7 @@ def verify_partition(plan, rows):
             require(sorted(proofs) == aliases, 'hardlink alias B proof missing or extra')
             for name in aliases:
                 proof = proofs[name]
-                require(proof.get('resolved_path') == name and proof.get('uid0_probe') is master_scope,
+                require(proof.get('resolved_path') == name and proof.get('uid0_probe') is master_row,
                         'hardlink alias B proof mismatch: ' + name)
                 verify_kernel(proof, {**check, 'path': name}, plan, synthetic=True)
                 serial = proof['audit']['serial']
