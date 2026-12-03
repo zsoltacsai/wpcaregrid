@@ -347,12 +347,37 @@ carrying the production path, is rejected before any SQL call.
 
 `acceptance/production-fixtures.json` is the explicit production-safe subset of
 the reviewed `vm-provision.py` / matrix fixtures: the missing
-`/root/.ssh/id_ed25519`, the legacy profile/credential canaries and the
-`other.example` public/private certificate placeholders. Every payload is inert
-canary text; this never generates a real SSH key or certificate and never
+`/root/.ssh/id_ed25519`, the legacy profile/credential canaries, the
+`other.example` public/private certificate placeholders, and the required
+non-absent write/execute probe leaves. Every payload is inert canary text or an
+empty probe leaf; this never generates a real SSH key or certificate and never
 copies a real credential. Existing objects are never replaced: any type,
 symlink, byte, size, mode, uid/gid or link-count mismatch is a collision and
 refuses the whole run before the first write.
+
+The probe inventory covers exactly the 20 required non-absent write/execute
+checks that resolve to nine host objects:
+
+* six shared-storage leaves under
+  `/var/lib/wpcaregrid-deploy/production/shared/storage` (`logs`, `app`,
+  `framework/sessions`, `framework/cache`, `framework/views`, `x`), empty
+  `www-data:www-data` 0660 files exactly as `vm-provision.py:mandatory_paths`
+  creates them;
+* the current-release `bootstrap/cache/wpcg-probe`, resolved only through the
+  reviewed relative `current -> releases/<name>` symlink; and
+* the two `current/storage/...` checks, which are validated as aliases of the
+  shared-storage leaves and are never created or unlinked separately.
+
+The current release is accepted only when `current` is a relative symlink of the
+form `releases/<name>`, `<name>` is a real root-owned directory under the
+reviewed releases root, and `<release>/storage` is exactly the reviewed symlink
+to the shared storage root. The link text and resolved device/inode are checked
+before and after the operation; a change rolls back and refuses. Arbitrary
+symlinks are never followed and no live application file is touched. The
+shared-storage parent chain is the reviewed exception to the root-only parent
+rule: it may be owned by root or the leaf's `www-data` uid/gid, is never
+other-writable, and group write is accepted only for the leaf's own gid (the
+provisioner's 2770 storage directories).
 
 Source-only commands (root console, read-only first; no host action is implied
 by this repository):

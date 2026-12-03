@@ -3802,6 +3802,35 @@ class ProductionFixtures(unittest.TestCase):
         root = Path(td)
         for relative in ('etc/letsencrypt/archive', 'etc/wpcaregrid-deploy', 'root'):
             (root / relative).mkdir(parents=True, exist_ok=True)
+        # The reviewed production topology the probe inventory resolves through:
+        # shared storage (2770 www-data directories), a real release, the relative
+        # current -> releases/<name> link and the release storage -> shared link.
+        storage = root / 'var/lib/wpcaregrid-deploy/production/shared/storage'
+        for relative, mode in (
+                ('var', 0o755), ('var/lib', 0o755),
+                ('var/lib/wpcaregrid-deploy', 0o755),
+                ('var/lib/wpcaregrid-deploy/production', 0o755),
+                ('var/lib/wpcaregrid-deploy/production/shared', 0o750),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage', 0o2770),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage/app', 0o2770),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage/framework', 0o2770),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage/framework/cache', 0o2770),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage/framework/sessions', 0o2770),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage/framework/views', 0o2770),
+                ('var/lib/wpcaregrid-deploy/production/shared/storage/logs', 0o2770),
+                ('var/www', 0o755),
+                ('var/www/wpcaregrid-production', 0o755),
+                ('var/www/wpcaregrid-production/releases', 0o755),
+                ('var/www/wpcaregrid-production/releases/wpcg-fixture', 0o755),
+                ('var/www/wpcaregrid-production/releases/wpcg-fixture/bootstrap', 0o755),
+                ('var/www/wpcaregrid-production/releases/wpcg-fixture/bootstrap/cache', 0o2770)):
+            (root / relative).mkdir(parents=True, exist_ok=True)
+            os.chmod(root / relative, mode)
+        os.symlink('releases/wpcg-fixture',
+                   root / 'var/www/wpcaregrid-production/current')
+        os.symlink('/var/lib/wpcaregrid-deploy/production/shared/storage',
+                   root / 'var/www/wpcaregrid-production/releases/wpcg-fixture/storage')
+        assert storage.is_dir()
         return root
 
     def test_inventory_is_the_reviewed_provisioner_safe_subset(self):
@@ -3840,14 +3869,47 @@ class ProductionFixtures(unittest.TestCase):
                     self.assertIn('install_production_helper_2_1_21.py:required_dirs',
                                   entry['source'])
                     self.assertIn('non-writable', entry['source'])
+        required = set(contract['required_nonabsent_checks'])
+        checks = c.checks()
+        required_paths = {check['path'] for cid, check in checks.items() if cid in required}
+        probe_required = {path for path in required_paths
+                          if path.endswith('/wpcg-probe') or path.endswith('/storage/x')}
+        inventory_paths = ({entry['path'] for entry in document['files']} |
+                           {entry['path'] for entry in document['aliases']})
+        self.assertEqual(probe_required, inventory_paths - {
+            '/root/.ssh/id_ed25519',
+            '/etc/wpcaregrid-deploy/profiles/production-v2.1.2.json',
+            '/etc/wpcaregrid-deploy/credentials/production-database-2.0.0.json',
+            '/etc/letsencrypt/archive/other.example/fullchain1.pem',
+            '/etc/letsencrypt/archive/other.example/privkey1.pem',
+        })
+        shared_storage = '/var/lib/wpcaregrid-deploy/production/shared/storage'
         for entry in document['files']:
             source = entry['source']
+            policy = entry.get('policy', 'root')
             if 'fixtures.files' in source:
                 reviewed = matrix_files[entry['path']]
                 expected_bytes = matrix['canary'].encode()
             elif 'add_fixture_files' in source:
                 reviewed = additions[entry['path']]
                 expected_bytes = matrix['canary'].encode()
+            elif policy != 'root':
+                reviewed = None
+                expected_bytes = b''
+                self.assertIn(entry['path'], probe_required)
+                self.assertEqual((entry['mode'], entry['uid'], entry['gid']),
+                                 ('0660', 33, 33), entry['path'])
+                if policy == 'production-storage':
+                    self.assertTrue(entry['path'].startswith(shared_storage + '/'))
+                    self.assertIn('vm-provision.py:mandatory_paths', source)
+                else:
+                    self.assertEqual(policy, 'current-release')
+                    self.assertEqual(entry['resolve'], 'current_release')
+                    self.assertEqual(entry['release_suffix'], 'bootstrap/cache/wpcg-probe')
+                    self.assertEqual(entry['path'],
+                                     '/var/www/wpcaregrid-production/current/' +
+                                     entry['release_suffix'])
+                    self.assertIn('vm-provision.py:mandatory_paths', source)
             else:
                 reviewed = None
                 expected_bytes = vm.INERT
@@ -3859,6 +3921,13 @@ class ProductionFixtures(unittest.TestCase):
                 self.assertEqual((entry['mode'], entry['uid'], entry['gid']),
                                  (reviewed['mode'], reviewed['uid'], reviewed['gid']))
             self.assertEqual(document['_canary_bytes'][entry['canary']], expected_bytes, entry['path'])
+        for entry in document['aliases']:
+            self.assertIn(entry['path'], probe_required)
+            self.assertIn(entry['target'], {item['path'] for item in document['files']})
+            self.assertEqual(entry['path'],
+                             '/var/www/wpcaregrid-production/current/storage/' +
+                             entry['target'].split('/storage/', 1)[1])
+            self.assertIn('fixtures.symlinks', entry['source'])
 
     def test_prepare_creates_exact_inert_entries_and_is_idempotent(self):
         module = self.module()
@@ -3878,10 +3947,13 @@ class ProductionFixtures(unittest.TestCase):
                 self.assertTrue(target.is_file())
                 self.assertEqual(target.read_bytes(), document['_canary_bytes'][entry['canary']])
                 self.assertEqual(stat.S_IMODE(target.lstat().st_mode), int(entry['mode'], 8))
-                self.assertIn((str(target), owner[0], owner[1], False), calls)
+                self.assertIn((os.path.realpath(target), owner[0], owner[1], False),
+                              [(os.path.realpath(path), uid, gid, follow)
+                               for path, uid, gid, follow in calls])
             report = module.inspect(root, document, owner=owner)
             self.assertEqual(report['collisions'], [])
             self.assertEqual(report['missing'], [])
+            self.assertEqual(report['aliases'], sorted(e['path'] for e in document['aliases']))
             second = module.prepare(root, document, owner=owner, chown=chown)
             self.assertEqual(second['result'], 'ALREADY_PRESENT')
             self.assertEqual(second['created_files'], [])
@@ -3984,6 +4056,174 @@ class ProductionFixtures(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b'changed after preparation\n')
             self.assertTrue(module._target(
                 root, '/etc/letsencrypt/archive/other.example/fullchain1.pem').is_file())
+
+    def test_probe_leaf_collision_refuses_and_keeps_real_data(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        leaf = '/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe'
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            target = module._target(root, leaf)
+            target.write_bytes(b'REAL APPLICATION LOG DATA\n')
+            os.chmod(target, 0o660)
+            with self.assertRaisesRegex(ValueError, 'fixture collision refused'):
+                module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            self.assertEqual(target.read_bytes(), b'REAL APPLICATION LOG DATA\n')
+            self.assertFalse(module._target(
+                root, '/var/lib/wpcaregrid-deploy/production/shared/storage/app/wpcg-probe'
+            ).exists())
+
+    def test_probe_partial_failure_rolls_back_every_created_leaf(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+
+        def fail_late(path, uid, gid, **kwargs):
+            chowned.append(str(path))
+            if str(path).endswith('/releases/wpcg-fixture/bootstrap/cache/wpcg-probe'):
+                raise OSError(errno.EIO, 'injected late chown failure')
+
+        chowned = []
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            with self.assertRaisesRegex(ValueError, 'injected late chown failure'):
+                module.prepare(root, document, owner=owner, chown=fail_late)
+            self.assertTrue(any(path.endswith('/storage/logs/wpcg-probe') for path in chowned))
+            for entry in document['files']:
+                self.assertFalse(os.path.lexists(module._target(root, entry['path'])),
+                                 entry['path'])
+            # Pre-existing production directories are untouched.
+            self.assertTrue((root / 'var/lib/wpcaregrid-deploy/production/shared/storage'
+                             / 'logs').is_dir())
+            self.assertTrue((root / 'var/www/wpcaregrid-production/releases/wpcg-fixture'
+                             / 'bootstrap/cache').is_dir())
+
+    def test_current_release_pointer_must_be_reviewed_relative_shape(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        current = 'var/www/wpcaregrid-production/current'
+        cases = {
+            'absolute': lambda root, link: os.symlink(
+                str(root / 'var/www/wpcaregrid-production/releases/wpcg-fixture'), link),
+            'parent-traversal': lambda root, link: os.symlink(
+                'releases/../releases/wpcg-fixture', link),
+            'real-directory': lambda root, link: os.mkdir(link),
+        }
+        for label, create in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as td:
+                root = self.sandbox(td)
+                link = root / current
+                os.unlink(link)
+                create(root, link)
+                with self.assertRaisesRegex(ValueError, 'current release pointer'):
+                    module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+                self.assertFalse(module._target(
+                    root, '/etc/letsencrypt/archive/other.example/fullchain1.pem').exists())
+
+    def test_release_storage_alias_collision_refuses_before_writing(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        storage = 'var/www/wpcaregrid-production/releases/wpcg-fixture/storage'
+        cases = {
+            'real-directory': None,
+            'different-target': '/tmp/not-the-reviewed-storage',
+        }
+        for label, target in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as td:
+                root = self.sandbox(td)
+                link = root / storage
+                os.unlink(link)
+                if target is None:
+                    link.mkdir()
+                else:
+                    os.symlink(target, link)
+                with self.assertRaisesRegex(ValueError, 'release storage'):
+                    module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+                self.assertFalse(module._target(
+                    root, '/var/lib/wpcaregrid-deploy/production/shared/storage/logs/'
+                    'wpcg-probe').exists())
+
+    def test_current_release_race_refuses_and_rolls_back(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            current = root / 'var/www/wpcaregrid-production/current'
+            second = root / 'var/www/wpcaregrid-production/releases/wpcg-fixture-2'
+            (second / 'bootstrap/cache').mkdir(parents=True)
+            os.chmod(second, 0o755)
+            os.chmod(second / 'bootstrap/cache', 0o2770)
+            switched = []
+
+            def switch_after_probe(path, uid, gid, **kwargs):
+                if not switched and str(path).endswith('bootstrap/cache/wpcg-probe'):
+                    temporary = current.with_name('.current.wpcg-tmp')
+                    os.symlink('releases/wpcg-fixture-2', temporary)
+                    os.replace(temporary, current)
+                    switched.append(str(path))
+
+            with self.assertRaisesRegex(ValueError, 'current release changed'):
+                module.prepare(root, document, owner=owner, chown=switch_after_probe)
+            self.assertTrue(switched)
+            self.assertEqual(os.readlink(current), 'releases/wpcg-fixture-2')
+            self.assertFalse((root / 'var/www/wpcaregrid-production/releases/wpcg-fixture'
+                              / 'bootstrap/cache/wpcg-probe').exists())
+            self.assertFalse((second / 'bootstrap/cache/wpcg-probe').exists())
+
+    def test_probe_revert_refuses_changed_leaf_and_leaves_the_rest(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            changed = module._target(
+                root, '/var/lib/wpcaregrid-deploy/production/shared/storage/app/wpcg-probe')
+            changed.write_bytes(b'changed probe payload\n')
+            with self.assertRaisesRegex(ValueError, 'fixture collision refused'):
+                module.revert(root, document, owner=owner)
+            self.assertEqual(changed.read_bytes(), b'changed probe payload\n')
+            self.assertTrue(module._target(
+                root, '/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe'
+            ).is_file())
+
+    def test_revert_keeps_live_application_files_and_symlinks(self):
+        module = self.module()
+        document = module.load_inventory()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            cache = root / 'var/www/wpcaregrid-production/releases/wpcg-fixture/bootstrap/cache'
+            config = cache / 'config.php'
+            config.write_bytes(b'<?php return [];\n')
+            os.chmod(config, 0o640)
+            artisan = root / 'var/www/wpcaregrid-production/releases/wpcg-fixture/artisan'
+            artisan.write_bytes(b'#!/usr/bin/env php\n')
+            module.prepare(root, document, owner=owner, chown=lambda *a, **k: None)
+            module.revert(root, document, owner=owner)
+            self.assertEqual(config.read_bytes(), b'<?php return [];\n')
+            self.assertEqual(artisan.read_bytes(), b'#!/usr/bin/env php\n')
+            self.assertTrue((root / 'var/www/wpcaregrid-production/current').is_symlink())
+            self.assertTrue((root / 'var/www/wpcaregrid-production/releases/wpcg-fixture'
+                             / 'storage').is_symlink())
+            for entry in document['files']:
+                self.assertFalse(os.path.lexists(module._target(root, entry['path'])),
+                                 entry['path'])
+
+    def test_inventory_loader_refuses_an_invented_probe_root(self):
+        module = self.module()
+        raw = json.loads((ACCEPT / 'production-fixtures.json').read_text())
+        entry = next(item for item in raw['files'] if item.get('policy') == 'production-storage')
+        entry['path'] = '/tmp/wpcg-invented-probe'
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'inventory.json'
+            path.write_text(json.dumps(raw))
+            with self.assertRaisesRegex(ValueError, 'production-storage path'):
+                module.load_inventory(path)
 
     def test_source_never_generates_a_key_or_reads_a_host_secret(self):
         source = (ACCEPT / 'production-fixtures.py').read_text()

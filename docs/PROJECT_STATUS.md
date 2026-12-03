@@ -1,5 +1,66 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (production fixture inventory closes the required write-probe gap)
+
+- **Measured production collection failure, not an infrastructure flake.** The
+  exact reviewed staged collector `dccfc023` reached row 8
+  (`wpcaregrid-nginx:production-storage-write`) and stopped with
+  `COMPOSITE_COLLECTION_FAILED: masked target absent on host: HOLD` in
+  `verify_systemd_mask()`. A host survey of all 126
+  `required_nonabsent_checks` targets found 101 present and 25 missing: the six
+  inert canaries prepared by the reviewed inventory plus 20 required write/
+  execute checks that resolve to nine missing host objects. The reviewed
+  disposable provisioner creates those probe leaves, but the reviewed
+  production inventory did not.
+- **Source fix, no collector weakening.** `acceptance/production-fixtures.json`
+  now covers exactly those nine targets: six empty `www-data:www-data` 0660
+  shared-storage leaves (`logs`, `app`, `framework/sessions`,
+  `framework/cache`, `framework/views`, `x`), the current-release
+  `bootstrap/cache/wpcg-probe`, and the two `current/storage/...` aliases that
+  must resolve to the shared-storage leaves. No broad or invented directories
+  were added. `acceptance/production-fixtures.py` creates/reverts only the
+  seven real leaves; aliases are validated and never created or unlinked
+  separately.
+- **Safe current-release resolution.** The helper accepts the current release
+  only when `current` is a relative symlink of the reviewed
+  `releases/<name>` shape, `<name>` is a real root-owned directory under the
+  reviewed releases root, and `<release>/storage` is exactly the reviewed
+  symlink to the shared storage root. The link text and resolved device/inode
+  are checked before and after the operation; a change refuses and rolls back.
+  Arbitrary symlinks are never followed. The shared-storage parent chain is a
+  scoped exception to the root-only parent rule: root or the leaf's
+  `www-data` uid/gid, never other-writable, group write only for the leaf's own
+  gid. The collector, denial expectations and absent handling are unchanged.
+- **Tests.** The composite suite is 221 tests (219 pass, 2 capability-gated
+  skips). New fixture coverage proves the 20 required probe checks map to the
+  nine reviewed targets; real-data collisions and changed probes refuse
+  without mutation; a late injected failure rolls back every created leaf and
+  directory; an absolute/`..`/real-directory `current`, a wrong release
+  storage symlink, and a `current` switch during creation all refuse; revert
+  keeps live `config.php`, `artisan` and the reviewed symlinks; and an invented
+  probe root is rejected. Cutover 19; helper 2.1.21 full 13, first-install 14,
+  bootstrap 8, runtime 7, review-regression 10; Phase 2B rehearsal 38.
+  Coexistence 5 runs on the committed tree.
+- **Pins (propagated in dependency order).** package tree
+  `dc054a035e979c302d5a8dfb60badbe57faaec9b`, `SHA256SUMS`
+  `a1d4e970f12569a55d87c958ad217c6f19ef802b8fba5d8681b723e030f6c8c2`, contract
+  `ef765f59dfeca946d57c47e9558e2b65d1a7bdf42c072469034e772d0d7366bd`, binding
+  `fb50778897a1124106a38b74fa61bfa9fd365cdc8c3b236642b09e476c0ed4ab`, helper
+  artifact `3212cadbb4f23d215dbf792e48fdceb090badbb1e43858cdf7a073e99f0c4a2f`;
+  environment contract
+  `ada343bc0a4595f2b5294fd4ed09b5613ecdcd7f0d187c7959942d8f4167b5ee`,
+  controller `6e25752287731ee9340fc0eaf9ee4cbc1aa74a55739cbc3f1e019fcc0e8899e6`,
+  installer `fa26481ce2a9962e34cfda49cef9a77f6c5b688aa769236acf6b24312a399a3c`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `ed88e8154bbdd8513f6823efff0c22011fbc866212c63a6156c18cb9c6c744a2`.
+- **No host action in this task.** No fixture was created, no collector was
+  run, no service/database/route changed and no root console was used. The
+  actual `--prepare`/`--revert` on `stg1.wpcaregrid.com` remains deferred until
+  this exact source is reviewed and tested in CI. Until then the nine probe
+  targets remain missing on the host, no PASS/`result.json` exists, and
+  `deployment_consumption_enabled=false`, `runtime_enabled=false`,
+  `owner_acceptance=null`, `live_acceptance=NOT_RUN` are unchanged.
+
 ## Update — 2026-12-03 (disposable VM scope is a peer of the pinned production anchor)
 
 - **Measured CI failure, not infrastructure flake.** GitHub run `46989860461`,
