@@ -495,6 +495,7 @@ jobs:
       - name: Frontend build
         run: |
           npm ci
+          python3 scripts/tests/tailwind-source-policy-test.py
           npm run build
           python3 scripts/tests/verify-committed-vite-build.py
 

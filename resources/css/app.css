@@ -14,9 +14,19 @@
 @import './m16-direction-041.css';
 @import './m16-dashboard-041.css';
 
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 
-@source '../../storage/framework/views/*.php';
+/*
+ * Scan only reviewed template and JavaScript sources.
+ *
+ * Tailwind's automatic content detection walks every tracked file, so prose in
+ * docs/, reports/ or scripts/ can add utilities and change the CSS hash (for
+ * example the literal "row-21" became `.row-21 { grid-row: 21 }`). Generated
+ * view caches are excluded for the same reason: the committed build must not
+ * depend on local cache state.
+ */
+@source '../../resources/views/**/*.php';
+@source '../../resources/js/**/*.js';
 
 /*
  * WP CareGrid design tokens — source of truth: design/brand/DESIGN_TOKENS.css.
