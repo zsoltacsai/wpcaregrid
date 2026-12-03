@@ -353,17 +353,20 @@ class MySQLRuntime(unittest.TestCase):
             if statement == "SHOW GRANTS":
                 return self.user_sql(credential, statement)
             if statement.startswith("SELECT VERSION()"):
-                return (b"8.4.13\t" + uuid + b"\t" + self.source.encode()
+                return (b"8.4.13\t" + uuid + b"\twpcg_prod_main"
                         + b"\t" + credential["username"].encode() + b"@localhost\t3308\n")
             return self.user_sql(credential, statement, database=database)
 
         def production_query(credential, socket, statement, *, database=None,
                              timeout=15.0, maximum=1_000_000):
             self.assertEqual(socket, T.PRODUCTION_DATABASE_SOCKET)
-            return answer(credential, statement, database=database)
+            self.assertEqual(database, "wpcg_prod_main")
+            # Keep the real production scope guard intact; only the transport
+            # maps its schema to this run's disposable, uniquely named schema.
+            return answer(credential, statement, database=self.source)
 
         with patch.object(T, "PROFILE", "production"), \
-             patch.object(T, "DATABASE", self.source), \
+             patch.object(T, "DATABASE", "wpcg_prod_main"), \
              patch.object(T, "_mysql_production_socket_query", side_effect=production_query):
             baseline = T.bootstrap_empty_fingerprint(
                 policy, socket_path=T.PRODUCTION_DATABASE_SOCKET)
