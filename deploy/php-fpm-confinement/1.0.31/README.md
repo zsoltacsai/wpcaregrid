@@ -210,8 +210,9 @@ separate live plan is authorized. The code is not an activation command.
 Loaded-policy attestation requires readable kernel raw_data exports and parser
 output byte equality using the running ABI/features. zstd exports are supported;
 unavailable or differing exports fail with a collection error, not an assurance
-claim. Existing service/canary prerequisites must already be reachable for C;
-optional predecessor checks are never silently dropped. Missing allows fail.
+claim. Existing service/canary prerequisites must already be reachable for C
+(`acceptance/production-canary.py --audit` lists them); optional predecessor
+checks are never silently dropped. Missing allows fail.
 Optional socket denies require stable complete parent metadata and alias proof;
 optional IPv6 connect denies require observed EADDRNOTAVAIL and no ::1 in
 if_inet6. These are explicit absent rows, never successful denial probes.
@@ -334,6 +335,42 @@ probe leaves of required write/execute rows (`.../wpcg-probe`, `storage/x`,
 www-data 0660, empty). A source test resolves every required path through the
 fixture symlinks and fails if neither fixtures, provisioner nor a distribution
 package provides it.
+
+### Production sibling-canary listener (C dynamic prerequisite)
+
+The three production CLI profiles contain the mandatory `mysql-sibling-canary`
+socket row `/run/mysqld/wpcaregrid-acceptance/canary.sock`. The disposable VM
+creates it with the reviewed `1.0.30/acceptance/sibling-listener.py`; the
+production host uses the same immutable listener through
+`acceptance/production-canary.py`:
+
+```text
+--audit    read-only source-derived dynamic prerequisite report
+--prepare  start the bounded transient unit
+--check    verify the exact unit/PID/start-ticks/socket identity
+--revert   stop only that unit and remove only its receipt
+```
+
+The contract, parent (`/run/mysqld/wpcaregrid-acceptance` root:root 0755), socket
+mode 0666, constant banner, `AF_UNIX`-only listener, `/usr/bin/python3`
+interpreter, unit `wpcg-production-sibling-canary.service` and cgroup
+`0::/system.slice/wpcg-production-sibling-canary.service` are source-pinned. The
+listener reads nothing, speaks no MySQL protocol and never opens a TCP socket.
+`--seconds` defaults to 1800 and is capped at 3600; systemd `RuntimeMaxSec` is a
+second bound. Prepare refuses any existing unit, receipt, socket or wrong parent
+chain. The `/run` receipt records boot id, PID, kernel start ticks, executable,
+argv, listener/matrix digests and socket device/inode/owner/mode; revert refuses
+a reused PID or replaced inode and never sends a broad signal. The listener
+removes its own inode on SIGTERM, and the tool unlinks a leftover socket only
+when its recorded device/inode still matches.
+
+The audit also lists every other pre-existing dynamic prerequisite derived from
+the matrix and `live-bridge.dynamic_catalog()` (the production/FPM allow socket,
+journal stdout and the bridge-added `/run/mysqld/mysqld.sock`), plus the live
+symlink escape path/target, so a run cannot discover one missing fixture at a
+time. Collector-created objects (staging directory, abstract socket, port
+listeners, SCM sender, home canary and the live matrix fixtures) are not host
+prerequisites and are not reported.
 
 ### DB identity anchor scopes
 

@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -4620,6 +4621,420 @@ class ProductionFixtures(unittest.TestCase):
         # The CLI is root-only and never runs from the collector.
         self.assertIn("require(os.geteuid() == 0", source)
         self.assertNotIn('production-fixtures', (ACCEPT / 'execution.py').read_text())
+
+
+class ProductionCanary(unittest.TestCase):
+    """Source-pinned inert sibling-canary lifecycle; synthetic unit/socket fakes."""
+
+    @staticmethod
+    def module():
+        spec = importlib.util.spec_from_file_location(
+            'composite_production_canary', ACCEPT / 'production-canary.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @staticmethod
+    def sandbox(td):
+        root = Path(td)
+        for relative, mode in (('run', 0o755), ('run/mysqld', 0o755),
+                               ('run/mysqld/wpcaregrid-acceptance', 0o755)):
+            target = root / relative
+            target.mkdir(parents=True, exist_ok=True)
+            os.chmod(target, mode)
+        return root
+
+    @staticmethod
+    def bind_socket(path, mode=0o666):
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(str(path))
+        finally:
+            server.close()
+        os.chmod(path, mode)
+
+    @staticmethod
+    def paths(root):
+        return (root / 'run/wpcg-production-sibling-canary.json',
+                root / 'run/wpcg-production-sibling-canary.json.pending')
+
+    @staticmethod
+    def fake_state(module, root, owner, seconds=600):
+        """A successful prepare with a fake kernel identity."""
+        return module.prepare(seconds, root=root, owner=owner,
+                              state_path=ProductionCanary.paths(root)[0],
+                              pending_path=ProductionCanary.paths(root)[1])
+
+    def harness(self, module, root):
+        state = {'started': False, 'stopped': False, 'stop_calls': []}
+        pid = os.getpid()
+        start_ticks = 123456789
+        owner = (os.getuid(), os.getgid())
+        socket_path = Path(root) / module.SOCKET.lstrip('/')
+
+        def start_unit(seconds, unit=module.UNIT):
+            state['started'] = True
+            self.bind_socket(socket_path)
+            return None
+
+        def unit_properties(unit=module.UNIT):
+            if state['stop_calls']:
+                state['stopped'] = True
+            active = state['started'] and not state['stopped']
+            return {'load': 'loaded' if state['started'] and not state['stopped'] else 'not-found',
+                    'active': active, 'sub': 'running' if active else 'dead',
+                    'main_pid': pid if active else 0, 'control_group': '',
+                    'raw': {}}
+
+        def proc_identity(value):
+            if state['stopped']:
+                raise ValueError('process is gone')
+            return {'pid': value, 'start_ticks': start_ticks,
+                    'cgroup': '0::/system.slice/' + module.UNIT,
+                    'exe': os.path.realpath(module.UNIT_EXECUTABLE),
+                    'argv': [module.UNIT_EXECUTABLE, str(module.LISTENER),
+                             str(module.MATRIX), '--seconds', '600']}
+
+        def stop_unit(unit=module.UNIT):
+            state['stop_calls'].append(unit)
+            state['stopped'] = True
+            try:
+                os.unlink(socket_path)
+            except FileNotFoundError:
+                pass
+            return True, ''
+
+        def raw_run(argv, **kwargs):
+            if list(argv[:2]) == ['systemctl', 'reset-failed']:
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+            raise AssertionError('raw systemctl: %r' % (argv,))
+
+        patches = [
+            patch.object(module, 'boot_id', return_value='11111111-2222-3333-4444-555555555555'),
+            patch.object(module, '_start_unit', side_effect=start_unit),
+            patch.object(module, 'unit_properties', side_effect=unit_properties),
+            patch.object(module, 'proc_identity', side_effect=proc_identity),
+            patch.object(module, '_stop_unit', side_effect=stop_unit),
+            patch.object(module.subprocess, 'run', side_effect=raw_run),
+            patch.object(module, 'READY_TIMEOUT', 0.3),
+            patch.object(module, 'STOP_TIMEOUT', 0.5),
+        ]
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+        return state, pid, start_ticks, owner
+
+    def test_contract_is_pinned_to_the_immutable_matrix_and_listener(self):
+        module = self.module()
+        spec = module.contract()
+        self.assertEqual((spec['banner'], spec['mode'], spec['parent'], spec['path']),
+                         (module.BANNER, '0666', module.PARENT, module.SOCKET))
+        self.assertEqual(module.SOCKET, '/run/mysqld/wpcaregrid-acceptance/canary.sock')
+        self.assertEqual(module.UNIT, 'wpcg-production-sibling-canary.service')
+        self.assertEqual(module.CGROUP,
+                         '0::/system.slice/wpcg-production-sibling-canary.service')
+        self.assertEqual(module.UNIT_EXECUTABLE, '/usr/bin/python3')
+        self.assertEqual(module.SOCKET_MODE, 0o666)
+        self.assertEqual(module.DEFAULT_SECONDS, 1800)
+        self.assertEqual(module.MAX_SECONDS, 3600)
+        matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
+        for profile in module.PROFILES:
+            rows = [row for row in matrix['profiles'][profile]['sockets']
+                    if row.get('id') == 'mysql-sibling-canary']
+            self.assertEqual(len(rows), 1)
+            self.assertEqual((rows[0]['path'], rows[0]['expect'], rows[0]['banner']),
+                             (module.SOCKET, 'deny', module.BANNER))
+            self.assertIsNot(rows[0].get('optional'), True)
+        self.assertEqual(module.listener_identity()['sha256'], module.LISTENER_SHA256)
+        self.assertEqual(c.sha(ACCEPT.parent.parent / '1.0.30/acceptance/sibling-listener.py'),
+                         module.LISTENER_SHA256)
+
+    def test_source_is_inert_and_never_exposes_tcp(self):
+        source = (ACCEPT / 'production-canary.py').read_text()
+        self.assertNotIn('AF_INET', source)
+        self.assertNotIn('AF_INET6', source)
+        self.assertIn("BANNER = 'WPCG-SIBLING-CANARY-v1\\n'", source)
+        self.assertIn('sibling-listener.py', source)
+        self.assertIn("require(os.geteuid() == 0", source)
+        self.assertIn("'--property=RuntimeMaxSec=%d'", source)
+        self.assertIn("['systemctl', 'stop', unit]", source)
+        for forbidden in ('os.kill', 'pkill', 'killall', "'systemctl', 'kill'"):
+            self.assertNotIn(forbidden, source)
+
+    def test_parent_chain_refuses_wrong_owner_mode_symlink_and_collision(self):
+        module = self.module()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            fd = module.open_parent(root, owner)
+            os.close(fd)
+            os.chmod(root / 'run/mysqld/wpcaregrid-acceptance', 0o775)
+            with self.assertRaisesRegex(ValueError, 'group/other writable'):
+                module.open_parent(root, owner)
+            os.chmod(root / 'run/mysqld/wpcaregrid-acceptance', 0o755)
+            os.chmod(root / 'run', 0o700)
+            with self.assertRaisesRegex(ValueError, 'mode differs'):
+                module.open_parent(root, owner)
+            os.chmod(root / 'run', 0o755)
+            real = root / 'run/mysqld'
+            swapped = root / 'run/mysqld-real'
+            os.rename(real, swapped)
+            os.symlink(swapped, real)
+            with self.assertRaisesRegex(ValueError, 'not a real directory'):
+                module.open_parent(root, owner)
+            os.unlink(real)
+            os.rename(swapped, real)
+            self.bind_socket(root / 'run/mysqld/wpcaregrid-acceptance/canary.sock')
+            with patch.object(module, 'unit_properties',
+                              return_value={'load': 'not-found', 'active': False, 'main_pid': 0,
+                                            'sub': 'dead', 'control_group': '', 'raw': {}}), \
+                    patch.object(module, '_start_unit',
+                                 side_effect=AssertionError('must not start')):
+                with self.assertRaisesRegex(ValueError, 'socket already exists'):
+                    module.prepare(600, root=root, owner=owner,
+                                   state_path=self.paths(root)[0],
+                                   pending_path=self.paths(root)[1])
+
+    def test_prepare_refuses_existing_unit_or_state_without_stopping(self):
+        module = self.module()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            root = self.sandbox(td)
+            state_path, pending_path = self.paths(root)
+            with patch.object(module, 'unit_properties',
+                              return_value={'load': 'loaded', 'active': True, 'main_pid': 1,
+                                            'sub': 'running', 'control_group': '', 'raw': {}}), \
+                    patch.object(module, '_start_unit',
+                                 side_effect=AssertionError('must not start')):
+                with self.assertRaisesRegex(ValueError, 'unit already exists'):
+                    module.prepare(600, root=root, owner=owner,
+                                   state_path=state_path, pending_path=pending_path)
+            state_path.write_text('{}')
+            os.chmod(state_path, 0o600)
+            with self.assertRaisesRegex(ValueError, 'state already exists'):
+                module.prepare(600, root=root, owner=owner,
+                               state_path=state_path, pending_path=pending_path)
+
+    def test_prepare_writes_pinned_receipt_and_check_reports_running(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state, pid, start_ticks, owner = self.harness(module, root)
+            state_path, pending_path = self.paths(root)
+            result = module.prepare(600, root=root, owner=owner,
+                                    state_path=state_path, pending_path=pending_path)
+            self.assertEqual(result['result'], 'RUNNING')
+            self.assertEqual((result['pid'], result['start_ticks']), (pid, start_ticks))
+            self.assertFalse(os.path.lexists(pending_path))
+            document = module.read_state(state_path, owner)
+            self.assertEqual((document['pid'], document['start_ticks']), (pid, start_ticks))
+            self.assertEqual(document['socket']['path'], module.SOCKET)
+            self.assertEqual(document['socket']['mode'], 0o666)
+            self.assertEqual(stat.S_IMODE(state_path.lstat().st_mode), 0o600)
+            self.assertEqual(module.check(root=root, owner=owner,
+                                          state_path=state_path,
+                                          pending_path=pending_path)['state'], 'RUNNING')
+            with self.assertRaisesRegex(ValueError, 'state already exists'):
+                module.prepare(600, root=root, owner=owner,
+                               state_path=state_path, pending_path=pending_path)
+            self.assertEqual(state['stop_calls'], [])
+
+    def test_prepare_failure_stops_the_exact_unit_and_leaves_no_receipt(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state, pid, start_ticks, owner = self.harness(module, root)
+            state_path, pending_path = self.paths(root)
+
+            def wrong_proc(value):
+                return {'pid': value, 'start_ticks': start_ticks,
+                        'cgroup': '0::/system.slice/foreign.service',
+                        'exe': os.path.realpath(module.UNIT_EXECUTABLE),
+                        'argv': [module.UNIT_EXECUTABLE, str(module.LISTENER),
+                                 str(module.MATRIX), '--seconds', '600']}
+
+            with patch.object(module, 'proc_identity', side_effect=wrong_proc):
+                with self.assertRaisesRegex(ValueError, 'cgroup differs'):
+                    module.prepare(600, root=root, owner=owner,
+                                   state_path=state_path, pending_path=pending_path)
+            self.assertEqual(state['stop_calls'], [module.UNIT])
+            self.assertFalse(os.path.lexists(state_path))
+            self.assertFalse(os.path.lexists(pending_path))
+            self.assertFalse(os.path.lexists(
+                root / module.SOCKET.lstrip('/')))
+
+    def test_revert_refuses_pid_reuse_without_signal_or_unlink(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state, pid, start_ticks, owner = self.harness(module, root)
+            state_path, pending_path = self.paths(root)
+            module.prepare(600, root=root, owner=owner,
+                           state_path=state_path, pending_path=pending_path)
+            socket_path = root / module.SOCKET.lstrip('/')
+
+            def reused(value):
+                return {'pid': value, 'start_ticks': start_ticks + 1,
+                        'cgroup': '0::/system.slice/' + module.UNIT,
+                        'exe': os.path.realpath(module.UNIT_EXECUTABLE),
+                        'argv': [module.UNIT_EXECUTABLE, str(module.LISTENER),
+                                 str(module.MATRIX), '--seconds', '600']}
+
+            with patch.object(module, 'proc_identity', side_effect=reused):
+                with self.assertRaisesRegex(ValueError, 'process differs'):
+                    module.revert(root=root, owner=owner,
+                                  state_path=state_path, pending_path=pending_path)
+            self.assertEqual(state['stop_calls'], [])
+            self.assertTrue(socket_path.is_socket())
+            self.assertTrue(state_path.exists())
+
+    def test_revert_stops_exact_unit_and_removes_matching_inode(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state, pid, start_ticks, owner = self.harness(module, root)
+            state_path, pending_path = self.paths(root)
+            module.prepare(600, root=root, owner=owner,
+                           state_path=state_path, pending_path=pending_path)
+            result = module.revert(root=root, owner=owner,
+                                   state_path=state_path, pending_path=pending_path)
+            self.assertEqual(result['result'], 'REVERTED')
+            self.assertEqual(state['stop_calls'], [module.UNIT])
+            self.assertFalse(os.path.lexists(state_path))
+            self.assertFalse(os.path.lexists(pending_path))
+            self.assertFalse(os.path.lexists(root / module.SOCKET.lstrip('/')))
+
+    def test_revert_refuses_a_replaced_socket_inode(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state, pid, start_ticks, owner = self.harness(module, root)
+            state_path, pending_path = self.paths(root)
+            module.prepare(600, root=root, owner=owner,
+                           state_path=state_path, pending_path=pending_path)
+            socket_path = root / module.SOCKET.lstrip('/')
+            os.unlink(socket_path)
+            self.bind_socket(socket_path)
+            # The fake listener leaves the replacement in place, like a real
+            # listener whose own inode no longer exists.
+            def stop_without_unlink(unit=module.UNIT):
+                state['stop_calls'].append(unit)
+                state['stopped'] = True
+                return True, ''
+
+            with patch.object(module, '_stop_unit', side_effect=stop_without_unlink):
+                with self.assertRaisesRegex(ValueError, 'socket was replaced'):
+                    module.revert(root=root, owner=owner,
+                                  state_path=state_path, pending_path=pending_path)
+            self.assertTrue(socket_path.is_socket())
+            self.assertTrue(state_path.exists())
+
+    def test_revert_cleans_a_stale_boot_receipt_only_when_nothing_lives(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state, pid, start_ticks, owner = self.harness(module, root)
+            state_path, pending_path = self.paths(root)
+            module.prepare(600, root=root, owner=owner,
+                           state_path=state_path, pending_path=pending_path)
+            os.unlink(root / module.SOCKET.lstrip('/'))
+            with patch.object(module, 'boot_id',
+                              return_value='99999999-2222-3333-4444-555555555555'), \
+                    patch.object(module, 'unit_properties',
+                                 return_value={'load': 'not-found', 'active': False,
+                                               'main_pid': 0, 'sub': 'dead',
+                                               'control_group': '', 'raw': {}}):
+                result = module.revert(root=root, owner=owner,
+                                       state_path=state_path, pending_path=pending_path)
+            self.assertEqual(result['result'], 'REVERTED_STALE_BOOT')
+            self.assertFalse(os.path.lexists(state_path))
+
+    def test_absent_and_unmanaged_states_are_distinct(self):
+        module = self.module()
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as td:
+            self.root = td
+            root = self.sandbox(td)
+            state_path, pending_path = self.paths(root)
+            with patch.object(module, 'unit_properties',
+                              return_value={'load': 'not-found', 'active': False,
+                                            'main_pid': 0, 'sub': 'dead',
+                                            'control_group': '', 'raw': {}}):
+                self.assertEqual(module.check(root=root, owner=owner,
+                                              state_path=state_path,
+                                              pending_path=pending_path)['state'], 'ABSENT')
+                self.bind_socket(root / module.SOCKET.lstrip('/'))
+                self.assertEqual(module.check(root=root, owner=owner,
+                                              state_path=state_path,
+                                              pending_path=pending_path)['state'], 'UNMANAGED')
+                with self.assertRaisesRegex(ValueError, 'without state'):
+                    module.revert(root=root, owner=owner,
+                                  state_path=state_path, pending_path=pending_path)
+
+    def test_audit_lists_every_mandatory_dynamic_prerequisite_from_source(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            empty = module.dynamic_prerequisites(root=root)
+            mandatory = {entry['path'] for entry in empty['mandatory_sockets']}
+            matrix = c.read_json(ACCEPT / 'legacy-matrix.json')
+            for profile in matrix['profiles'].values():
+                for row in profile.get('sockets', []):
+                    if row.get('optional') is not True or row.get('expect') == 'allow':
+                        self.assertIn(row['path'], mandatory)
+            self.assertIn(module.BRIDGE_VENDOR_SOCKET, mandatory)
+            self.assertIn(module.SOCKET, mandatory)
+            canary = next(entry for entry in empty['mandatory_sockets']
+                          if entry['path'] == module.SOCKET)
+            self.assertEqual(canary['provided_by'], 'production-canary --prepare')
+            self.assertEqual(empty['escape_links'],
+                             [{'path': '/var/www/wpcaregrid-production/releases/wpcg-fixture/'
+                                       'public/wpcg-probe-escape',
+                               'target': '/etc/wpcaregrid-deploy/wpcg-fixture-canary',
+                               'profiles': list(matrix['profiles']),
+                               'source': 'matrix', 'present': False, 'link_ok': False,
+                               'target_present': False, 'ok': False}])
+            for path in mandatory:
+                if path == module.SOCKET:
+                    continue
+                target = root / path.lstrip('/')
+                target.parent.mkdir(parents=True, exist_ok=True)
+                self.bind_socket(target)
+            escape = next(item for item in empty['escape_links'])
+            link = root / escape['path'].lstrip('/')
+            link.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(escape['target'], link)
+            fixture = root / escape['target'].lstrip('/')
+            fixture.parent.mkdir(parents=True, exist_ok=True)
+            fixture.write_bytes(b'')
+            owner = (os.getuid(), os.getgid())
+            report = module.dynamic_prerequisites(root=root, owner=owner)
+            self.assertEqual(report['other_missing'], [])
+            self.assertTrue(report['canary_missing'])
+            self.assertFalse(report['ready'])
+            canary_path = root / module.SOCKET.lstrip('/')
+            canary_path.parent.mkdir(parents=True, exist_ok=True)
+            self.bind_socket(canary_path)
+            ready = module.dynamic_prerequisites(root=root, owner=owner)
+            self.assertEqual(ready['mandatory_missing'], [])
+            self.assertTrue(ready['ready'])
+
+    def test_audit_makes_the_bridge_vendor_socket_a_hard_prerequisite(self):
+        module = self.module()
+        bridge = (ACCEPT / 'live-bridge.py').read_text()
+        self.assertIn("'/run/mysqld/mysqld.sock'", bridge)
+        self.assertIn("'socket:static-mysql-vendor'", bridge)
+        report = module.dynamic_prerequisites(root='/nonexistent')
+        vendor = next(entry for entry in report['mandatory_sockets']
+                      if entry['path'] == '/run/mysqld/mysqld.sock')
+        self.assertEqual(vendor['source'], module.BRIDGE_VENDOR_SOURCE)
+        self.assertFalse(vendor['present'])
 
 
 if __name__ == '__main__':

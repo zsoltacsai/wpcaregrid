@@ -1,5 +1,67 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (production sibling-canary lifecycle closes the C dynamic fixture gap, source only)
+
+- **Measured production prerequisite, not a collector bug.** The supervised
+  composite at `3ef9c4a7` collected all **179 static A/B checks**, then entering
+  C failed with `FileNotFoundError` for
+  `/run/mysqld/wpcaregrid-acceptance/canary.sock`. The row is the mandatory
+  `sibling_canary` socket consumed by the three production CLI profiles. The
+  disposable VM creates it with the reviewed `1.0.30/acceptance/sibling-listener.py`;
+  the production inventory did not. No collector, matrix or host permission was
+  changed.
+- **Source-pinned inert lifecycle.** New
+  `acceptance/production-canary.py` provides `--audit`, `--prepare`, `--check`
+  and `--revert` for the immutable 1.0.30 listener (SHA-256 `88046b95…`). It
+  pins the exact matrix banner/path/parent/mode, root:root `0755` parent chain,
+  `0666` Unix socket, `/usr/bin/python3`, unit
+  `wpcg-production-sibling-canary.service` and cgroup
+  `0::/system.slice/wpcg-production-sibling-canary.service`. The listener is
+  bounded by `--seconds` (default 1800, max 3600) plus systemd
+  `RuntimeMaxSec`; it is `AF_UNIX` only, speaks no MySQL protocol, reads
+  nothing and opens no TCP socket.
+- **Exact identity and refusal.** Prepare refuses an existing unit, receipt,
+  socket, symlinked/wrong-owner/writable parent. A root `0600` `/run` receipt
+  records boot id, PID, kernel start ticks, resolved executable, exact argv,
+  listener/matrix digests and socket device/inode/owner/mode. Revert stops only
+  that unit, refuses a reused PID or replaced socket inode, never sends a broad
+  signal, and unlinks a leftover socket only when the recorded inode still
+  matches. The reviewed listener removes its own inode on SIGTERM.
+- **Remaining dynamic prerequisite audit.** `--audit` derives every pre-existing
+  C prerequisite from the matrix and `live-bridge.dynamic_catalog()`: the
+  production FPM allow socket, `journal-stdout`, the bridge-added
+  `/run/mysqld/mysqld.sock`, the sibling canary and the live symlink
+  escape path/target. Optional deny rows remain optional; collector-created
+  objects are not misreported as host fixtures.
+- **Tests.** Composite suite **254 tests** (252 pass, 2 capability-gated skips).
+  New cases cover the exact contract/listener pin, no TCP, parent-chain and
+  socket/unit/state collision refusal, receipt writing, `RUNNING`/`ABSENT`/
+  `UNMANAGED` classification, prepare rollback, PID reuse, replaced inode,
+  stale-boot cleanup and the full mandatory dynamic audit. No host, fixture,
+  service, acceptance or activation flag was touched; the immutable matrix and
+  profiles are unchanged.
+- **Pins (propagated in dependency order).** package tree
+  `399c1f480b6f1bf5320801b2cb30834bc0218406`, `SHA256SUMS`
+  `1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3`, contract
+  `e1ee6bc98bd3d9b5d3756e3e15631818200811e196d27539b93bf0e5a5ba9053`, binding
+  `a56c38bbc005230a92d7522cd9eb1a7d155b21e9f3f22a083e66749314f0c700`, helper
+  artifact `5a5eea2fb5e8cca981b3925b19f07ccf0b2eedaacbfa998e603309d1525b17b1`;
+  controller `5fb98008038155a1eb97a457f136b41f5a223efd93d8939b4dbb72b36da3c06a`,
+  installer `b3a83354f3d9dd8cb08e604a16635a3148a328ec3ead27be364b02fc5e81c70e`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `7990087049dd397831d0a2532c8a4703b80093894738d0ce2a519d4edb417089`.
+- **Next host sequence.** After exact-head review: stage 1.0.31 and 1.0.30,
+  `production-fixtures.py --check/--prepare`, `production-canary.py --audit`
+  (only the canary may be missing), `--prepare`, `--audit` (ready), `--check`
+  (`RUNNING`), supervised collection, then `--revert` and `--check` (`ABSENT`)
+  before `production-fixtures.py --revert`.
+- **Risks / gates.** The listener is a live root Unix socket with mode 0666 for
+  its bounded lifetime; `/run` is tmpfs, so a reboot leaves a stale receipt that
+  revert removes only when no live object remains. This remains source only:
+  `deployment_consumption_enabled=false`, `runtime_enabled=false`,
+  `owner_acceptance=null` and `live_acceptance=NOT_RUN`. A fresh supervised
+  production run and independent review are still required.
+
 ## Update — 2026-12-03 (composite nginx TLS rows use an exact root-master allow scope)
 
 - **Measured production failure, not an infrastructure flake.** The supervised
