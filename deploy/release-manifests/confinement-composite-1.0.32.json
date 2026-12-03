@@ -1,0 +1,19 @@
+{
+  "artifact_kind": "disabled-composite-source-proposal",
+  "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
+  "contract_sha256": "37fa69bdec7861b22a0fe29793de41175b4a1aa8be91799233e1b025dc597938",
+  "deployment_consumption_enabled": false,
+  "helper_integration": "NOT_INTEGRATED",
+  "live_acceptance": "NOT_RUN",
+  "owner_acceptance": null,
+  "package_tree": "0349dff93f4bf2d688fe217b477cfa409f19d944",
+  "package_version": "1.0.32",
+  "runtime_enabled": false,
+  "schema": 1,
+  "sha256sums_sha256": "316cd4ca6c3357d874dcb6879cb3e771f5d0db20de334c85877dc6a98d43c479",
+  "source_base": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+  "status": "HOLD_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE_REQUIRED",
+  "strict5_equivalent": false,
+  "successor_of": "confinement-composite-1.0.31",
+  "provisioning_change": "signed-ubuntu-archive-bundle-v1"
+}

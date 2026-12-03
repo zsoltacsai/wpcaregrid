@@ -12,9 +12,48 @@ the existing real Phase B credential using metadata only and excludes exactly
 that entry from the inert provisioning inventory. Original 1.0.31 package,
 collector and verifier unchanged. Independent source review, fresh post-upgrade
 collection and successor admission remain required; old kernel-pinned admission
-must not be edited or treated as valid on -44. Ubuntu snapshot CI outage remains.
+must not be edited or treated as valid on -44. The Ubuntu snapshot outage remains for the
+1.0.31 path; the 1.0.32 provisioning successor below replaces that dependency.
 
 # WP CareGrid — Project Status
+
+## Update — 2026-12-03 (1.0.32 disposable-VM provisioning successor; source only)
+
+- **Problem:** the mandatory `vm-primitives`/`vm-full-collect` jobs used the
+  pinned Ubuntu snapshot `20261115T000000Z`; every `apt-get update` now returns
+  500/502/503 there. The jobs could not run and were not skipped or weakened.
+- **Successor:** new `deploy/php-fpm-confinement/1.0.32/` replaces only the
+  disposable-VM package source with a signed-archive bundle. The 1.0.31
+  package, evidence and release manifest are byte-preserved and not relabelled.
+  Every collector/verifier/matrix/AppArmor file is byte-identical to 1.0.31
+  (checked by `scripts/check-composite-1-0-32-pins.py`); `composite.py` changes
+  only `VERSION` and its explanatory docstring, and the production DB anchor and all security gates are
+  unchanged.
+- **Exact pins:** cloud image
+  `ubuntu-26.04-server-cloudimg-amd64.img` @ `release-20261108`, SHA-256
+  `7b90593f…69ecab9`; signed `SHA256SUMS` `e9510b64…21e882`, signature
+  `35e7f11c…85c562`, key fingerprint `D2EB4462…7C81`; archives
+  `archive.ubuntu.com` (`resolute`, `resolute-updates`) and
+  `security.ubuntu.com` (`resolute-security`), main/universe, image keyring;
+  exact top-level nginx/php8.5/mysql 8.4/auditd/acl/binutils/zstd/gcc/libc6-dev/
+  apparmor/python3 versions; util-linux series `2.41.3-3ubuntu2` from the image
+  (exact patch recorded; `.4` remains a separate production-host gate).
+- **Bundle:** resolve once per run from signed metadata, `gpgv`-verify every
+  InRelease, download the exact pins plus closure, record every `.deb` SHA-256,
+  install with `--no-download`, record the complete dpkg inventory and bind the
+  `/etc/wpcaregrid-deploy/package-bundle.json` hash into the DB policy through
+  `service_artifacts`. The contract truthfully says `reproducible: false`; the
+  closure is exact per run, not across archive updates.
+- **CI wiring:** the existing job names `vm-primitives` and `vm-full-collect`
+  now run `1.0.32/vm/host-run.sh`; the same KVM-only, no-TCG, no-skip seccomp
+  chain and full owned A/B/C collection are unchanged. Source additions:
+  1.0.32 checker, 254-test composite successor suite, 12-test provisioning
+  suite, manifest and `docs/PHP_FPM_CONFINEMENT_VM_PROVISIONING_1_0_32.md`.
+- **Still HOLD:** the pushed exact head must run both VM jobs successfully; then
+  independent review of 1.0.32, a fresh production-host collection under kernel
+  7.0.0-44 / util-linux 2.41.3-3ubuntu2.4, and explicit Owner acceptance remain
+  separate gates. Deployment consumption stays disabled. No host/VPS write,
+  secret, route, database or deployment change was made.
 
 ## Update — 2026-12-03 (helper 2.1.26, V3.2 policy adoption; source only)
 

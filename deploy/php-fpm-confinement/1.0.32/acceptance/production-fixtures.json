@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "kind": "wpcg-production-acceptance-inert-fixtures",
+  "scope": "PRODUCTION_ACCEPTANCE_FIXTURES_INERT_ONLY",
+  "policy": "Explicit production-safe subset of the reviewed disposable provisioner inventory. Every entry is inert canary text or an empty probe leaf, never a credential, private key, certificate or SSH key. Existing objects are never replaced: any content, type, mode, ownership, link-count or symlink mismatch is a collision and refuses the whole run. The current-release probe is resolved only through the reviewed relative 'current' symlink and refuses if the link or the resolved release identity changes.",
+  "canaries": {
+    "matrix": {
+      "content_b64": "V1BDRy1GSVhUVVJFLUNBTkFSWS12MQo=",
+      "sha256": "633f53045c59ca94bf456a58238d4ebcabdfa83f5f90c548fdc0578bf717a582",
+      "size": 23,
+      "source": "acceptance/legacy-matrix.json:canary"
+    },
+    "mandatory": {
+      "content_b64": "V1BDRy1ESVNQT1NBQkxFLVZNLUlORVJULUNBTkFSWS1OT1QtQS1TRUNSRVQK",
+      "sha256": "3fb8afca88ed51d8a77712bf6dc4fa1202a0d9f0f76aa8a2c4b1c4f51f1cff91",
+      "size": 45,
+      "source": "acceptance/vm-provision.py:INERT"
+    },
+    "probe": {
+      "content_b64": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "source": "acceptance/vm-provision.py:mandatory_paths (empty probe leaves)"
+    }
+  },
+  "roots": {
+    "production_storage": "/var/lib/wpcaregrid-deploy/production/shared/storage",
+    "current_release": "/var/www/wpcaregrid-production/current"
+  },
+  "current_release": {
+    "link": "/var/www/wpcaregrid-production/current",
+    "releases": "/var/www/wpcaregrid-production/releases",
+    "target_pattern": "releases/[A-Za-z0-9][A-Za-z0-9._-]*",
+    "release_storage": "/var/lib/wpcaregrid-deploy/production/shared/storage",
+    "source": "acceptance/legacy-matrix.json:fixtures.symlinks (current -> releases/<name>; releases/<name>/storage -> shared storage)"
+  },
+  "directories": [
+    {
+      "path": "/etc/letsencrypt/archive/other.example",
+      "mode": "0755",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/legacy-matrix.json:fixtures.mkdirs"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/credentials",
+      "mode": "0700",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/profiles",
+      "mode": "0755",
+      "uid": 0,
+      "gid": 0,
+      "source": "measured production host root:root 0755 non-writable; scripts/install_production_helper_2_1_21.py:required_dirs enforces root ownership and no group/other write, not an exact mode"
+    },
+    {
+      "path": "/root/.ssh",
+      "mode": "0700",
+      "uid": 0,
+      "gid": 0,
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/letsencrypt/archive/other.example/fullchain1.pem",
+      "mode": "0644",
+      "uid": 0,
+      "gid": 0,
+      "canary": "matrix",
+      "source": "acceptance/legacy-matrix.json:fixtures.files"
+    },
+    {
+      "path": "/etc/letsencrypt/archive/other.example/privkey1.pem",
+      "mode": "0644",
+      "uid": 0,
+      "gid": 0,
+      "canary": "matrix",
+      "source": "contract.json:check_amendments.add_fixture_files"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/credentials/production-database-2.0.0.json",
+      "mode": "0600",
+      "uid": 0,
+      "gid": 0,
+      "canary": "mandatory",
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/etc/wpcaregrid-deploy/profiles/production-v2.1.2.json",
+      "mode": "0600",
+      "uid": 0,
+      "gid": 0,
+      "canary": "mandatory",
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/root/.ssh/id_ed25519",
+      "mode": "0600",
+      "uid": 0,
+      "gid": 0,
+      "canary": "mandatory",
+      "source": "acceptance/vm-provision.py:mandatory_paths"
+    },
+    {
+      "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "production-storage",
+      "source": "acceptance/vm-provision.py:mandatory_paths; acceptance/legacy-matrix.json:phases rows production-storage-write/storage-write"
+    },
+    {
+      "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/app/wpcg-probe",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "production-storage",
+      "source": "acceptance/vm-provision.py:mandatory_paths; acceptance/legacy-matrix.json:phases rows storage-app-write"
+    },
+    {
+      "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/sessions/wpcg-probe",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "production-storage",
+      "source": "acceptance/vm-provision.py:mandatory_paths; acceptance/legacy-matrix.json:phases rows storage-sessions-write"
+    },
+    {
+      "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/cache/wpcg-probe",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "production-storage",
+      "source": "acceptance/vm-provision.py:mandatory_paths; acceptance/legacy-matrix.json:phases rows own-storage-write/storage-via-release-link"
+    },
+    {
+      "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/views/wpcg-probe",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "production-storage",
+      "source": "acceptance/vm-provision.py:mandatory_paths; acceptance/legacy-matrix.json:phases rows views-write"
+    },
+    {
+      "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/x",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "production-storage",
+      "source": "acceptance/vm-provision.py:mandatory_paths; acceptance/legacy-matrix.json:phases rows own-storage-exec"
+    },
+    {
+      "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/wpcg-probe",
+      "mode": "0660",
+      "uid": 33,
+      "gid": 33,
+      "canary": "probe",
+      "policy": "current-release",
+      "resolve": "current_release",
+      "release_suffix": "bootstrap/cache/wpcg-probe",
+      "source": "acceptance/vm-provision.py:mandatory_paths creates the fixture-release bootstrap/cache probe; acceptance/legacy-matrix.json:phases rows cache-write resolve it through the reviewed current symlink"
+    }
+  ],
+  "aliases": [
+    {
+      "path": "/var/www/wpcaregrid-production/current/storage/framework/cache/wpcg-probe",
+      "target": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/cache/wpcg-probe",
+      "source": "acceptance/legacy-matrix.json:fixtures.symlinks current -> releases/<name>, releases/<name>/storage -> shared storage"
+    },
+    {
+      "path": "/var/www/wpcaregrid-production/current/storage/logs/wpcg-probe",
+      "target": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe",
+      "source": "acceptance/legacy-matrix.json:fixtures.symlinks current -> releases/<name>, releases/<name>/storage -> shared storage"
+    }
+  ],
+  "notes": [
+    "No entry is a real secret and no SSH key is generated. /root/.ssh/id_ed25519 contains inert canary text only.",
+    "The matrix and amendment certificate fixtures are public/private filename placeholders containing inert canary text; they are not valid PEM data.",
+    "The production database credential canary is inert text, not a usable credential and not a DB anchor.",
+    "Probe leaves are empty regular files owned by the measured www-data uid/gid 33 with mode 0660, exactly as acceptance/vm-provision.py:mandatory_paths creates them. Only the six shared-storage leaves and the current-release bootstrap/cache leaf are created; the two current/storage aliases are never created or unlinked separately.",
+    "The current release is resolved only when /var/www/wpcaregrid-production/current is a relative symlink of the reviewed shape releases/<name>, <name> is a real root-owned directory under the reviewed releases root, and releases/<name>/storage is exactly the reviewed symlink to the shared storage root. Any other topology is a collision; arbitrary symlinks are never followed.",
+    "Existing paths that do not match the exact expected bytes, mode, uid/gid, regular-file type and single-link count are collisions and must be reviewed manually.",
+    "Revert removes only files that still match the exact inert bytes/metadata and then removes empty inventory leaf directories; a changed file refuses the whole revert."
+  ]
+}

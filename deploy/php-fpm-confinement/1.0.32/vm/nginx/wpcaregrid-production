@@ -1,0 +1,13 @@
+# DISPOSABLE_TEST_ONLY -- minimal review-VM site for the confined nginx role. It uses only
+# paths the pinned wpcaregrid-nginx profile allows. No TLS material, no other vhost.
+server {
+    listen 80 default_server;
+    server_name _;
+    root /var/www/wpcaregrid-production/current/public;
+    index index.php;
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/wpcaregrid-production-php8.5-fpm.sock;
+    }
+}

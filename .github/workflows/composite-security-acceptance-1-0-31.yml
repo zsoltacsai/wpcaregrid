@@ -1,13 +1,17 @@
-name: Composite security acceptance 1.0.31 (source + disposable VM)
+name: Composite security acceptance 1.0.31/1.0.32 (source + disposable VM)
 on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'deploy/php-fpm-confinement/1.0.32/**'
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'deploy/php-fpm-confinement/1.0.30/**'
       - 'deploy/php-fpm-confinement/production-cutover/1.0.31/**'
       - 'deploy/php-fpm-confinement/production-cutover/1.0.32/**'
       - 'deploy/php-fpm-confinement/production-admission/**'
+      - 'scripts/tests/php-fpm-confinement-composite-1-0-32-test.py'
+      - 'scripts/tests/php-fpm-confinement-vm-provisioning-1-0-32-test.py'
+      - 'scripts/check-composite-1-0-32-pins.py'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
       - 'scripts/tests/production-cutover-1-0-31-test.py'
       - 'scripts/tests/production-admission-1-0-0-test.py'
@@ -29,6 +33,7 @@ on:
       - 'scripts/*2_1_22.py'
       - 'deploy/release-manifests/production-deployment-helper-2.1.22.json'
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
+      - 'deploy/release-manifests/confinement-composite-1.0.32.json'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
       - 'deploy/release-manifests/confinement-admission-1.0.1.json'
@@ -41,11 +46,15 @@ on:
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_24.md'
   push:
     paths:
+      - 'deploy/php-fpm-confinement/1.0.32/**'
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'deploy/php-fpm-confinement/1.0.30/**'
       - 'deploy/php-fpm-confinement/production-cutover/1.0.31/**'
       - 'deploy/php-fpm-confinement/production-cutover/1.0.32/**'
       - 'deploy/php-fpm-confinement/production-admission/**'
+      - 'scripts/tests/php-fpm-confinement-composite-1-0-32-test.py'
+      - 'scripts/tests/php-fpm-confinement-vm-provisioning-1-0-32-test.py'
+      - 'scripts/check-composite-1-0-32-pins.py'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
       - 'scripts/tests/production-cutover-1-0-31-test.py'
       - 'scripts/tests/production-admission-1-0-0-test.py'
@@ -67,6 +76,7 @@ on:
       - 'scripts/*2_1_22.py'
       - 'deploy/release-manifests/production-deployment-helper-2.1.22.json'
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
+      - 'deploy/release-manifests/confinement-composite-1.0.32.json'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
       - 'deploy/release-manifests/confinement-admission-1.0.1.json'
@@ -95,6 +105,10 @@ jobs:
       - name: Verify source pins and offline contracts
         run: |
           python3 -m py_compile \
+            deploy/php-fpm-confinement/1.0.32/acceptance/composite.py \
+            deploy/php-fpm-confinement/1.0.32/acceptance/seccomp.py \
+            deploy/php-fpm-confinement/1.0.32/acceptance/execution.py \
+            deploy/php-fpm-confinement/1.0.32/acceptance/vm-provision.py \
             deploy/php-fpm-confinement/1.0.31/acceptance/composite.py \
             deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py \
             deploy/php-fpm-confinement/1.0.31/acceptance/execution.py \
@@ -102,9 +116,12 @@ jobs:
             deploy/php-fpm-confinement/production-cutover/1.0.32/cutover.py \
             deploy/php-fpm-confinement/production-admission/1.0.0/admission.py \
             deploy/php-fpm-confinement/production-admission/1.0.1/admission.py
+          python3 scripts/check-composite-1-0-32-pins.py
           python3 scripts/check-composite-1-0-31-pins.py
           python3 scripts/check-production-admission-1-0-0-pins.py
           python3 scripts/check-production-admission-1-0-1-pins.py
+          python3 scripts/tests/php-fpm-confinement-composite-1-0-32-test.py
+          python3 scripts/tests/php-fpm-confinement-vm-provisioning-1-0-32-test.py
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
           python3 scripts/tests/production-cutover-1-0-31-test.py
           python3 scripts/tests/production-cutover-1-0-32-test.py
@@ -118,12 +135,15 @@ jobs:
           python3 scripts/tests/production-helper-2-1-24-installer-test.py
           python3 scripts/tests/production-helper-2-1-24-cleanup-test.py
           sudo -n python3 -B scripts/tests/production-helper-2-1-24-policy-loader-test.py
+          bash -n deploy/php-fpm-confinement/1.0.32/vm/host-run.sh
+          bash -n deploy/php-fpm-confinement/1.0.32/vm/guest-run.sh
           bash -n deploy/php-fpm-confinement/1.0.31/vm/host-run.sh
           bash -n deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh
 
   vm-primitives:
     # Real kernel primitives inside a fresh disposable QEMU/KVM VM on a GitHub-hosted runner.
-    # Pinned cloud image (URL + SHA256 in contract.json) and pinned apt snapshot. No TCG
+    # 1.0.32 pins the cloud image (URL + SHA256 + signed manifest in contract.json) and the
+    # signed-archive package bundle (exact top-level versions, per-run closure). No TCG
     # fallback: a missing /dev/kvm fails this job. No secrets; the test DB account is public.
     needs: source
     runs-on: ubuntu-24.04
@@ -143,23 +163,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils ovmf
       - name: Boot disposable VM, provision and run kernel primitives
-        run: deploy/php-fpm-confinement/1.0.31/vm/host-run.sh primitives "$RUNNER_TEMP/wpcg-vm"
+        run: deploy/php-fpm-confinement/1.0.32/vm/host-run.sh primitives "$RUNNER_TEMP/wpcg-vm"
         env:
           WPCG_VM_TIMEOUT_SECONDS: '2900'
       - name: Upload redacted VM evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: composite-1-0-31-vm-primitives
+          name: composite-1-0-32-vm-primitives
           path: ${{ runner.temp }}/wpcg-vm/out
           if-no-files-found: error
           retention-days: 30
 
   vm-full-collect:
     # The complete owned A/B/C execution.collect transaction plus cleanup, in a second fresh
-    # disposable VM. It fails (never skips) on any missing kernel feature, fixture, anchor or
-    # producer result. A pass here is DISPOSABLE_TEST_ONLY evidence, not production or Owner
-    # acceptance, and enables no deployment consumer.
+    # disposable VM running the 1.0.32 provisioning successor. It fails (never skips) on any
+    # missing kernel feature, fixture, anchor or producer result. A pass here is
+    # DISPOSABLE_TEST_ONLY evidence, not production or Owner acceptance, and enables no
+    # deployment consumer.
     needs: vm-primitives
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -178,14 +199,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils ovmf
       - name: Boot disposable VM, provision and collect complete A/B/C
-        run: deploy/php-fpm-confinement/1.0.31/vm/host-run.sh full "$RUNNER_TEMP/wpcg-vm"
+        run: deploy/php-fpm-confinement/1.0.32/vm/host-run.sh full "$RUNNER_TEMP/wpcg-vm"
         env:
           WPCG_VM_TIMEOUT_SECONDS: '3600'
       - name: Upload redacted VM evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: composite-1-0-31-vm-full-collect
+          name: composite-1-0-32-vm-full-collect
           path: ${{ runner.temp }}/wpcg-vm/out
           if-no-files-found: error
           retention-days: 30
