@@ -8,9 +8,13 @@ socket, host or credential is used.
 
 Covers the three measured 2.1.23/2.1.24-runtime defects:
 
-1. ``DROP USER`` before the trigger-bound disposable schema fails with 4006;
-   the shipped helper drops the schemas first, and a failed schema drop keeps
-   the account for a verified retry.
+1. ``DROP USER`` before the trigger-bound disposable schema is refused with
+   4006 for an account-management administrator without SET_ANY_DEFINER /
+   ALLOW_NONEXISTENT_DEFINER. The reviewed production administrator carries
+   SET_ANY_DEFINER, so MySQL lets *it* drop the account and orphan the trigger;
+   that measured override is why the helper re-proves zero definer references
+   before every DROP USER. The shipped helper still drops the schemas first,
+   and a failed schema drop keeps the account for a verified retry.
 2. A trigger-bearing dump cannot be imported by the ordinary isolated
    credential (1419); the reviewed isolated administrator plus a locked definer
    stand-in imports it, and the stand-in is removed only after the schemas.
@@ -54,7 +58,7 @@ class MySQLRuntime(unittest.TestCase):
         cls.env = {**os.environ, "MYSQL_PWD": cls.password}
         cls.base = ["--protocol=TCP", "--host=" + cls.host, "--port=" + cls.port,
                     "--user=root", "--get-server-public-key"]
-        cls.real_verify_backup_sql = T._verify_backup_sql
+        cls.real_verify_backup_sql = staticmethod(T._verify_backup_sql)
         settings = cls.root_sql("SELECT @@GLOBAL.log_bin,@@GLOBAL.log_bin_trust_function_creators;")
         assert settings.strip() == b"1\t0", settings
         assert cls.root_sql("SELECT VERSION();").startswith(b"8.4.")
@@ -91,6 +95,20 @@ class MySQLRuntime(unittest.TestCase):
                                  + self.error_code(result.stderr))
         return result.stdout
 
+    def attempt_sql(self, credential, statement):
+        """Run one statement as a named account and return the raw result, no raising."""
+        args = ["/usr/bin/mysql", "--protocol=TCP", "--host=" + self.host,
+                "--port=" + self.port, "--user=" + credential["username"],
+                "--get-server-public-key", "--batch", "--skip-column-names", "--raw"]
+        return subprocess.run(args, input=statement.encode(),
+                              env={**os.environ, "MYSQL_PWD": credential["password"]},
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+
+    def definer_account_count(self):
+        return self.root_sql(
+            "SELECT COUNT(*) FROM mysql.user WHERE User='" + self.definer_user
+            + "' AND Host='localhost';").strip()
+
     def tcp_defaults(self, credential, *, database=None):
         def build(_credential, _endpoint):
             assert _credential == credential
@@ -117,7 +135,8 @@ class MySQLRuntime(unittest.TestCase):
         self.definer_account = "'" + self.definer_user + "'@'localhost'"
         self.iso = {"username": self.prefix + "_iso", "password": "disposable-ci-only"}
         self.app = {"username": self.prefix + "_app", "password": "disposable-ci-only"}
-        self.admin = {"username": "root", "password": self.password}
+        self.admin = {"username": self.prefix + "_admin", "password": "disposable-ci-only"}
+        self.limited = {"username": self.prefix + "_lim", "password": "disposable-ci-only"}
         self.schemas = tuple(self.prefix + "_" + role + "_" + self.txid
                              for role in ("restore", "rehearsal"))
         for name in (self.source, *self.schemas):
@@ -143,7 +162,9 @@ class MySQLRuntime(unittest.TestCase):
                 self.root_sql("DROP DATABASE IF EXISTS `" + name + "`;")
             self.root_sql("DROP USER IF EXISTS " + self.definer_account + "; "
                           "DROP USER IF EXISTS '" + self.iso["username"] + "'@'%'; "
-                          "DROP USER IF EXISTS '" + self.app["username"] + "'@'%';")
+                          "DROP USER IF EXISTS '" + self.app["username"] + "'@'%'; "
+                          "DROP USER IF EXISTS '" + self.admin["username"] + "'@'localhost'; "
+                          "DROP USER IF EXISTS '" + self.limited["username"] + "'@'localhost';")
         finally:
             self.state.cleanup()
 
@@ -164,23 +185,58 @@ class MySQLRuntime(unittest.TestCase):
             + self.iso["password"] + "'; "
             "CREATE USER '" + self.app["username"] + "'@'%' IDENTIFIED BY '"
             + self.app["password"] + "'; "
+            "CREATE USER '" + self.admin["username"] + "'@'localhost' IDENTIFIED BY '"
+            + self.admin["password"] + "'; "
+            "CREATE USER '" + self.limited["username"] + "'@'localhost' IDENTIFIED BY '"
+            + self.limited["password"] + "'; "
             "GRANT CREATE, DROP, SELECT, INSERT, UPDATE, DELETE, ALTER, INDEX, REFERENCES, "
             "CREATE TEMPORARY TABLES, CREATE VIEW, SHOW VIEW, TRIGGER, EVENT, "
             "CREATE ROUTINE, ALTER ROUTINE, EXECUTE, LOCK TABLES ON `"
             + self.prefix + "\\_%`.* TO '" + self.iso["username"] + "'@'%'; "
             "GRANT SELECT, TRIGGER ON `" + self.prefix + "`.* TO '"
-            + self.app["username"] + "'@'%';")
+            + self.app["username"] + "'@'%'; "
+            # The reviewed production administrator: ALL PRIVILEGES plus
+            # SET_ANY_DEFINER (docs/PRODUCTION_HELPER_INSTALL_2_1_24.md). MySQL
+            # also lets SET_ANY_DEFINER override the 4006 orphan check, so the
+            # helper's own zero-reference proof - not a server refusal - is the
+            # production guarantee.
+            "GRANT ALL PRIVILEGES ON *.* TO '" + self.admin["username"] + "'@'localhost' "
+            "WITH GRANT OPTION; "
+            "GRANT SET_ANY_DEFINER ON *.* TO '" + self.admin["username"] + "'@'localhost'; "
+            # The oracle for MySQL's 4006 refusal. MySQL 8.4's ALL PRIVILEGES
+            # also grants every dynamic privilege (including SET_ANY_DEFINER and
+            # ALLOW_NONEXISTENT_DEFINER), so only the static account-management
+            # set is granted here; it has no orphan override.
+            "GRANT CREATE USER, PROCESS, SUPER, SELECT ON *.* TO '"
+            + self.limited["username"] + "'@'localhost';")
 
     def socket_patches(self, stack):
-        """Route the helper's exact socket transport to the disposable TCP service."""
+        """Route the helper's exact socket transport to the disposable TCP service.
 
-        def socket_query(credential, socket, statement, **kwargs):
-            self.assertEqual(socket, T.PHASE2B_RESTORE_SOCKET)
+        The two patched production entry points have different signatures:
+        ``_mysql_socket_query(credential, socket, sql)`` in the transaction
+        module and ``_phase2b_socket_query(policy, credential, sql)`` in the
+        backend. Each stub mirrors its own production signature, so an
+        argument-order drift fails here instead of silently passing policy or
+        credential objects as the socket path.
+        """
+
+        def answer(credential, statement, database=None):
             if statement.strip() == "SELECT @@server_uuid, @@socket, CURRENT_USER();":
                 return (self.root_sql("SELECT @@server_uuid;").strip() + b"\t"
                         + T.PHASE2B_RESTORE_SOCKET.encode() + b"\t"
                         + credential["username"].encode() + b"@localhost\n")
-            return self.user_sql(credential, statement, database=kwargs.get("database"))
+            return self.user_sql(credential, statement, database=database)
+
+        def transaction_socket_query(credential, socket, statement, *, database=None,
+                                     timeout=15.0, maximum=1_000_000):
+            self.assertEqual(socket, T.PHASE2B_RESTORE_SOCKET)
+            return answer(credential, statement, database=database)
+
+        def backend_socket_query(policy, credential, statement, *, timeout=30.0,
+                                 maximum=64_000):
+            self.assertEqual(policy.restore_socket, T.PHASE2B_RESTORE_SOCKET)
+            return answer(credential, statement)
 
         def socket_defaults(credential, socket):
             self.assertEqual(socket, T.PHASE2B_RESTORE_SOCKET)
@@ -188,8 +244,8 @@ class MySQLRuntime(unittest.TestCase):
 
         stack.enter_context(patch.object(B, "DATABASE", self.prefix))
         stack.enter_context(patch.object(T, "DATABASE", self.prefix))
-        stack.enter_context(patch.object(B, "_phase2b_socket_query", side_effect=socket_query))
-        stack.enter_context(patch.object(T, "_mysql_socket_query", side_effect=socket_query))
+        stack.enter_context(patch.object(B, "_phase2b_socket_query", side_effect=backend_socket_query))
+        stack.enter_context(patch.object(T, "_mysql_socket_query", side_effect=transaction_socket_query))
         stack.enter_context(patch.object(T, "_mysql_socket_defaults", side_effect=socket_defaults))
         stack.enter_context(patch.object(
             T, "_verify_backup_sql",
@@ -208,24 +264,38 @@ class MySQLRuntime(unittest.TestCase):
         backup.chmod(0o600)
         return backup
 
-    def test_wrong_drop_order_fails_with_4006_and_shipped_order_succeeds(self):
+    def test_limited_admin_refuses_drop_first_and_reviewed_admin_override_proves_the_guard(self):
         self.create_accounts()
         database = self.schemas[1]
         self.create_trigger_schema(database)
-        wrong = subprocess.run(
-            ["/usr/bin/mysql", *self.base], input=("DROP USER IF EXISTS " + self.definer_account + ";").encode(),
-            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        # A static account-management administrator (no dynamic orphan
+        # override) is refused while the trigger names the account. This is the
+        # exact oracle for 4006.
+        wrong = self.attempt_sql(
+            self.limited, "DROP USER IF EXISTS " + self.definer_account + ";")
         self.assertNotEqual(wrong.returncode, 0)
         self.assertIn(b"ERROR 4006", wrong.stderr)
         self.assertIn(b"referenced as a definer account in a trigger", wrong.stderr)
+        self.assertEqual(self.definer_account_count(), b"1")
+        # The shipped order: the disposable schema (and its trigger) goes first.
+        self.root_sql("DROP DATABASE `" + database + "`;")
+        released = self.attempt_sql(
+            self.limited, "DROP USER IF EXISTS " + self.definer_account + ";")
+        self.assertEqual(released.returncode, 0, self.error_code(released.stderr))
+        self.assertEqual(self.definer_account_count(), b"0")
+        # The reviewed production administrator carries SET_ANY_DEFINER. MySQL
+        # therefore *does* let it drop the still-referenced account and orphan
+        # the trigger, which is why the helper must prove zero definer
+        # references itself instead of relying on the server's 4006 refusal.
+        self.create_trigger_schema(self.schemas[0])
+        override = self.attempt_sql(
+            self.admin, "DROP USER " + self.definer_account + ";")
+        self.assertEqual(override.returncode, 0, self.error_code(override.stderr))
+        self.assertEqual(self.definer_account_count(), b"0")
         self.assertEqual(self.root_sql(
-            "SELECT COUNT(*) FROM mysql.user WHERE User='" + self.definer_user
-            + "' AND Host='localhost';").strip(), b"1")
-        # The shipped order: disposable schema first, then the account.
-        self.root_sql("DROP DATABASE `" + database + "`; DROP USER " + self.definer_account + ";")
-        self.assertEqual(self.root_sql(
-            "SELECT COUNT(*) FROM mysql.user WHERE User='" + self.definer_user
-            + "' AND Host='localhost';").strip(), b"0")
+            "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='"
+            + self.schemas[0] + "' AND DEFINER='" + self.definer + "';").strip(), b"1")
+        self.root_sql("DROP DATABASE `" + self.schemas[0] + "`;")
 
     def test_helper_close_drops_schemas_before_the_account_and_retries(self):
         from contextlib import ExitStack
@@ -283,6 +353,11 @@ class MySQLRuntime(unittest.TestCase):
         self.create_accounts()
         self.create_trigger_schema(self.source)
         backup = self.make_backup()
+        # The isolated restore instance never carries the target schema: the
+        # source dump is all that crosses the boundary. Removing it keeps the
+        # 4006 oracle and the schema-first cleanup proof scoped to the two
+        # disposable schemas the helper itself created.
+        self.root_sql("DROP DATABASE `" + self.source + "`;")
         with ExitStack() as stack:
             self.socket_patches(stack)
             with self.assertRaisesRegex(T.TransactionRefused, "phase_b_restore_import_failed"):
@@ -321,15 +396,20 @@ class MySQLRuntime(unittest.TestCase):
                 "SELECT DISTINCT DEFINER FROM information_schema.TRIGGERS "
                 "WHERE TRIGGER_SCHEMA='" + name + "';").strip()
             self.assertEqual(definers.decode(), self.definer)
-        wrong = subprocess.run(
-            ["/usr/bin/mysql", *self.base], input=("DROP USER " + self.definer_account + ";").encode(),
-            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        # The wrong order is refused only for an administrator without the
+        # orphan override; the reviewed admin's SET_ANY_DEFINER overrides it.
+        # The helper's own zero-reference proof is what keeps the order safe.
+        wrong = self.attempt_sql(
+            self.limited, "DROP USER " + self.definer_account + ";")
+        self.assertNotEqual(wrong.returncode, 0)
         self.assertIn(b"ERROR 4006", wrong.stderr)
+        self.assertEqual(self.definer_account_count(), b"1")
         self.root_sql("DROP DATABASE `" + self.schemas[0] + "`; DROP DATABASE `"
-                      + self.schemas[1] + "`; DROP USER " + self.definer_account + ";")
-        self.assertEqual(self.root_sql(
-            "SELECT COUNT(*) FROM mysql.user WHERE User='" + self.definer_user
-            + "' AND Host='localhost';").strip(), b"0")
+                      + self.schemas[1] + "`;")
+        shipped = self.attempt_sql(
+            self.admin, "DROP USER " + self.definer_account + ";")
+        self.assertEqual(shipped.returncode, 0, self.error_code(shipped.stderr))
+        self.assertEqual(self.definer_account_count(), b"0")
 
     def test_real_restore_route_creates_and_releases_the_standin(self):
         from contextlib import ExitStack
@@ -352,6 +432,10 @@ class MySQLRuntime(unittest.TestCase):
             self.assertEqual(self.root_sql(
                 "SELECT account_locked FROM mysql.user WHERE User='" + self.definer_user
                 + "' AND Host='localhost';").strip(), b"Y")
+            # Model the separate target instance: its own trigger (and orphaned
+            # definer) is not visible on the isolated restore instance during
+            # account release, so only the disposable schemas bind the stand-in.
+            self.root_sql("DROP DATABASE `" + self.source + "`;")
             # The helper keeps the stand-in while the schemas exist.
             with self.assertRaisesRegex(B.DeployRefused,
                                         "phase2b_rehearsal_definer_still_referenced"):
