@@ -352,7 +352,8 @@ class ManifestTests(unittest.TestCase):
             ["git", "diff", "--name-only", BASE, "--",
              "deploy/php-fpm-confinement/1.0.30",
              "deploy/php-fpm-confinement/1.0.31",
-             "deploy/php-fpm-confinement/production-admission",
+             # Protect the version consumed by this predecessor, not future successors.
+             "deploy/php-fpm-confinement/production-admission/1.0.0",
              "deploy/release-manifests/production-deployment-helper-2.1.21.json",
              "deploy/release-manifests/confinement-admission-1.0.0.json",
              "scripts/deployment_backend_v2_1_20.py", "scripts/deployment_transaction_v2_1_20.py",
