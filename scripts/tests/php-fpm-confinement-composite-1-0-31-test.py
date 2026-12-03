@@ -530,7 +530,7 @@ class AclModel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             cache = Path(td) / 'cache'
             cache.mkdir()
-            subprocess.run(['setfacl', '-m', 'u:33:rwx,g:33:r-x,m::r-x,'
+            subprocess.run(['setfacl', '-m', 'u:33:rwx,g:0:r-x,m::r-x,'
                             'd:u:33:rwx,d:g::---,d:o::---,d:m::r-x', str(cache)],
                            check=True, capture_output=True, timeout=10)
             text = subprocess.run(['getfacl', '-cpn', '--', str(cache)],
