@@ -213,6 +213,8 @@ class ManifestTests(unittest.TestCase):
             "deploy/php-fpm-confinement/1.0.31/acceptance/dbanchor.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.py",
             "deploy/php-fpm-confinement/1.0.31/acceptance/production-fixtures.json",
+            # New bounded production canary lifecycle; predecessor packages stay pinned.
+            "deploy/php-fpm-confinement/1.0.31/acceptance/production-canary.py",
             # Exact nginx root-master capability attestation and the allow-scope
             # plan/VM producer wiring for the reviewed TLS rows.
             "deploy/php-fpm-confinement/1.0.31/acceptance/live-bridge.py",
