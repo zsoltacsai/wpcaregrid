@@ -2094,3 +2094,7 @@ PR (draft, not merged): replaces the bare `npm audit --audit-level=high` Quality
 ### 2026-12-03 — canary CI source inventory correction
 
 Quality CI on `7131e4f6` rejected the newly added `acceptance/production-canary.py` because the helper regression source-change inventory omitted it. Added that exact 1.0.31 path; predecessor package protections remain unchanged. Helper full suite: 13/13 pass. No runtime source, host state or acceptance flag changed; live production collection remains pending.
+
+### 2026-12-03 — helper 2.1.23 review correction
+
+Corrected controller admission module/PINS receipt hashes to 1.0.1 and added all six admission-field cross-checks. Propagated controller/installer hashes through manifest and install documentation. Removed unsupported cutover --receipt flag; corrected installer record-path description. Full helper suite 11/11 and installer suite 7/7 pass. No host changes; admission CLI default path and cutover README minor observations remain for explicit-path operations.

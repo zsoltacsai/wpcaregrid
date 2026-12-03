@@ -24,8 +24,7 @@ BUNDLE=/root/wpcg-production-cutover-1.0.32
 (cd "$BUNDLE" && sha256sum -c --strict SHA256SUMS)
 python3 -I -B "$BUNDLE/cutover.py" verify \
   --package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.31 \
-  --service-package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.30 \
-  --receipt /var/lib/wpcaregrid-deploy/production-cutover-1.0.32
+  --service-package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.30
 ```
 
 1.0.32 keeps the reviewed 2.1.21 identity as the primary pin and adds one

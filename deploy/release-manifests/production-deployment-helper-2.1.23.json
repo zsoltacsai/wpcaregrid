@@ -20,8 +20,8 @@
   "transaction_module_sha256": "b8141628af4fcd9c1ad696134943285c500fc852bc7da307efcf2b222f8b8b57",
   "environment_contract_sha256": "691b4873b223e4383151ab913e02038ac0feabe70752c551d9699141ffb12b07",
   "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
-  "controller_sha256": "eaa441ff157956e6ffc6f0ce3167bf8bde7565eaa4ee1de0db188fa6c227580c",
-  "root_installer_sha256": "86ca15396ef1b58e5f3ed6afb2c2f8a06882fd14fe54f11aa20ed8db7437e6ac",
+  "controller_sha256": "0e94b8f61e927fa8e599f1c194f9ead1a8986e9d737145086b2742ec3e419f02",
+  "root_installer_sha256": "25d99deb9689b9aab7eca4a7f103d03971ddf34c455032e98755058474537d38",
   "helper_artifact_sha256": "f2899c054d168367e8dad1116eac2f804185e7a941bc46fa828b7c6d3a6c2d75",
   "policy_schema": 2,
   "php_fpm_confinement_pin": {

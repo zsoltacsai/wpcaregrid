@@ -34,7 +34,7 @@ a partial installation, and a complete exact installation is verified read-only.
 The profile stays disabled. Enabling it requires a separately approved schema-2
 policy whose PHP-FPM confinement binding matches the 1.0.31 security profiles
 plus the explicit 1.0.30 service files, and an installed root:root 0644
-``production-confinement-admission-1.0.0.json`` whose exact file SHA-256 and
+``production-confinement-admission-1.0.1.json`` whose exact file SHA-256 and
 record digest are the reviewed pins. ``deployment_environment_contract_2_1_23``
 binds the byte-pinned ``confinement_admission.py`` and its own ``PINS.json``,
 then calls ``pinned_admit_record`` at consumption time. There is no compiled
@@ -85,7 +85,7 @@ TRANSACTION_SHA256 = "b8141628af4fcd9c1ad696134943285c500fc852bc7da307efcf2b222f
 ENVIRONMENT_SHA256 = "691b4873b223e4383151ab913e02038ac0feabe70752c551d9699141ffb12b07"
 REVIEW_POLICY_SHA256 = "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f"
 HELPER_ARTIFACT_SHA256 = "f2899c054d168367e8dad1116eac2f804185e7a941bc46fa828b7c6d3a6c2d75"
-CONTROLLER_SHA256 = "eaa441ff157956e6ffc6f0ce3167bf8bde7565eaa4ee1de0db188fa6c227580c"
+CONTROLLER_SHA256 = "0e94b8f61e927fa8e599f1c194f9ead1a8986e9d737145086b2742ec3e419f02"
 SECCOMP_SHA256 = "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d"
 
 # Exact side-by-side confinement binding, as compiled by

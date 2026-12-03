@@ -140,6 +140,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn(f'ADMISSION_MODULE_SHA256 = "{MANIFEST["admission"]["module_sha256"]}"', entrypoint)
         self.assertIn(f'ADMISSION_PINS_SHA256 = "{MANIFEST["admission"]["pins_sha256"]}"', entrypoint)
         self.assertIn('ADMISSION_RECORD_FILE_SHA256 = "8ce3ba47', entrypoint)
+        for attr, key in [("MODULE", "module_sha256"), ("PINS", "pins_sha256"),
+                          ("EVIDENCE", "evidence_sha256"), ("AUTHORIZATION", "authorization_sha256")]:
+            self.assertEqual(getattr(CONTROLLER, "ADMISSION_" + attr + "_SHA256"),
+                             MANIFEST["admission"][key])
         self.assertEqual(CONTROLLER.ADMISSION_RECORD_SHA256, MANIFEST["admission"]["record_digest"])
         self.assertEqual(CONTROLLER.ADMISSION_FILE_SHA256, MANIFEST["admission"]["record_file_sha256"])
 

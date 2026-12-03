@@ -82,7 +82,7 @@ This installer does not write it.
 ```sh
 set -eu
 src=/home/deploy/.private/wpcg-production-helper-installer-2.1.23/install_production_helper_2_1_23.py
-expected=86ca15396ef1b58e5f3ed6afb2c2f8a06882fd14fe54f11aa20ed8db7437e6ac
+expected=25d99deb9689b9aab7eca4a7f103d03971ddf34c455032e98755058474537d38
 d=$(/usr/bin/mktemp -d /root/wpcg-production-installer.XXXXXX)
 trap '/usr/bin/rm -f -- "$d/install.py"; /usr/bin/rmdir -- "$d"' EXIT
 test "$(/usr/bin/stat -c '%U:%G:%a' "$d")" = root:root:700
@@ -165,8 +165,8 @@ acceptance or a production deployment.
 | `scripts/deployment_transaction_v2_1_23.py` | `b8141628af4fcd9c1ad696134943285c500fc852bc7da307efcf2b222f8b8b57` |
 | `scripts/deployment_environment_contract_2_1_23.py` | `691b4873b223e4383151ab913e02038ac0feabe70752c551d9699141ffb12b07` |
 | `scripts/release_review_policy_v3_1.py` | `5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f` |
-| `scripts/production_deploy_controller_2_1_23.py` | `eaa441ff157956e6ffc6f0ce3167bf8bde7565eaa4ee1de0db188fa6c227580c` |
-| `scripts/install_production_helper_2_1_23.py` | `86ca15396ef1b58e5f3ed6afb2c2f8a06882fd14fe54f11aa20ed8db7437e6ac` |
+| `scripts/production_deploy_controller_2_1_23.py` | `0e94b8f61e927fa8e599f1c194f9ead1a8986e9d737145086b2742ec3e419f02` |
+| `scripts/install_production_helper_2_1_23.py` | `25d99deb9689b9aab7eca4a7f103d03971ddf34c455032e98755058474537d38` |
 | `deploy/php-fpm-confinement/production-admission/1.0.1/admission.py` | `7f7f9304e7a6c792b252b315e9d5212f99137ab18b58262a3743d70b1bb65895` |
 | `deploy/php-fpm-confinement/production-admission/1.0.1/PINS.json` | `97e1eb660dabaa8e44d2efea9066440a0ea05e94186ae5a8b726bd6d180bfbe2` |
 | `deploy/php-fpm-confinement/production-admission/1.0.1/ADMISSION.json` | `8ce3ba47eb1e6912dca206ed1f08f6907ab906a20fdda39a772ed8b5c21bfb06` |
