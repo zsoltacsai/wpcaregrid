@@ -326,6 +326,7 @@ jobs:
       - name: Production helper 2.1.26 V3.2 policy successor and ledger tests
         run: |
           python3 scripts/tests/production-helper-2-1-26-full-test.py
+          python3 scripts/tests/production-fixture-coexistence-1-0-0-test.py
           python3 scripts/tests/production-helper-2-1-26-installer-test.py
           python3 scripts/tests/production-helper-2-1-26-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-26-bootstrap-test.py

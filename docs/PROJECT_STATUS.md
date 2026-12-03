@@ -1,3 +1,19 @@
+## 2026-12-03 VPS maintenance and post-upgrade evidence renewal
+
+18 package updates installed; rebooted to kernel 7.0.0-44-generic. Production
+and restore MySQL units enabled for boot. Retired obsolete root-owned /run/php
+PHP8.4 tmpfiles override; PHP8.5 vendor rule restores www-data:0755 runtime dir.
+Nginx, production FPM, both MySQL units and auditd active; audit loss 0, public
+and loopback HTTP404; DB UUIDs unchanged and production still zero tables.
+Helper 2.1.26 installed disabled. No application deployment or migration claimed.
+
+New provisioning-only companion `production-fixture-coexistence/1.0.0` preserves
+the existing real Phase B credential using metadata only and excludes exactly
+that entry from the inert provisioning inventory. Original 1.0.31 package,
+collector and verifier unchanged. Independent source review, fresh post-upgrade
+collection and successor admission remain required; old kernel-pinned admission
+must not be edited or treated as valid on -44. Ubuntu snapshot CI outage remains.
+
 # WP CareGrid — Project Status
 
 ## Update — 2026-12-03 (helper 2.1.26, V3.2 policy adoption; source only)
