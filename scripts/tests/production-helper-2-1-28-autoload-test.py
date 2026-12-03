@@ -121,7 +121,10 @@ class ComposerBridgeTests(unittest.TestCase):
             observed = self.php(
                 '$loader=require $argv[1]; echo $loader->findFile($argv[2]);',
                 str(shared / "vendor/autoload.php"), CLASS_NAME)
-            self.assertEqual(observed, str(shared / "app/Providers/AppServiceProvider.php"))
+            # Composer may preserve vendor/composer/../../ in findFile().
+            # Compare the resolved file identity, not its lexical spelling.
+            self.assertEqual(Path(observed).resolve(strict=True),
+                             shared / "app/Providers/AppServiceProvider.php")
 
     def test_bridge_binds_the_project_namespace_to_the_release(self):
         with tempfile.TemporaryDirectory() as temp:
