@@ -20,6 +20,15 @@ Covers the three measured 2.1.23/2.1.24-runtime defects:
    stand-in imports it, and the stand-in is removed only after the schemas.
 3. The import credential is exactly the reviewed administrator and the exact
    isolated socket; the target credential is never accepted.
+
+Disposable transport identity: the CI service is published on the runner's
+loopback and Docker rewrites the client address, so MySQL observes the bridge
+gateway (for example ``172.18.0.1``) rather than ``localhost``. The test asks
+the disposable server which host it actually observes (``USER()``) and creates
+every login account at exactly that host, then proves each one authenticates
+before its mechanism test. The production ``user@localhost`` assertions stay
+exact: they run over the mocked socket identity, which the TCP adapter only
+transports.
 """
 import gzip
 import hashlib
@@ -58,10 +67,30 @@ class MySQLRuntime(unittest.TestCase):
         cls.env = {**os.environ, "MYSQL_PWD": cls.password}
         cls.base = ["--protocol=TCP", "--host=" + cls.host, "--port=" + cls.port,
                     "--user=root", "--get-server-public-key"]
+        cls.client_host = cls.observed_client_host()
         cls.real_verify_backup_sql = staticmethod(T._verify_backup_sql)
         settings = cls.root_sql("SELECT @@GLOBAL.log_bin,@@GLOBAL.log_bin_trust_function_creators;")
         assert settings.strip() == b"1\t0", settings
         assert cls.root_sql("SELECT VERSION();").startswith(b"8.4.")
+
+    @classmethod
+    def observed_client_host(cls):
+        """The exact host MySQL sees for this client, never an assumed localhost.
+
+        The disposable service is reached through a published port, so the
+        server sees the Docker bridge gateway (for example ``172.18.0.1``) and
+        an account created at ``localhost`` can never authenticate (1045).
+        ``USER()`` is the client-reported identity; ``CURRENT_USER()`` would
+        only echo the wildcard account that matched.
+        """
+        raw = cls.root_sql("SELECT SUBSTRING_INDEX(USER(), '@', -1);").strip()
+        try:
+            host = raw.decode("ascii")
+        except UnicodeError:
+            raise AssertionError("disposable MySQL reported an unusable client host") from None
+        if re.fullmatch(r"[A-Za-z0-9:._-]{1,255}", host) is None or host == "%":
+            raise AssertionError("disposable MySQL reported an unusable client host: " + host)
+        return host
 
     @classmethod
     def root_sql(cls, statement, database=None):
@@ -127,6 +156,7 @@ class MySQLRuntime(unittest.TestCase):
     def setUp(self):
         self.prefix = "wr24_" + os.urandom(5).hex()
         self.txid = os.urandom(16).hex()
+        self.client_host = self.__class__.client_host
         # The target database itself (the release's fixed database name is
         # patched to this prefix inside each test).
         self.source = self.prefix
@@ -161,10 +191,10 @@ class MySQLRuntime(unittest.TestCase):
             for name in (self.source, *self.schemas):
                 self.root_sql("DROP DATABASE IF EXISTS `" + name + "`;")
             self.root_sql("DROP USER IF EXISTS " + self.definer_account + "; "
-                          "DROP USER IF EXISTS '" + self.iso["username"] + "'@'%'; "
-                          "DROP USER IF EXISTS '" + self.app["username"] + "'@'%'; "
-                          "DROP USER IF EXISTS '" + self.admin["username"] + "'@'localhost'; "
-                          "DROP USER IF EXISTS '" + self.limited["username"] + "'@'localhost';")
+                          "DROP USER IF EXISTS " + self.account(self.iso) + "; "
+                          "DROP USER IF EXISTS " + self.account(self.app) + "; "
+                          "DROP USER IF EXISTS " + self.account(self.admin) + "; "
+                          "DROP USER IF EXISTS " + self.account(self.limited) + ";")
         finally:
             self.state.cleanup()
 
@@ -179,36 +209,57 @@ class MySQLRuntime(unittest.TestCase):
                 + "`.`probe` FOR EACH ROW SIGNAL SQLSTATE '45000' "
                 "SET MESSAGE_TEXT='restore_trigger_proof';")
 
+    def account(self, credential):
+        """The exact disposable-only identity at the host the server observes."""
+        return "'" + credential["username"] + "'@'" + self.client_host + "'"
+
+    def assert_login(self, credential):
+        """Prove the exact disposable account authenticates before its mechanism test."""
+        result = self.attempt_sql(credential, "SELECT CURRENT_USER();")
+        self.assertEqual(
+            result.returncode, 0,
+            "disposable account " + credential["username"] + "@" + self.client_host
+            + " cannot authenticate: " + self.error_code(result.stderr))
+        self.assertEqual(
+            result.stdout.decode("ascii", "strict").strip().casefold(),
+            (credential["username"] + "@" + self.client_host).casefold(),
+            "disposable account authenticated as a different identity")
+
     def create_accounts(self):
         self.root_sql(
-            "CREATE USER '" + self.iso["username"] + "'@'%' IDENTIFIED BY '"
+            "CREATE USER " + self.account(self.iso) + " IDENTIFIED BY '"
             + self.iso["password"] + "'; "
-            "CREATE USER '" + self.app["username"] + "'@'%' IDENTIFIED BY '"
+            "CREATE USER " + self.account(self.app) + " IDENTIFIED BY '"
             + self.app["password"] + "'; "
-            "CREATE USER '" + self.admin["username"] + "'@'localhost' IDENTIFIED BY '"
+            "CREATE USER " + self.account(self.admin) + " IDENTIFIED BY '"
             + self.admin["password"] + "'; "
-            "CREATE USER '" + self.limited["username"] + "'@'localhost' IDENTIFIED BY '"
+            "CREATE USER " + self.account(self.limited) + " IDENTIFIED BY '"
             + self.limited["password"] + "'; "
             "GRANT CREATE, DROP, SELECT, INSERT, UPDATE, DELETE, ALTER, INDEX, REFERENCES, "
             "CREATE TEMPORARY TABLES, CREATE VIEW, SHOW VIEW, TRIGGER, EVENT, "
             "CREATE ROUTINE, ALTER ROUTINE, EXECUTE, LOCK TABLES ON `"
-            + self.prefix + "\\_%`.* TO '" + self.iso["username"] + "'@'%'; "
-            "GRANT SELECT, TRIGGER ON `" + self.prefix + "`.* TO '"
-            + self.app["username"] + "'@'%'; "
+            + self.prefix + "\\_%`.* TO " + self.account(self.iso) + "; "
+            "GRANT SELECT, TRIGGER ON `" + self.prefix + "`.* TO "
+            + self.account(self.app) + "; "
             # The reviewed production administrator: ALL PRIVILEGES plus
             # SET_ANY_DEFINER (docs/PRODUCTION_HELPER_INSTALL_2_1_24.md). MySQL
             # also lets SET_ANY_DEFINER override the 4006 orphan check, so the
             # helper's own zero-reference proof - not a server refusal - is the
             # production guarantee.
-            "GRANT ALL PRIVILEGES ON *.* TO '" + self.admin["username"] + "'@'localhost' "
+            "GRANT ALL PRIVILEGES ON *.* TO " + self.account(self.admin) + " "
             "WITH GRANT OPTION; "
-            "GRANT SET_ANY_DEFINER ON *.* TO '" + self.admin["username"] + "'@'localhost'; "
+            "GRANT SET_ANY_DEFINER ON *.* TO " + self.account(self.admin) + "; "
             # The oracle for MySQL's 4006 refusal. MySQL 8.4's ALL PRIVILEGES
             # also grants every dynamic privilege (including SET_ANY_DEFINER and
             # ALLOW_NONEXISTENT_DEFINER), so only the static account-management
             # set is granted here; it has no orphan override.
-            "GRANT CREATE USER, PROCESS, SUPER, SELECT ON *.* TO '"
-            + self.limited["username"] + "'@'localhost';")
+            "GRANT CREATE USER, PROCESS, SUPER, SELECT ON *.* TO "
+            + self.account(self.limited) + ";")
+        # The disposable-only host is proven, not assumed: a 1045 here names the
+        # published-port identity instead of surfacing later as a mechanism
+        # failure.
+        for credential in (self.iso, self.app, self.admin, self.limited):
+            self.assert_login(credential)
 
     def socket_patches(self, stack):
         """Route the helper's exact socket transport to the disposable TCP service.
@@ -223,6 +274,10 @@ class MySQLRuntime(unittest.TestCase):
 
         def answer(credential, statement, database=None):
             if statement.strip() == "SELECT @@server_uuid, @@socket, CURRENT_USER();":
+                # The mocked production socket identity stays exactly
+                # ``user@localhost``. Only the transport is disposably TCP; the
+                # helper's identity assertions must keep seeing their real
+                # production value, not the CI published-port host.
                 return (self.root_sql("SELECT @@server_uuid;").strip() + b"\t"
                         + T.PHASE2B_RESTORE_SOCKET.encode() + b"\t"
                         + credential["username"].encode() + b"@localhost\n")
