@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "helper_version": "2.1.27",
+  "helper_artifact_sha256": "16c4c5bd8f19d67f9f5d59367de431ee7d9e93d87741f3544e212b148422c7a3",
+  "installation_mode": "BOOTSTRAP_EMPTY_V1",
+  "artifact": {
+    "path": "/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2127/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "275d3829eaacf72348fda791d9de1682983e4bcce26ed61df3c8d881401871b1",
+    "bytes": 48578560
+  },
+  "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
+  "frontend_files_sha256": "e626d4f2c288ffe3f5a9eb87351e3facd717896dc1fa22bbb91f572b8f2c70b5",
+  "package_lock_sha256": "292850729b2c597f27f3002b1b35c353e72ced63470799a4b8b93d26d5ad3806",
+  "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+  "migrations": 76,
+  "release_manifest_sha256": "46f6e9828db1d02c8eeb999baa6d4e8e770c0e213c6f9d609dceb86fa04b2b4d",
+  "deterministic_rebuild": true,
+  "prior_artifact": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd-2126/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "b2d7e524ca90437cf035f5df78857429322c95ab2e2174969d5f39f31431a1dd",
+    "retained_distinct": true
+  },
+  "prior_artifact_2_1_25": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd-2125/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "31ce6890eec87cafde291377d9d5ee7a3afbf7461034b4f2d9f32899d63dcdfb",
+    "retained_distinct": true
+  },
+  "prior_artifact_2_1_24": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91",
+    "retained_distinct": true
+  },
+  "release_gate": "PREPARATION_ONLY_NOT_OWNER_APPROVAL_NOT_INDEPENDENT_V3_REVIEW",
+  "review_ledger": "V3_2_ACTUAL_LEDGER_PASS_SOURCE_PREPARATION_ONLY",
+  "archive_contract_verification": {
+    "backend": "scripts/deployment_backend_v2_1_27.py",
+    "result": "PASS",
+    "files": 3078,
+    "migrations": 76
+  }
+}

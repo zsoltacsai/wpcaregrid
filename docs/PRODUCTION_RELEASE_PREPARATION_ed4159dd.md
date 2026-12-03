@@ -2,6 +2,15 @@
 
 **Status: PREPARATION ONLY. Production decision `NO_GO`.**
 
+> **Helper 2.1.27 supersession note:** the current source successor is helper
+> 2.1.27, which binds the fresh post-upgrade admission 1.0.2 (kernel
+> `7.0.0-44-generic`) and keeps every 2.1.26 fix and the V3.2 policy. Its
+> rebound artifact is
+> `/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2127/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar`
+> (`275d3829…`); the 2.1.26-, 2.1.25- and 2.1.24-pinned archives remain
+> retained at their distinct paths. See
+> [`PRODUCTION_HELPER_INSTALL_2_1_27.md`](PRODUCTION_HELPER_INSTALL_2_1_27.md).
+>
 > **Helper 2.1.26 supersession note:** the current source successor is helper
 > 2.1.26, which adopts `release_review_policy_v3_2.py` and keeps every 2.1.25
 > fix (see [`PRODUCTION_HELPER_INSTALL_2_1_26.md`](PRODUCTION_HELPER_INSTALL_2_1_26.md)).

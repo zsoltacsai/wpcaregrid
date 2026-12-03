@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "artifact": "wpcg-production-confinement-admission",
+  "version": "1.0.2",
+  "artifact_kind": "evidence-bound-consumer-admission-source",
+  "status": "SOURCE_ONLY_ADMISSION_READY",
+  "host_action": "NONE",
+  "supersedes_version": "1.0.1",
+  "supersedes_preserved": true,
+  "admission_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json",
+  "admission_file_sha256": "f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58",
+  "admission_record_sha256": "9ad4b965f9e650647d8aef69f8da5ebaed356d517c99f931d4f89588a29010d0",
+  "admission_package_sha256sums_sha256": "a5e3de4587e51c090da64f53502f5c8031b433e23a06d6661b0e2bcb12eb2be4",
+  "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
+  "machine_id_hash_algorithm": "sha256-raw-bytes",
+  "evidence": {
+    "canonical_sha256": "232455c28db44b8bc5b00b617f312f9834e9397ee8e1b15ed3bf3d29ece6d6df",
+    "bundle_manifest_sha256": "fca5a19aca3623826ac85ca324455de2297643a6cd1728ee2450317606b7570d",
+    "bundle_tar_sha256": "07b1154a9afe22a6a47633d3f9ebc752e8ed2299b929925690adcebdee693aeb",
+    "report_sha256": "a3be6f66790412d72e5c90a1a48546394befab655d4d31085b5a1b86186cfc8c",
+    "final_health_sha256": "2077c100d83093aed3f13799088c8eb3fecc3504ac85521d4e53b2b00df5c65c",
+    "run_id": "50c77fd0b29e54b26e13e3880c46a83bfc75b0b2e4af433be59ec9823b9727b5",
+    "source_sha256": "92b2e2a780796c4eb1a01f7a6857155f6abc5d73392bc58c13dd18fbbde976fa",
+    "profile_sha256": "5c1917707527ff78c5716b2d2a47e3891d9af16a118ea43e00f8cc2494c16ac3",
+    "package_version": "1.0.31",
+    "package_tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+    "package_sha256sums_sha256": "1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3",
+    "service_source_version": "1.0.30",
+    "service_source_tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
+    "seccomp_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+    "database_policy_sha256": "a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f",
+    "database_anchor_scope": "PRODUCTION",
+    "row_count": 179,
+    "classes": {
+      "live": 92,
+      "masked": 36,
+      "systemd_masked": 24,
+      "absent": 22,
+      "master_scope": 5
+    },
+    "kernel": "7.0.0-44-generic",
+    "source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+    "source_archive_sha256": "a644afd15fbff00ba1ebeef8b03224345f67f6a6c65ac85e6b566e5ab24ef9af",
+    "host_identity_file_sha256": "1ec306649cbd7b3e0f61c283a69335453863bd38db9125e997fd4802308a3ccf",
+    "host_identity_receipt_sha256": "ba77a087757614810519a494fdbe076218b8f86416662b71c1fdcab1c43fcf36"
+  },
+  "measurement_wrapper": {
+    "exit_code": 2,
+    "collector_exit_code": 0,
+    "canary_revert_exit_code": 0,
+    "fixture_revert_exit_code": 0,
+    "post_revert_fixture_check_exit_code": 2,
+    "exit_zero_fabricated": false,
+    "cleanup_receipt_fabricated": false,
+    "final_health_independent": true,
+    "limitation": "The core collector, canary revert and inert-fixture revert all exited 0. The outer shell inherited errexit and exited 2 at the expected post-revert fixture-absence check (rc 2, fixtures absent). Independent final-health proves all five active units, zero frozen cgroups, zero lost audit records and absent fixtures. No exit 0 and no cleanup receipt is fabricated."
+  },
+  "measurement_source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+  "measurement_source_note": "Fresh post-upgrade measurement subject only. 1.0.2 is a separate consumer version; it never applies the 1.0.1 proof to the new source or the new kernel, and it does not claim the independent evidence review has passed.",
+  "independent_evidence_review": "PENDING_EXTERNAL_NOT_CLAIMED",
+  "host": {
+    "hostname": "stg1.wpcaregrid.com",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "machine_id_hash_algorithm": "sha256-raw-bytes",
+    "arch": "x86_64",
+    "kernel": "7.0.0-44-generic"
+  },
+  "window": {
+    "not_before_utc": "2026-12-03T16:17:18Z",
+    "not_after_utc": "2027-01-31T23:59:59Z"
+  },
+  "owner_authorization": {
+    "kind": "general_activation_authority",
+    "owner_acceptance": true,
+    "exact_digest_approval": false,
+    "quote_is_verbatim": false,
+    "policy_clause": "docs/RELEASE_REVIEW_POLICY.md -> 'Not changed by this policy' -> Owner-only production deployment decision"
+  },
+  "consumption": {
+    "deployment_consumption_enabled": true,
+    "consumer_api": "admission.pinned_admit_record()",
+    "required_successor": "versioned production helper 2.1.27 with admission 1.0.2",
+    "required_successor_state": "SOURCE_NOT_APPLIED",
+    "old_record_accepted": false
+  },
+  "next_host_sequence": "docs/PRODUCTION_HELPER_INSTALL_2_1_27.md",
+  "host_identity_supplement": {
+    "arch": "x86_64",
+    "boot_id": "f72704ef-837d-4882-ba1e-3099e32988a2",
+    "hostname": "stg1.wpcaregrid.com",
+    "kernel": "7.0.0-44-generic",
+    "machine_id_hash_algorithm": "sha256-raw-bytes",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "observed_at": "2026-12-03T16:34:18.232695+00:00"
+  }
+}
