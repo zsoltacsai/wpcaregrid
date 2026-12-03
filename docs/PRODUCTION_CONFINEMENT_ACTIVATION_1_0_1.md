@@ -59,12 +59,20 @@ non-writable parent chain.
 ## 3. Host check — the fix this version exists for
 
 ```sh
+BUNDLE=/root/wpcg-reviewed-bundle-2e4f4ab7
 python3 -I -B /usr/local/libexec/wpcg-production-admission/1.0.1/admission.py check \
   --record /etc/wpcaregrid-deploy/production-confinement-admission-1.0.1.json \
+  --evidence-dir "$BUNDLE" \
   --package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.31 \
   --service-package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.30 \
   --host-check
 ```
+
+The `check` subcommand accepts `--evidence-dir`, `--package` and `--service-package`
+without requiring them, but supplying all three forces the record, evidence bundle,
+package tree and service source to be re-verified rather than only checking the
+record's own digests. Omit them only for a record-only inspection; the host check
+above is the admission step and must include them.
 
 Expected: `ADMISSION_CHECK=PASS … host_checked=True`.
 

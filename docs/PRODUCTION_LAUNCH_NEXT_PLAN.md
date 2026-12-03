@@ -4,6 +4,14 @@ Status: **source inspection only. No host mutation, no route open, no release,
 no database, no service start.** Owner approval is still required for each
 privileged step.
 
+> **2026-12-03 candidate note:** the operator-designated preparation candidate is
+> `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b` (current protected primary, PR #501).
+> Its reproducible `BOOTSTRAP_EMPTY_V1` archive, exact migration inventory,
+> environment prerequisites and remaining gates are in
+> [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md)
+> and [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json).
+> This does not constitute Owner exact-SHA approval or a V3 review PASS.
+
 The 2026-12-03 host measurements in this repository's receipt are the input:
 the app is still `releases/wpcg-fixture`, `wpcg_prod_main` has **0 tables**,
 the restore DB is absent, public and loopback both return **404**, only the

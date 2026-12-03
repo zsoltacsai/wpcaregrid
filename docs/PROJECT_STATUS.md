@@ -1,5 +1,37 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (operator-designated application candidate ed4159dd; preparation only)
+
+- **Candidate:** `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b`, the current protected
+  primary (`claude/ecstatic-wozniak-oemyuf`, merge of PR #501, first-parent base
+  `1a2bb355`). Exact-SHA CI: run `46738662401`, 38/38 jobs and 39/39 check runs
+  successful; companion Marketing browser E2E run `46738662097` successful.
+- **Designation boundary:** operator-designated for release preparation under the
+  user's broad launch-authority instruction. This is **not** an Owner exact-SHA
+  approval and **not** a V3 review PASS. Production remains `NO_GO`.
+- **Prior blocker recovered:** the `5e0e784` AppSec verdict was `BLOCKED` because no
+  fresh runtime evidence proved production workers/scheduler were fenced. The
+  2026-12-03 host receipt now records the scheduler timer/service masked and inactive,
+  the two exact fence markers, and no production Supervisor program. Independent
+  AppSec review of the new exact SHA is still required.
+- **Bootstrap archive built and contract-verified:** artifact
+  `e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349`, 48,578,560
+  bytes, `BOOTSTRAP_EMPTY_V1`, 76 migrations, inventory digest
+  `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762`, files digest
+  `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3`. Built with
+  Node `v22.23.5`/npm `10.9.9`; generated `public/build` is byte-identical to the
+  committed tree. Re-read through the 2.1.23 `_extract_archive` contract: PASS.
+- **Docs:** [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md)
+  and [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json)
+  record the exact migration/destructive impact, environment prerequisites, bootstrap
+  policy values, fixture-removal plan and remaining gates. The 1.0.1 activation doc now
+  includes the missing `--evidence-dir` argument so the host check re-verifies the
+  reviewed bundle.
+- **Still HOLD:** independent V3 QA/AppSec, shared `.env`/`vendor`/nginx dump, enabled
+  bootstrap policy, fixture removal, Phase B credentials, trigger/DEFINER rehearsal,
+  isolated restore, enabled schema-2 policy, route open and functional checks. No host,
+  database, route, worker, scheduler, fixture or enabled-policy change was made.
+
 ## Update — 2026-12-03 (admission 1.0.1, helper 2.1.23, cutover 1.0.32; source only)
 
 - **Implementation head:** `0c32f332` on `t3/composite-1-0-31-disposable-vm-ci`
