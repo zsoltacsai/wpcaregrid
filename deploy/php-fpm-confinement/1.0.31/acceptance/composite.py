@@ -424,7 +424,185 @@ def acl(path):
     proc = subprocess.run(['/usr/bin/getfacl', '-cpn', '--', str(path)],
                           capture_output=True, check=True, timeout=10)
     require(not proc.stderr, 'getfacl diagnostics')
+    require(len(proc.stdout) <= 65536, 'getfacl output bound')
     return proc.stdout.decode('ascii')
+
+
+ACL_TAGS = frozenset({'user', 'group', 'mask', 'other'})
+ACL_PERM = re.compile(r'[r-][w-][x-]')
+ACL_ID = re.compile(r'(?:0|[1-9][0-9]*)')
+ACL_EFFECTIVE = '#effective:'
+
+
+def _acl_perms(value, where):
+    """Exactly three r/w/x-or-dash characters; never a mode substring."""
+    require(ACL_PERM.fullmatch(value) is not None,
+            'malformed POSIX ACL permissions: ' + where)
+    return ((4 if value[0] == 'r' else 0) | (2 if value[1] == 'w' else 0) |
+            (1 if value[2] == 'x' else 0))
+
+
+def _acl_id(value, where):
+    """Canonical numeric uid/gid. -n guarantees digits; names are unsupported here."""
+    require(ACL_ID.fullmatch(value) is not None and int(value) <= 2**32 - 2,
+            'unsupported POSIX ACL numeric id: ' + where)
+    return int(value)
+
+
+def _acl_slot():
+    return {'owner': None, 'named_users': {}, 'group': None,
+            'named_groups': {}, 'mask': None, 'other': None}
+
+
+def parse_acl(text, mode):
+    """Fail-closed POSIX ACL text -> validated access/default entries.
+
+    The exact `getfacl -cpn` text stays the measured evidence; this parser only
+    rederives meaning from it. Access entries decide current access. Default
+    entries are directory inheritance metadata and never decide current access.
+    The owning group entry and every named group entry form one union that the
+    mask then limits; a named user entry takes precedence over all group/other
+    entries. Owner and other entries are not masked.
+    """
+    require(isinstance(text, str) and 0 < len(text) <= 65536,
+            'malformed POSIX ACL text')
+    require(text.isascii() and '\x00' not in text and '\r' not in text,
+            'malformed POSIX ACL text')
+    lines = text.split('\n')
+    while lines and lines[-1] == '':
+        lines.pop()
+    require(lines and all(lines), 'malformed POSIX ACL text')
+    is_dir = stat.S_ISDIR(mode)
+    slots = {'access': _acl_slot(), 'default': _acl_slot()}
+    present = {'access': set(), 'default': set()}
+    markers = []
+    for raw in lines:
+        line, tab, annotation = raw.partition('\t')
+        parts = line.split(':')
+        target = 'access'
+        if parts and parts[0] == 'default':
+            require(len(parts) == 4, 'malformed default POSIX ACL entry: ' + raw)
+            require(is_dir, 'default POSIX ACL on a non-directory')
+            target = 'default'
+            parts = parts[1:]
+        require(len(parts) == 3, 'malformed POSIX ACL entry: ' + raw)
+        tag, who, perms = parts
+        require(tag in ACL_TAGS, 'unknown POSIX ACL tag: ' + raw)
+        slot = slots[target]
+        if tag in {'user', 'group'}:
+            if who == '':
+                key = 'owner' if tag == 'user' else 'group'
+                label = (tag, '')
+            else:
+                number = _acl_id(who, raw)
+                key = number
+                label = (tag, str(number))
+                bucket = 'named_users' if tag == 'user' else 'named_groups'
+        else:
+            require(who == '', 'unsupported named POSIX ACL ' + tag + ': ' + raw)
+            key = tag
+            label = (tag, '')
+        require(label not in present[target], 'duplicate POSIX ACL entry: ' + raw)
+        present[target].add(label)
+        value = _acl_perms(perms, raw)
+        if tag in {'user', 'group'} and who != '':
+            require(key not in slot[bucket], 'duplicate POSIX ACL entry: ' + raw)
+            slot[bucket][key] = value
+        else:
+            require(slot[key] is None, 'duplicate POSIX ACL entry: ' + raw)
+            slot[key] = value
+        if tab:
+            require(tag in {'user', 'group'} and not (tag == 'user' and who == ''),
+                    'unsupported POSIX ACL annotation: ' + raw)
+            require(annotation.startswith(ACL_EFFECTIVE),
+                    'unsupported POSIX ACL annotation: ' + raw)
+            require(len(annotation) == len(ACL_EFFECTIVE) + 3,
+                    'malformed POSIX ACL effective annotation: ' + raw)
+            markers.append((target, value,
+                            _acl_perms(annotation[len(ACL_EFFECTIVE):], raw)))
+    access = slots['access']
+    require(present['access'], 'missing access POSIX ACL')
+    for target in ('access', 'default'):
+        slot = slots[target]
+        if not present[target]:
+            continue
+        require(slot['owner'] is not None and slot['group'] is not None and
+                slot['other'] is not None, 'incomplete POSIX ACL: ' + target)
+        require(not (slot['named_users'] or slot['named_groups']) or slot['mask'] is not None,
+                'POSIX ACL named entries require a mask: ' + target)
+    for target, entry, effective in markers:
+        slot = slots[target]
+        require(slot['mask'] is not None,
+                'POSIX ACL effective annotation without a mask')
+        require(effective == entry & slot['mask'],
+                'POSIX ACL effective annotation mismatch')
+    permissions = mode & 0o777
+    require((permissions >> 6) & 7 == access['owner'],
+            'POSIX ACL mode/user entry mismatch')
+    require(permissions & 7 == access['other'],
+            'POSIX ACL mode/other entry mismatch')
+    require((permissions >> 3) & 7 == (access['mask'] if access['mask'] is not None
+                                       else access['group']),
+            'POSIX ACL mode/group-or-mask entry mismatch')
+    return {'access': access,
+            'default': slots['default'] if present['default'] else None}
+
+
+def acl_model(obj):
+    """Validate one measured object's ACL and bind it to its own owner/gid."""
+    require(isinstance(obj, dict) and isinstance(obj.get('acl'), str),
+            'POSIX ACL metadata missing')
+    for key in ('mode', 'uid', 'gid'):
+        require(isinstance(obj.get(key), int), 'POSIX ACL object metadata missing: ' + key)
+    parsed = parse_acl(obj['acl'], obj['mode'])
+    return {'uid': obj['uid'], 'gid': obj['gid'], 'mode': obj['mode'], **parsed}
+
+
+def acl_identity(worker):
+    """The exact DAC identity the witness drops to: effective uid/gid + groups."""
+    uids, gids, groups = worker.get('uids'), worker.get('gids'), worker.get('groups')
+    require(isinstance(uids, list) and len(uids) == 4 and
+            isinstance(gids, list) and len(gids) == 4 and
+            isinstance(groups, list) and
+            all(isinstance(x, int) for x in uids + gids + groups),
+            'invalid DAC worker identity')
+    return uids[1], gids[1], groups
+
+
+def acl_effective(model, uid, gid, groups):
+    """POSIX mask-aware effective permissions for one zero-capability identity."""
+    access = model['access']
+    if uid == model['uid']:
+        return access['owner']
+    if uid in access['named_users']:
+        return access['named_users'][uid] & access['mask']
+    member = set(groups) | {gid}
+    permissions, matched = 0, False
+    if model['gid'] in member:
+        permissions |= access['group']
+        matched = True
+    for named, value in access['named_groups'].items():
+        if named in member:
+            permissions |= value
+            matched = True
+    if matched:
+        return permissions if access['mask'] is None else permissions & access['mask']
+    return access['other']
+
+
+def ancestor_search(meta, worker, include_target=False):
+    """Effective execute on every ancestor directory (and the target for X_OK)."""
+    objects = meta['objects']
+    require(objects and objects[0]['path'] == '/', 'missing root metadata')
+    target = objects[-1] if meta['missing'] is None and include_target else None
+    walked = objects[:-1] if meta['missing'] is None else objects
+    uid, gid, groups = acl_identity(worker)
+    for obj in walked:
+        require(stat.S_ISDIR(obj['mode']), 'nondirectory ancestor')
+        if not acl_effective(acl_model(obj), uid, gid, groups) & 0o1:
+            return False
+    return target is None or bool(
+        acl_effective(acl_model(target), uid, gid, groups) & 0o1)
 
 
 def metadata(path):
@@ -466,24 +644,41 @@ def metadata(path):
             'alias_scan_complete': False}
 
 
-def secure_metadata(meta, worker):
-    """Refuse aliases, writable ancestors, and extended/default ACL ambiguity.
+def verify_ancestor_search(check, witness):
+    """Reachability is rederived from the witness ACLs, never trusted from a flag.
 
-    This conservative check may HOLD on an ACL that is safe. It never certifies
-    alias absence by checking only a pathname spelling.
+    A target the worker cannot search cannot have produced a success or an
+    absence result. Non-searchable ancestors are legitimate only when the call
+    itself was denied (for example a root-only path). The target's own execute
+    bit is part of an X_OK request, not of an open/read/write request.
+    """
+    require(ancestor_search(witness['pre'], witness['worker'],
+                            check['access'] == 'x') or
+            witness['call']['errno'] in DENIED,
+            'ancestor search permission contradicts the DAC result: '
+            'target not reachable by worker')
+
+
+def secure_metadata(meta, worker):
+    """Refuse aliases, worker-writable ancestors, and unsupported ACL semantics.
+
+    Every measured ACL is parsed and validated against the same inode's mode,
+    owner and gid. Effective access is derived for the actual witness identity
+    (effective uid, effective gid and supplementary groups). A directory the
+    worker owns, or one whose effective access includes write, needs the
+    reviewed frozen-service alternative; nothing about an ACL relaxes that.
+    Default ACLs are validated and kept as evidence but never treated as current
+    access. Alias absence is never certified from one pathname spelling.
     """
     require(meta['objects'] and meta['objects'][0]['path'] == '/', 'missing root metadata')
+    uid, gid, groups = acl_identity(worker)
     for obj in meta['objects']:
-        lines = [x for x in obj['acl'].splitlines() if x]
-        require(all(re.fullmatch(r'(?:user::|group::|other::)[rwx-]{3}', x) for x in lines),
-                'extended/default ACL needs explicit analysis')
+        model = acl_model(obj)
         mode = obj['mode']
         if stat.S_ISDIR(mode):
-            if obj['uid'] == worker['uids'][1]:
-                from hostproof import frozen_worker
-                frozen_worker(meta.get('frozen_services'), worker)
-            mask = 0o020 if obj['gid'] in worker['groups'] + worker['gids'] else 0
-            if mode & (mask | 0o002):
+            # Ownership allows chmod even when the current mode grants no write,
+            # so a worker-owned ancestor always needs the frozen alternative.
+            if obj['uid'] == uid or acl_effective(model, uid, gid, groups) & 0o2:
                 from hostproof import frozen_worker
                 frozen_worker(meta.get('frozen_services'), worker)
         elif stat.S_ISREG(mode):
@@ -904,6 +1099,8 @@ def classify(check, witness, master_scope=False):
     require(worker['uids'] == [33] * 4, 'nonworker DAC witness')
     verify_hardlinks(check, witness)
     mask = mask_mechanism(check, witness) is not None
+    if not mask:
+        verify_ancestor_search(check, witness)
     if master_scope:
         require(check['expect'] == 'deny', 'master scope allow: HOLD')
         verify_master(check, witness)

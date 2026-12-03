@@ -1,5 +1,78 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (composite collector ACL analysis closes the row-21 HOLD source-only)
+
+- **Measured production failure, not an infrastructure flake.** The retained
+  trace for exact head `7f80f378` on `stg1.wpcaregrid.com` prepared every
+  reviewed fixture, then stopped in `secure_metadata()` with
+  `COMPOSITE_COLLECTION_FAILED: extended/default ACL needs explicit analysis`.
+  The failing chain is the optional absent deny row
+  `wpcaregrid-nginx:legacy-config-cache`
+  (`/var/www/wpcaregrid/bootstrap/cache/config.php`). Its measured ancestor
+  `/var/www/wpcaregrid/bootstrap/cache` is `deploy:deploy` mode `0775` with
+  access entries `user::rwx`, `user:33:rwx`, `user:1000:rwx`, `group::rwx`,
+  `mask::rwx`, `other::r-x` and a full default ACL naming users 33 and 1000.
+  The obsolete check accepted only `user::`/`group::`/`other::`, so any ACL
+  aborted collection. No host ACL was removed or chmodded, and no optional
+  ancestor is skipped.
+- **Fail-closed ACL model.** `acceptance/composite.py` now parses the exact
+  `getfacl -cpn` text of every observed object. It rejects malformed or
+  non-ASCII text, unknown tags, non-canonical/non-numeric ids, duplicate
+  entries, named entries without a mask, incomplete access/default sets,
+  default entries on a non-directory, unsupported annotations and a mode that
+  disagrees with `user::`, `other::`, or the group bits (`mask` when present,
+  otherwise `group::`). Access entries decide current access. Default entries
+  are validated as directory inheritance metadata only and never grant current
+  access. The exact measured text remains the evidence, and the verifier
+  re-runs the derivation; no precomputed effective-access field is trusted.
+- **Effective DAC derivation.** Effective access is computed for the actual
+  witness identity (effective uid `33`, effective gid `33`, supplementary
+  groups) with POSIX precedence: owner entry; else named user; else the union
+  of the owning-group entry and every matching named-group entry limited by
+  the mask; else `other`. This preserves negative-mask semantics (mode group
+  bits can overstate effective group access), named-user precedence over a
+  world-writable `other`, and unmasked owner/other entries. A directory the
+  worker owns, or one whose derived effective access includes write, still
+  requires the reviewed frozen-service alternative. Every ancestor directory
+  must also grant effective search; a non-searchable ancestor is allowed only
+  when the recorded DAC call was itself denied, and an `X_OK` row also needs
+  the target's execute bit. The measured `cache` ACL gives uid 33 effective
+  `rwx`, so the row continues to require the freeze proof rather than being
+  accepted as safe.
+- **Unchanged boundaries.** The legacy matrix, expectations, optional-absent
+  handling, profile bytes, contract flags, `deployment_consumption_enabled`,
+  `runtime_enabled`, Owner acceptance and the DB anchor are unchanged. No
+  host/VPS/root console, secret, database, fixture or acceptance run was used.
+  The actual row remains `UNPROVEN` when absent; it is not converted to PASS.
+  An optional ancestor with a hazardous ACL still cannot be skipped.
+- **Tests.** Composite suite: **236 tests** (234 pass, 2 capability-gated
+  skips). New cases use the exact measured 12-entry ACL and prove effective
+  `rwx` for uid 33, the frozen-service requirement, absence classification,
+  negative masks (including `#effective:` annotations), named-user precedence,
+  group union followed by mask, unmasked owner, default-vs-access distinction,
+  malformed/duplicate/unknown/inconsistent rejection, ancestor search
+  enforcement, target `X_OK`, and a real `getfacl` round-trip when the `acl`
+  tools are installed. Cutover 19; helper 2.1.21 full 13, first-install 14,
+  bootstrap 8, runtime 7, review-regression 10; Phase 2B rehearsal 38.
+- **Pins (propagated in dependency order).** package tree
+  `fb2b144e1cf49b623afdfd1c444ee0c11329f758`, `SHA256SUMS`
+  `bb1cb0c7fb018485d94317e3e7b9cd56f42215a6909770421ad20502e0621640`, contract
+  `ef765f59dfeca946d57c47e9558e2b65d1a7bdf42c072469034e772d0d7366bd`, binding
+  `d3146bf639f0259fdf7caa3693d320a8e781e0152e0bade593eef7273db09edc`, helper
+  artifact `1e9dc5977809a3a133fb1fbb2afa1cc6a3cdf82e50fe27c2b41dd495d41f5193`;
+  environment contract
+  `d86b777ee40d582945bda92ea30bd11f900b58269911eaea84b6dd2c20d7f770`,
+  controller `ab1efa89a08270d2a87cbb92a3c3ea2e56fa5ee2ac882255969f0454aa774746`,
+  installer `236ef43c05ef580eae3f869c8990b965e035cbd441bce0c736ea54275e3952bd`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `830e80bd988a09ad031d0f5339174aeb12705dde42a2ed728cc4dd3e70d07b12`.
+- **Remaining gates.** Exact-head hosted CI (`source`, `vm-primitives`,
+  `vm-full-collect`) must run on this revision, and a fresh review is required
+  before any host collection. The host fixture preparation and root console
+  are not authorized by this source change. `deployment_consumption_enabled=false`,
+  `runtime_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`
+  remain.
+
 ## Update — 2026-12-03 (production fixture inventory closes the required write-probe gap)
 
 - **Measured production collection failure, not an infrastructure flake.** The

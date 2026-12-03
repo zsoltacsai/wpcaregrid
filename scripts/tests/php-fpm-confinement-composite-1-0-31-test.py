@@ -271,11 +271,13 @@ class DAC(unittest.TestCase):
             c.classify(CHECK, w)
 
     def test_writable_ancestor_fails(self):
-        for mode, gid in ((0o40777, 0), (0o40770, 33)):
+        for acl, mode, gid in (
+                ('user::rwx\ngroup::rwx\nother::rwx\n', 0o40777, 0),
+                ('user::rwx\ngroup::rwx\nother::---\n', 0o40770, 33)):
             w = witness()
             for stage in ('pre', 'post'):
-                w[stage]['objects'][0].update(mode=mode, gid=gid)
-            with self.assertRaises(ValueError):
+                w[stage]['objects'][0].update(mode=mode, gid=gid, acl=acl)
+            with self.assertRaisesRegex(ValueError, 'writable ancestor'):
                 c.classify(CHECK, w)
 
     def test_wrong_uid_or_groups_fails(self):
@@ -325,6 +327,248 @@ class DAC(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 c.exclusive_json(p, {'second': True})
             self.assertEqual(p.read_bytes(), before)
+
+
+def acl_mode(text, kind=stat.S_IFDIR, special=0):
+    """Derive st_mode permission bits from an access ACL, as Linux does."""
+    access = text.split('default:', 1)[0]
+    perms = {}
+    for line in access.split('\n'):
+        parts = line.split('\t', 1)[0].split(':')
+        if len(parts) == 3 and parts[1] == '' and parts[0] in {'user', 'group', 'other', 'mask'}:
+            value = parts[2]
+            perms[parts[0]] = ((4 if value[0] == 'r' else 0) |
+                               (2 if value[1] == 'w' else 0) |
+                               (1 if value[2] == 'x' else 0))
+    group = perms.get('mask', perms['group'])
+    return kind | special | (perms['user'] << 6) | (group << 3) | perms['other']
+
+
+WORKER_ACL = {'pid': 7, 'uids': [33] * 4, 'gids': [33] * 4, 'groups': [33]}
+
+
+def frozen_acl(worker=None):
+    worker = copy.deepcopy(WORKER_ACL if worker is None else worker)
+    return {'/sys/fs/cgroup/system.slice/fixture.service':
+            {'events': {'frozen': '1'}, 'pids': [worker['pid']],
+             'identities': [worker]}}
+
+
+# The exact access and default entries measured on the production host for
+# /var/www/wpcaregrid/bootstrap/cache (deploy:deploy, mode 0775).
+LEGACY_CACHE_ACL = (
+    'user::rwx\nuser:33:rwx\nuser:1000:rwx\ngroup::rwx\nmask::rwx\nother::r-x\n'
+    'default:user::rwx\ndefault:user:33:rwx\ndefault:user:1000:rwx\n'
+    'default:group::---\ndefault:mask::rwx\ndefault:other::---\n')
+LEGACY_CACHE = '/var/www/wpcaregrid/bootstrap/cache'
+
+
+def acl_object(acl, path, uid=1000, gid=1000, kind=stat.S_IFDIR, nlink=2, special=0):
+    return {'path': path, 'mode': acl_mode(acl, kind, special), 'uid': uid, 'gid': gid,
+            'nlink': nlink, 'acl': acl}
+
+
+def acl_meta(acl=LEGACY_CACHE_ACL, missing=LEGACY_CACHE + '/config.php', uid=1000, gid=1000):
+    meta = {'objects': [acl_object('user::rwx\ngroup::r-x\nother::r-x\n', '/', uid=0, gid=0),
+                        acl_object(acl, LEGACY_CACHE, uid=uid, gid=gid)],
+            'links': [], 'missing': missing,
+            'resolved': LEGACY_CACHE if missing is not None else LEGACY_CACHE + '/config.php',
+            'alias_scan_complete': True, 'mnt_ns': 'mnt:[2]'}
+    return meta
+
+
+def acl_witness(error, meta, path=None, access='r', optional=True):
+    w = witness(error, meta['missing'])
+    w['worker']['pid'] = 7
+    w['pre'], w['post'] = copy.deepcopy(meta), copy.deepcopy(meta)
+    for stage in ('pre', 'post'):
+        w[stage]['mnt_ns'] = 'mnt:[2]'
+    w['call']['identity']['mnt_ns'] = 'mnt:[2]'
+    w['namespace'] = 'worker'
+    check = {**CHECK, 'path': path or (LEGACY_CACHE + '/config.php'),
+             'access': access, 'optional': optional}
+    if check['access'] == 'x':
+        check['optional'] = False
+    return check, w
+
+
+class AclModel(unittest.TestCase):
+    def model(self, acl=LEGACY_CACHE_ACL, uid=1000, gid=1000, kind=stat.S_IFDIR):
+        return c.acl_model(acl_object(acl, LEGACY_CACHE, uid=uid, gid=gid, kind=kind))
+
+    def test_measured_legacy_cache_acl_grants_named_user_33_write_and_search(self):
+        model = self.model()
+        self.assertEqual(c.acl_effective(model, 33, 33, [33]), 0o7)
+        self.assertEqual(c.acl_effective(model, 33, 1000, []), 0o7)   # named user wins
+        self.assertEqual(c.acl_effective(model, 1000, 1000, []), 0o7)  # owner entry
+        self.assertEqual(c.acl_effective(model, 1001, 1000, []), 0o7)  # owning-group entry
+        self.assertTrue(c.ancestor_search(acl_meta(), WORKER_ACL))
+
+    def test_measured_legacy_cache_ancestor_requires_frozen_services(self):
+        meta = acl_meta()
+        with self.assertRaisesRegex(ValueError, 'writable ancestor'):
+            c.secure_metadata(meta, WORKER_ACL)
+        meta['frozen_services'] = frozen_acl()
+        c.secure_metadata(meta, WORKER_ACL)
+
+    def test_measured_legacy_cache_row_is_absent_only_with_frozen_services(self):
+        meta = acl_meta()
+        check, w = acl_witness(errno.ENOENT, meta)
+        with self.assertRaisesRegex(ValueError, 'writable ancestor'):
+            c.classify(check, w)
+        w['pre']['frozen_services'] = frozen_acl(w['worker'])
+        w['post']['frozen_services'] = frozen_acl(w['worker'])
+        self.assertEqual(c.classify(check, w), 'absent')
+        self.assertEqual(w['pre']['objects'][-1]['acl'], LEGACY_CACHE_ACL)
+
+    def test_negative_mask_denies_named_user_write_and_search(self):
+        acl = ('user::rwx\nuser:33:rwx\t#effective:r-x\nuser:1000:rwx\t#effective:r-x\n'
+               'group::rwx\t#effective:r-x\nmask::r-x\nother::r-x\n')
+        model = self.model(acl)
+        self.assertEqual(c.acl_effective(model, 33, 33, [33]), 0o5)
+        meta = acl_meta(acl)
+        c.secure_metadata(meta, WORKER_ACL)  # no frozen alternative needed
+        no_search = acl.replace('mask::r-x', 'mask::r--').replace(
+            '\t#effective:r-x', '\t#effective:r--')
+        self.assertFalse(c.ancestor_search(acl_meta(no_search), WORKER_ACL))
+        c.secure_metadata(acl_meta(no_search), WORKER_ACL)
+
+    def test_named_user_precedence_ignores_group_and_other(self):
+        acl = 'user::rwx\nuser:33:---\ngroup::rwx\nmask::rwx\nother::rwx\n'
+        model = self.model(acl)
+        self.assertEqual(c.acl_effective(model, 33, 33, [33]), 0)
+        self.assertEqual(c.acl_effective(model, 34, 1000, []), 0o7)
+        c.secure_metadata(acl_meta(acl), WORKER_ACL)
+
+    def test_group_entry_union_is_then_limited_by_mask(self):
+        acl = ('user::rwx\ngroup::r--\ngroup:44:-w-\nmask::rw-\nother::---\n')
+        model = self.model(acl, uid=1000, gid=33)
+        self.assertEqual(c.acl_effective(model, 33, 33, [44]), 0o6)
+        worker44 = {**WORKER_ACL, 'groups': [33, 44]}
+        with self.assertRaisesRegex(ValueError, 'writable ancestor'):
+            c.secure_metadata(acl_meta(acl, gid=33), worker44)
+        narrowed = acl.replace('mask::rw-', 'mask::r--')
+        model = self.model(narrowed, uid=1000, gid=33)
+        self.assertEqual(c.acl_effective(model, 33, 33, [44]), 0o4)
+        c.secure_metadata(acl_meta(narrowed, gid=33), worker44)
+        group_only = 'user::rwx\ngroup::rwx\nmask::r-x\nother::r-x\n'
+        self.assertEqual(c.acl_effective(self.model(group_only, gid=33), 33, 33, [33]), 0o5)
+        c.secure_metadata(acl_meta(group_only, gid=33), WORKER_ACL)
+
+    def test_owner_entry_is_not_masked(self):
+        model = self.model('user::rwx\ngroup::---\nmask::---\nother::---\n', uid=33)
+        self.assertEqual(c.acl_effective(model, 33, 33, [33]), 0o7)
+
+    def test_default_acl_never_grants_current_access(self):
+        acl = ('user::rwx\nuser:33:r-x\ngroup::---\nmask::r-x\nother::---\n'
+               'default:user::rwx\ndefault:user:33:rwx\ndefault:group::---\n'
+               'default:mask::rwx\ndefault:other::---\n')
+        model = self.model(acl)
+        self.assertEqual(c.acl_effective(model, 33, 33, [33]), 0o5)
+        self.assertEqual(model['default']['named_users'], {33: 0o7})
+        c.secure_metadata(acl_meta(acl), WORKER_ACL)
+
+    def test_malformed_unknown_duplicate_and_inconsistent_acl_rejected(self):
+        cases = [
+            ('user::rwx\ngroup::r-x\nother::r-x\nuser:33:rwx\n', 0o40755, 'mask'),
+            ('user::rwx\nuser:33:rwx\ngroup::r-x\nmask::rwx\nother::r-x\nuser:33:rwx\n',
+             0o40755, 'duplicate'),
+            ('owner::rwx\ngroup::r-x\nother::r-x\n', 0o40755, 'tag'),
+            ('user::rwx\ngroup::r-x\nother::r-x\nuser:www-data:r--\nmask::r--\n',
+             0o40755, 'numeric'),
+            ('user::rwx\ngroup::r-x\nother::r-x\nmask:33:r--\n', 0o40755, 'named'),
+            ('user::rw\ngroup::r-x\nother::r-x\n', 0o40755, 'permission'),
+            ('user::rwx\ngroup::r-x\nother::r-x\n', 0o40655, 'mode'),
+            ('user::rwx\ngroup::r-x\nother::r-x\n', 0o40754, 'mode'),
+            ('user::rwx\ngroup::rwx\nmask::r-x\nother::r-x\n', 0o40775, 'mode'),
+            ('user::rwx\nuser:33:rwx\t#effective:rwx\ngroup::r-x\nmask::r-x\nother::r-x\n',
+             0o40755, 'effective'),
+            ('user::rwx\t#effective:rwx\ngroup::r-x\nother::r-x\n', 0o40755, 'annotation'),
+            ('user::rwx\r\ngroup::r-x\r\nother::r-x\r\n', 0o40755, 'ACL'),
+            ('user::rwx\ngroup::r-x\nother::r-x\x00\n', 0o40755, 'ACL'),
+            ('', 0o40755, 'ACL'),
+        ]
+        for text, mode, reason in cases:
+            with self.subTest(reason=reason, text=text):
+                with self.assertRaisesRegex(ValueError, reason):
+                    c.parse_acl(text, mode)
+
+    def test_default_acl_rules_are_directory_only_and_complete(self):
+        with self.assertRaisesRegex(ValueError, 'non-directory'):
+            c.parse_acl('user::rwx\ngroup::r-x\nother::r-x\ndefault:user::rwx\n',
+                        stat.S_IFREG | 0o755)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            c.parse_acl('user::rwx\ngroup::r-x\nother::r-x\ndefault:user::rwx\n',
+                        0o40755)
+        with self.assertRaisesRegex(ValueError, 'mask'):
+            c.parse_acl('user::rwx\ngroup::r-x\nother::r-x\ndefault:user::rwx\n'
+                        'default:user:33:rwx\ndefault:group::---\ndefault:other::---\n',
+                        0o40755)
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            c.parse_acl('user::rwx\ngroup::r-x\nother::r-x\ndefault:user::rwx\n'
+                        'default:group::r-x\ndefault:other::r-x\ndefault:other::---\n',
+                        0o40755)
+
+    def test_verifier_rederives_and_ignores_a_precomputed_effective_claim(self):
+        meta = acl_meta(LEGACY_CACHE_ACL)
+        meta['worker_effective'] = {'uid': 33, 'permissions': 'r-x'}
+        check, w = acl_witness(errno.ENOENT, meta)
+        with self.assertRaisesRegex(ValueError, 'writable ancestor'):
+            c.classify(check, w)
+
+    def test_acl_analysis_does_not_rewrite_measured_text(self):
+        meta = acl_meta()
+        before = copy.deepcopy(meta)
+        model = c.acl_model(meta['objects'][-1])
+        self.assertEqual(meta, before)
+        self.assertEqual(model['access']['named_users'], {33: 0o7, 1000: 0o7})
+        self.assertEqual(model['default']['mask'], 0o7)
+
+    @unittest.skipUnless(shutil.which('getfacl') and shutil.which('setfacl'),
+                         'POSIX ACL tools unavailable')
+    def test_installed_getfacl_shape_parses_and_rederives_negative_mask(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td) / 'cache'
+            cache.mkdir()
+            subprocess.run(['setfacl', '-m', 'u:33:rwx,g:33:r-x,m::r-x,'
+                            'd:u:33:rwx,d:g::---,d:o::---,d:m::r-x', str(cache)],
+                           check=True, capture_output=True, timeout=10)
+            text = subprocess.run(['getfacl', '-cpn', '--', str(cache)],
+                                  check=True, capture_output=True, timeout=10).stdout.decode()
+            info = cache.stat()
+            model = c.acl_model({'acl': text, 'mode': info.st_mode,
+                                 'uid': info.st_uid, 'gid': info.st_gid})
+            self.assertIn('#effective:', text)
+            self.assertEqual(c.acl_effective(model, 33, 33, [33]), 0o5)
+            self.assertEqual(model['default']['named_users'], {33: 0o7})
+            self.assertIsNotNone(model['default']['mask'])
+
+    def test_ancestor_execute_is_rederived_from_acls(self):
+        meta = {'objects': [acl_object('user::rwx\ngroup::r-x\nother::r-x\n', '/', uid=0, gid=0),
+                            acl_object('user::rwx\ngroup::---\nother::---\n', '/etc', uid=0, gid=0),
+                            acl_object('user::rw-\ngroup::r--\nother::---\n', '/etc/secret',
+                                       uid=0, gid=0, kind=stat.S_IFREG, nlink=1)],
+                'links': [], 'missing': None, 'resolved': '/etc/secret',
+                'alias_scan_complete': True}
+        self.assertFalse(c.ancestor_search(meta, WORKER_ACL))
+        for error, expected in ((errno.EACCES, 'masked'), (0, None)):
+            check, w = acl_witness(error, meta, path='/etc/secret', optional=False)
+            if expected:
+                self.assertEqual(c.classify(check, w), expected)
+            else:
+                with self.assertRaisesRegex(ValueError, 'ancestor search'):
+                    c.classify(check, w)
+
+    def test_target_execute_bit_is_part_of_x_ok(self):
+        meta = {'objects': [acl_object('user::rwx\ngroup::r-x\nother::r-x\n', '/', uid=0, gid=0),
+                            acl_object('user::rw-\ngroup::r--\nother::r--\n', '/etc/script',
+                                       uid=0, gid=0, kind=stat.S_IFREG, nlink=1)],
+                'links': [], 'missing': None, 'resolved': '/etc/script',
+                'alias_scan_complete': True}
+        self.assertFalse(c.ancestor_search(meta, WORKER_ACL, include_target=True))
+        self.assertTrue(c.ancestor_search(meta, WORKER_ACL))
+        check, w = acl_witness(errno.EACCES, meta, path='/etc/script', access='x')
+        self.assertEqual(c.classify(check, w), 'masked')
 
 
 class Kernel(unittest.TestCase):
@@ -1548,7 +1792,8 @@ class HardenedAdmission(unittest.TestCase):
             c.classify(CHECK,witness(errno.ENXIO))
 
     def test_socket_requires_dedicated_operation(self):
-        w=witness();w['pre']['objects'][-1]['mode']=0o140666;w['post']=copy.deepcopy(w['pre'])
+        w=witness();w['pre']['objects'][-1].update(
+            mode=0o140666, acl='user::rw-\ngroup::rw-\nother::rw-\n');w['post']=copy.deepcopy(w['pre'])
         with self.assertRaisesRegex(ValueError,'socket operation'):c.classify(CHECK,w)
         w['call']['operation']='unix-connect'
         # Honest class: a successful worker connect is live. B remains synthetic
@@ -1560,7 +1805,8 @@ class HardenedAdmission(unittest.TestCase):
 
     def test_socket_row_b_mode_cannot_be_substituted(self):
         key='wpcaregrid-nginx:test'
-        w=witness();w['pre']['objects'][-1]['mode']=0o140666;w['post']=copy.deepcopy(w['pre'])
+        w=witness();w['pre']['objects'][-1].update(
+            mode=0o140666, acl='user::rw-\ngroup::rw-\nother::rw-\n');w['post']=copy.deepcopy(w['pre'])
         w['call']['operation']='unix-connect'
         base={'id':key,'binding':c.binding(plan()),'class':'live','A':w,'B':kernel(True)}
         with patch.object(c,'checks',return_value={key:CHECK}):

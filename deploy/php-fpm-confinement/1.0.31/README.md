@@ -155,8 +155,26 @@ also fixes required nonabsent coverage; an all-absent partition cannot pass.
 An optional absent deny target may additionally traverse observed empty,
 root-owned mode-000 read-only tmpfs masks; all duplicate mask roots must be
 observed empty. Arbitrary caller flags cannot establish these observations.
-Extended/default ACLs reject collection. Proc hidepid ENOENT on an observed
-existing proc object is classified masked only with the kernel mount option.
+POSIX access and default ACLs are parsed fail-closed from the exact
+`getfacl -cpn` text of every observed object. The parser requires canonical
+numeric ids, one entry per tag, a mask whenever named entries exist, directory-
+only default entries, and a consistent mode (owner, other, and group-or-mask
+bits). Effective access is rederived for the witness's effective uid, effective
+gid and supplementary groups: owner first, then a named user, otherwise the
+union of the owning-group entry and every matching named-group entry limited by
+the mask, otherwise other. Default entries are inheritance metadata and never
+count as current access. A worker-writable ancestor still needs the frozen
+alternative; malformed, duplicate, unknown, inconsistent or unsupported ACL
+text HOLDs. Proc hidepid ENOENT on an observed existing proc object is
+classified masked only with the kernel mount option. The verifier rederives the
+same model from the recorded text; no precomputed effective-access field is
+read or trusted.
+
+Every ancestor directory must grant effective search (execute) to the witness
+identity. A non-searchable ancestor is accepted only when the recorded DAC
+result is itself a denial, so a success or an absence can never be explained by
+an ACL chain the model cannot reach; an X_OK row also needs the target's own
+execute bit.
 
 Writable ancestors require a bounded alternative: the complete inventoried
 service cgroups are frozen through cgroup v2, their frozen state and exact
