@@ -4,6 +4,14 @@ Status: **source inspection only. No host mutation, no route open, no release,
 no database, no service start.** Owner approval is still required for each
 privileged step.
 
+> **2026-12-03 helper 2.1.25 note:** helper 2.1.25 is the current source
+> successor for the measured first-install blockers (empty GitHub
+> `pull_requests[]` evidence and the three existing bootstrap fence markers).
+> It still requires the missing V3 QA/AppSec ledger records for PR #501; it does
+> not fabricate or bypass them. The rebound `ed4159dd` archive with 2.1.25 pins is
+> recorded in [`PRODUCTION_HELPER_INSTALL_2_1_25.md`](PRODUCTION_HELPER_INSTALL_2_1_25.md)
+> and [`PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2125.json`](PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2125.json).
+>
 > **2026-12-03 candidate note:** the operator-designated preparation candidate is
 > `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b` (current protected primary, PR #501).
 > Its reproducible `BOOTSTRAP_EMPTY_V1` archive, exact migration inventory,
@@ -94,17 +102,20 @@ is the systemd/Supervisor boundary, not a hidden app flag.
 ## Concrete next order
 
 1. **Source first (no host mutation).** Merge a reviewed head that contains
-   admission 1.0.1, helper **2.1.24** (the measured Phase 2B defect successor
-   of 2.1.23, see `docs/PRODUCTION_HELPER_INSTALL_2_1_24.md`) and cutover
-   1.0.32. The ed4159dd dossier still names helper 2.1.23 and must be
-   re-designated by the Owner for the exact 2.1.24 artifact before use. Build
-   the release from that exact protected primary SHA; no local uncommitted
-   tree.
-2. **Install the 1.0.1 record and helper 2.1.24 disabled.** Follow
+   admission 1.0.1, helper **2.1.25** (the measured CI-evidence and
+   bootstrap-fence successor of 2.1.24, see
+   `docs/PRODUCTION_HELPER_INSTALL_2_1_25.md`) and cutover 1.0.32. The
+   ed4159dd dossier still names the older helper pins and must be
+   re-designated by the Owner for the exact 2.1.25 artifact before use. The V3
+   QA/AppSec ledger records for PR #501 are still missing and must exist before
+   any authorization. Build the release from that exact protected primary SHA;
+   no local uncommitted tree.
+2. **Install the 1.0.1 record and helper 2.1.25 disabled.** Follow
    `docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md`. Expected
    `ADMISSION_CHECK=PASS host_checked=True`, then `INSTALL=PASS`,
    `ADMISSION_RECORD=EXACT`, `PRODUCTION_PROFILE=DISABLED`. The shared BPF must
-   stay at the same inode/hash. 2.1.23 stays installed, disabled and untouched.
+   stay at the same inode/hash. 2.1.23/2.1.24 stay installed, disabled and
+   untouched.
 3. **Cutover reconcile.** With cutover 1.0.32, `verify` must pass using either
    the reviewed 2.1.21 identity or the exact installed compatible identity.
    Keep the 1.0.31 bundle and its receipt untouched.

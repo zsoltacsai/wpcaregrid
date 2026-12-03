@@ -2210,3 +2210,45 @@ migration blobs verified. This is a preparation artifact only: not an Owner
 exact-SHA approval, not a V3 PASS and not a deployment authorization. No host
 mutation, route open, worker start, scheduler change or database operation
 occurred.
+
+### 2026-12-03 — helper 2.1.25 first-install evidence and bootstrap-fence successor
+
+Helper **2.1.25** is committed on `t3/composite-1-0-31-disposable-vm-ci`
+alongside the byte-identical 2.1.24 predecessor. It fixes the two measured
+first-install blockers from the production launch run:
+
+1. GitHub CI evidence association. Some valid PR-head and push runs return an
+   empty `pull_requests[]` list. 2.1.25 derives the merged PR from the exact
+   application SHA and validates the PR merge commit, base/head SHA, base/head
+   repository, event, run branch and check suite. A caller-supplied PR number
+   is never accepted; wrong SHA, repository, base, branch, merge state or
+   status fails closed.
+2. Bootstrap state-directory coexistence. The measured host state contains
+   `deploy.lock` plus `maintenance`, `workers-disabled` and `scheduler-paused`.
+   2.1.25 admits exactly those names, validates the exact worker/scheduler
+   schema bytes and metadata, accepts the reviewed closed-maintenance payload
+   or the measured inert canary, and refuses foreign/transaction entries,
+   symlinks, hardlinks, wrong owners/modes and byte mismatches. Fences are
+   never created, rewritten or deleted.
+
+The installer now preserves an existing root-owned Phase B credential in place
+when any policy is disabled and names the same path, with metadata-only
+validation (or a disabled-policy digest if pinned). It never reads, copies,
+relocates or prints the secret and reports only `ABSENT` /
+`DISABLED_PRESERVED` / `EXACT_PRESERVED`.
+
+The V3 review ledger requirement is unchanged. It is **not** fabricated or
+bypassed: PR #501 / head `c650d140…` still has no valid QA/AppSec ledger
+records or report artifacts. The helper must HOLD on that gate until they
+exist.
+
+The `ed4159dd` application tree was repackaged deterministically with the exact
+2.1.25 pins at `/tmp/opencode/wpcg-release-ed4159dd-2125/…tar`
+(`31ce6890…`, 76 migrations, same `files_sha256`). The prior 2.1.24-pinned
+archive is retained at its distinct path (`ea40de04…`). See
+[`PRODUCTION_HELPER_INSTALL_2_1_25.md`](PRODUCTION_HELPER_INSTALL_2_1_25.md).
+
+Tests: `production-helper-2-1-25-full-test.py`, `-installer-test.py`,
+`-cleanup-test.py`, `-bootstrap-test.py`, `-ci-evidence-test.py`, plus the
+copied real-MySQL 8.4 runtime suite. No host mutation, route open, worker start,
+scheduler change or database operation occurred.

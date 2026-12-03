@@ -1,6 +1,15 @@
 # Production release preparation — operator-designated candidate `ed4159dd`
 
 **Status: PREPARATION ONLY. Production decision `NO_GO`.**
+
+> **Helper 2.1.25 supersession note:** the source successor for the measured
+> first-install blockers is helper 2.1.25 (see
+> [`PRODUCTION_HELPER_INSTALL_2_1_25.md`](PRODUCTION_HELPER_INSTALL_2_1_25.md)).
+> Its rebound artifact is
+> `/tmp/opencode/wpcg-release-ed4159dd-2125/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar`
+> (`31ce6890…`); the 2.1.24-pinned archive remains retained at its distinct
+> path. This historical dossier's 2.1.24 pin table and artifact digest are not
+> rewritten.
 This dossier is an operator-designated release-preparation candidate prepared under the
 user's 2026-12-03 broad launch-authority instruction. It is **not** an Owner exact-SHA
 approval, **not** a V3 review PASS, and **not** a deployment authorization. Independent
