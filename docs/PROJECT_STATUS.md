@@ -49,11 +49,24 @@ must not be edited or treated as valid on -44. The Ubuntu snapshot outage remain
   chain and full owned A/B/C collection are unchanged. Source additions:
   1.0.32 checker, 254-test composite successor suite, 12-test provisioning
   suite, manifest and `docs/PHP_FPM_CONFINEMENT_VM_PROVISIONING_1_0_32.md`.
-- **Still HOLD:** the pushed exact head must run both VM jobs successfully; then
-  independent review of 1.0.32, a fresh production-host collection under kernel
-  7.0.0-44 / util-linux 2.41.3-3ubuntu2.4, and explicit Owner acceptance remain
-  separate gates. Deployment consumption stays disabled. No host/VPS write,
-  secret, route, database or deployment change was made.
+- **Disposable VM gates passed.** Code head `b52b48e3` ran the composite
+  workflow on run `47161524148` (push) and `47161538957` (PR): `source`,
+  `vm-primitives` and `vm-full-collect` completed successfully. The full owned
+  A/B/C transaction returned the disposable token
+  `COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT`; the `.deb` closure,
+  `package-bundle.json`, dpkg inventory and image manifest are in the
+  `composite-1-0-32-vm-*` artifacts. The first 1.0.32 attempt exposed a real
+  defect (`dpkg-deb -f` prints `Field: value`, so the bundle manifest carried
+  `Package: acl`); `ce466c5c` switched to `dpkg-deb --show --showformat`,
+  added a regression test, and both final runs passed. The only delta in
+  `b52b48e3` over `ce466c5c` is failure-diagnostic output in `host-run.sh`.
+- **Still HOLD (separate):** independent review of 1.0.32, a fresh
+  production-host collection under kernel 7.0.0-44 / util-linux
+  2.41.3-3ubuntu2.4, and explicit Owner acceptance. The measured production
+  PASS and the admission/helper 2.1.27 work are separate and untouched here;
+  `.github/workflows/ci.yml` was not changed by this work. Deployment
+  consumption stays disabled. No host/VPS write, secret, route, database or
+  deployment change was made.
 
 ## Update — 2026-12-03 (helper 2.1.26, V3.2 policy adoption; source only)
 
