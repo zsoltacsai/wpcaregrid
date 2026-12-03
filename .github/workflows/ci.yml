@@ -375,6 +375,21 @@ jobs:
           python3 scripts/tests/production-helper-2-1-29-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-29-actual-ledger-test.py
           sudo -n python3 -B scripts/tests/production-helper-2-1-29-policy-loader-test.py
+      - name: Production helper 2.1.30 offline signed evidence successor tests
+        run: |
+          python3 scripts/tests/release-evidence-bundle-test.py
+          python3 scripts/tests/production-helper-2-1-30-offline-test.py
+          python3 scripts/tests/production-helper-2-1-30-admission-test.py
+          python3 scripts/tests/production-helper-2-1-30-full-test.py
+          python3 scripts/tests/production-helper-2-1-30-installer-test.py
+          python3 scripts/tests/production-helper-2-1-30-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-30-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-30-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-30-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-30-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-30-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-30-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-30-policy-loader-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py
@@ -760,6 +775,15 @@ jobs:
           WPCG_PHASE2B_MYSQL_PORT: '3308'
           WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
         run: python3 scripts/tests/production-helper-2-1-29-mysql-restore-test.py
+
+      - name: Required helper 2.1.30 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/production-helper-2-1-30-migration-context-test.py
+          python3 scripts/tests/production-helper-2-1-30-mysql-restore-test.py
 
       - name: Gated interrupted staging migration recovery rehearsal (isolated MySQL 8.4.11)
         env:

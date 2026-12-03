@@ -1,3 +1,24 @@
+## Actual bootstrap 2.1.29 — recovery hold; 2.1.30 source preparation
+
+The real host bootstrap passed offline admission, the isolated restore and all
+76 isolated migrations. Target journal 59c0bd2404c05d404007414f3b246c07 then
+entered RECOVERY_REQUIRED at cursor 29: the 30th migration inserted its control
+row with now(), producing 22:52:06 on target versus 22:50:29 in rehearsal.
+Target has 55 tables, 0 triggers and a ledger containing that migration. No
+journal reset, target restore, route opening or worker start was performed.
+The helper closed maintenance and captured a protected partial-target backup.
+That backup was independently restored into two temporary isolated schemas;
+schema/ledger/data fingerprints matched target, with no target drift. This is
+labelled MANUAL_RECOVERY_BACKUP_REHEARSAL, not a helper launch receipt.
+Root evidence is retained under /root/wpcg-launch-2130/recovery/.
+
+Helper 2.1.30 source adds a durable transaction UTC clock and per-migration
+UUIDv5 seed, confined to exact migration PHP processes. Rehearsal and target
+receive identical context; fingerprint checks remain unchanged. Actual
+Carbon/Date/Ramsey probes passed, as did full/installer/handoff tests locally.
+It is NOT installed. CI, archive rebuild and a bounded recovery from the
+partial first-install state remain required. Production is NOT deployed.
+
 ## Offline release transport — source work in progress
 
 Helper 2.1.29 adds an operator-signed, short-lived GitHub response snapshot with a compiled Ed25519 verification key and no online fallback. Actual authenticated collection returned 108 responses; unchanged CI/review/tree/76-migration validation replayed successfully with socket connections forbidden. The new helper itself also passed that real offline replay. Signing is operator attestation, not a GitHub signature or Owner exact-digest approval. Private key stays outside the repo and VPS. CI/review, artifact rebuild and the guarded predecessor ADMITTED-journal archival remain launch gates. No 2.1.29 host installation or production release is claimed.
