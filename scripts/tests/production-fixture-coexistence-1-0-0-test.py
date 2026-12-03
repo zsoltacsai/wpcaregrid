@@ -3,6 +3,9 @@ import importlib.util
 import os
 from pathlib import Path
 import sys
+import shutil
+import stat
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -40,13 +43,13 @@ class CoexistenceTests(unittest.TestCase):
                 raise AssertionError('protected file opened')
             return real_open(path, *args, **kwargs)
         with patch.object(os, 'open', guarded_open):
-            result = M.operate(self.original, 'prepare', self.root, self.owner,
+            result = M.operate(self.original, 'prepare', self.root, self.owner, fixture_owner=self.owner,
                                chown=lambda *a, **k: None)
             self.assertNotIn(M.CREDENTIAL, result['fixtures']['created_files'])
-            check = M.operate(self.original, 'check', self.root, self.owner)
+            check = M.operate(self.original, 'check', self.root, self.owner, fixture_owner=self.owner)
             self.assertEqual(check['fixtures']['collisions'], [])
             self.assertEqual(check['fixtures']['missing'], [])
-            result = M.operate(self.original, 'revert', self.root, self.owner)
+            result = M.operate(self.original, 'revert', self.root, self.owner, fixture_owner=self.owner)
             self.assertNotIn(M.CREDENTIAL, result['fixtures']['removed_files'])
         self.assertEqual(M.protected_identity(self.root, self.owner), before)
 
@@ -65,13 +68,13 @@ class CoexistenceTests(unittest.TestCase):
                 elif kind == 'empty': self.file.write_bytes(b'')
                 else: self.file.parent.chmod(0o777)
                 with self.assertRaises((ValueError, OSError)):
-                    M.operate(self.original, 'prepare', self.root, self.owner)
+                    M.operate(self.original, 'prepare', self.root, self.owner, fixture_owner=self.owner)
                 self.assertFalse((self.root / 'etc/letsencrypt/archive/other.example').exists())
 
     def test_missing_credential_refuses_instead_of_creating_canary(self):
         self.file.unlink()
         with self.assertRaises(FileNotFoundError):
-            M.operate(self.original, 'prepare', self.root, self.owner)
+            M.operate(self.original, 'prepare', self.root, self.owner, fixture_owner=self.owner)
         self.assertFalse(self.file.exists())
 
     def test_replacement_during_operation_is_detected(self):
@@ -80,7 +83,41 @@ class CoexistenceTests(unittest.TestCase):
             return {}
         with patch.object(self.original, 'inspect', changed):
             with self.assertRaisesRegex(ValueError, 'changed during operation'):
-                M.operate(self.original, 'check', self.root, self.owner)
+                M.operate(self.original, 'check', self.root, self.owner, fixture_owner=self.owner)
+
+    def test_production_preserves_per_entry_owner_semantics(self):
+        with patch.object(self.original, 'inspect', return_value={}) as inspect:
+            M.operate(self.original, 'check', self.root, self.owner)
+        self.assertIsNone(inspect.call_args.kwargs['owner'])
+        probe = next(e for e in self.original.load_inventory()['files'] if e['uid'] == 33)
+        self.assertEqual(self.original._bound_owner(probe, None), (33, 33))
+
+    def test_package_loader_refuses_untrusted_checkout_before_import(self):
+        with self.assertRaisesRegex(ValueError, 'parent untrusted'):
+            M.load_package(ROOT / 'deploy/php-fpm-confinement/1.0.31')
+
+    def test_package_loader_verifies_real_manifest_and_member_bytes(self):
+        package = self.root / '1.0.31'
+        shutil.copytree(ROOT / 'deploy/php-fpm-confinement/1.0.31', package,
+                        ignore=shutil.ignore_patterns('__pycache__'))
+        real_lstat = Path.lstat
+        def root_metadata(path, *args, **kwargs):
+            info = real_lstat(path, *args, **kwargs)
+            # Unprivileged test substitutes ownership only; hashes/imported bytes
+            # and member types/link counts/modes remain real filesystem values.
+            mode = info.st_mode & ~0o022 if stat.S_ISDIR(info.st_mode) else info.st_mode
+            return SimpleNamespace(st_uid=0, st_gid=0, st_mode=mode, st_nlink=info.st_nlink)
+        with patch.object(Path, 'lstat', root_metadata):
+            module = M.load_package(package)
+            self.assertEqual(module.KIND, self.original.KIND)
+            member = package / 'acceptance/composite.py'
+            member.write_bytes(member.read_bytes() + b'\n# tampered\n')
+            with self.assertRaisesRegex(ValueError, 'member bytes differ'):
+                M.load_package(package)
+            manifest = package / 'SHA256SUMS'
+            manifest.write_bytes(manifest.read_bytes() + b'\n')
+            with self.assertRaisesRegex(ValueError, 'manifest pin differs'):
+                M.load_package(package)
 
     def test_only_exact_inventory_entry_is_excluded(self):
         doc = M.companion_document(self.original)

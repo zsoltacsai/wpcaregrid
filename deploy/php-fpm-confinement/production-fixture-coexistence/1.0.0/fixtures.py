@@ -53,15 +53,15 @@ def companion_document(module):
     return document
 
 
-def operate(module, command, root=Path('/'), owner=(0, 0), **kwargs):
+def operate(module, command, root=Path('/'), owner=(0, 0), fixture_owner=None, **kwargs):
     require(command in ('check', 'prepare', 'revert'), 'unknown operation')
     before = protected_identity(root, owner)
     document = companion_document(module)
     try:
         if command == 'check':
-            result = module.inspect(str(root), document, owner=owner, **kwargs)
+            result = module.inspect(str(root), document, owner=fixture_owner, **kwargs)
         else:
-            result = getattr(module, command)(str(root), document, owner=owner, **kwargs)
+            result = getattr(module, command)(str(root), document, owner=fixture_owner, **kwargs)
     finally:
         require(protected_identity(root, owner) == before,
                 'protected credential changed during operation')
