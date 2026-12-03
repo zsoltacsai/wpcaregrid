@@ -1,4 +1,4 @@
-# Production confinement activation — admission 1.0.1 / helper 2.1.23
+# Production confinement activation — admission 1.0.1 / helper 2.1.24
 
 This is the successor sequence to
 [`docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md`](PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md).
@@ -80,9 +80,10 @@ A stripped machine-id pin is refused with `host_machine_id_mismatch`; there is
 no alternate-hash acceptance. A different hostname/arch/kernel or a closed
 window is refused with its own stable code.
 
-## 4. Install helper 2.1.23 disabled
+## 4. Install helper 2.1.24 disabled
 
-Follow [`docs/PRODUCTION_HELPER_INSTALL_2_1_23.md`](PRODUCTION_HELPER_INSTALL_2_1_23.md).
+Follow [`docs/PRODUCTION_HELPER_INSTALL_2_1_24.md`](PRODUCTION_HELPER_INSTALL_2_1_24.md).
+Helper 2.1.23 remains installed, disabled and byte-identical.
 Expected:
 
 ```text

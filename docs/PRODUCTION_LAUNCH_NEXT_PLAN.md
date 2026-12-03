@@ -90,13 +90,17 @@ is the systemd/Supervisor boundary, not a hidden app flag.
 ## Concrete next order
 
 1. **Source first (no host mutation).** Merge a reviewed head that contains
-   admission 1.0.1, helper 2.1.23 and cutover 1.0.32. Build the release from
-   that exact protected primary SHA; no local uncommitted tree.
-2. **Install the 1.0.1 record and helper 2.1.23 disabled.** Follow
+   admission 1.0.1, helper **2.1.24** (the measured Phase 2B defect successor
+   of 2.1.23, see `docs/PRODUCTION_HELPER_INSTALL_2_1_24.md`) and cutover
+   1.0.32. The ed4159dd dossier still names helper 2.1.23 and must be
+   re-designated by the Owner for the exact 2.1.24 artifact before use. Build
+   the release from that exact protected primary SHA; no local uncommitted
+   tree.
+2. **Install the 1.0.1 record and helper 2.1.24 disabled.** Follow
    `docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md`. Expected
    `ADMISSION_CHECK=PASS host_checked=True`, then `INSTALL=PASS`,
    `ADMISSION_RECORD=EXACT`, `PRODUCTION_PROFILE=DISABLED`. The shared BPF must
-   stay at the same inode/hash.
+   stay at the same inode/hash. 2.1.23 stays installed, disabled and untouched.
 3. **Cutover reconcile.** With cutover 1.0.32, `verify` must pass using either
    the reviewed 2.1.21 identity or the exact installed compatible identity.
    Keep the 1.0.31 bundle and its receipt untouched.

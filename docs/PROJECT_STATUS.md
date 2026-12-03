@@ -2131,3 +2131,39 @@ Quality CI on `7131e4f6` rejected the newly added `acceptance/production-canary.
 ### 2026-12-03 — helper 2.1.23 review correction
 
 Corrected controller admission module/PINS receipt hashes to 1.0.1 and added all six admission-field cross-checks. Propagated controller/installer hashes through manifest and install documentation. Removed unsupported cutover --receipt flag; corrected installer record-path description. Full helper suite 11/11 and installer suite 7/7 pass. No host changes; admission CLI default path and cutover README minor observations remain for explicit-path operations.
+
+### 2026-12-03 — helper 2.1.24 measured Phase 2B runtime defect successor
+
+Helper **2.1.24** is committed on `t3/composite-1-0-31-disposable-vm-ci`
+alongside the byte-identical 2.1.23 predecessor. It fixes exactly the three
+defects measured by the root manual isolated rehearsal
+(`/root/wpcg-dbprep-20261203/findings.json`):
+
+1. `deployment_transaction_v2_1_23.py:242` — the accepted-key test built a
+   `set` of `set`s and raised `TypeError` before any host read. 2.1.24 compares
+   `frozenset(policy)` with the two explicit key sets; valid policies load and
+   differing key sets are refused with `phase_b_policy_contract_invalid`.
+2. `backend_phase2b_cleanup_accounts` dropped the transaction definer before
+   the trigger-bound disposable schema, so MySQL 8.4.13 always returned 4006.
+   2.1.24 drops both disposable schemas first, then releases the account;
+   `SUPER` and all grants are revoked and the account locked immediately after
+   the pair. A failed schema drop keeps the account and the unverified journal,
+   and the next run retries before continuing.
+3. A trigger-bearing normal Phase B restore used the ordinary isolated
+   credential and hit 1419. 2.1.24 uses the already reviewed isolated rehearsal
+   administrator over the exact socket with a locked definer stand-in, exactly
+   as the bootstrap path does. The isolated credential never gets `SUPER`,
+   `log_bin_trust_function_creators` stays `OFF`, and the production target
+   account is never the import identity.
+
+Admission 1.0.1, its record, the 1.0.0/1.0.1 packages, the host evidence and
+the ed4159dd release dossier are unchanged. Source tests:
+`production-helper-2-1-24-full-test.py`, `-installer-test.py`,
+`-cleanup-test.py`, root-only `-policy-loader-test.py`, and real MySQL CI
+`production-helper-2-1-24-mysql-restore-test.py` (8.4 service, log_bin ON,
+trust OFF). The 2.1.23 DBA-handoff resume behavior is unchanged and still needs
+its own confined rehearsal before a real handoff.
+
+Remaining before launch: install 2.1.24 disabled on the measured host, run the
+confined isolated helper rehearsal with the real 2.1.24 receipt, then proceed
+through the launch order. No host mutation was performed for this commit.

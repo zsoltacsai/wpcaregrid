@@ -14,13 +14,18 @@ on:
       - 'scripts/tests/production-admission-1-0-1-test.py'
       - 'scripts/tests/production-cutover-1-0-32-test.py'
       - 'scripts/tests/production-helper-2-1-23-full-test.py'
+      - 'scripts/tests/production-helper-2-1-24-full-test.py'
+      - 'scripts/tests/production-helper-2-1-24-cleanup-test.py'
+      - 'scripts/tests/production-helper-2-1-24-policy-loader-test.py'
       - 'scripts/tests/production-helper-2-1-23-installer-test.py'
+      - 'scripts/tests/production-helper-2-1-24-installer-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'scripts/check-production-admission-1-0-0-pins.py'
       - 'scripts/check-production-admission-1-0-1-pins.py'
       - 'scripts/tests/production-helper-2-1-22-admission-consumer-test.py'
       - 'scripts/tests/production-helper-2-1-22-full-test.py'
+      - 'scripts/*2_1_24.py'
       - 'scripts/*2_1_22.py'
       - 'deploy/release-manifests/production-deployment-helper-2.1.22.json'
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
@@ -28,10 +33,12 @@ on:
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
       - 'deploy/release-manifests/confinement-admission-1.0.1.json'
       - 'deploy/release-manifests/production-deployment-helper-2.1.23.json'
+      - 'deploy/release-manifests/production-deployment-helper-2.1.24.json'
       - 'deploy/release-manifests/production-cutover-1.0.32.json'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md'
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_23.md'
+      - 'docs/PRODUCTION_HELPER_INSTALL_2_1_24.md'
   push:
     paths:
       - 'deploy/php-fpm-confinement/1.0.31/**'
@@ -45,13 +52,18 @@ on:
       - 'scripts/tests/production-admission-1-0-1-test.py'
       - 'scripts/tests/production-cutover-1-0-32-test.py'
       - 'scripts/tests/production-helper-2-1-23-full-test.py'
+      - 'scripts/tests/production-helper-2-1-24-full-test.py'
+      - 'scripts/tests/production-helper-2-1-24-cleanup-test.py'
+      - 'scripts/tests/production-helper-2-1-24-policy-loader-test.py'
       - 'scripts/tests/production-helper-2-1-23-installer-test.py'
+      - 'scripts/tests/production-helper-2-1-24-installer-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'scripts/check-production-admission-1-0-0-pins.py'
       - 'scripts/check-production-admission-1-0-1-pins.py'
       - 'scripts/tests/production-helper-2-1-22-admission-consumer-test.py'
       - 'scripts/tests/production-helper-2-1-22-full-test.py'
+      - 'scripts/*2_1_24.py'
       - 'scripts/*2_1_22.py'
       - 'deploy/release-manifests/production-deployment-helper-2.1.22.json'
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
@@ -59,10 +71,12 @@ on:
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
       - 'deploy/release-manifests/confinement-admission-1.0.1.json'
       - 'deploy/release-manifests/production-deployment-helper-2.1.23.json'
+      - 'deploy/release-manifests/production-deployment-helper-2.1.24.json'
       - 'deploy/release-manifests/production-cutover-1.0.32.json'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md'
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_23.md'
+      - 'docs/PRODUCTION_HELPER_INSTALL_2_1_24.md'
 permissions:
   contents: read
 concurrency:
@@ -100,6 +114,10 @@ jobs:
           python3 scripts/tests/production-helper-2-1-22-full-test.py
           python3 scripts/tests/production-helper-2-1-23-full-test.py
           python3 scripts/tests/production-helper-2-1-23-installer-test.py
+          python3 scripts/tests/production-helper-2-1-24-full-test.py
+          python3 scripts/tests/production-helper-2-1-24-installer-test.py
+          python3 scripts/tests/production-helper-2-1-24-cleanup-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-24-policy-loader-test.py
           bash -n deploy/php-fpm-confinement/1.0.31/vm/host-run.sh
           bash -n deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh
 
