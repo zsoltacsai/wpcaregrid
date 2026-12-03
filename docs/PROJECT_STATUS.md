@@ -1,5 +1,34 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (helper 2.1.26, V3.2 policy adoption; source only)
+
+- **Helper 2.1.26** is the source successor of 2.1.25 (which stays byte-identical).
+  It binds `release_review_policy_v3_2.py` (`59ec5f10…`) through the normal
+  nine-file transfer chain: installer `SOURCE_HASHES`/`targets()`, exact
+  installed path `release_review_policy_v3_2.py`, entrypoint SHA-256
+  verification and fixed module name, backend import of those verified bytes,
+  and matching manifest/controller/docs pins.
+- **V3.2 scope:** only `role=infrastructure` is added to the record/correction
+  grammar. `ROLES` remains `integration_qa` + `appsec`; exact PR/head, latest
+  record, PASS-only, distinct agents, evidence digest, allowlists, quarantine
+  and exact-head report artifacts are unchanged. No ledger comment is filtered,
+  skipped, rewritten or deleted.
+- **Actual ledger:** the 1,573-comment #174 snapshot fails V3.1 with
+  `review_record_invalid` on Owner comment `6978459031` (`role=infrastructure`,
+  PR #426) and passes V3.2 for PR #501 / head `c650d140…` using
+  `integration_qa` `7380715456` and `appsec` `7380714354`; the backend binds
+  both exact-head report artifacts. Merged PR #501 merge commit is `ed4159dd…`
+  and the recorded CI association is `PASS`.
+- **Artifact:** `ed4159dd` repackaged at
+  `/tmp/opencode/wpcg-release-ed4159dd-2126/…tar` (`b2d7e524…`, 3,078 files,
+  76 migrations, `files_sha256` unchanged `f2c55ec7…`); only the embedded
+  manifest helper version/digest changed. Re-read through the 2.1.26
+  `_extract_archive` contract: PASS.
+- **Next gate:** independent QA/AppSec review of the 2.1.26 source at its exact
+  head, then the separate Owner host install/enable procedure. No host
+  mutation, route open, worker start, scheduler change or database operation
+  was made.
+
 ## Update — 2026-12-03 (operator-designated application candidate ed4159dd; preparation only)
 
 - **Candidate:** `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b`, the current protected
@@ -2252,3 +2281,47 @@ Tests: `production-helper-2-1-25-full-test.py`, `-installer-test.py`,
 `-cleanup-test.py`, `-bootstrap-test.py`, `-ci-evidence-test.py`, plus the
 copied real-MySQL 8.4 runtime suite. No host mutation, route open, worker start,
 scheduler change or database operation occurred.
+
+### 2026-12-03 — helper 2.1.26 V3.2 release-review policy successor
+
+Helper **2.1.26** is committed on `t3/composite-1-0-31-disposable-vm-ci`
+alongside the byte-identical 2.1.25 predecessor. It changes only the
+release-review policy pin: the nine-file transfer chain now carries
+`release_review_policy_v3_2.py` (`59ec5f10…`), the entrypoint hash-verifies and
+loads that exact installed file, the backend imports only those bytes, the
+installer pins it in `SOURCE_HASHES`, and the manifest/controller/docs carry
+the same pin. V3.1 in helper 2.1.25 is unchanged.
+
+V3.2 adds `role=infrastructure` to the record and correction grammar only. It
+does not weaken the required `integration_qa` + `appsec` roles, exact PR/head
+binding, distinct agent identities, PASS-only decisions, evidence digests,
+allowlists, quarantine, or the exact-head report-artifact check. No ledger
+comment is filtered, skipped, rewritten or deleted.
+
+The real 1,573-comment #174 ledger snapshot was validated offline:
+V3.1 returns `review_record_invalid` on the historical Owner
+`role=infrastructure` comment `6978459031` (PR #426); V3.2 returns `PASS` for
+PR #501 / head `c650d140017bbd496d77c2901f91a40207f5dbcb`
+(`integration_qa` `7380715456`, `appsec` `7380714354`) and the backend binds
+both exact-head report artifacts. Merged PR #501 has head `c650d140…` and merge
+`ed4159dde1106ba725d90eb6a4887c77ccbf7a2b`; the recorded CI association is
+`PASS`. This is source preparation, not an independent review of helper 2.1.26
+at its own head.
+
+The `ed4159dd` application tree was repackaged deterministically with the exact
+2.1.26 pins at `/tmp/opencode/wpcg-release-ed4159dd-2126/…tar`
+(`b2d7e524…`, 3,078 files, 76 migrations, same `files_sha256`
+`f2c55ec7…`). Only the embedded manifest `helper_version`/`helper_sha256`
+changed relative to the 2.1.25-pinned archive (`31ce6890…`, retained at its
+distinct path). The new archive was re-read through
+`deployment_backend_v2_1_26._extract_archive` with all 3,078 files and 76
+migration blobs verified. See
+[`PRODUCTION_HELPER_INSTALL_2_1_26.md`](PRODUCTION_HELPER_INSTALL_2_1_26.md)
+and [`PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2126.json`](PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2126.json).
+
+Tests: `production-helper-2-1-26-full-test.py`, `-installer-test.py`,
+`-cleanup-test.py`, `-bootstrap-test.py`, `-ci-evidence-test.py`,
+`-dba-handoff-resume-test.py`, `-actual-ledger-test.py`, the extended
+`release-review-policy-v3-2-test.py`, plus the copied real-MySQL 8.4 runtime
+suite. No host mutation, route open, worker start, scheduler change or database
+operation occurred.

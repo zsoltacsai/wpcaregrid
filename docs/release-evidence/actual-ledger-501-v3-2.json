@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "kind": "OFFLINE_ACTUAL_LEDGER_VALIDATION",
+  "recorded_at_utc": "2026-12-03T15:30:00Z",
+  "policy": "release_review_policy_v3_2.py",
+  "policy_sha256": "59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9",
+  "ledger": {
+    "issue": 174,
+    "comments": 1573,
+    "snapshot_sha256": "dab68788ddc5ec1abbeb080902069c75f70def2afe0630997523572d81cd43de",
+    "snapshot_bytes": 9831233,
+    "note": "external snapshot /tmp/opencode/wpcg-validate-2-1-25/ledger-comments.json; not committed"
+  },
+  "offending_record": {
+    "id": 6978459031,
+    "role": "infrastructure",
+    "pr": 426,
+    "author_association": "OWNER",
+    "body_sha256": "45322c267c06feb7d9a81a9bcb390e3d76ae3c0cc78cc0046e578212e6a0cd2d",
+    "v3_1_result": "review_record_invalid",
+    "v3_2_result": "recognized non-qualifying record; retained unfiltered"
+  },
+  "release_subject": {
+    "pr": 501,
+    "head_sha": "c650d140017bbd496d77c2901f91a40207f5dbcb",
+    "base_sha": "1a2bb355277fe20da4ea72c9765d6373920e35cd",
+    "merge_commit_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "v3_1_result": "review_record_invalid",
+    "v3_2_result": "PASS",
+    "integration_qa": {
+      "comment_id": 7380715456,
+      "agent": "integrationqa.pr501.c650d140",
+      "artifact_comment_id": 7380714864
+    },
+    "appsec": {
+      "comment_id": 7380714354,
+      "agent": "codex.appsec.pr501.c650d140",
+      "artifact_comment_id": 7380713707
+    },
+    "pr501_comment_count": 4
+  },
+  "ci_association": {
+    "result": "PASS",
+    "pr_head_run": 46734782731,
+    "pr_head_check_suite": 126399211230,
+    "pr_head_sha": "c650d140017bbd496d77c2901f91a40207f5dbcb",
+    "primary_push_run": 46738662401,
+    "primary_check_suite": 126409646646,
+    "primary_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b"
+  },
+  "artifact": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd-2126/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "b2d7e524ca90437cf035f5df78857429322c95ab2e2174969d5f39f31431a1dd",
+    "bytes": 48578560,
+    "files": 3078,
+    "migrations": 76,
+    "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
+    "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+    "extract_archive_contract": "PASS"
+  },
+  "boundary": "source preparation only; not an Owner exact-SHA approval, not independent review of helper 2.1.26 at its own head, not a deployment authorization"
+}

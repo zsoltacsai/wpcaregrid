@@ -2,6 +2,15 @@
 
 **Status: PREPARATION ONLY. Production decision `NO_GO`.**
 
+> **Helper 2.1.26 supersession note:** the current source successor is helper
+> 2.1.26, which adopts `release_review_policy_v3_2.py` and keeps every 2.1.25
+> fix (see [`PRODUCTION_HELPER_INSTALL_2_1_26.md`](PRODUCTION_HELPER_INSTALL_2_1_26.md)).
+> Its rebound artifact is
+> `/tmp/opencode/wpcg-release-ed4159dd-2126/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar`
+> (`b2d7e524…`); the 2.1.25- and 2.1.24-pinned archives remain retained at
+> their distinct paths. This historical dossier's 2.1.24 pin table and artifact
+> digest are not rewritten.
+>
 > **Helper 2.1.25 supersession note:** the source successor for the measured
 > first-install blockers is helper 2.1.25 (see
 > [`PRODUCTION_HELPER_INSTALL_2_1_25.md`](PRODUCTION_HELPER_INSTALL_2_1_25.md)).
