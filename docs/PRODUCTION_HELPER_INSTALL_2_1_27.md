@@ -193,6 +193,48 @@ all 3,078 files and the sorted 76-migration inventory are byte-identical.
 The artifact remains a local staging artifact, not an Owner exact-SHA approval,
 not a V3 PASS and not a deployment authorization.
 
+## Host sequence (root console, disabled-first)
+
+This document is source preparation only. The exact host sequence is:
+
+1. Stage the nine transfer sources and the installer under
+   `/home/deploy/.private/wpcg-production-helper-2.1.27/` with `0600`
+   ownership; stage the installer separately under
+   `/home/deploy/.private/wpcg-production-helper-installer-2.1.27/`.
+2. Verify the installer SHA-256 is exactly
+   `c1a1e30c84757a8657026c9f823e8a3901ffce4e02fc89db09d901526dd4d557`, copy
+   it to a root-owned `0700` temporary directory and run it with
+   `/usr/bin/env -i /usr/bin/python3 -I`. Expect `INSTALL=PASS`,
+   `PRODUCTION_PROFILE=DISABLED` and `ADMISSION_RECORD=ABSENT|EXACT`; a shared
+   pre-existing exact BPF is preserved inode-for-inode.
+3. Install the admission record as a root:root `0644`, one-link regular file
+   at `/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json`
+   with SHA-256 exactly
+   `f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58`.
+   Do not write it from an untrusted path.
+4. Verify it on the host:
+
+   ```sh
+   /usr/bin/python3 -I -B \
+     /usr/local/libexec/wpcaregrid-deploy/production/2.1.27/confinement_admission.py \
+     check \
+     --record /etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json \
+     --host-check \
+     --package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.31 \
+     --service-package /usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.30
+   ```
+
+   Also pass `--host-identity` / `--host-identity-receipt` when verifying the
+   supplemental build receipt offline. A refusal prints
+   `ADMISSION_REFUSED=<code>` and is a hard stop.
+5. Run `production_deploy_controller_2_1_27.py preflight` and then
+   `verify-install` from the root console. The profile stays disabled.
+6. Only a separate explicit Owner enabling decision may replace the disabled
+   `production-v2.1.27.json` with an enabled schema-2 policy that carries the
+   exact 2.1.27 `helper_artifact_sha256` and the 1.0.2 admission digests.
+   Nothing in this source change opens a route, starts a worker, changes the
+   scheduler, writes the database or enables remediation.
+
 ## Enabling and rollback
 
 Enabling still requires a separately approved enabled schema-2 policy at

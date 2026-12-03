@@ -195,7 +195,7 @@
   "admission": {
     "schema": 1,
     "package": "deploy/php-fpm-confinement/production-admission/1.0.2",
-    "package_sha256sums_sha256": "a5e3de4587e51c090da64f53502f5c8031b433e23a06d6661b0e2bcb12eb2be4",
+    "package_sha256sums_sha256": "bb76e0da3045bd4dc46454bb8be228b50a030e20b9631efa0931b7097b2fc200",
     "module_source": "deploy/php-fpm-confinement/production-admission/1.0.2/admission.py",
     "module_sha256": "c74c20a7ee5650b3bac4cfa695ed34a5966133a67b28d6ec2d2e5845c0aec936",
     "pins_source": "deploy/php-fpm-confinement/production-admission/1.0.2/PINS.json",

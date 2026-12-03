@@ -74,8 +74,11 @@ requires those independent facts. It does **not** weaken the manifest
 inventory, canonical evidence, row verifier, cleanup, seccomp, database-anchor
 or host-identity checks. No cleanup receipt is fabricated.
 
-The independent evidence review is being performed separately; 1.0.2 does not
-claim that review has passed.
+The independent evidence review was performed separately and reported `PASS`
+through the Owner review channel: the measurement is genuine and complete, and
+the wrapper-rc2 limitation is bounded and truthful without gating weakening.
+That external verdict is not a cryptographic artifact of this bundle and is not
+an Owner exact-digest approval.
 
 ## What 1.0.2 verifies
 

@@ -10,7 +10,7 @@
   "admission_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json",
   "admission_file_sha256": "f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58",
   "admission_record_sha256": "9ad4b965f9e650647d8aef69f8da5ebaed356d517c99f931d4f89588a29010d0",
-  "admission_package_sha256sums_sha256": "a5e3de4587e51c090da64f53502f5c8031b433e23a06d6661b0e2bcb12eb2be4",
+  "admission_package_sha256sums_sha256": "bb76e0da3045bd4dc46454bb8be228b50a030e20b9631efa0931b7097b2fc200",
   "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
   "machine_id_hash_algorithm": "sha256-raw-bytes",
   "evidence": {
@@ -56,8 +56,8 @@
     "limitation": "The core collector, canary revert and inert-fixture revert all exited 0. The outer shell inherited errexit and exited 2 at the expected post-revert fixture-absence check (rc 2, fixtures absent). Independent final-health proves all five active units, zero frozen cgroups, zero lost audit records and absent fixtures. No exit 0 and no cleanup receipt is fabricated."
   },
   "measurement_source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
-  "measurement_source_note": "Fresh post-upgrade measurement subject only. 1.0.2 is a separate consumer version; it never applies the 1.0.1 proof to the new source or the new kernel, and it does not claim the independent evidence review has passed.",
-  "independent_evidence_review": "PENDING_EXTERNAL_NOT_CLAIMED",
+  "measurement_source_note": "Fresh post-upgrade measurement subject only. 1.0.2 is a separate consumer version; it never applies the 1.0.1 proof to the new source or the new kernel. The independent evidence review PASS was provided externally through the Owner review channel and is not a cryptographic artifact or an exact-digest approval.",
+  "independent_evidence_review": "PASS_PROVIDED_EXTERNAL_NOT_AN_EXACT_DIGEST_APPROVAL",
   "host": {
     "hostname": "stg1.wpcaregrid.com",
     "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",

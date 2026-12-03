@@ -277,7 +277,8 @@ def main() -> None:
     assert manifest["measurement_source_git_sha"] == pins["measurement_source_git_sha"]
     assert manifest["owner_authorization"]["exact_digest_approval"] is False
     assert manifest["consumption"]["required_successor_state"] == "SOURCE_NOT_APPLIED"
-    assert manifest["independent_evidence_review"] == "PENDING_EXTERNAL_NOT_CLAIMED"
+    assert manifest["independent_evidence_review"] == \
+        "PASS_PROVIDED_EXTERNAL_NOT_AN_EXACT_DIGEST_APPROVAL"
 
     print("PRODUCTION_ADMISSION_1_0_2_PINS_OK (source-only; no host action)")
 
