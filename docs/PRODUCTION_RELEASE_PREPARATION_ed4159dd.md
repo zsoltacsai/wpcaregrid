@@ -2,6 +2,16 @@
 
 **Status: PREPARATION ONLY. Production decision `NO_GO`.**
 
+> **Helper 2.1.28 supersession note:** the current source successor is helper
+> 2.1.28, which fixes the measured first-install Phase B maintenance/fence
+> contradiction, adds the per-release Composer root-namespace bridge, and
+> separates the production-socket empty-target observation from the isolated
+> restore transport. Its rebound artifact is
+> `/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2128/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar`
+> (`8d9fe105…`, 3078 files, 76 migrations, identical `files_sha256`
+> `f2c55ec7…` and inventory `a95a3eef…`); only the embedded manifest's helper
+> pins changed. See [`PRODUCTION_HELPER_INSTALL_2_1_28.md`](PRODUCTION_HELPER_INSTALL_2_1_28.md).
+>
 > **Helper 2.1.27 supersession note:** the current source successor is helper
 > 2.1.27, which binds the fresh post-upgrade admission 1.0.2 (kernel
 > `7.0.0-44-generic`) and keeps every 2.1.26 fix and the V3.2 policy. Its

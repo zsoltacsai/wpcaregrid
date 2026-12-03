@@ -17,6 +17,44 @@ must not be edited or treated as valid on -44. The Ubuntu snapshot outage remain
 
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (helper 2.1.28 measured first-install fixes; source only)
+
+- **Successor:** `2.1.28` is the versioned successor of `2.1.27` (which stays
+  byte-identical and installed alongside). It keeps admission 1.0.2, the
+  1.0.31/1.0.30 confinement pins, the AF_NETLINK filter, V3.2 review policy and
+  every 2.1.25–2.1.27 gate.
+- **Measured blocker 1 (fixed):** the 2.1.27 Phase B policy requires Laravel's
+  `shared/storage/framework/down`, but `_bootstrap_state_fence_specs()`
+  required the same field to be `state/maintenance`; no valid policy could
+  satisfy both. 2.1.28 pins `state/maintenance` independently and keeps all
+  ownership/mode/bytes/foreign-journal checks.
+- **Measured blocker 2 (fixed):** Composer's shared-vendor `$baseDir` maps
+  `App\` to `shared/app`, so a candidate release's `App\Providers\…` lookup
+  returned false even with the file present. Every 2.1.28 release now carries a
+  root-owned per-release `vendor/autoload.php` bridge that requires the exact
+  shared loader and re-binds only the three project namespaces to the release.
+  Shared vendor bytes and the lock/installed provenance check are unchanged; a
+  shared root-classmap shadow refuses.
+- **Measured blocker 3 (fixed):** `bootstrap_empty_fingerprint()` required the
+  production socket, but its query helper only accepted the isolated restore
+  socket (refused before SQL). 2.1.28 adds a separate production-socket
+  transport; the restore-socket pin is not relaxed.
+- **Artifact:** rebuilt `ed4159dd` at
+  `/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2128/…tar`
+  (`8d9fe105…`, 48,578,560 bytes, 3078 files, 76 migrations, `files_sha256`
+  `f2c55ec7…` and inventory `a95a3eef…` unchanged; only the embedded manifest's
+  helper version/digest changed).
+- **Tests:** new real-root Phase B loader + fence regression, real
+  Composer/php bridge proof, production/restore transport dispatch and
+  disposable MySQL 8.4 observation; all inherited 2.1.27 suites pass. CI gets
+  one additional minimal block.
+- **Still HOLD:** install/enable `production-v2.1.28.json`, install the
+  corrected Phase B candidate and the 1.0.2 admission record, then run
+  `verify-install` and `bootstrap-release` (root session scope). The next
+  expected gate is the Phase 2B trigger-pair `DBA_HANDOFF_REQUIRED`. No host
+  mutation, route, worker/scheduler start, DB write or security-flag change was
+  performed here.
+
 ## Update — 2026-12-03 (1.0.32 disposable-VM provisioning successor; source only)
 
 - **Problem:** the mandatory `vm-primitives`/`vm-full-collect` jobs used the

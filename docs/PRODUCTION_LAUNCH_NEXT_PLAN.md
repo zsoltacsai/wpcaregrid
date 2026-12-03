@@ -4,6 +4,15 @@ Status: **source inspection only. No host mutation, no route open, no release,
 no database, no service start.** Owner approval is still required for each
 privileged step.
 
+> **2026-12-03 helper 2.1.28 note:** helper 2.1.28 is the current source
+> successor for the measured first-install contract blockers: the Phase B
+> `maintenance_file` must be `shared/storage/framework/down` while the bootstrap
+> sentinel is the separate `state/maintenance`; each release needs the
+> per-release Composer root-namespace bridge; and the empty-target observation
+> uses its own production-socket transport. See
+> [`PRODUCTION_HELPER_INSTALL_2_1_28.md`](PRODUCTION_HELPER_INSTALL_2_1_28.md)
+> and [`PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2128.json`](PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2128.json).
+>
 > **2026-12-03 helper 2.1.25 note:** helper 2.1.25 is the current source
 > successor for the measured first-install blockers (empty GitHub
 > `pull_requests[]` evidence and the three existing bootstrap fence markers).
@@ -41,7 +50,8 @@ the restore DB is absent, public and loopback both return **404**, only the
 - `bootstrap-release <sha> <artifact-sha256>` stages the archive and invokes
   `bootstrap-deploy` under the deployment lock.
 - `_bootstrap_load_policy()` requires an enabled, byte-pinned
-  `/etc/wpcaregrid-deploy/profiles/bootstrap-policy.json` with exactly:
+  `/etc/wpcaregrid-deploy/profiles/bootstrap-policy.json`, root-owned,
+  single-link, mode **`0600`**, with exactly:
   `schema, enabled, mode, application_sha, artifact_sha256,
   migration_inventory_sha256, shared_env_sha256, shared_vendor_sha256,
   nginx_dump_sha256, local_port`. `local_port` must be `8443`.
@@ -55,7 +65,8 @@ the restore DB is absent, public and loopback both return **404**, only the
 The production policy path is
 `/etc/wpcaregrid-deploy/profiles/production-phase-b-2.0.0.json`; credentials are
 `/etc/wpcaregrid-deploy/credentials/production-database-2.0.0.json`. Both are
-root-owned (`0644` policy, `0600` credentials). The policy must be enabled,
+root-owned (`0644` Phase B policy, `0600` credentials). The separate
+bootstrap policy is `0600`. The Phase B policy must be enabled,
 schema 1, `profile=production`, and bind:
 
 ```text
@@ -67,7 +78,7 @@ credentials_file         /etc/wpcaregrid-deploy/credentials/production-database-
 credentials_sha256       SHA-256 of the credentials file
 target_host/port         127.0.0.1:3308
 restore_host/port        127.0.0.1:3309
-maintenance_file         /var/lib/wpcaregrid-deploy/production/state/maintenance
+maintenance_file         /var/lib/wpcaregrid-deploy/production/shared/storage/framework/down
 worker_programs          ["wpcaregrid-production-default", "wpcaregrid-production-backups"]
 scheduler_unit           wpcaregrid-production-scheduler.timer
 worker_disabled_marker   /var/lib/wpcaregrid-deploy/production/state/workers-disabled
@@ -77,7 +88,15 @@ restore_socket           /run/mysqld/wpcaregrid-production-restore.sock
 
 The credentials file is schema 1 with `target`, `isolated` and (for the
 rehearsal) `rehearsal_admin` entries of exactly `{username, password}`. Its
-SHA-256 is recorded in the policy. Secrets never enter source or logs.
+SHA-256 is recorded in the policy. The first-install observation additionally
+requires the separate `bootstrap_verifier` entry (global `SELECT`,
+`SHOW_ROUTINE`, `TRIGGER`, `EVENT`; never `SUPER` or `GRANT OPTION`).
+Secrets never enter source or logs.
+
+`maintenance_file` is Laravel's shared-storage gate. The bootstrap sentinel is
+a distinct pre-existing `state/maintenance` entry (root:`www-data` `0640`,
+one link, reviewed closed-maintenance payload or the measured canary); helper
+2.1.28 verifies it separately and never derives it from the Phase B policy.
 
 ### Jobs fences (`deployment_environment_contract_2_1_23.py`)
 
@@ -134,7 +153,7 @@ is the systemd/Supervisor boundary, not a hidden app flag.
 6. **Bootstrap policy.** Provision the real application archive from the exact
    protected-primary SHA, compute its artifact SHA-256 and the canonical
    migration inventory digest, and write the separate root-only
-   `bootstrap-policy.json` with `enabled=true`, the exact SHA values,
+   `bootstrap-policy.json` (`0600`) with `enabled=true`, the exact SHA values,
    provisioned `shared_env_sha256`, `shared_vendor_sha256`,
    `nginx_dump_sha256`, and `local_port=8443`. A placeholder or disabled policy
    cannot execute.
