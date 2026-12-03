@@ -170,6 +170,35 @@ part of the pinned confinement binding and is not weakened here.
 | `/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json` | new record, never written by the installer |
 | `/etc/wpcaregrid-deploy/production-confinement-admission-1.0.1.json` | unchanged record, never written by the installer |
 
+## Rebuilt application artifact and command
+
+The 2.1.28-pinned `ed4159dd` archive is reproducible from the exact commit and
+the committed Vite assets:
+
+| Item | Value |
+| --- | --- |
+| Path | `/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2128/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar` |
+| SHA-256 | `8d9fe105150500b579092caadf0079dabec4661028bcf7cd931f539a5bc09cc7` |
+| Bytes | 48,578,560 |
+| Files | 3078 |
+| Migrations | 76 |
+| `files_sha256` | `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3` |
+| Migration inventory | `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762` |
+| Embedded manifest SHA-256 | `a91f95a5a009b8870eaf56a5468638a0c34dae5c687f7999917cfc396b6199b7` |
+
+The 2.1.27 archive remains at
+`/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2127/…tar`
+(`275d3829…`) and was re-verified after the 2.1.28 rebuild. Transfer the 2.1.28
+archive as the untrusted `deploy` account, then run from the root console scope:
+
+```sh
+/usr/local/libexec/wpcaregrid-deploy/production/2.1.28/production_deploy_controller.py \
+  bootstrap-release ed4159dde1106ba725d90eb6a4887c77ccbf7a2b \
+  8d9fe105150500b579092caadf0079dabec4661028bcf7cd931f539a5bc09cc7
+```
+
+Do not run `bootstrap-plan` live first (see above).
+
 ## Tests
 
 The 2.1.28 suite covers, in addition to every inherited 2.1.27 gate:
