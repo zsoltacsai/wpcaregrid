@@ -249,7 +249,27 @@ Notes:
   1.0.31 package, the 1.0.30 `service_source`, all ten file hashes, the two
   service roles, the three transient roles and the seccomp block. Copy it
   from the installed helper's own `confinement_binding()`; do not hand-write
-  it.
+  it. This read-only command prints the exact object:
+
+  ```sh
+  /usr/bin/python3 -I -B -c '
+  import importlib.util, json
+  path="/usr/local/libexec/wpcaregrid-deploy/production/2.1.22/deployment_environment_contract_2_1_22.py"
+  spec=importlib.util.spec_from_file_location("wpcg_contract", path)
+  module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+  print(json.dumps(module.confinement_binding(), sort_keys=True, separators=(",", ":")))'
+  ```
+
+  `confinement_binding()` is pure policy; it does not read the admission record
+  or enable anything.
+
+* Write the completed policy only with a root-owned no-overwrite install, then
+  run the read-only `verify-install` above:
+
+  ```sh
+  /usr/bin/install -o root -g root -m 0644 -- /root/production-v2.1.22.json \
+    /etc/wpcaregrid-deploy/profiles/production-v2.1.22.json
+  ```
 * `phase_b_policy_sha256` is required by the entrypoint. It is a separate
   approval; the installer refuses a Phase B policy file at install time, so
   this pin must come from an independently reviewed Phase B policy artifact.
