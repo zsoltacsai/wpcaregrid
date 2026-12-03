@@ -13,6 +13,16 @@ on:
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'scripts/check-production-admission-1-0-0-pins.py'
+      - 'scripts/tests/production-helper-2-1-22-admission-consumer-test.py'
+      - 'scripts/tests/production-helper-2-1-22-full-test.py'
+      - 'scripts/wpcaregrid-deploy-production-priv-2_1_22.py'
+      - 'scripts/deployment_backend_v2_1_22.py'
+      - 'scripts/deployment_transaction_v2_1_22.py'
+      - 'scripts/deployment_environment_contract_2_1_22.py'
+      - 'scripts/production_deploy_controller_2_1_22.py'
+      - 'scripts/install_production_helper_2_1_22.py'
+      - 'deploy/release-manifests/production-deployment-helper-2.1.22.json'
+      - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md'
@@ -28,6 +38,16 @@ on:
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'scripts/check-production-admission-1-0-0-pins.py'
+      - 'scripts/tests/production-helper-2-1-22-admission-consumer-test.py'
+      - 'scripts/tests/production-helper-2-1-22-full-test.py'
+      - 'scripts/wpcaregrid-deploy-production-priv-2_1_22.py'
+      - 'scripts/deployment_backend_v2_1_22.py'
+      - 'scripts/deployment_transaction_v2_1_22.py'
+      - 'scripts/deployment_environment_contract_2_1_22.py'
+      - 'scripts/production_deploy_controller_2_1_22.py'
+      - 'scripts/install_production_helper_2_1_22.py'
+      - 'deploy/release-manifests/production-deployment-helper-2.1.22.json'
+      - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md'
@@ -58,6 +78,8 @@ jobs:
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
           python3 scripts/tests/production-cutover-1-0-31-test.py
           python3 scripts/tests/production-admission-1-0-0-test.py
+          python3 scripts/tests/production-helper-2-1-22-admission-consumer-test.py
+          python3 scripts/tests/production-helper-2-1-22-full-test.py
           bash -n deploy/php-fpm-confinement/1.0.31/vm/host-run.sh
           bash -n deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh
 

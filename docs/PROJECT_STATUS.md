@@ -1,5 +1,59 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (helper 2.1.22 pinned admission consumer, source only)
+
+- **Versioned successor implemented.** Helper 2.1.22 replaces the 2.1.21
+  compiled false refusal with the exact pinned admission consumer. New:
+  `scripts/wpcaregrid-deploy-production-priv-2_1_22.py`,
+  `deployment_backend_v2_1_22.py`, `deployment_transaction_v2_1_22.py`,
+  `deployment_environment_contract_2_1_22.py`,
+  `production_deploy_controller_2_1_22.py`,
+  `install_production_helper_2_1_22.py`,
+  `deploy/release-manifests/production-deployment-helper-2.1.22.json` and
+  `docs/PRODUCTION_HELPER_INSTALL_2_1_22.md`. Helper 2.1.21 and every earlier
+  helper, the 1.0.30/1.0.31 packages and the 1.0.0 admission package stay
+  byte-identical.
+- **No boolean gate.** The environment contract has no
+  `CONFINEMENT_CONSUMPTION_APPROVED` constant. `_confinement_config` requires
+  the entrypoint-bound, hash-verified `confinement_admission` module; the
+  contract calls the module's own `load_pins()` from the exact installed
+  `PINS.json` (no caller mapping), calls `verify_package()` on the 1.0.31 and
+  1.0.30 source trees **before** the record/host check that can execute
+  `composite.py`, and calls `pinned_admit_record()` with the three compiled
+  digests and no `pins` argument. The consumption object must be the exact
+  enabled/PRODUCTION/1.0.31 object with the exact evidence and authorization
+  digests.
+- **Exact record and host trust.** Missing, stale, non-root, symlinked,
+  multi-link, tampered or relocated records are refused; the hostname,
+  machine-id SHA-256, arch, kernel, activation window and DB anchor are
+  re-checked through the pinned 1.0.31 implementation. The installer never
+  writes the record or an enabled policy; it installs the exact admission
+  module and `PINS.json` root:root 0644 and reports `ADMISSION_RECORD=EXACT`
+  or `ABSENT`, refusing an untrusted record.
+- **Latent 2.1.21 defect fixed.** `_SECCOMP_KEYS` omitted
+  `credential_identity` and `util_linux`, which `seccomp_binding()` always
+  emits. The 2.1.21 false gate fired before that comparison, so the mismatch
+  was unreachable. 2.1.22 fixes the key set and tests the acceptance path.
+- **Pins.** helper artifact
+  `73e7bcb9d260d78bab0aba113a9d5ba4a98d3463d71662b0287b6804dd357214`;
+  environment contract
+  `b66b5368999b6833c5c8f536a0b94a8c0a93eaec5f5115eb665ebae4de7000ae`;
+  controller `75bc7d29e8c0d775f74165cf9dbf005896c02112adde8b7d1beed3f206077dd4`;
+  installer `955879a5b9f55cadeabaf2e96e4104a26ce6ca4eff7af61f36ccb67cc9357765`;
+  admission module `058e6a7c…`, pins `066715b1…`, record file `3f8992e5…`,
+  record digest `dd5d3d74…`, evidence `04be06a2…`.
+- **Tests.** New 2.1.22 suites: admission consumer 11, full 21, coexistence 5,
+  runtime 7, first-install 14, bootstrap 8, review-regression 10; the existing
+  admission 16, 2.1.21 94, cutover 19 and composite suites remain unchanged.
+  CI runs the new suites in a new helper job and in the composite
+  source job.
+- **Host state unchanged.** Nothing was installed, enabled, released, opened or
+  restarted. Helper 2.1.21 is still the installed disabled helper; the 2.1.22
+  tree and policy are **source only**. Next: exact-head review, then install
+  2.1.22 disabled, verify `ADMISSION_RECORD=EXACT`, write the approved schema-2
+  policy, and run the DB/jobs/route gates in
+  `docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md` section 6.
+
 ## Update — 2026-12-03 (production composite PASS consumed by an evidence-bound admission artifact, source only)
 
 - **Reviewed production evidence, independently re-verified.** The supervised

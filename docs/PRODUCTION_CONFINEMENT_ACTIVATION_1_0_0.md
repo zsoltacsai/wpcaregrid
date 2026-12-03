@@ -1,7 +1,8 @@
 # Production confinement activation — reviewed source package 1.0.0
 
 Status: **source only. No host, route, database, worker, service or helper was
-changed by this document or by the 1.0.0 admission artifact.**
+changed by this document, the 1.0.0 admission artifact or the helper 2.1.22
+successor source.**
 
 This runbook is the exact sequence for consuming the reviewed production
 composite result
@@ -23,11 +24,11 @@ helper 2.1.21 installed DISABLED (current pins; no older 2.1.12 authority)
         ↓
 admission record installed (root:root 0644, exact digest)
         ↓
-helper 2.1.22 (environment-contract gate replacement; versioned source, required)
+helper 2.1.22 (pinned admission consumer; versioned source, install disabled)
         ↓
-approved schema-2 policy (enabled: true, exact host values)
+approved schema-2 policy (enabled: true, exact host values; only admitted by the record)
         ↓
-application release controller (route / DB release / jobs fences)
+application release controller (DB release / jobs fences / route prerequisites)
 ```
 
 The order is deliberate. The 1.0.31 cutover does not require the composite PASS
@@ -186,131 +187,269 @@ identities. If any of those is wrong, stop; do not edit the record.
 The record is **not** an application deployment authorization. It only says the
 production confinement proof is admissible for a versioned helper consumer.
 
-## 5. The one remaining source gate: helper 2.1.22
+## 5. The versioned consumer: helper 2.1.22 (source implemented, not installed)
 
-The installed helper **2.1.21 still refuses every enabled policy** with
-`confinement_consumption_not_approved`, because
-`deployment_environment_contract_2_1_21.py` compiles
-`CONFINEMENT_CONSUMPTION_APPROVED = False`. This is not a host step to bypass.
-The approved policy must **not** be written with `enabled: true` against 2.1.21.
-A blind flag flip, an environment variable, an imported receipt or a policy
-field is not an approval.
+Helper 2.1.22 is the source successor that replaces the 2.1.21 compiled false
+refusal with the exact pinned admission consumer. It is implemented in this
+tree and covered by source tests; **no host has installed or enabled it**.
 
-The required next versioned source change is helper **2.1.22**, with exactly one
-semantic change: the environment contract replaces the constant gate with the
-admission consumer. The backend, transaction, review policy and service source
-stay byte-identical to 2.1.21 and are re-pinned.
+Files:
 
-Exact required change (prepare in a new versioned directory; do not edit
-2.1.21):
+```text
+scripts/wpcaregrid-deploy-production-priv-2_1_22.py
+scripts/deployment_backend_v2_1_22.py
+scripts/deployment_transaction_v2_1_22.py
+scripts/deployment_environment_contract_2_1_22.py
+scripts/production_deploy_controller_2_1_22.py
+scripts/install_production_helper_2_1_22.py
+deploy/release-manifests/production-deployment-helper-2.1.22.json
+docs/PRODUCTION_HELPER_INSTALL_2_1_22.md
+```
 
-1. Copy `scripts/deployment_environment_contract_2_1_21.py` to
-   `scripts/deployment_environment_contract_2_1_22.py`, set
-   `CONTRACT_VERSION = "2.1.22"`, and replace
-   `CONFINEMENT_CONSUMPTION_APPROVED = False` with the exact pins:
+2.1.21 and every earlier helper stay byte-identical and installed. The 1.0.31
+profiles, the 1.0.30 service files, the seccomp filter, the review policy and
+the backend/transaction logic are unchanged apart from version/module identity.
 
-   ```python
-   CONFINEMENT_ADMISSION_PATH = "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.0.json"
-   CONFINEMENT_ADMISSION_FILE_SHA256 = "3f8992e5b581202540692495cd53852301a672a4d6edaaab556cff8056e92434"
-   CONFINEMENT_ADMISSION_RECORD_SHA256 = "dd5d3d749c0319b6e1ac536c81755c6bd9033852bc7c735ebd518235ff03efe7"
-   CONFINEMENT_ADMISSION_EVIDENCE_SHA256 = "04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40"
-   ```
+### 5.1 What replaces the constant gate
 
-2. In `_confinement_config`, replace the constant check with:
+`deployment_environment_contract_2_1_22.py` has **no**
+`CONFINEMENT_CONSUMPTION_APPROVED` constant. `_confinement_config` calls
+`_admission_consumption()`, which:
 
-   ```python
-   from pathlib import Path
-   import confinement_admission
-   _PINS = confinement_admission.load_pins(
-       Path(__file__).with_name("confinement_admission_pins.json"))
-   consumption = confinement_admission.pinned_admit_record(
-       CONFINEMENT_ADMISSION_PATH,
-       expected_file_sha256=CONFINEMENT_ADMISSION_FILE_SHA256,
-       expected_record_sha256=CONFINEMENT_ADMISSION_RECORD_SHA256,
-       expected_evidence_sha256=CONFINEMENT_ADMISSION_EVIDENCE_SHA256,
-       package_dir="/usr/local/libexec/wpcaregrid-php-fpm-confinement/1.0.31",
-       pins=_PINS,
-   )
-   if consumption.get("deployment_consumption_enabled") is not True:
-       raise EnvironmentRefused("confinement_consumption_not_approved")
-   ```
+1. calls the pinned module's own `load_pins()` from
+   `/usr/local/libexec/wpcaregrid-deploy/production/2.1.22/PINS.json` (the
+   reviewed structural parser; no caller-supplied pins mapping);
+2. calls `verify_package()` on the 1.0.31 source tree and the 1.0.30 service
+   source tree **before** any record or host check, because the consumer's
+   `host_check()` can execute the pinned `acceptance/composite.py`;
+3. calls `pinned_admit_record()` with the three compiled digests and no
+   `pins` argument, so the module reloads and re-validates its own pins;
+4. requires the returned consumption object to be the exact
+   `deployment_consumption_enabled: true`, `PRODUCTION`,
+   `package_version: 1.0.31` object with the exact evidence and authorization
+   digests.
 
-3. Install `deploy/php-fpm-confinement/production-admission/1.0.0/admission.py`
-   as `/usr/local/libexec/wpcaregrid-deploy/production/2.1.22/confinement_admission.py`
-   and `PINS.json` as the sibling `confinement_admission_pins.json` (root:root
-   `0644`, exact `SHA256SUMS`). The helper wrapper passes those pins explicitly;
-   it must not load a caller-supplied pins file, must not accept a weaker
-   digest, and must refuse on any mismatch.
+The entrypoint reads `confinement_admission.py` and `PINS.json` through the same
+root-owned `O_NOFOLLOW` reader as the backend, verifies both SHA-256 values
+against the installed policy manifest before executing a byte, and binds only
+those bytes. It never imports a module from a caller path.
 
-4. Version the entrypoint, backend, transaction, policy and controller as
-   2.1.22 with the new pins; keep 2.1.21 byte-identical and installed. The 2.1.22
-   installer must install the helper **disabled** and must not write the
-   admission record or the enabled policy.
+Enabling the consumer exposed an unreachable 2.1.21 defect: `_SECCOMP_KEYS`
+omitted `credential_identity` and `util_linux`, so the exact canonical seccomp
+binding could never match. 2.1.22 fixes the key set and tests the acceptance
+path. This is a source fix, not a relaxation of any pin.
 
-Once 2.1.22 is independently reviewed, installed disabled and verified, write
-the approved schema-2 policy with `enabled: true` and the exact compiler binding
-(`php_fpm_confinement`) that the helper validates. Keep
-`phase_b_policy_sha256` and `bootstrap_policy_sha256` null unless a separate
-Phase 2B/bootstrap approval exists. The helper's `_confinement_config` re-checks
-every package, service, seccomp and file pin; a syntactically valid policy is not
-enough.
+### 5.2 Exact pins compiled into the consumer
 
-Until that source change exists, the host state is:
+| Item | Value |
+| --- | --- |
+| Record path | `/etc/wpcaregrid-deploy/production-confinement-admission-1.0.0.json` |
+| Record file SHA-256 | `3f8992e5b581202540692495cd53852301a672a4d6edaaab556cff8056e92434` |
+| Record digest | `dd5d3d749c0319b6e1ac536c81755c6bd9033852bc7c735ebd518235ff03efe7` |
+| Evidence digest | `04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40` |
+| Authorization digest | `7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933` |
+| Admission module SHA-256 | `058e6a7c6ae81e8721e4a3d434d86c42e8603e45fd6cbed2d4d2068d814abb62` |
+| PINS.json SHA-256 | `066715b1611772299fc2d46a01996529698a4213ae9f2366bea6db69f1e3182b` |
+| Package source digest | `92b2e2a780796c4eb1a01f7a6857155f6abc5d73392bc58c13dd18fbbde976fa` |
+| Package tree | `399c1f480b6f1bf5320801b2cb30834bc0218406` |
+| Service source tree | `9ea566b67376f75da68ff389cb258f7c5ff6fc24` |
+| Seccomp filter | `226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d` |
+| DB policy | `a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f` |
+| Machine-id SHA-256 | `23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310` |
+| Window | `2026-12-03T07:00:00Z` … `2027-01-31T23:59:59Z` |
+
+The full helper/source pin table is in
+[`docs/PRODUCTION_HELPER_INSTALL_2_1_22.md`](PRODUCTION_HELPER_INSTALL_2_1_22.md).
+
+### 5.3 Install the consumer disabled
+
+The admission record from step 4 must already be installed and exact. Stage the
+nine transfer sources under
+`/home/deploy/.private/wpcg-production-helper-2.1.22/` (six helper files, the
+pinned `.bpf`, `confinement_admission.py` and `PINS.json`), then run the pinned
+root installer exactly as documented in
+[`docs/PRODUCTION_HELPER_INSTALL_2_1_22.md`](PRODUCTION_HELPER_INSTALL_2_1_22.md):
+
+```sh
+set -eu
+src=/home/deploy/.private/wpcg-production-helper-installer-2.1.22/install_production_helper_2_1_22.py
+expected=955879a5b9f55cadeabaf2e96e4104a26ce6ca4eff7af61f36ccb67cc9357765
+d=$(/usr/bin/mktemp -d /root/wpcg-production-installer.XXXXXX)
+trap '/usr/bin/rm -f -- "$d/install.py"; /usr/bin/rmdir -- "$d"' EXIT
+test "$(/usr/bin/stat -c '%U:%G:%a' "$d")" = root:root:700
+/usr/bin/install -o root -g root -m 700 -- "$src" "$d/install.py"
+test "$(/usr/bin/sha256sum "$d/install.py" | /usr/bin/cut -d' ' -f1)" = "$expected"
+/usr/bin/env -i /usr/bin/python3 -I "$d/install.py"
+```
+
+Expected: `INSTALL=PASS`, `PRODUCTION_PROFILE=DISABLED`,
+`PRODUCTION_SUDOERS=ABSENT`, `DEPLOY_STAGING_SUDO=UNCHANGED`,
+`ADMISSION_RECORD=EXACT`, `ADMISSION_CONSUMPTION=PINNED_ADMISSION_CONSUMER`.
+A second run with `--verify` must be `INSTALL=NO_OP`.
+
+The installer writes only the helper, the two admission sources and the
+**disabled** policy. It never writes the admission record, an enabled policy,
+the Phase B policy or database credentials. Its read-only record check refuses
+a wrong hash, wrong owner/mode, symlink, extra hard link or untrusted parent
+with `admission_record_untrusted`.
+
+### 5.4 Approved schema-2 enabling path
+
+Only after the record is `EXACT`, the 1.0.31 cutover is installed/verified and
+2.1.22 is installed disabled and `NO_OP`, write exactly one enabled schema-2
+policy at `/etc/wpcaregrid-deploy/profiles/production-v2.1.22.json`
+(root:root `0644`). The exact template, the measured placeholders and the
+canonical confinement binding are in
+[`docs/PRODUCTION_HELPER_INSTALL_2_1_22.md`](PRODUCTION_HELPER_INSTALL_2_1_22.md).
+Do not hand-write `php_fpm_confinement`; copy the installed contract's
+`confinement_binding()` object. `phase_b_policy_sha256` is a separate approval
+and the bootstrap pin stays null.
+
+Then, read-only:
+
+```sh
+ENTRY=/usr/local/libexec/wpcaregrid-deploy/production/2.1.22/wpcaregrid-deploy-production-priv
+/usr/bin/env -i "$ENTRY" verify-install
+```
+
+Expected `PASS` with `helper_version: 2.1.22`. A missing, stale, tampered,
+relocated or foreign record is refused; never retry with a weaker record and
+never flip a flag.
+
+The pre-2.1.22 host state is unchanged until these steps are actually run:
 
 ```text
 helper 2.1.21: installed, DISABLED
 1.0.31 profiles/services: installed by the cutover, measured
 admission record: installed, verified
+helper 2.1.22: SOURCE ONLY in this tree (not installed)
 schema-2 policy: DISABLED (no enabled policy is written)
 deployment consumption: NOT ENABLED
 ```
 
+### 5.5 Rollback the consumer
+
+1. Restore the disabled 2.1.22 policy (or remove the enabled policy); verify
+   `verify-install` refuses it.
+2. Run the 2.1.22 installer `--verify`; expect `INSTALL=NO_OP`,
+   `PRODUCTION_PROFILE=DISABLED`.
+3. Remove the admission record **only** while its SHA-256 is still exactly
+   `3f8992e5…`.
+4. Restore 2.1.21 as the installed disabled helper. Do not delete 2.1.12 or
+   2.1.20 history.
+5. Re-check hosts, fences, route and DB as in section 7.
+
 ## 6. Application launch prerequisites (after the enabled helper)
 
-The confinement chain is not an application release. Before opening the real
-route, all of the following must be separately satisfied and observed:
+The confinement chain is not an application release. The helper and the
+admission record do not open a route, release the database or unfence workers.
+The remaining runnable path after a **PASS** `verify-install` is below. Every
+step is a root-console operation, every command is the installed 2.1.22 source,
+and every mismatch is a HOLD, not a retry.
 
-### 6.1 Database release
+### 6.1 Database release and application release
 
-* The production database identity and socket are the exact pinned values:
-  `/run/mysqld/wpcaregrid-production.sock`,
+The database and release controller are the existing 2.x services; 2.1.22 does
+not change them. The exact runnable sequence is:
+
+```sh
+set -euo pipefail
+CONTROLLER=/usr/local/libexec/wpcaregrid-deploy/production/2.1.22/production_deploy_controller.py
+ENTRY=/usr/local/libexec/wpcaregrid-deploy/production/2.1.22/wpcaregrid-deploy-production-priv
+
+# 1. verify the installed helper without mutating state
+/usr/bin/env -i "$ENTRY" verify-install
+
+# 2. the controller preflight observes the DB socket/unit/cgroup, seccomp,
+#    installed files, service masters, jobs fences and the current release.
+/usr/bin/python3 -I "$CONTROLLER" preflight
+```
+
+The production database identity and socket are exact pinned values:
+
+* socket `/run/mysqld/wpcaregrid-production.sock`, unit
   `mysql@wpcaregrid-production.service`, UUID
   `ef801a91-dc7b-11f1-bfcc-606f0df39b2e`, cgroup
-  `0::/system.slice/system-mysql.slice/mysql@wpcaregrid-production.service`.
-* The restore instance is separate:
-  `mysql@wpcaregrid-production-restore.service`, UUID
-  `1a1648e9-deae-11f1-833e-6eaa0a31d7a4`.
-* The application release is created by
-  `production_deploy_controller_2_1_21.py package <application-SHA> <base-SHA>`
-  as the transfer-only `deploy` account, then `preflight` / `release` from the
-  root console. The controller re-verifies the exact protected-primary SHA, V3
-  review admission, transferred bytes, schema-3 confinement observation,
-  migrations, backup/restore evidence and rollback baseline.
-* Do not open the route until the release `verify-install` and the post-release
-  functional checks pass.
+  `0::/system.slice/system-mysql.slice/mysql@wpcaregrid-production.service`;
+* isolated restore instance `mysql@wpcaregrid-production-restore.service`, UUID
+  `1a1648e9-deae-11f1-833e-6eaa0a31d7a4`, socket
+  `/run/mysqld/wpcaregrid-production-restore.sock`.
+
+The release is created as the transfer-only `deploy` account, then admitted and
+deployed from the root console:
+
+```sh
+# as deploy, from the existing source checkout
+/usr/bin/python3 -I "$CONTROLLER" package <APPLICATION-SHA> <BASE-SHA>
+# as root, after the release archive exists in the transfer directory
+/usr/bin/python3 -I "$CONTROLLER" preflight
+/usr/bin/python3 -I "$CONTROLLER" release <APPLICATION-SHA> <ARTIFACT-SHA256>
+```
+
+The controller/helper re-verify the exact protected-primary SHA, V3 review
+admission, transferred bytes, schema-3 confinement observation, migrations,
+backup/restore evidence and the rollback baseline. A first install uses
+`bootstrap-plan` / `bootstrap-package` / `bootstrap-release` only with the
+separately approved bootstrap policy; this admission package does not authorize
+it. The Phase B policy pin in the enabled policy must come from its own
+approved artifact; the installer refuses a Phase B policy file at install time.
+
+Do not open the route until the release `verify-install`, the post-release
+preflight and the functional checks below pass.
 
 ### 6.2 Jobs and workers fences
 
 * No production CLI process may run under
   `wpcaregrid-php-cli-production-{build,deploy,phase2b}` during cutover,
-  policy enablement or rollback.
+  policy enablement, release or rollback. Inspect with
+  `aa-status` / `ps -eo pid,user,label,args` and refuse any such process.
 * Queue workers stay stopped/disabled and the scheduler stays paused until the
-  release controller's preflight and the exact `worker_fence_marker` /
-  `scheduler_fence_marker` state are verified.
-* `production_deploy_controller_2_1_21.py preflight` must observe the exact
-  schema-3 environment, the MySQL socket/unit/cgroup, the seccomp bytes, the
-  installed file set, the service masters and the jobs fences. A mismatch is a
-  HOLD, not a retry.
+  release controller's preflight and the exact marker state are verified. The
+  markers are root:root `0644`, single-link and contain exactly:
+
+  ```text
+  /var/lib/wpcaregrid-deploy/production/state/workers-disabled
+  schema=1;profile=production;workers=disabled
+
+  /var/lib/wpcaregrid-deploy/production/state/scheduler-paused
+  schema=1;profile=production;scheduler=paused
+  ```
+
+* `controller preflight` must observe the exact schema-3 environment, the MySQL
+  socket/unit/cgroup, the seccomp bytes, the installed file set, the service
+  masters and the jobs fences. A mismatch is a HOLD. The helper re-verifies
+  the same fence on every operation (`verify_background_fences`), so a running
+  worker or unpaused timer refuses the release before any mutation.
 
 ### 6.3 Route
 
 * The Nginx vhost must remain the classifier-selected production vhost with the
   reviewed PHP handler and selector contract; no alternate vhost, wildcard or
-  raw config edit.
-* HTTPS is mandatory. The route opens only after the application release, DB
-  release, jobs fences, health checks and functional verification are complete.
+  raw config edit. The bootstrap/release gates accept only the canonical host,
+  SNI `wpcaregrid.com:443:127.0.0.1:8443`, the exact FPM socket and a public
+  `return 404` while the candidate is served only on loopback.
+* HTTPS is mandatory. The public route change is **not** a 2.1.22 command. It
+  remains a separate, auditable owner-approved release step performed only
+  after the application release, DB release, jobs fences, health checks and
+  functional verification are complete. There is no route-open switch in the
+  helper, the controller or the admission record.
 * Public demo pages and the customer portal must not expose real customer or
-  project domains; the route change is a separate, auditable release operation.
+  project domains.
+
+### 6.4 Functional verification
+
+After the release and before the public route is opened:
+
+1. `curl --fail --resolve wpcaregrid.com:443:127.0.0.1 https://wpcaregrid.com/up`
+   against the loopback candidate returns the application health response.
+2. The customer login, portal dashboard, pricing page and checkout render
+   without a server error; checkout uses the server-resolved price.
+3. A synthetic WooCommerce product → cart → checkout → order path is exercised
+   on staging data only if the site actually runs WooCommerce; never claim a
+   functional check if only a health endpoint ran.
+4. Backups show `verified`, not merely `uploaded`; the restore instance remains
+   isolated.
+5. The activity/audit log records the release, the DB step and the fence state.
 
 ## 7. Rollback
 
@@ -335,7 +474,9 @@ Reverse order, with no broad signals and no foreign-file deletion:
 * This package does not mutate the evidence, `result.json`, the 1.0.31 contract,
   the 1.0.31 package or the 1.0.30 service source.
 * It does not claim a live acceptance. `live_acceptance` remains `NOT_RUN`.
-* It does not enable helper 2.1.21, open a route, release the database, start
-  workers, run migrations, install a helper or touch sudoers.
-* It does not replace independent review. The 2.1.22 source change and the host
-  sequence remain separate reviewed steps.
+* The helper 2.1.22 source is implemented and tested here, but it is not
+  installed on any host. It does not enable helper 2.1.21, open a route,
+  release the database, start workers, run migrations, install a helper or
+  touch sudoers.
+* It does not replace independent review. The 2.1.22 source change, the helper
+  install and the host sequence remain separate reviewed steps.
