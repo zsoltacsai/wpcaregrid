@@ -129,6 +129,23 @@ class Bundle(unittest.TestCase):
                     'inventory_sha256': c.digest(inventory), 'inventory_count': len(inventory)}
         return source, downloads, inventory, verified
 
+    def test_bundle_downloads_parses_raw_dpkg_deb_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            member = Path(td) / 'acl_2.3.2-2_amd64.deb'
+            member.write_bytes(b'fake deb bytes')
+            def fake_run(argv, *args, **kwargs):
+                self.assertIn('--show', argv)
+                self.assertTrue(argv[2].startswith('--showformat='))
+                return type('P', (), {'stdout': 'acl\t2.3.2-2\tamd64\n'})()
+            with patch.object(vm, 'run', side_effect=fake_run), \
+                 patch.object(vm.Path, 'glob', return_value=[member]):
+                downloads = vm.bundle_downloads()
+            self.assertEqual(downloads[0]['package'], 'acl')
+            self.assertEqual(downloads[0]['version'], '2.3.2-2')
+            self.assertEqual(downloads[0]['architecture'], 'amd64')
+            self.assertEqual(downloads[0]['file'], member.name)
+            self.assertEqual(downloads[0]['sha256'], c.sha(member))
+
     def test_manifest_is_complete_and_truthful(self):
         source, downloads, inventory, verified = self._manifest()
         manifest = vm.bundle_manifest(SPEC, source, 'b' * 64,

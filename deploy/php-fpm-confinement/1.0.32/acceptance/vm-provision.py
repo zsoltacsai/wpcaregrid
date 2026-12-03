@@ -214,10 +214,17 @@ def bundle_downloads():
     downloads = []
     seen = set()
     for path in sorted(Path('/var/cache/apt/archives').glob('*.deb')):
-        fields = run(['dpkg-deb', '-f', str(path), 'Package', 'Version', 'Architecture'],
-                     timeout=30).stdout.splitlines()
-        require(len(fields) == 3, 'unreadable bundle member: ' + path.name)
-        package, version, architecture = fields
+        # dpkg-deb -f prints ``Field: value`` lines. --show with an explicit
+        # showformat returns raw values; mixing the two silently produced
+        # ``Package: acl``/``Version: 2.3.2-2`` identities.
+        output = run(['dpkg-deb', '--show',
+                      '--showformat=${Package}\t${Version}\t${Architecture}\n',
+                      str(path)], timeout=30).stdout
+        fields = output.splitlines()
+        require(len(fields) == 1, 'unreadable bundle member: ' + path.name)
+        values = fields[0].split('\t')
+        require(len(values) == 3, 'unreadable bundle identity: ' + path.name)
+        package, version, architecture = values
         key = (package, architecture)
         require(key not in seen, 'duplicate package in bundle: %s:%s' % (package, architecture))
         seen.add(key)
