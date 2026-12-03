@@ -1,3 +1,7 @@
+## Offline release transport — source work in progress
+
+Helper 2.1.29 adds an operator-signed, short-lived GitHub response snapshot with a compiled Ed25519 verification key and no online fallback. Actual authenticated collection returned 108 responses; unchanged CI/review/tree/76-migration validation replayed successfully with socket connections forbidden. The new helper itself also passed that real offline replay. Signing is operator attestation, not a GitHub signature or Owner exact-digest approval. Private key stays outside the repo and VPS. CI/review, artifact rebuild and the guarded predecessor ADMITTED-journal archival remain launch gates. No 2.1.29 host installation or production release is claimed.
+
 ## 2026-12-03 VPS maintenance and post-upgrade evidence renewal
 
 18 package updates installed; rebooted to kernel 7.0.0-44-generic. Production

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "helper_version": "2.1.29",
+  "helper_artifact_sha256": "3db561b46a7c75b6d2af1c25436daa467accbf473e20cd5b3be57165b6bad147",
+  "artifact": {
+    "path": "/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2129/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "bff829d38e2b717f80e23d2dabaa24e72bc37050500ee27622aaa3c6021dd3a2",
+    "bytes": 48578560
+  },
+  "files": 3078,
+  "migrations": 76,
+  "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
+  "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+  "release_gate": "PREPARATION_ONLY_NOT_OWNER_EXACT_DIGEST_APPROVAL",
+  "archive_contract_verification": "PASS",
+  "host_installed": false
+}
