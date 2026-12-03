@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "artifact": "wpcg-production-cutover",
+  "version": "1.0.32",
+  "supersedes_version": "1.0.31",
+  "supersedes_preserved": true,
+  "status": "SOURCE_ONLY_NO_HOST_ACTION",
+  "bundle": "deploy/php-fpm-confinement/production-cutover/1.0.32",
+  "bundle_sha256sums_sha256": "9e33f341d2c1c0bbf3218841002aef6557991c61d4317f70ee03d3cf66906d10",
+  "cutover_sha256": "bbcdc5111e63e6c2d0b72d9f8e51630a660ddfc72ce2728276a88aad259a20c4",
+  "pins_sha256": "08cf8f150a34a1af3c8d8248d6504eb8e14305b8aff195fbb5aaaad01e317262",
+  "readme_sha256": "41c9d46c85f1e7fbf43226e70af7ade390faa243250d0aebce9fa0a4a5b91667",
+  "confinement_package_version": "1.0.31",
+  "service_source_version": "1.0.30",
+  "state_root": "/var/lib/wpcaregrid-deploy/production-cutover-1.0.32",
+  "helper_identity": {
+    "reviewed_primary": "2.1.21 (7131e4f6 build, unchanged)",
+    "compatible_predecessor": "2.1.21-7c7c0849-installed-20261203",
+    "compatible_identity_required": "EXACT_ALL_FILE_AND_POLICY_PINS",
+    "mixed_or_foreign_identity": "REFUSED_NO_DELETE_OR_REPAIR"
+  },
+  "host_action": "NONE"
+}

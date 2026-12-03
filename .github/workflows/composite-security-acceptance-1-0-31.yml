@@ -6,13 +6,19 @@ on:
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'deploy/php-fpm-confinement/1.0.30/**'
       - 'deploy/php-fpm-confinement/production-cutover/1.0.31/**'
+      - 'deploy/php-fpm-confinement/production-cutover/1.0.32/**'
       - 'deploy/php-fpm-confinement/production-admission/**'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
       - 'scripts/tests/production-cutover-1-0-31-test.py'
       - 'scripts/tests/production-admission-1-0-0-test.py'
+      - 'scripts/tests/production-admission-1-0-1-test.py'
+      - 'scripts/tests/production-cutover-1-0-32-test.py'
+      - 'scripts/tests/production-helper-2-1-23-full-test.py'
+      - 'scripts/tests/production-helper-2-1-23-installer-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'scripts/check-production-admission-1-0-0-pins.py'
+      - 'scripts/check-production-admission-1-0-1-pins.py'
       - 'scripts/tests/production-helper-2-1-22-admission-consumer-test.py'
       - 'scripts/tests/production-helper-2-1-22-full-test.py'
       - 'scripts/*2_1_22.py'
@@ -20,19 +26,30 @@ on:
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
+      - 'deploy/release-manifests/confinement-admission-1.0.1.json'
+      - 'deploy/release-manifests/production-deployment-helper-2.1.23.json'
+      - 'deploy/release-manifests/production-cutover-1.0.32.json'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md'
+      - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md'
+      - 'docs/PRODUCTION_HELPER_INSTALL_2_1_23.md'
   push:
     paths:
       - 'deploy/php-fpm-confinement/1.0.31/**'
       - 'deploy/php-fpm-confinement/1.0.30/**'
       - 'deploy/php-fpm-confinement/production-cutover/1.0.31/**'
+      - 'deploy/php-fpm-confinement/production-cutover/1.0.32/**'
       - 'deploy/php-fpm-confinement/production-admission/**'
       - 'scripts/tests/php-fpm-confinement-composite-1-0-31-test.py'
       - 'scripts/tests/production-cutover-1-0-31-test.py'
       - 'scripts/tests/production-admission-1-0-0-test.py'
+      - 'scripts/tests/production-admission-1-0-1-test.py'
+      - 'scripts/tests/production-cutover-1-0-32-test.py'
+      - 'scripts/tests/production-helper-2-1-23-full-test.py'
+      - 'scripts/tests/production-helper-2-1-23-installer-test.py'
       - '.github/workflows/composite-security-acceptance-1-0-31.yml'
       - 'scripts/check-composite-1-0-31-pins.py'
       - 'scripts/check-production-admission-1-0-0-pins.py'
+      - 'scripts/check-production-admission-1-0-1-pins.py'
       - 'scripts/tests/production-helper-2-1-22-admission-consumer-test.py'
       - 'scripts/tests/production-helper-2-1-22-full-test.py'
       - 'scripts/*2_1_22.py'
@@ -40,7 +57,12 @@ on:
       - 'docs/PRODUCTION_HELPER_INSTALL_2_1_22.md'
       - 'deploy/release-manifests/confinement-composite-1.0.31.json'
       - 'deploy/release-manifests/confinement-admission-1.0.0.json'
+      - 'deploy/release-manifests/confinement-admission-1.0.1.json'
+      - 'deploy/release-manifests/production-deployment-helper-2.1.23.json'
+      - 'deploy/release-manifests/production-cutover-1.0.32.json'
       - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md'
+      - 'docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md'
+      - 'docs/PRODUCTION_HELPER_INSTALL_2_1_23.md'
 permissions:
   contents: read
 concurrency:
@@ -63,14 +85,21 @@ jobs:
             deploy/php-fpm-confinement/1.0.31/acceptance/seccomp.py \
             deploy/php-fpm-confinement/1.0.31/acceptance/execution.py \
             deploy/php-fpm-confinement/production-cutover/1.0.31/cutover.py \
-            deploy/php-fpm-confinement/production-admission/1.0.0/admission.py
+            deploy/php-fpm-confinement/production-cutover/1.0.32/cutover.py \
+            deploy/php-fpm-confinement/production-admission/1.0.0/admission.py \
+            deploy/php-fpm-confinement/production-admission/1.0.1/admission.py
           python3 scripts/check-composite-1-0-31-pins.py
           python3 scripts/check-production-admission-1-0-0-pins.py
+          python3 scripts/check-production-admission-1-0-1-pins.py
           python3 scripts/tests/php-fpm-confinement-composite-1-0-31-test.py
           python3 scripts/tests/production-cutover-1-0-31-test.py
+          python3 scripts/tests/production-cutover-1-0-32-test.py
           python3 scripts/tests/production-admission-1-0-0-test.py
+          python3 scripts/tests/production-admission-1-0-1-test.py
           python3 scripts/tests/production-helper-2-1-22-admission-consumer-test.py
           python3 scripts/tests/production-helper-2-1-22-full-test.py
+          python3 scripts/tests/production-helper-2-1-23-full-test.py
+          python3 scripts/tests/production-helper-2-1-23-installer-test.py
           bash -n deploy/php-fpm-confinement/1.0.31/vm/host-run.sh
           bash -n deploy/php-fpm-confinement/1.0.31/vm/guest-run.sh
 

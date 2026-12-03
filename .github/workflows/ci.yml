@@ -300,6 +300,13 @@ jobs:
           python3 scripts/tests/production-helper-2-1-22-bootstrap-test.py
           python3 scripts/tests/production-helper-2-1-22-review-regressions-test.py
           python3 scripts/check-production-admission-1-0-0-pins.py
+      - name: Production admission 1.0.1, helper 2.1.23 shared-BPF and cutover 1.0.32 tests
+        run: |
+          python3 scripts/check-production-admission-1-0-1-pins.py
+          python3 scripts/tests/production-admission-1-0-1-test.py
+          python3 scripts/tests/production-helper-2-1-23-full-test.py
+          python3 scripts/tests/production-helper-2-1-23-installer-test.py
+          python3 scripts/tests/production-cutover-1-0-32-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py

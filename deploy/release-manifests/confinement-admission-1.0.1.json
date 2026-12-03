@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "artifact": "wpcg-production-confinement-admission",
+  "version": "1.0.1",
+  "artifact_kind": "evidence-bound-consumer-admission-source",
+  "status": "SOURCE_ONLY_ADMISSION_READY",
+  "host_action": "NONE",
+  "supersedes_version": "1.0.0",
+  "supersedes_preserved": true,
+  "admission_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.1.json",
+  "admission_file_sha256": "8ce3ba47eb1e6912dca206ed1f08f6907ab906a20fdda39a772ed8b5c21bfb06",
+  "admission_record_sha256": "3f56eede898ebb576694048154b0c2b0e8b800e7f8e2a96aefc4bcac1854b35a",
+  "admission_package_sha256sums_sha256": "3da2277e5d5d3bd71dfe0201855f61c7751bf4b45c24dd7ddddfe5c93fade3d9",
+  "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
+  "machine_id_hash_algorithm": "sha256-raw-bytes",
+  "evidence": {
+    "canonical_sha256": "04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40",
+    "bundle_manifest_sha256": "b414a7704e68b413fd6e01d37ecfbceee764edcdd732f2590ce57e4829e96a37",
+    "bundle_tar_sha256": "705e79b7626366f4d59b5d40c8bb1f0becdd72cf6068bd8b7464a4855bc33ab3",
+    "run_id": "7132f509d77c5db153747ea96d9091c7505a86c5610086b1d9bddc4d6a8d33ad",
+    "source_sha256": "92b2e2a780796c4eb1a01f7a6857155f6abc5d73392bc58c13dd18fbbde976fa",
+    "profile_sha256": "5c1917707527ff78c5716b2d2a47e3891d9af16a118ea43e00f8cc2494c16ac3",
+    "package_version": "1.0.31",
+    "package_tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+    "package_sha256sums_sha256": "1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3",
+    "service_source_version": "1.0.30",
+    "service_source_tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
+    "seccomp_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+    "database_policy_sha256": "a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f",
+    "database_anchor_scope": "PRODUCTION",
+    "row_count": 179,
+    "classes": {
+      "live": 92,
+      "masked": 36,
+      "systemd_masked": 24,
+      "absent": 22,
+      "master_scope": 5
+    }
+  },
+  "measurement_source_git_sha": "2e4f4ab772d06e5d3b2c6a02d8166a21a441a2ae",
+  "measurement_source_note": "Measurement subject only. The admission artifact is a separate consumer version and does not apply the old proof to new source bytes.",
+  "host": {
+    "hostname": "stg1.wpcaregrid.com",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "machine_id_hash_algorithm": "sha256-raw-bytes",
+    "arch": "x86_64",
+    "kernel": "7.0.0-43-generic"
+  },
+  "window": {
+    "not_before_utc": "2026-12-03T07:00:00Z",
+    "not_after_utc": "2027-01-31T23:59:59Z"
+  },
+  "owner_authorization": {
+    "kind": "general_activation_authority",
+    "owner_acceptance": true,
+    "exact_digest_approval": false,
+    "quote_is_verbatim": false,
+    "policy_clause": "docs/RELEASE_REVIEW_POLICY.md -> 'Not changed by this policy' -> Owner-only production deployment decision"
+  },
+  "consumption": {
+    "deployment_consumption_enabled": true,
+    "consumer_api": "admission.admit_record()",
+    "helper_2_1_21_gate": "STILL_REFUSES_ENABLED_POLICY",
+    "required_successor": "versioned production helper 2.1.23 environment-contract gate with admission 1.0.1",
+    "required_successor_state": "SOURCE_NOT_APPLIED"
+  },
+  "next_host_sequence": "docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_1.md"
+}

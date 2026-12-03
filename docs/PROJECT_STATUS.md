@@ -1,5 +1,51 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (admission 1.0.1, helper 2.1.23, cutover 1.0.32; source only)
+
+- **Admission 1.0.1 fixes the measured-host refusal.** New
+  `deploy/php-fpm-confinement/production-admission/1.0.1/` hashes the **raw**
+  `/etc/machine-id` bytes (trailing newline included) and declares
+  `machine_id_hash_algorithm: sha256-raw-bytes`. The 1.0.0 stripped-id pin is
+  not accepted as an alternate. Evidence, authorization, window and all
+  package/service/filter/DB pins are unchanged. Record file
+  `8ce3ba47eb1e6912dca206ed1f08f6907ab906a20fdda39a772ed8b5c21bfb06`,
+  record digest `3f56eede898ebb576694048154b0c2b0e8b800e7f8e2a96aefc4bcac1854b35a`.
+  The 1.0.0 package is byte-preserved.
+- **Helper 2.1.23 binds 1.0.1 and fixes shared-BPF coexistence.** New
+  `scripts/*_2_1_23.py` sources, `deploy/release-manifests/
+  production-deployment-helper-2.1.23.json` and
+  `docs/PRODUCTION_HELPER_INSTALL_2_1_23.md`. A clean install now leaves an
+  exact trusted 2.1.21-installed `netlink-deny-x86_64.bpf` in place with the
+  same inode instead of classifying it as a partial installation. Foreign
+  bytes/metadata/symlink/hardlink are refused with `seccomp_filter_foreign`;
+  rollback never removes a pre-existing filter. Helper 2.1.22 and the 1.0.0
+  admission package stay byte-identical.
+- **Cutover 1.0.32 reconciles the installed 2.1.21 older build.** New
+  `deploy/php-fpm-confinement/production-cutover/1.0.32/` keeps the reviewed
+  2.1.21 identity as the primary pin and adds one exact compatible identity
+  (`2.1.21-7c7c0849-installed-20261203`, env contract `ecfb43ab…`, controller
+  `50d812c3…`). Every file hash and policy pin must match exactly; mixed and
+  foreign identities are refused. No check was deleted. The 1.0.31 bundle is
+  preserved. Plan:
+  `docs/PRODUCTION_HELPER_INSTALL_2_1_21_COMPAT.md`.
+- **Next launch plan.** `docs/PRODUCTION_LAUNCH_NEXT_PLAN.md` records the
+  source-inspected bootstrap/Phase B/jobs-fence order: exact Phase B
+  policy/credentials, two `wpcaregrid-production-*` Supervisor programs, one
+  masked scheduler timer, both schema-1 fence markers, a real bootstrap policy
+  and archive, shared env/vendor/storage, first install, isolated restore
+  rehearsal, enabled schema-2 policy, then the separate route-open decision.
+  No host change was made.
+- **Tests.** New source suites:
+  `production-admission-1-0-1-test.py` (24), `production-helper-2-1-23-full-test.py`
+  (11), `production-helper-2-1-23-installer-test.py` (7, BPF
+  coexist/foreign/rollback) and `production-cutover-1-0-32-test.py` (10).
+  Pin checker: `scripts/check-production-admission-1-0-1-pins.py`.
+- **Still not installed/enabled.** 2.1.22 remains the installed disabled
+  helper. 2.1.23, 1.0.1's host record and cutover 1.0.32 are source-only until
+  the root-console sequence runs. Route, DB, workers, scheduler and sudoers are
+  unchanged.
+
+
 ## Update — 2026-12-03 (helper 2.1.22 pinned admission consumer, source only)
 
 - **Versioned successor implemented.** Helper 2.1.22 replaces the 2.1.21
