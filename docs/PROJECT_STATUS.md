@@ -1,5 +1,77 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-03 (production composite PASS consumed by an evidence-bound admission artifact, source only)
+
+- **Reviewed production evidence, independently re-verified.** The supervised
+  composite at exact head `2e4f4ab772d06e5d3b2c6a02d8166a21a441a2ae`
+  (`t3/composite-1-0-31-disposable-vm-ci`, not a VM run) produced
+  `COMPOSITE_SECURITY_ACCEPTANCE_PASS` with
+  `database_anchor_scope=PRODUCTION`, run
+  `7132f509d77c5db153747ea96d9091c7505a86c5610086b1d9bddc4d6a8d33ad`,
+  **179 rows** (`live` 92, `masked` 36, `systemd_masked` 24, `absent` 22,
+  `master_scope` 5), and canonical evidence digest
+  `04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40`.
+  Re-verification in this change: `sha256sum -c --strict MANIFEST.sha256` OK
+  (195 members), `evidence.json`/`verifier-input.json` byte-identical and
+  `21db07d0…`, `runner.py --verify evidence.json` returned
+  `COMPOSITE_EVIDENCE_VALIDATED_UNTRUSTED`, and the pinned 1.0.31 verifier
+  re-ran inside the new admission package. The result remains a measurement:
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN` in the original evidence and `result.json`; those
+  bytes were not edited.
+- **New versioned consumer admission (source only).**
+  `deploy/php-fpm-confinement/production-admission/1.0.0/` binds the exact
+  evidence bundle, the 1.0.31 package/tree/`SHA256SUMS`/contract, the 42-file
+  source inventory `92b2e2a7…`, the AppArmor subset `5c191770…`, the 1.0.30
+  service source, the pinned AF_NETLINK filter `22672391…`, the production DB
+  anchor `a2e22746…` and its MySQL identities, the measured host
+  (`stg1.wpcaregrid.com`, machine-id SHA-256 `23d9cc18…`, `x86_64`,
+  `7.0.0-43-generic`), and a bounded activation window. The deterministic
+  record `ADMISSION.json` is `3f8992e5…` (record digest `dd5d3d74…`); rebuilding
+  from the bundle produces byte-identical output. The record keeps
+  `exact_digest_approval=false` and records the forwarded Owner instruction as
+  **general activation authority**, quoting the summary it received. It does not
+  claim a verbatim human ledger record or a fabricated exact-digest approval.
+  `docs/RELEASE_REVIEW_POLICY.md` requires an Owner-only decision for production
+  deployment and states an agent PASS never authorises it; that decision is
+  recorded, and the technical exact-digest binding is this artifact.
+- **Fail-closed consumer contract.** `admission.admit_record()` and
+  `admission.pinned_admit_record()` require a root:root `0644`, one-link record
+  on a root-owned non-writable chain; re-hash the record; re-check the exact
+  record/evidence digests, source/profile/package/service/filter/DB pins, host
+  identity and window; and re-read the DB policy through the pinned
+  `dbanchor.production()`. A caller cannot weaken the three compiled digests.
+  There is no hardcoded `CONFINEMENT_CONSUMPTION_APPROVED = True` and no test
+  bypass.
+- **Remaining source gate (explicit, not bypassed).** Installed helper
+  **2.1.21** still refuses every enabled policy with
+  `confinement_consumption_not_approved` because its environment contract
+  compiles the constant `False`. The exact next versioned source is helper
+  **2.1.22**, whose only semantic change is replacing that constant with
+  `pinned_admit_record()`; the 2.1.21 backend/transaction/review-policy/service
+  bytes stay unchanged and pinned. The full disabled-helper upgrade, cutover,
+  admission-record install, approved schema-2 policy, rollback and app-launch
+  prerequisites are in `docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md`.
+  No helper, host, route, DB, service, worker, sudoers or schema was changed.
+- **Pins.** admission file `3f8992e5b581202540692495cd53852301a672a4d6edaaab556cff8056e92434`,
+  record `dd5d3d749c0319b6e1ac536c81755c6bd9033852bc7c735ebd518235ff03efe7`,
+  authorization `7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933`,
+  bundle tar `705e79b7…`, bundle manifest `b414a770…`, evidence `04be06a2…`,
+  source `92b2e2a7…`, profile `5c191770…`, package tree `399c1f48…`, service
+  tree `9ea566b6…`, seccomp `22672391…`, DB anchor `a2e22746…`.
+- **Tests.** `scripts/tests/production-admission-1-0-0-test.py`: **16 pass**
+  (record canonicality/self-digest, offline check, record and digest tamper,
+  authorization relabel refusal, consumption-authorization mismatch, closed
+  window, weaker consumer digests, non-root record metadata, extra package file,
+  service-source tamper, bundle extra/symlink, pin checker, incomplete
+  re-verification inputs, reviewed bundle verification + deterministic rebuild +
+  manifest pin). The pinned 1.0.31,
+  cutover and 2.1.21 suites are unchanged and re-run separately.
+- **Next.** Independent review of this exact source and the 2.1.22 gate
+  replacement. Host work remains blocked until that versioned source is
+  reviewed, installed disabled and verified. Route/DB release/jobs fences stay
+  separate application-launch gates.
+
 ## Update — 2026-12-03 (production sibling-canary lifecycle closes the C dynamic fixture gap, source only)
 
 - **Measured production prerequisite, not a collector bug.** The supervised
