@@ -312,6 +312,7 @@ jobs:
           python3 scripts/tests/production-helper-2-1-24-full-test.py
           python3 scripts/tests/production-helper-2-1-24-installer-test.py
           python3 scripts/tests/production-helper-2-1-24-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-24-dba-handoff-resume-test.py
           sudo -n python3 -B scripts/tests/production-helper-2-1-24-policy-loader-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |

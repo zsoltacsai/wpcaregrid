@@ -10,6 +10,10 @@ privileged step.
 > environment prerequisites and remaining gates are in
 > [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md)
 > and [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json).
+> The archive was re-packaged with the exact helper **2.1.24** pins
+> (`ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91`); only the
+> embedded manifest `helper_version`/`helper_sha256` changed, so the application
+> files and 76-migration inventory are byte-identical to the 2.1.23-pinned build.
 > This does not constitute Owner exact-SHA approval or a V3 review PASS.
 
 The 2026-12-03 host measurements in this repository's receipt are the input:

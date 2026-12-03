@@ -84,23 +84,33 @@ Candidate source evidence:
 
 The archive was built offline from the exact commit with `git archive` (no checkout, no
 worktree, no ref mutation) and a disposable Node build tree. It reproduces
-`production_deploy_controller_2_1_23.py bootstrap-package`.
+`production_deploy_controller_2_1_24.py bootstrap-package`.
 
 | Item | Value |
 | --- | --- |
 | Archive | `/tmp/opencode/wpcg-release-ed4159dd/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar` |
-| Artifact SHA-256 | `e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349` |
+| Artifact SHA-256 | `ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91` |
 | Size | 48,578,560 bytes |
 | Source archive SHA-256 | `f29ddea6cac42e58f943e159a9e316fa522c79dce65a6793a3f7259552bbba03` |
-| `release-manifest.json` (embedded) SHA-256 | `19b056bc7d8f5930f16e9ef528338549f957d90a795c3ddce2a7474f20ed423a` |
-| `release-manifest.json` (pretty review copy) SHA-256 | `57f156d71747ac3568ef5fbf35032ded78eb6f1241560fbea8421de28fe57983` |
+| `release-manifest.json` (embedded) SHA-256 | `8d5862ebfa097b53272ba4a117a93bd70143b74491fe6c2675d8414cb1e5d65a` |
+| `release-manifest.json` (pretty review copy) SHA-256 | `b863ebfe79185be5946fa3ac8db599c52e8f71a273285e9c76a9d8fed3bede39` |
 | `files_sha256` | `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3` |
 | Files | 3,078 |
 | Migration inventory SHA-256 | `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762` |
 | Migrations | 76 |
+| Helper version | `2.1.24` |
+| Helper artifact SHA-256 | `3f610b1dbce8da07f7b5f90402a199051f74e671d2ebbfec4caff146a8f0f5cf` |
 | Installation mode | `BOOTSTRAP_EMPTY_V1` |
 | Base application SHA | `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b` (bootstrap pins base == application) |
 | PHP minimum | 8.4 (target runtime is 8.5) |
+
+Earlier build, superseded: artifact
+`e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349` (embedded manifest
+`19b056bc…`, pretty manifest `57f156d7…`) carried the helper 2.1.23 pins. The rebuild
+changes only the two manifest fields `helper_version` and `helper_sha256`; the
+`files.sha256` sidecar and the sorted 76-migration inventory are byte-identical, so
+every application file and migration blob is unchanged. The archive remains a local
+staging artifact, not an Owner-approved exact-SHA envelope.
 
 Frontend build:
 
@@ -113,9 +123,10 @@ Frontend build:
 - Frontend `files_sha256` `e626d4f2c288ffe3f5a9eb87351e3facd717896dc1fa22bbb91f572b8f2c70b5`.
 
 Contract verification: the archive was re-read through
-`scripts/deployment_backend_v2_1_23._extract_archive` with `PROFILE=production`. The
-manifest schema/identity, all 76 migration blobs, the file manifest, the frontend
-manifest and the Vite asset references all passed. Every archive member is
+`scripts/deployment_backend_v2_1_24._extract_archive` with `PROFILE=production`. The
+manifest schema/identity, helper `2.1.24` pins, all 76 migration blobs, the file manifest,
+the frontend manifest and the Vite asset references all passed. Re-running the packaging
+twice produced the same artifact SHA-256. Every archive member is
 `uid=0 gid=0 mode=0644 mtime=0`. No `.env`, `vendor/`, `storage/`, `.git` or
 `node_modules` member is present.
 
@@ -229,7 +240,7 @@ Available now:
 | --- | --- |
 | `mode` | `BOOTSTRAP_EMPTY_V1` |
 | `application_sha` | `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b` |
-| `artifact_sha256` | `e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349` |
+| `artifact_sha256` | `ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91` |
 | `migration_inventory_sha256` | `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762` |
 | `local_port` | `8443` |
 
@@ -240,10 +251,11 @@ Still required before the policy write:
 - `nginx_dump_sha256` — candidate nginx dump not yet captured and approved;
 - `enabled=true` and the separate Owner bootstrap approval.
 
-The helper 2.1.23 pins are already exact: helper artifact
-`f2899c054d168367e8dad1116eac2f804185e7a941bc46fa828b7c6d3a6c2d75`, admission 1.0.1
+The helper 2.1.24 pins are already exact: helper artifact
+`3f610b1dbce8da07f7b5f90402a199051f74e671d2ebbfec4caff146a8f0f5cf`, admission 1.0.1
 record `8ce3ba47…` / digest `3f56eede…`, confinement binding `a56c38bb…`, seccomp filter
-`226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d`.
+`226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d`. The 2.1.23
+predecessor remains installed alongside and is not re-used for this candidate.
 
 ## Fixture removal and first install plan (not executed)
 
@@ -269,7 +281,7 @@ by this preparation.
 | --- | --- |
 | Candidate identity and ancestry | **PASS** — exact protected-primary merge |
 | Exact-SHA CI | **PASS** — 38/38 jobs, 39/39 check runs |
-| Bootstrap artifact build and contract verification | **PASS** — `BOOTSTRAP_EMPTY_V1` verified with the 2.1.23 backend |
+| Bootstrap artifact build and contract verification | **PASS** — `BOOTSTRAP_EMPTY_V1` verified with the 2.1.24 backend; deterministic artifact `ea40de04…` |
 | Independent V3 QA/AppSec review | **HOLD** — no ledger record; reviewers must inspect this exact SHA |
 | AppSec runtime acceptance | **HOLD** — prior blocker evidence recovered, but exact-release runtime review is still required |
 | Bootstrap policy | **HOLD** — shared env/vendor/nginx digests and Owner approval missing |
@@ -298,7 +310,7 @@ by this preparation.
    exact 76-migration sequence including the six triggers and the DEFINER verification.
 7. Complete the isolated restore rehearsal; only a verified restore permits the next
    step.
-8. Write and verify the enabled schema-2 2.1.23 policy.
+8. Write and verify the enabled schema-2 2.1.24 policy.
 9. Obtain the separate Owner route-open approval and run the functional checks.
 
 No migration, host write, route open, worker start, scheduler change or enabled-policy
@@ -310,12 +322,12 @@ All under `/tmp/opencode/wpcg-release-ed4159dd/`:
 
 | File | Purpose | SHA-256 |
 | --- | --- | --- |
-| `ed4159dde110….tar` | Bootstrap release archive | `e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349` |
-| `release-manifest.json` | Pretty copy of the embedded manifest | `57f156d71747ac3568ef5fbf35032ded78eb6f1241560fbea8421de28fe57983` |
+| `ed4159dde110….tar` | Bootstrap release archive | `ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91` |
+| `release-manifest.json` | Pretty copy of the embedded manifest | `b863ebfe79185be5946fa3ac8db599c52e8f71a273285e9c76a9d8fed3bede39` |
 | `migration-inventory.json` | Sorted 76-migration inventory | `4daca567c3ea60f4d99f3aa735eca7b251c4b86425d9e90b4843522f4efd96c8` |
 | `files.sha256` | Per-file manifest for the archive | `c95a71d761d770571363ef1f8ada01cbd67d5a1ef72cbe3e301821d71aaac72c` |
 | `composer-inventory.json` | Composer lock supply-chain inventory | `3af589298651c2e41d00ef847888923448adb77ee5bdcea0fe7e92b9311d9543` |
-| `package-result.json` | Build result record | `ab4632f6cc66c928c0649d93d6c23666e5a06a20637e57c334345c4c9f10e523` |
+| `package-result.json` | Build result record | `f1124e33ec810f494fd72b39c0ddfec0416444fd2975e3d5de048db39bdf1d63` |
 | `package.py` | Offline packaging reproduction | — |
 | `source.tar` | `git archive` input | `f29ddea6cac42e58f943e159a9e316fa522c79dce65a6793a3f7259552bbba03` |
 

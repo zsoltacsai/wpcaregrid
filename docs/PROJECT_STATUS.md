@@ -15,12 +15,16 @@
   the two exact fence markers, and no production Supervisor program. Independent
   AppSec review of the new exact SHA is still required.
 - **Bootstrap archive built and contract-verified:** artifact
-  `e00251c4f495a196e2f202fb28277d0d81ad8eef157bf1e6153362202e12f349`, 48,578,560
+  `ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91`, 48,578,560
   bytes, `BOOTSTRAP_EMPTY_V1`, 76 migrations, inventory digest
   `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762`, files digest
-  `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3`. Built with
-  Node `v22.23.5`/npm `10.9.9`; generated `public/build` is byte-identical to the
-  committed tree. Re-read through the 2.1.23 `_extract_archive` contract: PASS.
+  `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3`. Re-packaged
+  with the exact helper **2.1.24** pins from the same `ed4159dd` tree; only the
+  embedded manifest `helper_version`/`helper_sha256` changed, so the application files
+  and 76-migration inventory are byte-identical to the earlier 2.1.23-pinned
+  `e00251c4…` build. Built with Node `v22.23.5`/npm `10.9.9`; generated `public/build`
+  is byte-identical to the committed tree. Deterministic rebuild reproduced the same
+  digest; re-read through the 2.1.24 `_extract_archive` contract: PASS.
 - **Docs:** [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md),
   [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json)
   and [`PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json`](PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json)
@@ -2167,3 +2171,42 @@ its own confined rehearsal before a real handoff.
 Remaining before launch: install 2.1.24 disabled on the measured host, run the
 confined isolated helper rehearsal with the real 2.1.24 receipt, then proceed
 through the launch order. No host mutation was performed for this commit.
+
+### 2026-12-03 — helper 2.1.24 backend DBA-handoff resume proof and archive re-designation
+
+The 2.1.23/2.1.24 documentation previously recorded the post-handoff resume as
+an unproven limitation ("re-rehearses from a post-handoff backup whose ledger
+already contains the pair"). A new synthetic backend state test,
+`scripts/tests/production-helper-2-1-24-dba-handoff-resume-test.py`, proves the
+actual behavior with the real durable transaction journal and the real
+`_consume_phase2b_dba_handoff` root-receipt consumer:
+
+- the first run journals `DBA_HANDOFF_REQUIRED` after the exact pair and applies
+  only the pre-pair release migrations to the target;
+- a resume without the root receipt holds and mutates nothing;
+- the DBA window applies only the pair to the target, then the resume reuses the
+  **pinned pre-handoff backup** (the backup count stays 1), re-rehearses from the
+  pair-free baseline, consumes the root-owned receipt, and applies the remaining
+  migrations exactly once;
+- the trigger pair is never executed on the target by the application loop;
+- repeating the resume is idempotent (no cursor movement, no new backup, no
+  duplicate pair);
+- a tampered inventory, a foreign transaction ID or a non-`0400` receipt holds
+  without applying the remaining migrations.
+
+This is a synthetic in-process database model; it is not the confined host
+rehearsal and does not replace it. The separately developed real-MySQL CI harness
+(`production-helper-2-1-24-mysql-restore-test.py`) is not claimed green here.
+
+The same `ed4159dd` application tree was re-packaged as `BOOTSTRAP_EMPTY_V1` with
+the exact helper 2.1.24 pins. Only the embedded manifest `helper_version` and
+`helper_sha256` changed; `files.sha256` and the sorted 76-migration inventory are
+byte-identical. New artifact SHA-256
+`ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91` supersedes
+the 2.1.23-pinned `e00251c4…`. Re-running the packaging reproduced the same
+digest, and the archive was re-read through
+`deployment_backend_v2_1_24._extract_archive` with helper 2.1.24 and all 76
+migration blobs verified. This is a preparation artifact only: not an Owner
+exact-SHA approval, not a V3 PASS and not a deployment authorization. No host
+mutation, route open, worker start, scheduler change or database operation
+occurred.

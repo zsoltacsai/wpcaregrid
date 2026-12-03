@@ -155,10 +155,15 @@ pre-existing exact filter is never part of the rollback set.
   socket and its own `SHOW GRANTS FOR CURRENT_USER()` must prove `SUPER` (or
   `ALL PRIVILEGES`) plus `SET_ANY_DEFINER`. The production target credential is
   never used and the isolated credential is never elevated.
-- The 2.1.23 DBA-handoff resume limitation is **not** changed here: a resume
-  after a successful handoff re-rehearses from a post-handoff backup whose
-  ledger already contains the pair. Verify that path in the confined
-  rehearsal before performing a real DBA handoff.
+- The DBA-handoff resume path is now covered end to end by
+  `production-helper-2-1-24-dba-handoff-resume-test.py`. With the real durable
+  transaction journal and the real root-receipt consumer, a resume after a
+  successful handoff re-rehearses from the **pinned pre-handoff backup** (not a
+  post-handoff backup), applies only the remaining migrations once, never runs
+  the pair through the application loop, and is idempotent on replay. A missing,
+  unprotected, foreign-transaction or inventory-mismatching receipt holds without
+  any target mutation. This synthetic state model is not a substitute for the
+  confined host rehearsal.
 
 ## Enabling and rollback
 
@@ -196,6 +201,9 @@ Rollback is the reverse of install:
   and any other credential or socket is refused;
 - exact-preexisting-BPF coexistence with an unchanged inode, foreign-byte,
   wrong-mode and symlink refusal, and rollback that removes only created inodes;
+- the backend DBA-handoff pause/resume state chain: pinned pre-handoff backup,
+  real root receipt consumption, remaining migrations exactly once, no target
+  pair from the application loop, and idempotent replay;
 - byte-preservation of the 2.1.23 sources and both admission packages.
 
 The MySQL tests run in CI against disposable MySQL 8.4 services. They are not
