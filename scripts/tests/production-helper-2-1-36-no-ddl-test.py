@@ -81,4 +81,12 @@ class NoDDL(unittest.TestCase):
    with self.assertRaisesRegex(m.BACKEND.DeployRefused,'backup_refused'):
     m.BACKEND._prepare_phase_b_database(h.profile,pathlib.Path('/release'),previous_sha=m.PREVIOUS_SHA,application_sha=m.APPLICATION_SHA,artifact_sha256=m.ARTIFACT_SHA,migrations=[])
    remove.assert_not_called()
+ def test_pre_activation_no_ddl_failure_keeps_retryable_journal(self):
+  from types import SimpleNamespace
+  for state in ('FENCES_CLOSED','MIGRATIONS_VERIFIED'):
+   tx=SimpleNamespace(state={'state':state},identity=SimpleNamespace(migrations=()),mark_recovery_required=mock.Mock())
+   with mock.patch.object(m.BACKEND,'_ensure_maintenance_gate_closed'):
+    result=m.BACKEND._stop_after_database_mutation(object(),phase_b={'transaction':tx},application_sha=m.APPLICATION_SHA,previous_sha=m.PREVIOUS_SHA,artifact_sha256=m.ARTIFACT_SHA,reason_code='fingerprint_read_failed')
+   tx.mark_recovery_required.assert_not_called()
+   self.assertEqual(tx.state['state'],state)
 if __name__=='__main__':unittest.main()

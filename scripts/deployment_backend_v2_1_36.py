@@ -4470,7 +4470,10 @@ def _stop_after_database_mutation(profile: StagingProfile, *, phase_b,
                                   and durable[0].get("database_transaction_id") == transaction.transaction_id)
             else:
                 receipt_backed = False
-            if state not in {"COMPLETE", "RECOVERY_REQUIRED"} and not receipt_backed:
+            retryable_no_ddl = (not transaction.identity.migrations
+                                and state in {"FENCES_CLOSED", "MIGRATIONS_VERIFIED"})
+            if (state not in {"COMPLETE", "RECOVERY_REQUIRED"}
+                    and not receipt_backed and not retryable_no_ddl):
                 transaction.mark_recovery_required(reason_code)
     except Exception:
         return DeploymentResult("FAIL", "phase_b_journal_recovery_mark_failed", application_sha,
@@ -5931,7 +5934,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                     return DeploymentResult("HOLD", reason_code, application_sha,
                                             None if bootstrap else previous_sha, artifact_sha256)
                 raise DeployRefused(str(error)) from None
-            database_mutation_started = True
+            database_mutation_started = bool(tx.identity.migrations)
             final_database_state = observe_target_database()
             _require(tx.state["state"] == "MIGRATIONS_VERIFIED"
                      and all(name in final_database_state["migrations"]
@@ -6036,7 +6039,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             if activated or database_mutation_started:
                 return DeploymentResult("HOLD", "bootstrap_recovery_required", application_sha,
                     None, artifact_sha256, failure_cause=cause, recovery_details=details)
-        if database_mutation_started:
+        if database_mutation_started or phase_b is not None:
             reason_code = str(error) if re.fullmatch(r"[a-z][a-z0-9_]{2,95}", str(error)) else "deployment_refused"
             return _stop_after_database_mutation(
                 profile, phase_b=phase_b, application_sha=application_sha,
@@ -6086,7 +6089,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             if activated or database_mutation_started:
                 return DeploymentResult("FAIL", "bootstrap_recovery_required", application_sha,
                     None, artifact_sha256, failure_cause="backend_internal_error", recovery_details=details)
-        if database_mutation_started:
+        if database_mutation_started or phase_b is not None:
             return _stop_after_database_mutation(
                 profile, phase_b=phase_b, application_sha=application_sha,
                 previous_sha=None if bootstrap else previous_sha, artifact_sha256=artifact_sha256,
