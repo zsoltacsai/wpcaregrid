@@ -14,6 +14,22 @@ SPEC.loader.exec_module(M)
 
 
 class OwnerProvisioning(unittest.TestCase):
+    def test_real_adapter_uses_explicit_api_without_entrypoint_spoofing(self):
+        spec = importlib.util.spec_from_file_location('owner_loader_adapter', ROOT / 'deploy/production-owner-provisioning/1.0.0/loader.py')
+        loader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loader)
+        import sys
+        original = list(sys.argv)
+        with patch.object(loader, '_require_root_console') as root, patch.object(loader, '_trusted_parent', side_effect=ValueError('trusted_chain_reached')):
+            with self.assertRaisesRegex(ValueError, 'trusted_chain_reached'):
+                loader.load_owner_profile()
+            root.assert_called_once()
+        self.assertEqual(sys.argv, original)
+        self.assertFalse(hasattr(loader, 'main'))
+        self.assertEqual(loader.ENTRYPOINT, Path('/usr/local/libexec/wpcaregrid-deploy/production/2.1.33/wpcaregrid-deploy-production-priv'))
+        import hashlib
+        self.assertEqual(hashlib.sha256((ROOT / 'deploy/production-owner-provisioning/1.0.0/loader.py').read_bytes()).hexdigest(), M.ENTRY_SHA256)
+
     def test_bad_release_is_refused_before_loading_helper(self):
         with patch.object(M, 'load_helper') as load:
             with self.assertRaisesRegex(ValueError, 'release_sha_invalid'):

@@ -4,8 +4,10 @@ This versioned root-console companion adds one explicit confined command alongsi
 immutable installed helper 2.1.33. It does not patch the helper or expand its generic
 command catalogue. Its own exact source must be independently reviewed before use.
 
-It SHA-256-verifies the root-owned installed entrypoint before loading it. That
-entrypoint verifies its complete installed module chain and enabled policy. Existing
+It SHA-256-verifies a root-owned versioned loader adapter before loading it. The
+adapter derives from helper 2.1.33, exposes only `load_owner_profile()`, requires the
+root console itself, and verifies the unchanged installed entrypoint, its complete
+module chain and enabled policy. It has no dispatch/main API and never changes argv. Existing
 admission, root-console, preflight, runtime, successful deployment receipt, deployment
 lock, current-release and confinement checks precede the owner operation.
 
@@ -22,12 +24,19 @@ remove it or repeat automatically. Inspect account/token state privately and use
 reviewed recovery procedure. No URL or child exception is printed. A PASS proves
 invitation creation only, not owner activation, browser login, mail or MFA.
 
+The adapter must be installed root-owned at
+`/usr/local/libexec/wpcaregrid-deploy/production/owner-provisioning/1.0.0/loader.py`.
+Its exact hash is compiled into the companion.
+
 ## Required before running
 
 - Exact application merge SHA CI and both V3 reviews PASS; deploy it normally first.
 - Independently review this companion and test the actual confined PHP operation.
-- Enable production_owner with the designated private owner email and measured DB
-  UUID pin; re-pin the environment/policy through the reviewed procedure.
+- Keep HTTP marketing_only while preparing the invitation. Configure the private
+  owner email and measured DB UUID pin and re-pin the environment/policy through
+  the reviewed procedure. Only the fixed CLI process temporarily selects the owner
+  profile in memory; no FPM/config file is changed. Public owner activation remains
+  a separate pending operation. The original helper still requires marketing_only.
 - Keep workers/scheduler and high-risk feature flags fenced. No IP restriction.
 - Stage a root-owned reviewed copy and run `env -i python3 -I provision.py <SHA>`
   from the required root console scope. Never run from deploy-owned source as root.

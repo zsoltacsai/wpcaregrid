@@ -13,14 +13,19 @@ import stat
 import sys
 import types
 
-ENTRY = Path('/usr/local/libexec/wpcaregrid-deploy/production/2.1.33/wpcaregrid-deploy-production-priv')
-ENTRY_SHA256 = '1805acd33be0cdaef08c1ab0205df70a6e3df26ccb0bbb78a9ec06e328763b82'
+ENTRY = Path('/usr/local/libexec/wpcaregrid-deploy/production/owner-provisioning/1.0.0/loader.py')
+ENTRY_SHA256 = 'd6b91e96e33a196d8725fdc4abd7dfcba4bcec35b52f30cb24b419b0a338e953'
 OUTPUT_ROOT = Path('/root/wpcaregrid-owner-invitations')
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 PHP = r'''
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+// Invitation preparation runs while HTTP remains marketing-only. This in-process
+// configuration applies solely to the fixed CLI operation, never to FPM or disk.
+if (config('marketing_release.profile') !== 'marketing_only'
+    || config('marketing_release.enforcement_mode') !== 'enforced') { exit(19); }
+config(['marketing_release.profile' => 'production_owner', 'marketing_release.production_owner_enabled' => true]);
 $profile = app(App\Release\ProductionOwnerProfile::class);
 if (!$profile->identityValid()) { exit(20); }
 config(['database.connections.mysql.unix_socket' => '/run/mysqld/wpcaregrid-production.sock']);
@@ -85,7 +90,7 @@ def provision(application_sha):
     helper = load_helper()
     helper._require_root_console(inherited, uid=os.getuid(), euid=os.geteuid(),
                                  gid=os.getgid(), egid=os.getegid(), isolated=sys.flags.isolated)
-    backend, profile, _, _, _ = helper._load_profile(['verify-install'])
+    backend, profile, _, _, _ = helper.load_owner_profile()
     require(backend.preflight(profile, invoking_uid=0).get('result') == 'PASS', 'preflight_hold')
     lock = os.open(profile.state_dir / 'deploy.lock', os.O_RDWR | os.O_NOFOLLOW)
     output_fd = None
@@ -122,7 +127,11 @@ def provision(application_sha):
                                     home=profile.shared_storage_dir)
         require(re.fullmatch(rb'https://wpcaregrid\.com/staff/activate#token=[a-f0-9]{64}&email=[^\s]+\n', output)
                 is not None, 'invitation_output_invalid')
-        os.write(output_fd, output)
+        pending = memoryview(output)
+        while pending:
+            written = os.write(output_fd, pending)
+            require(written > 0, 'invitation_write_failed')
+            pending = pending[written:]
         os.fsync(output_fd)
         backend._verify_php_fpm_confinement(profile, allow_transients=False)
         require(backend._current_release(profile)[0] == application_sha, 'release_changed')
