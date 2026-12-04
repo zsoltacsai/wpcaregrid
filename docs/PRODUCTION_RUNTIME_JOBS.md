@@ -26,11 +26,15 @@ The helper (2.1.38) requires `production_jobs_fence` closed for `preflight` and 
 ```
 wpcaregrid-production-jobs close      # waits for the running job, verifies, exits 4 if the fence is not closed
 ... helper preflight / release ...
-wpcaregrid-production-jobs open       # refuses (exit 3) while deploy.lock is held
+wpcaregrid-production-jobs open       # refuses (exit 3) while deploy.lock is held or a Phase B maintenance marker exists;
+                                      # on any failure it closes the fence again (exit 1)
 ```
 
 Closing waits for the running worker job (`stopwaitsecs`: 150 s default queue, 3700 s backups queue). Mask is a
 `/dev/null` symlink in `/etc/systemd/system`, the unit files stay in `/usr/lib/systemd/system`.
+close, open and the boot start serialise on `jobs.lock`. `close` verifies the same conditions the helper does (both
+units masked+inactive, workers STOPPED, autostart=false, exact marker bytes/owner/mode). Starting a worker by hand with
+`supervisorctl` is an operator action outside this tool and is not fenced.
 After a reboot the timer and the workers come up on their own unless the markers exist.
 
 `preflight` was run with the fence closed and these units/profile installed: PASS. A release also rebuilds

@@ -74,7 +74,9 @@ class Fence(unittest.TestCase):
     def test_close_masks_both_units_and_verifies_before_returning(self):
         self.assertIn('systemctl mask "$TIMER" "$SERVICE"', JOBS)
         self.assertIn("verify_closed", JOBS)
-        self.assertIn("flock -n 9", JOBS)  # open refuses while a release holds deploy.lock
+        self.assertIn("flock -n 9", JOBS)
+        self.assertIn("flock 8", JOBS)
+        self.assertIn("MAINTENANCE", JOBS)
 
     def test_script_is_valid_bash(self):
         subprocess.run(["bash", "-n", str(RT / "bin/wpcaregrid-production-jobs")], check=True)

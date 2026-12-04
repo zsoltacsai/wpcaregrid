@@ -8,7 +8,7 @@ ConditionPathExists=!/var/lib/wpcaregrid-deploy/production/state/workers-disable
 [Service]
 Type=oneshot
 RemainAfterExit=no
-ExecStart=/usr/bin/supervisorctl start wpcaregrid-production-default wpcaregrid-production-backups
+ExecStart=/usr/local/sbin/wpcaregrid-production-jobs boot
 
 [Install]
 WantedBy=multi-user.target
