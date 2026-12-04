@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "helper_version": "2.1.25",
+  "helper_artifact_sha256": "21dad6c011023ca95dc4e6f365289fb940d51454a8480303eb5dddc8dc311296",
+  "installation_mode": "BOOTSTRAP_EMPTY_V1",
+  "artifact": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd-2125/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "31ce6890eec87cafde291377d9d5ee7a3afbf7461034b4f2d9f32899d63dcdfb",
+    "bytes": 48578560
+  },
+  "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
+  "frontend_files_sha256": "e626d4f2c288ffe3f5a9eb87351e3facd717896dc1fa22bbb91f572b8f2c70b5",
+  "package_lock_sha256": "292850729b2c597f27f3002b1b35c353e72ced63470799a4b8b93d26d5ad3806",
+  "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+  "migrations": 76,
+  "release_manifest_sha256": "e6e1b5467d12616c1ff747dab49aed247ee47e31af55a7e62cd237f144c880ca",
+  "deterministic_rebuild": true,
+  "prior_artifact": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91",
+    "retained_distinct": true
+  },
+  "release_gate": "PREPARATION_ONLY_NOT_OWNER_APPROVAL_NOT_V3_PASS",
+  "review_ledger": "STILL_MISSING",
+  "archive_contract_verification": {
+    "backend": "scripts/deployment_backend_v2_1_25.py",
+    "result": "PASS",
+    "files": 3078,
+    "migrations": 76
+  }
+}

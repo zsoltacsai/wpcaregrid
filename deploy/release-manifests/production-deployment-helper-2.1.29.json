@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "profile": "production",
+  "helper_version": "2.1.29",
+  "compatibility_contract": "wpcaregrid-deployment-profile-v2.2",
+  "supersedes_helper_version": "2.1.28",
+  "release_review_policy": "V3.2",
+  "privileged_invocation": "root-console-direct",
+  "transfer_identity": "deploy",
+  "production_sudoers": null,
+  "entrypoint": "scripts/wpcaregrid-deploy-production-priv-2_1_29.py",
+  "backend": "scripts/deployment_backend_v2_1_29.py",
+  "transaction_module": "scripts/deployment_transaction_v2_1_29.py",
+  "release_review_policy_module": "scripts/release_review_policy_v3_2.py",
+  "environment_contract": "scripts/deployment_environment_contract_2_1_29.py",
+  "controller": "scripts/production_deploy_controller_2_1_29.py",
+  "root_installer": "scripts/install_production_helper_2_1_29.py",
+  "entrypoint_sha256": "b6dcc4ebaca66739b3d57468283f87abdd31dbfadb5a3b14b3d1f1fda42edf29",
+  "backend_sha256": "31535577729838bfac9eeb5ddadc8404e6fe54bca2ca11bf99255bb8c2c152bb",
+  "transaction_module_sha256": "b71476cfe590a579f0cd9371555d8fbce9b00ade57ec1f0a0d78badda35d53a9",
+  "environment_contract_sha256": "8e32a683e69f7105b9ebe49800e77343dcbf61f1fc6e765164e7c4f111b6dfcb",
+  "release_review_policy_sha256": "59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9",
+  "controller_sha256": "096a5990266be03cacc0fe5b8f6969cdfdac448ca107dfcc2c1163ec21ce26f5",
+  "root_installer_sha256": "2b0e8149700f70ea69bc56684be406dc550d276ef11a76c18227b064d544bdc1",
+  "helper_artifact_sha256": "3db561b46a7c75b6d2af1c25436daa467accbf473e20cd5b3be57165b6bad147",
+  "policy_schema": 2,
+  "php_fpm_confinement_pin": {
+    "schema": 3,
+    "package_version": "1.0.31",
+    "sha256sums_sha256": "1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3",
+    "package_tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+    "files": 10,
+    "service_source": {
+      "package_version": "1.0.30",
+      "package_sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
+      "package_tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
+      "files": [
+        "/etc/php/8.5/fpm-wpcaregrid-production/php-fpm.conf",
+        "/etc/php/8.5/fpm-wpcaregrid-production/pool.d/wpcaregrid-production.conf",
+        "/etc/systemd/system/nginx.service.d/90-wpcaregrid-confinement.conf",
+        "/etc/systemd/system/wpcaregrid-production-php8.5-fpm.service"
+      ]
+    },
+    "services": [
+      "production",
+      "nginx"
+    ],
+    "transients": [
+      "production-deploy-cli",
+      "production-build-cli",
+      "production-phase2b-cli"
+    ],
+    "binding_sha256": "a56c38bbc005230a92d7522cd9eb1a7d155b21e9f3f22a083e66749314f0c700",
+    "consumption": "PINNED_ADMISSION_CONSUMER",
+    "seccomp": {
+      "arch": "x86_64",
+      "filter_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+      "filter_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+      "filter_bytes": 88,
+      "filter_instructions": 11,
+      "mechanism": "seccomp",
+      "syscall": "socket",
+      "family": "AF_NETLINK",
+      "action": "create",
+      "errno": "EPERM",
+      "chain": [
+        "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all --reuid www-data --regid www-data --init-groups --",
+        "/usr/bin/aa-exec -p <profile> --"
+      ],
+      "credential_identity": {
+        "user": "www-data",
+        "group": "www-data",
+        "uid": 33,
+        "gid": 33,
+        "uid_gid_fields": [
+          "real",
+          "effective",
+          "saved",
+          "fs"
+        ],
+        "supplementary_groups": [
+          33
+        ],
+        "capability_sets": [
+          "CapInh",
+          "CapPrm",
+          "CapEff",
+          "CapBnd",
+          "CapAmb"
+        ],
+        "zero_capabilities": true,
+        "no_new_privs": 1
+      },
+      "util_linux": {
+        "package": "util-linux",
+        "pinned_snapshot_version": "2.41.3-3ubuntu2",
+        "apt_snapshot": "20261115T000000Z",
+        "setpriv_options": [
+          "--seccomp-filter",
+          "--no-new-privs",
+          "--bounding-set",
+          "--inh-caps",
+          "--ambient-caps",
+          "--reuid",
+          "--regid",
+          "--init-groups"
+        ]
+      },
+      "profiles": [
+        "wpcaregrid-php-cli-production-build",
+        "wpcaregrid-php-cli-production-deploy",
+        "wpcaregrid-php-cli-production-phase2b"
+      ]
+    },
+    "database_anchor": "PINNED_PRODUCTION_ROOT_CONSOLE_MEASURED",
+    "composite_acceptance": "ADMISSION_1_0_2_EVIDENCE_232455c2_REVIEWED_FRESH_POST_UPGRADE",
+    "admission": {
+      "record_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json",
+      "record_file_sha256": "f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58",
+      "record_digest": "9ad4b965f9e650647d8aef69f8da5ebaed356d517c99f931d4f89588a29010d0",
+      "evidence_sha256": "232455c28db44b8bc5b00b617f312f9834e9397ee8e1b15ed3bf3d29ece6d6df",
+      "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
+      "exact_digest_approval": false,
+      "admission_version": "1.0.2",
+      "machine_id_hash_algorithm": "sha256-raw-bytes",
+      "kernel": "7.0.0-44-generic",
+      "host_identity_file_sha256": "1ec306649cbd7b3e0f61c283a69335453863bd38db9125e997fd4802308a3ccf",
+      "wrapper_exit": 2,
+      "wrapper_exit_zero_fabricated": false
+    }
+  },
+  "phase_b_default": "DISABLED",
+  "phase2b_rehearsal": {
+    "trigger_pair": [
+      "2026_11_02_000002_create_transition_v2_requests_table",
+      "2026_11_02_000003_create_transition_history_events_table"
+    ],
+    "scope": "ISOLATED_RESTORE_SCHEMA_ONLY",
+    "profile": "wpcaregrid-php-cli-production-phase2b",
+    "socket": "/run/mysqld/wpcaregrid-production-restore.sock",
+    "credential_path": "root-owned production DB credentials file with optional rehearsal_admin entry plus the existing isolated credential; the transaction-scoped definer account password is generated per transaction and never persisted",
+    "target_boundary": "DBA_HANDOFF_REQUIRED unchanged; the pair is refused on the target before any migration argv",
+    "policy_loader": "EXPLICIT_KEY_SET_TUPLE_MEMBERSHIP",
+    "definer_cleanup_order": "DROP_DISPOSABLE_SCHEMAS_THEN_DROP_USER",
+    "definer_elevation": "SUPER_REVOKED_AND_ACCOUNT_LOCKED_IMMEDIATELY_AFTER_PAIR",
+    "trigger_bearing_restore": "REVIEWED_ISOLATED_REHEARSAL_ADMIN_WITH_LOCKED_DEFINER_STANDIN",
+    "isolated_credential_super": "NEVER",
+    "log_bin_trust_function_creators": "OFF_UNCHANGED"
+  },
+  "production_activation": "ENABLED_POLICY_REQUIRES_EXACT_ADMISSION_RECORD_AND_HOST_VERIFICATION",
+  "php_runtime": {
+    "production": "8.5",
+    "production_unit": "wpcaregrid-production-php8.5-fpm.service",
+    "production_socket": "/run/php/wpcaregrid-production-php8.5-fpm.sock"
+  },
+  "coexists_with_helper_versions": [
+    "2.1.4",
+    "2.1.5",
+    "2.1.6",
+    "2.1.11",
+    "2.1.12",
+    "2.1.14",
+    "2.1.15",
+    "2.1.16",
+    "2.1.17",
+    "2.1.18",
+    "2.1.19",
+    "2.1.20",
+    "2.1.21",
+    "2.1.22",
+    "2.1.23",
+    "2.1.24",
+    "2.1.25",
+    "2.1.26",
+    "2.1.27",
+    "2.1.28"
+  ],
+  "bootstrap": {
+    "default": "DISABLED",
+    "operations": [
+      "bootstrap-plan",
+      "bootstrap-package",
+      "bootstrap-release",
+      "bootstrap-deploy"
+    ],
+    "scope": "BOUNDED_MUTATING_FIRST_INSTALL",
+    "accepted_current": "ABSENT_ONLY_AFTER_STRICT_GATE2_CLEANUP",
+    "mutation_authority": "ROOT_CONSOLE_AND_INDEPENDENTLY_PINNED_BOOTSTRAP_POLICY",
+    "preexisting_backup": "NOT_REQUIRED_FOR_INDEPENDENTLY_CONFIRMED_EMPTY_TARGET",
+    "recovery": "ACTUAL_POSTMUTATION_BACKUP_AND_VERIFIED_ISOLATED_RESTORE_BEFORE_CURRENT_PUBLICATION",
+    "http_acceptance": "CANONICAL_HOST_SNI_CONNECT_TO_LOOPBACK_8443_ORIGIN_443_404",
+    "fixture": "ROOT_AND_CURRENT_REMOVED_NO_AUTOMATIC_MANUFACTURE",
+    "mutex": "ROOT_DEPLOY_AND_DATABASE_TRANSACTION_LOCKS_NO_DATABASE_CACHE_MUTEX_DURING_BOOTSTRAP",
+    "target": "wpcg_prod_main",
+    "target_port": 3308
+  },
+  "admission": {
+    "schema": 1,
+    "package": "deploy/php-fpm-confinement/production-admission/1.0.2",
+    "package_sha256sums_sha256": "bb76e0da3045bd4dc46454bb8be228b50a030e20b9631efa0931b7097b2fc200",
+    "module_source": "deploy/php-fpm-confinement/production-admission/1.0.2/admission.py",
+    "module_sha256": "c74c20a7ee5650b3bac4cfa695ed34a5966133a67b28d6ec2d2e5845c0aec936",
+    "pins_source": "deploy/php-fpm-confinement/production-admission/1.0.2/PINS.json",
+    "pins_sha256": "447841db022916e91f74d46bd4b7a3506be2eeb86a948b491197c60125153181",
+    "module_installed_name": "confinement_admission.py",
+    "pins_installed_name": "PINS.json",
+    "record_source": "deploy/php-fpm-confinement/production-admission/1.0.2/ADMISSION.json",
+    "record_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json",
+    "record_file_sha256": "f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58",
+    "record_digest": "9ad4b965f9e650647d8aef69f8da5ebaed356d517c99f931d4f89588a29010d0",
+    "evidence_sha256": "232455c28db44b8bc5b00b617f312f9834e9397ee8e1b15ed3bf3d29ece6d6df",
+    "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
+    "exact_digest_approval": false,
+    "consumption": "PINNED_ADMISSION_CONSUMER",
+    "required_package_version": "1.0.31",
+    "installer_writes_record": false,
+    "enabled_policy_requires_record_and_host_check": true,
+    "machine_id_hash_algorithm": "sha256-raw-bytes",
+    "preserved_predecessor": "deploy/php-fpm-confinement/production-admission/1.0.1",
+    "admission_version": "1.0.2",
+    "evidence_kernel": "7.0.0-44-generic",
+    "source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+    "source_archive_sha256": "a644afd15fbff00ba1ebeef8b03224345f67f6a6c65ac85e6b566e5ab24ef9af",
+    "run_id": "50c77fd0b29e54b26e13e3880c46a83bfc75b0b2e4af433be59ec9823b9727b5",
+    "host_identity_file_sha256": "1ec306649cbd7b3e0f61c283a69335453863bd38db9125e997fd4802308a3ccf",
+    "host_identity_receipt_sha256": "ba77a087757614810519a494fdbe076218b8f86416662b71c1fdcab1c43fcf36",
+    "measurement_wrapper": {
+      "exit_code": 2,
+      "collector_exit_code": 0,
+      "canary_revert_exit_code": 0,
+      "fixture_revert_exit_code": 0,
+      "post_revert_fixture_check_exit_code": 2,
+      "exit_zero_fabricated": false,
+      "cleanup_receipt_fabricated": false,
+      "final_health_independent": true,
+      "limitation": "The core collector, canary revert and inert-fixture revert all exited 0. The outer shell inherited errexit and exited 2 at the expected post-revert fixture-absence check (rc 2, fixtures absent). Independent final-health proves all five active units, zero frozen cgroups, zero lost audit records and absent fixtures. No exit 0 and no cleanup receipt is fabricated."
+    }
+  },
+  "seccomp_filter_coexistence": {
+    "path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+    "sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+    "preexisting_exact": "COEXIST_WITHOUT_WRITE_OR_MOVE",
+    "foreign_inode_or_bytes": "REFUSE_seccomp_filter_foreign",
+    "rollback": "NEVER_REMOVE_OR_RESTORE_A_PREEXISTING_FILTER"
+  },
+  "admission_module_sha256": "c74c20a7ee5650b3bac4cfa695ed34a5966133a67b28d6ec2d2e5845c0aec936",
+  "admission_pins_sha256": "447841db022916e91f74d46bd4b7a3506be2eeb86a948b491197c60125153181",
+  "admission_measurement": {
+    "kernel": "7.0.0-44-generic",
+    "source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+    "source_archive_sha256": "a644afd15fbff00ba1ebeef8b03224345f67f6a6c65ac85e6b566e5ab24ef9af",
+    "evidence_canonical_sha256": "232455c28db44b8bc5b00b617f312f9834e9397ee8e1b15ed3bf3d29ece6d6df",
+    "run_id": "50c77fd0b29e54b26e13e3880c46a83bfc75b0b2e4af433be59ec9823b9727b5",
+    "host_identity_file_sha256": "1ec306649cbd7b3e0f61c283a69335453863bd38db9125e997fd4802308a3ccf",
+    "host_identity_receipt_sha256": "ba77a087757614810519a494fdbe076218b8f86416662b71c1fdcab1c43fcf36",
+    "wrapper_exit": 2,
+    "wrapper_limitation_recorded": true,
+    "independent_evidence_review": "PASS_PROVIDED_BY_OWNER_REVIEW_CHANNEL"
+  },
+  "offline_evidence": {
+    "schema": 1,
+    "path": "/etc/wpcaregrid-deploy/release-evidence.json",
+    "public_key_sha256": "343ca9447b7dfee9d11eb6e709ba027492a16ff98149e48e47b606794580a70c",
+    "max_lifetime_seconds": 3600,
+    "online_fallback": false
+  }
+}

@@ -1,4 +1,1624 @@
+## Production deployed — public marketing launch complete
+
+Exact apped4159dd is active on production through helper2.1.33. Both durable
+journals are COMPLETE;107 tables/76 migrations/6 triggers. Two real isolated
+post-migration restores matched and cleanup passed; final bootstrap restore
+and loopback acceptance passed. Public/en/ and/up return200 with valid TLS;
+root redirects301 to/en/. Origin IP and/login404. Nginx/FPM AppArmor enforce;
+BPF655656 unchanged. Workers STOPPED/autostart=false; scheduler masked/inactive;
+marketing_only/enforced and all first-launch safety switches remain in force.
+
+See [actual launch acceptance](PRODUCTION_LAUNCH_ACCEPTANCE_ed4159dd.md) and
+[non-secret receipts](release-evidence/production-launch-ed4159dd.json).
+This entry supersedes the earlier HOLD/runtime-preparation notes below; their
+history and the original recovery evidence remain preserved.
+
+## 2.1.33 receipt correction — CI required before host install
+
+All42 checks passed on892b4351. Exact2.1.32 installed/verified on host, BPF
+unchanged, enabled policy and original phase/bootstrap policy pins validated.
+Actual recovery reached the first original-journal receipt writer and refused
+receipt_timestamp_invalid because completed_at was missing. This occurred
+before backup capture or either journal transition. Target remains76/6 and
+RECOVERY_REQUIRED; no route opened, no migrations rerun.
+
+Versioned2.1.33 supplies actual timestamps and exact app/artifact identities
+for both receipts. Results are HISTORY_PRESERVED and RECOVERY_VERIFIED, never
+a deployment PASS. Seven recovery tests now use the actual durable receipt
+writer (only directory trust is synthetic), and the same success test fails
+against unchanged2.1.32 with the measured receipt_timestamp_invalid. Full15,
+alias11, SQLguard19 and handoff6 tests pass locally.2.1.33 is NOT installed.
+
+## 2.1.32 verified recovery source prepared — not installed
+
+All42 checks passed on initial b1d3253f SQL-guard successor. The previously
+missing recovery operation is now implemented before any 2.1.32 install:
+normal bootstrap-release can recover ONLY the exact complete ed4159dd/4ee
+transaction and exact backup SQL refusal. It proves target equals the last
+durable checkpoint, preserves both original journals in a root receipt, makes
+a new real dump, restores both isolated copies, compares schema/ledger/data
+and full ledger, and cleans the schemas/stand-in before advancing state.
+No target DDL, migration replay, cursor reset, context reset or original
+backup substitution occurs. Seven failure/order/real transition tests pass.
+The host stays RECOVERY_REQUIRED cursor76, six triggers, public404 until the
+updated source CI and actual confined recovery/restore/runtime gates pass.
+
+## Current host — all76 migrations, six triggers; post-mutation recovery gate
+
+Helper2.1.31 f71f5c4 all42 CI PASS; installed/verified, admission host PASS,
+BPF655656 unchanged. Both actual DBA checkpoints passed; root0400 receipt
+consumed, temporary SUPER revoked, durable definer locked, appgrants unchanged.
+The confined resume completed all76 target migrations and cleaned rehearsal.
+Final dump safety check refused the history trigger's forward reference to
+transition_v2_requests: mysqldump interleaves tables and their triggers. Both
+actual journals now correctly remain RECOVERY_REQUIRED at cursor76. No route
+opening, journal reset, fixture rollback or launch PASS occurred.
+
+Source successor2.1.32 inventories masked CREATE TABLE declarations from the
+same gzip descriptor before the unchanged SQL safety scan. Both passes bound
+line sizes; inventory max256. Forward local AS aliases now work while all
+cross-schema/forbidden statement checks remain active. The actual full76 dump
+passes the source32 guard (read-only diagnostic, not a helper receipt):
+root /root/wpcg-launch-2131/full76-diagnostic.sql.gz, SHA256
+badb0f08017a952f1f7e59d84dfb1826f2571ab8c5b3e908ae0f592380ae296b.
+Target unchanged during diagnostic, ledger76/triggers6. Source32 is NOT
+installed. Next gates:32 CI, verified post-migration recovery procedure with
+real isolated full-dump restore/fingerprint proof, then normal publication.
+Do not reset or manually relabel the recovery journals.
+
+## Current host checkpoint — 72 migrations; helper 2.1.31 prepared
+
+This entry supersedes the older runtime notes below. Helper 2.1.30 is
+installed; its source aeb9211858004e9fcff8e3dd9af9ad54f46a2740 passed all
+42 checks. The bounded 2.1.29 recovery completed with verified backup
+rehearsals; its failed journals and release remain archived, not relabelled.
+
+The new real confined rehearsal passed all 76 migrations. Target transaction
+`d0f3a0fcfb3296421dcc6c05d66749f5` paused at cursor 71 for the exact DBA pair.
+The first pair member actually executed before the DBA executor's **post**-PHP
+confinement observation failed because of a manually loaded contract module
+identity mismatch. The executor's finally block revoked and locked the
+account. A claim that no pair member ran was incorrect and is superseded.
+Actual target now has 72 ledger rows and 3 triggers; schema, ledger and data
+match the first expected DBA checkpoint exactly. The second member has not
+run. The durable helper cursor is correctly still 71, awaiting a real receipt.
+No journal/checkpoint was edited, no receipt fabricated, no route opened.
+
+The next bounded backup exposed a real SQL guard false positive: the approved
+trigger uses `FROM deployment_transition_fences AS f` and `f.fence_key`, but
+the guard rejects every unquoted alias. 2.1.31 is a versioned source successor
+that accepts explicit local-table AS aliases while preserving cross-schema,
+system-schema, function-call and table-target refusal. Existing 2.1.30 bytes
+and admission 1.0.2 are unchanged. Exact predecessor archive compatibility
+lets the unchanged transaction/archive resume, without resetting migrations.
+
+A diagnostic 2.1.31 guard accepted the actual 72-migration dump; the actual
+paused journal also validates unchanged under 2.1.31. These are diagnostic
+checks, **not an installed-helper or launch receipt**. The production definer
+is locked, global USAGE only, no sessions. Public/loopback remain 404; workers
+and scheduler stay fenced. Production is **not deployed**. 2.1.31 CI and then
+its disabled install/validated activation remain next, followed by only the
+second DBA migration, genuine receipt consumption, remaining migrations,
+post-mutation backup/restore proof, loopback acceptance and route opening.
+
+## Actual bootstrap 2.1.29 — recovery hold; 2.1.30 source preparation
+
+The real host bootstrap passed offline admission, the isolated restore and all
+76 isolated migrations. Target journal 59c0bd2404c05d404007414f3b246c07 then
+entered RECOVERY_REQUIRED at cursor 29: the 30th migration inserted its control
+row with now(), producing 22:52:06 on target versus 22:50:29 in rehearsal.
+Target has 55 tables, 0 triggers and a ledger containing that migration. No
+journal reset, target restore, route opening or worker start was performed.
+The helper closed maintenance and captured a protected partial-target backup.
+That backup was independently restored into two temporary isolated schemas;
+schema/ledger/data fingerprints matched target, with no target drift. This is
+labelled MANUAL_RECOVERY_BACKUP_REHEARSAL, not a helper launch receipt.
+Root evidence is retained under /root/wpcg-launch-2130/recovery/.
+
+Helper 2.1.30 source adds a durable transaction UTC clock and per-migration
+UUIDv5 seed, confined to exact migration PHP processes. Rehearsal and target
+receive identical context; fingerprint checks remain unchanged. Actual
+Carbon/Date/Ramsey probes passed, as did full/installer/handoff tests locally.
+It is NOT installed. CI, archive rebuild and a bounded recovery from the
+partial first-install state remain required. Production is NOT deployed.
+
+## Offline release transport — source work in progress
+
+Helper 2.1.29 adds an operator-signed, short-lived GitHub response snapshot with a compiled Ed25519 verification key and no online fallback. Actual authenticated collection returned 108 responses; unchanged CI/review/tree/76-migration validation replayed successfully with socket connections forbidden. The new helper itself also passed that real offline replay. Signing is operator attestation, not a GitHub signature or Owner exact-digest approval. Private key stays outside the repo and VPS. CI/review, artifact rebuild and the guarded predecessor ADMITTED-journal archival remain launch gates. No 2.1.29 host installation or production release is claimed.
+
+## 2026-12-03 VPS maintenance and post-upgrade evidence renewal
+
+18 package updates installed; rebooted to kernel 7.0.0-44-generic. Production
+and restore MySQL units enabled for boot. Retired obsolete root-owned /run/php
+PHP8.4 tmpfiles override; PHP8.5 vendor rule restores www-data:0755 runtime dir.
+Nginx, production FPM, both MySQL units and auditd active; audit loss 0, public
+and loopback HTTP404; DB UUIDs unchanged and production still zero tables.
+Helper 2.1.26 installed disabled. No application deployment or migration claimed.
+
+New provisioning-only companion `production-fixture-coexistence/1.0.0` preserves
+the existing real Phase B credential using metadata only and excludes exactly
+that entry from the inert provisioning inventory. Original 1.0.31 package,
+collector and verifier unchanged. Independent source review, fresh post-upgrade
+collection and successor admission remain required; old kernel-pinned admission
+must not be edited or treated as valid on -44. The Ubuntu snapshot outage remains for the
+1.0.31 path; the 1.0.32 provisioning successor below replaces that dependency.
+
 # WP CareGrid — Project Status
+
+## Update — 2026-12-03 (helper 2.1.28 measured first-install fixes; source only)
+
+- **Successor:** `2.1.28` is the versioned successor of `2.1.27` (which stays
+  byte-identical and installed alongside). It keeps admission 1.0.2, the
+  1.0.31/1.0.30 confinement pins, the AF_NETLINK filter, V3.2 review policy and
+  every 2.1.25–2.1.27 gate.
+- **Measured blocker 1 (fixed):** the 2.1.27 Phase B policy requires Laravel's
+  `shared/storage/framework/down`, but `_bootstrap_state_fence_specs()`
+  required the same field to be `state/maintenance`; no valid policy could
+  satisfy both. 2.1.28 pins `state/maintenance` independently and keeps all
+  ownership/mode/bytes/foreign-journal checks.
+- **Measured blocker 2 (fixed):** Composer's shared-vendor `$baseDir` maps
+  `App\` to `shared/app`, so a candidate release's `App\Providers\…` lookup
+  returned false even with the file present. Every 2.1.28 release now carries a
+  root-owned per-release `vendor/autoload.php` bridge that requires the exact
+  shared loader and re-binds only the three project namespaces to the release.
+  Shared vendor bytes and the lock/installed provenance check are unchanged; a
+  shared root-classmap shadow refuses.
+- **Measured blocker 3 (fixed):** `bootstrap_empty_fingerprint()` required the
+  production socket, but its query helper only accepted the isolated restore
+  socket (refused before SQL). 2.1.28 adds a separate production-socket
+  transport; the restore-socket pin is not relaxed.
+- **Artifact:** rebuilt `ed4159dd` at
+  `/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2128/…tar`
+  (`8d9fe105…`, 48,578,560 bytes, 3078 files, 76 migrations, `files_sha256`
+  `f2c55ec7…` and inventory `a95a3eef…` unchanged; only the embedded manifest's
+  helper version/digest changed).
+- **Tests:** new real-root Phase B loader + fence regression, real
+  Composer/php bridge proof, production/restore transport dispatch and
+  disposable MySQL 8.4 observation; all inherited 2.1.27 suites pass. CI gets
+  one additional minimal block.
+- **Still HOLD:** install/enable `production-v2.1.28.json`, install the
+  corrected Phase B candidate and the 1.0.2 admission record, then run
+  `verify-install` and `bootstrap-release` (root session scope). The next
+  expected gate is the Phase 2B trigger-pair `DBA_HANDOFF_REQUIRED`. No host
+  mutation, route, worker/scheduler start, DB write or security-flag change was
+  performed here.
+
+## Update — 2026-12-03 (1.0.32 disposable-VM provisioning successor; source only)
+
+- **Problem:** the mandatory `vm-primitives`/`vm-full-collect` jobs used the
+  pinned Ubuntu snapshot `20261115T000000Z`; every `apt-get update` now returns
+  500/502/503 there. The jobs could not run and were not skipped or weakened.
+- **Successor:** new `deploy/php-fpm-confinement/1.0.32/` replaces only the
+  disposable-VM package source with a signed-archive bundle. The 1.0.31
+  package, evidence and release manifest are byte-preserved and not relabelled.
+  Every collector/verifier/matrix/AppArmor file is byte-identical to 1.0.31
+  (checked by `scripts/check-composite-1-0-32-pins.py`); `composite.py` changes
+  only `VERSION` and its explanatory docstring, and the production DB anchor and all security gates are
+  unchanged.
+- **Exact pins:** cloud image
+  `ubuntu-26.04-server-cloudimg-amd64.img` @ `release-20261108`, SHA-256
+  `7b90593f…69ecab9`; signed `SHA256SUMS` `e9510b64…21e882`, signature
+  `35e7f11c…85c562`, key fingerprint `D2EB4462…7C81`; archives
+  `archive.ubuntu.com` (`resolute`, `resolute-updates`) and
+  `security.ubuntu.com` (`resolute-security`), main/universe, image keyring;
+  exact top-level nginx/php8.5/mysql 8.4/auditd/acl/binutils/zstd/gcc/libc6-dev/
+  apparmor/python3 versions; util-linux series `2.41.3-3ubuntu2` from the image
+  (exact patch recorded; `.4` remains a separate production-host gate).
+- **Bundle:** resolve once per run from signed metadata, `gpgv`-verify every
+  InRelease, download the exact pins plus closure, record every `.deb` SHA-256,
+  install with `--no-download`, record the complete dpkg inventory and bind the
+  `/etc/wpcaregrid-deploy/package-bundle.json` hash into the DB policy through
+  `service_artifacts`. The contract truthfully says `reproducible: false`; the
+  closure is exact per run, not across archive updates.
+- **CI wiring:** the existing job names `vm-primitives` and `vm-full-collect`
+  now run `1.0.32/vm/host-run.sh`; the same KVM-only, no-TCG, no-skip seccomp
+  chain and full owned A/B/C collection are unchanged. Source additions:
+  1.0.32 checker, 254-test composite successor suite, 12-test provisioning
+  suite, manifest and `docs/PHP_FPM_CONFINEMENT_VM_PROVISIONING_1_0_32.md`.
+- **Disposable VM gates passed.** Code head `b52b48e3` ran the composite
+  workflow on run `47161524148` (push) and `47161538957` (PR): `source`,
+  `vm-primitives` and `vm-full-collect` completed successfully. The full owned
+  A/B/C transaction returned the disposable token
+  `COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT`; the `.deb` closure,
+  `package-bundle.json`, dpkg inventory and image manifest are in the
+  `composite-1-0-32-vm-*` artifacts. The first 1.0.32 attempt exposed a real
+  defect (`dpkg-deb -f` prints `Field: value`, so the bundle manifest carried
+  `Package: acl`); `ce466c5c` switched to `dpkg-deb --show --showformat`,
+  added a regression test, and both final runs passed. The only delta in
+  `b52b48e3` over `ce466c5c` is failure-diagnostic output in `host-run.sh`.
+- **Still HOLD (separate):** independent review of 1.0.32, a fresh
+  production-host collection under kernel 7.0.0-44 / util-linux
+  2.41.3-3ubuntu2.4, and explicit Owner acceptance. The measured production
+  PASS and the admission/helper 2.1.27 work are separate and untouched here;
+  `.github/workflows/ci.yml` was not changed by this work. Deployment
+  consumption stays disabled. No host/VPS write, secret, route, database or
+  deployment change was made.
+
+## Update — 2026-12-03 (helper 2.1.26, V3.2 policy adoption; source only)
+
+- **Helper 2.1.26** is the source successor of 2.1.25 (which stays byte-identical).
+  It binds `release_review_policy_v3_2.py` (`59ec5f10…`) through the normal
+  nine-file transfer chain: installer `SOURCE_HASHES`/`targets()`, exact
+  installed path `release_review_policy_v3_2.py`, entrypoint SHA-256
+  verification and fixed module name, backend import of those verified bytes,
+  and matching manifest/controller/docs pins.
+- **V3.2 scope:** only `role=infrastructure` is added to the record/correction
+  grammar. `ROLES` remains `integration_qa` + `appsec`; exact PR/head, latest
+  record, PASS-only, distinct agents, evidence digest, allowlists, quarantine
+  and exact-head report artifacts are unchanged. No ledger comment is filtered,
+  skipped, rewritten or deleted.
+- **Actual ledger:** the 1,573-comment #174 snapshot fails V3.1 with
+  `review_record_invalid` on Owner comment `6978459031` (`role=infrastructure`,
+  PR #426) and passes V3.2 for PR #501 / head `c650d140…` using
+  `integration_qa` `7380715456` and `appsec` `7380714354`; the backend binds
+  both exact-head report artifacts. Merged PR #501 merge commit is `ed4159dd…`
+  and the recorded CI association is `PASS`.
+- **Artifact:** `ed4159dd` repackaged at
+  `/tmp/opencode/wpcg-release-ed4159dd-2126/…tar` (`b2d7e524…`, 3,078 files,
+  76 migrations, `files_sha256` unchanged `f2c55ec7…`); only the embedded
+  manifest helper version/digest changed. Re-read through the 2.1.26
+  `_extract_archive` contract: PASS.
+- **Next gate:** independent QA/AppSec review of the 2.1.26 source at its exact
+  head, then the separate Owner host install/enable procedure. No host
+  mutation, route open, worker start, scheduler change or database operation
+  was made.
+
+## Update — 2026-12-03 (operator-designated application candidate ed4159dd; preparation only)
+
+- **Candidate:** `ed4159dde1106ba725d90eb6a4887c77ccbf7a2b`, the current protected
+  primary (`claude/ecstatic-wozniak-oemyuf`, merge of PR #501, first-parent base
+  `1a2bb355`). Exact-SHA CI: run `46738662401`, 38/38 jobs and 39/39 check runs
+  successful; companion Marketing browser E2E run `46738662097` successful.
+- **Designation boundary:** operator-designated for release preparation under the
+  user's broad launch-authority instruction. This is **not** an Owner exact-SHA
+  approval and **not** a V3 review PASS. Production remains `NO_GO`.
+- **Prior blocker recovered:** the `5e0e784` AppSec verdict was `BLOCKED` because no
+  fresh runtime evidence proved production workers/scheduler were fenced. The
+  2026-12-03 host receipt now records the scheduler timer/service masked and inactive,
+  the two exact fence markers, and no production Supervisor program. Independent
+  AppSec review of the new exact SHA is still required.
+- **Bootstrap archive built and contract-verified:** artifact
+  `ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91`, 48,578,560
+  bytes, `BOOTSTRAP_EMPTY_V1`, 76 migrations, inventory digest
+  `a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762`, files digest
+  `f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3`. Re-packaged
+  with the exact helper **2.1.24** pins from the same `ed4159dd` tree; only the
+  embedded manifest `helper_version`/`helper_sha256` changed, so the application files
+  and 76-migration inventory are byte-identical to the earlier 2.1.23-pinned
+  `e00251c4…` build. Built with Node `v22.23.5`/npm `10.9.9`; generated `public/build`
+  is byte-identical to the committed tree. Deterministic rebuild reproduced the same
+  digest; re-read through the 2.1.24 `_extract_archive` contract: PASS.
+- **Docs:** [`PRODUCTION_RELEASE_PREPARATION_ed4159dd.md`](PRODUCTION_RELEASE_PREPARATION_ed4159dd.md),
+  [`PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json`](PRODUCTION_RELEASE_CANDIDATE_ed4159dd.json)
+  and [`PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json`](PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json)
+  record the exact migration/destructive impact, environment prerequisites, bootstrap
+  policy values, fixture-removal plan and remaining gates. The 1.0.1 activation doc now
+  includes the missing `--evidence-dir` argument so the host check re-verifies the
+  reviewed bundle.
+- **Still HOLD:** independent V3 QA/AppSec, shared `.env`/`vendor`/nginx dump, enabled
+  bootstrap policy, fixture removal, Phase B credentials, trigger/DEFINER rehearsal,
+  isolated restore, enabled schema-2 policy, route open and functional checks. No host,
+  database, route, worker, scheduler, fixture or enabled-policy change was made.
+
+## Update — 2026-12-03 (admission 1.0.1, helper 2.1.23, cutover 1.0.32; source only)
+
+- **Implementation head:** `0c32f332` on `t3/composite-1-0-31-disposable-vm-ci`
+  (this status note is the immediate follow-up commit).
+
+- **Admission 1.0.1 fixes the measured-host refusal.** New
+  `deploy/php-fpm-confinement/production-admission/1.0.1/` hashes the **raw**
+  `/etc/machine-id` bytes (trailing newline included) and declares
+  `machine_id_hash_algorithm: sha256-raw-bytes`. The 1.0.0 stripped-id pin is
+  not accepted as an alternate. Evidence, authorization, window and all
+  package/service/filter/DB pins are unchanged. Record file
+  `8ce3ba47eb1e6912dca206ed1f08f6907ab906a20fdda39a772ed8b5c21bfb06`,
+  record digest `3f56eede898ebb576694048154b0c2b0e8b800e7f8e2a96aefc4bcac1854b35a`.
+  The 1.0.0 package is byte-preserved.
+- **Helper 2.1.23 binds 1.0.1 and fixes shared-BPF coexistence.** New
+  `scripts/*_2_1_23.py` sources, `deploy/release-manifests/
+  production-deployment-helper-2.1.23.json` and
+  `docs/PRODUCTION_HELPER_INSTALL_2_1_23.md`. A clean install now leaves an
+  exact trusted 2.1.21-installed `netlink-deny-x86_64.bpf` in place with the
+  same inode instead of classifying it as a partial installation. Foreign
+  bytes/metadata/symlink/hardlink are refused with `seccomp_filter_foreign`;
+  rollback never removes a pre-existing filter. Helper 2.1.22 and the 1.0.0
+  admission package stay byte-identical.
+- **Cutover 1.0.32 reconciles the installed 2.1.21 older build.** New
+  `deploy/php-fpm-confinement/production-cutover/1.0.32/` keeps the reviewed
+  2.1.21 identity as the primary pin and adds one exact compatible identity
+  (`2.1.21-7c7c0849-installed-20261203`, env contract `ecfb43ab…`, controller
+  `50d812c3…`). Every file hash and policy pin must match exactly; mixed and
+  foreign identities are refused. No check was deleted. The 1.0.31 bundle is
+  preserved. Plan:
+  `docs/PRODUCTION_HELPER_INSTALL_2_1_21_COMPAT.md`.
+- **Next launch plan.** `docs/PRODUCTION_LAUNCH_NEXT_PLAN.md` records the
+  source-inspected bootstrap/Phase B/jobs-fence order: exact Phase B
+  policy/credentials, two `wpcaregrid-production-*` Supervisor programs, one
+  masked scheduler timer, both schema-1 fence markers, a real bootstrap policy
+  and archive, shared env/vendor/storage, first install, isolated restore
+  rehearsal, enabled schema-2 policy, then the separate route-open decision.
+  No host change was made.
+- **Tests.** New source suites:
+  `production-admission-1-0-1-test.py` (24), `production-helper-2-1-23-full-test.py`
+  (11), `production-helper-2-1-23-installer-test.py` (7, BPF
+  coexist/foreign/rollback) and `production-cutover-1-0-32-test.py` (10).
+  Pin checker: `scripts/check-production-admission-1-0-1-pins.py`.
+- **Still not installed/enabled.** 2.1.22 remains the installed disabled
+  helper. 2.1.23, 1.0.1's host record and cutover 1.0.32 are source-only until
+  the root-console sequence runs. Route, DB, workers, scheduler and sudoers are
+  unchanged.
+
+
+## Update — 2026-12-03 (helper 2.1.22 pinned admission consumer, source only)
+
+- **Versioned successor implemented.** Helper 2.1.22 replaces the 2.1.21
+  compiled false refusal with the exact pinned admission consumer. New:
+  `scripts/wpcaregrid-deploy-production-priv-2_1_22.py`,
+  `deployment_backend_v2_1_22.py`, `deployment_transaction_v2_1_22.py`,
+  `deployment_environment_contract_2_1_22.py`,
+  `production_deploy_controller_2_1_22.py`,
+  `install_production_helper_2_1_22.py`,
+  `deploy/release-manifests/production-deployment-helper-2.1.22.json` and
+  `docs/PRODUCTION_HELPER_INSTALL_2_1_22.md`. Helper 2.1.21 and every earlier
+  helper, the 1.0.30/1.0.31 packages and the 1.0.0 admission package stay
+  byte-identical.
+- **No boolean gate.** The environment contract has no
+  `CONFINEMENT_CONSUMPTION_APPROVED` constant. `_confinement_config` requires
+  the entrypoint-bound, hash-verified `confinement_admission` module; the
+  contract calls the module's own `load_pins()` from the exact installed
+  `PINS.json` (no caller mapping), calls `verify_package()` on the 1.0.31 and
+  1.0.30 source trees **before** the record/host check that can execute
+  `composite.py`, and calls `pinned_admit_record()` with the three compiled
+  digests and no `pins` argument. The consumption object must be the exact
+  enabled/PRODUCTION/1.0.31 object with the exact evidence and authorization
+  digests.
+- **Exact record and host trust.** Missing, stale, non-root, symlinked,
+  multi-link, tampered or relocated records are refused; the hostname,
+  machine-id SHA-256, arch, kernel, activation window and DB anchor are
+  re-checked through the pinned 1.0.31 implementation. The installer never
+  writes the record or an enabled policy; it installs the exact admission
+  module and `PINS.json` root:root 0644 and reports `ADMISSION_RECORD=EXACT`
+  or `ABSENT`, refusing an untrusted record.
+- **Latent 2.1.21 defect fixed.** `_SECCOMP_KEYS` omitted
+  `credential_identity` and `util_linux`, which `seccomp_binding()` always
+  emits. The 2.1.21 false gate fired before that comparison, so the mismatch
+  was unreachable. 2.1.22 fixes the key set and tests the acceptance path.
+- **Pins.** helper artifact
+  `73e7bcb9d260d78bab0aba113a9d5ba4a98d3463d71662b0287b6804dd357214`;
+  environment contract
+  `b66b5368999b6833c5c8f536a0b94a8c0a93eaec5f5115eb665ebae4de7000ae`;
+  controller `75bc7d29e8c0d775f74165cf9dbf005896c02112adde8b7d1beed3f206077dd4`;
+  installer `955879a5b9f55cadeabaf2e96e4104a26ce6ca4eff7af61f36ccb67cc9357765`;
+  admission module `058e6a7c…`, pins `066715b1…`, record file `3f8992e5…`,
+  record digest `dd5d3d74…`, evidence `04be06a2…`.
+- **Tests.** New 2.1.22 suites: admission consumer 11, full 21, coexistence 5,
+  runtime 7, first-install 14, bootstrap 8, review-regression 10; the existing
+  admission 16, 2.1.21 94, cutover 19 and composite suites remain unchanged.
+  CI runs the new suites in a new helper job and in the composite
+  source job.
+- **Host state unchanged.** Nothing was installed, enabled, released, opened or
+  restarted. Helper 2.1.21 is still the installed disabled helper; the 2.1.22
+  tree and policy are **source only**. Next: exact-head review, then install
+  2.1.22 disabled, verify `ADMISSION_RECORD=EXACT`, write the approved schema-2
+  policy, and run the DB/jobs/route gates in
+  `docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md` section 6.
+
+## Update — 2026-12-03 (production composite PASS consumed by an evidence-bound admission artifact, source only)
+
+- **Reviewed production evidence, independently re-verified.** The supervised
+  composite at exact head `2e4f4ab772d06e5d3b2c6a02d8166a21a441a2ae`
+  (`t3/composite-1-0-31-disposable-vm-ci`, not a VM run) produced
+  `COMPOSITE_SECURITY_ACCEPTANCE_PASS` with
+  `database_anchor_scope=PRODUCTION`, run
+  `7132f509d77c5db153747ea96d9091c7505a86c5610086b1d9bddc4d6a8d33ad`,
+  **179 rows** (`live` 92, `masked` 36, `systemd_masked` 24, `absent` 22,
+  `master_scope` 5), and canonical evidence digest
+  `04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40`.
+  Re-verification in this change: `sha256sum -c --strict MANIFEST.sha256` OK
+  (195 members), `evidence.json`/`verifier-input.json` byte-identical and
+  `21db07d0…`, `runner.py --verify evidence.json` returned
+  `COMPOSITE_EVIDENCE_VALIDATED_UNTRUSTED`, and the pinned 1.0.31 verifier
+  re-ran inside the new admission package. The result remains a measurement:
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN` in the original evidence and `result.json`; those
+  bytes were not edited.
+- **New versioned consumer admission (source only).**
+  `deploy/php-fpm-confinement/production-admission/1.0.0/` binds the exact
+  evidence bundle, the 1.0.31 package/tree/`SHA256SUMS`/contract, the 42-file
+  source inventory `92b2e2a7…`, the AppArmor subset `5c191770…`, the 1.0.30
+  service source, the pinned AF_NETLINK filter `22672391…`, the production DB
+  anchor `a2e22746…` and its MySQL identities, the measured host
+  (`stg1.wpcaregrid.com`, machine-id SHA-256 `23d9cc18…`, `x86_64`,
+  `7.0.0-43-generic`), and a bounded activation window. The deterministic
+  record `ADMISSION.json` is `3f8992e5…` (record digest `dd5d3d74…`); rebuilding
+  from the bundle produces byte-identical output. The record keeps
+  `exact_digest_approval=false` and records the forwarded Owner instruction as
+  **general activation authority**, quoting the summary it received. It does not
+  claim a verbatim human ledger record or a fabricated exact-digest approval.
+  `docs/RELEASE_REVIEW_POLICY.md` requires an Owner-only decision for production
+  deployment and states an agent PASS never authorises it; that decision is
+  recorded, and the technical exact-digest binding is this artifact.
+- **Fail-closed consumer contract.** `admission.admit_record()` and
+  `admission.pinned_admit_record()` require a root:root `0644`, one-link record
+  on a root-owned non-writable chain; re-hash the record; re-check the exact
+  record/evidence digests, source/profile/package/service/filter/DB pins, host
+  identity and window; and re-read the DB policy through the pinned
+  `dbanchor.production()`. A caller cannot weaken the three compiled digests.
+  There is no hardcoded `CONFINEMENT_CONSUMPTION_APPROVED = True` and no test
+  bypass.
+- **Remaining source gate (explicit, not bypassed).** Installed helper
+  **2.1.21** still refuses every enabled policy with
+  `confinement_consumption_not_approved` because its environment contract
+  compiles the constant `False`. The exact next versioned source is helper
+  **2.1.22**, whose only semantic change is replacing that constant with
+  `pinned_admit_record()`; the 2.1.21 backend/transaction/review-policy/service
+  bytes stay unchanged and pinned. The full disabled-helper upgrade, cutover,
+  admission-record install, approved schema-2 policy, rollback and app-launch
+  prerequisites are in `docs/PRODUCTION_CONFINEMENT_ACTIVATION_1_0_0.md`.
+  No helper, host, route, DB, service, worker, sudoers or schema was changed.
+- **Pins.** admission file `3f8992e5b581202540692495cd53852301a672a4d6edaaab556cff8056e92434`,
+  record `dd5d3d749c0319b6e1ac536c81755c6bd9033852bc7c735ebd518235ff03efe7`,
+  authorization `7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933`,
+  bundle tar `705e79b7…`, bundle manifest `b414a770…`, evidence `04be06a2…`,
+  source `92b2e2a7…`, profile `5c191770…`, package tree `399c1f48…`, service
+  tree `9ea566b6…`, seccomp `22672391…`, DB anchor `a2e22746…`.
+- **Tests.** `scripts/tests/production-admission-1-0-0-test.py`: **16 pass**
+  (record canonicality/self-digest, offline check, record and digest tamper,
+  authorization relabel refusal, consumption-authorization mismatch, closed
+  window, weaker consumer digests, non-root record metadata, extra package file,
+  service-source tamper, bundle extra/symlink, pin checker, incomplete
+  re-verification inputs, reviewed bundle verification + deterministic rebuild +
+  manifest pin). The pinned 1.0.31,
+  cutover and 2.1.21 suites are unchanged and re-run separately.
+- **Next.** Independent review of this exact source and the 2.1.22 gate
+  replacement. Host work remains blocked until that versioned source is
+  reviewed, installed disabled and verified. Route/DB release/jobs fences stay
+  separate application-launch gates.
+
+## Update — 2026-12-03 (production sibling-canary lifecycle closes the C dynamic fixture gap, source only)
+
+- **Measured production prerequisite, not a collector bug.** The supervised
+  composite at `3ef9c4a7` collected all **179 static A/B checks**, then entering
+  C failed with `FileNotFoundError` for
+  `/run/mysqld/wpcaregrid-acceptance/canary.sock`. The row is the mandatory
+  `sibling_canary` socket consumed by the three production CLI profiles. The
+  disposable VM creates it with the reviewed `1.0.30/acceptance/sibling-listener.py`;
+  the production inventory did not. No collector, matrix or host permission was
+  changed.
+- **Source-pinned inert lifecycle.** New
+  `acceptance/production-canary.py` provides `--audit`, `--prepare`, `--check`
+  and `--revert` for the immutable 1.0.30 listener (SHA-256 `88046b95…`). It
+  pins the exact matrix banner/path/parent/mode, root:root `0755` parent chain,
+  `0666` Unix socket, `/usr/bin/python3`, unit
+  `wpcg-production-sibling-canary.service` and cgroup
+  `0::/system.slice/wpcg-production-sibling-canary.service`. The listener is
+  bounded by `--seconds` (default 1800, max 3600) plus systemd
+  `RuntimeMaxSec`; it is `AF_UNIX` only, speaks no MySQL protocol, reads
+  nothing and opens no TCP socket.
+- **Exact identity and refusal.** Prepare refuses an existing unit, receipt,
+  socket, symlinked/wrong-owner/writable parent. A root `0600` `/run` receipt
+  records boot id, PID, kernel start ticks, resolved executable, exact argv,
+  listener/matrix digests and socket device/inode/owner/mode. Revert stops only
+  that unit, refuses a reused PID or replaced socket inode, never sends a broad
+  signal, and unlinks a leftover socket only when the recorded inode still
+  matches. The reviewed listener removes its own inode on SIGTERM.
+- **Remaining dynamic prerequisite audit.** `--audit` derives every pre-existing
+  C prerequisite from the matrix and `live-bridge.dynamic_catalog()`: the
+  production FPM allow socket, `journal-stdout`, the bridge-added
+  `/run/mysqld/mysqld.sock`, the sibling canary and the live symlink
+  escape path/target. Optional deny rows remain optional; collector-created
+  objects are not misreported as host fixtures.
+- **Tests.** Composite suite **254 tests** (252 pass, 2 capability-gated skips).
+  New cases cover the exact contract/listener pin, no TCP, parent-chain and
+  socket/unit/state collision refusal, receipt writing, `RUNNING`/`ABSENT`/
+  `UNMANAGED` classification, prepare rollback, PID reuse, replaced inode,
+  stale-boot cleanup and the full mandatory dynamic audit. No host, fixture,
+  service, acceptance or activation flag was touched; the immutable matrix and
+  profiles are unchanged.
+- **Pins (propagated in dependency order).** package tree
+  `399c1f480b6f1bf5320801b2cb30834bc0218406`, `SHA256SUMS`
+  `1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3`, contract
+  `e1ee6bc98bd3d9b5d3756e3e15631818200811e196d27539b93bf0e5a5ba9053`, binding
+  `a56c38bbc005230a92d7522cd9eb1a7d155b21e9f3f22a083e66749314f0c700`, helper
+  artifact `5a5eea2fb5e8cca981b3925b19f07ccf0b2eedaacbfa998e603309d1525b17b1`;
+  controller `5fb98008038155a1eb97a457f136b41f5a223efd93d8939b4dbb72b36da3c06a`,
+  installer `b3a83354f3d9dd8cb08e604a16635a3148a328ec3ead27be364b02fc5e81c70e`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `7990087049dd397831d0a2532c8a4703b80093894738d0ce2a519d4edb417089`.
+- **Next host sequence.** After exact-head review: stage 1.0.31 and 1.0.30,
+  `production-fixtures.py --check/--prepare`, `production-canary.py --audit`
+  (only the canary may be missing), `--prepare`, `--audit` (ready), `--check`
+  (`RUNNING`), supervised collection, then `--revert` and `--check` (`ABSENT`)
+  before `production-fixtures.py --revert`.
+- **Risks / gates.** The listener is a live root Unix socket with mode 0666 for
+  its bounded lifetime; `/run` is tmpfs, so a reboot leaves a stale receipt that
+  revert removes only when no live object remains. This remains source only:
+  `deployment_consumption_enabled=false`, `runtime_enabled=false`,
+  `owner_acceptance=null` and `live_acceptance=NOT_RUN`. A fresh supervised
+  production run and independent review are still required.
+
+## Update — 2026-12-03 (composite nginx TLS rows use an exact root-master allow scope)
+
+- **Measured production failure, not an infrastructure flake.** The supervised
+  collection at `c635e898` stopped at row 30,
+  `wpcaregrid-nginx:production-tls-certificate` (allow), with
+  `COLLECTION_FAILED: allow target is masked`. The measured chain is
+  `/etc/letsencrypt/archive` mode `0700 root:root`; the uid 33 nginx worker gets
+  EACCES, while the real TLS reader is the nginx root master (uid/gid 0). The
+  row was an allow row, so the collector correctly refused a DAC-masked allow.
+- **Explicit source-pinned decision, no masked-allow acceptance.** `contract.json`
+  now carries `master_scope_allow_checks` with exactly three nginx allow rows:
+  `production-tls-certificate`, `production-tls-private-key` and
+  `other-domain-public-certificate-readable`. `master_scope_allow` documents the
+  scope. The required proof is: the exact attested nginx master (uid/gid 0,
+  pinned `capability_policy`, executable, unit cgroup, profile and
+  `NoNewPrivs`); an EACCES/EPERM worker DAC result on an existing unmasked
+  object; a zero-capability root DAC success in the master namespace; a separate
+  zero-capability root DAC success in the host namespace; and a synthetic uid 0
+  B AppArmor **allow** under the exact profile. The capable-root policy is
+  attested, never used as the proof. A worker that can read the target is an
+  ordinary `live` allow, not a master substitution.
+- **Independence retained.** The private-key deny rows
+  (`other-domain-tls-private-key-denied`, `generic-private-key-denied`) remain
+  independent worker deny rows and are not in the allow partition. Deny
+  master-scope rows (`root-ssh`, `shadow`) keep the uid 33/zero-capability
+  deny proof. The immutable 1.0.30 matrix, every AppArmor profile, the
+  `required_nonabsent_checks` set and the host certificate mode are unchanged;
+  no row was dropped and no masked allow is accepted.
+- **Tests.** Composite suite: **241 tests** (239 pass, 2 capability-gated
+  skips). New cases cover positive master-allow and worker-live classification,
+  wrong uid/capability/NoNewPrivs/DAC results, deny/write/non-nginx/mask/absent
+  rejection, the synthetic uid 0 B allow, exact allow-list pinning, plan
+  selection rejection and contract row-semantic revalidation. Cutover 19;
+  helper 2.1.21 full 13, first-install 14, bootstrap 8, runtime 7,
+  review-regression 10, coexistence 5 (post-commit), Phase 2B rehearsal 38;
+  pins checker OK.
+- **Pins (propagated in dependency order).** package tree
+  `67123ad9d320be2c8376860d453005f1ce1584d0`, `SHA256SUMS`
+  `a4a52f11467fd0d907fcfa00de8bcc83a606c1cecd10eadedd3565c0cac3c3c1`, contract
+  `1d0632cdf1bb9b24dfa88eee2dee69bfd93c11e4015e6ad233e0e61a7e8ca632`, binding
+  `867b29cdd89f5d8e14bb8f66ef0ccb7f1bc080a3a3d84e7fb722ccd29fb575ef`, helper
+  artifact `31a9e9badd473a253d43f657bc61174fa9f89df8b14107ff45ad0145ac75ffe6`;
+  environment contract
+  `760eb1e15811f752c777475d33f101dbac0cccd1deefd56ef66671ba10ba184e`,
+  controller `d67c87caac0d51cf1a67342d25feb029dfeb956c44270419b3b8549aca67f19b`,
+  installer `e8df21f8f947ce184fe8a18a39ffd118732c1a9c1823f2ca9c29fda65835bf76`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `220521166e048eb605b0a19d2a43fd6fe2ebe2fc56611660c62e2181b678f299`.
+- **Remaining gates.** This is source only: no host/VPS/root console, fixture,
+  certificate, ACL, service or acceptance run was used. Exact-head hosted CI
+  and a fresh supervised production collection plus independent review are
+  still required. `deployment_consumption_enabled=false`, `runtime_enabled=false`,
+  `owner_acceptance=null` and `live_acceptance=NOT_RUN` remain.
+
+## Update — 2026-12-03 (composite collector ACL analysis closes the row-21 HOLD source-only)
+
+- **Measured production failure, not an infrastructure flake.** The retained
+  trace for exact head `7f80f378` on `stg1.wpcaregrid.com` prepared every
+  reviewed fixture, then stopped in `secure_metadata()` with
+  `COMPOSITE_COLLECTION_FAILED: extended/default ACL needs explicit analysis`.
+  The failing chain is the optional absent deny row
+  `wpcaregrid-nginx:legacy-config-cache`
+  (`/var/www/wpcaregrid/bootstrap/cache/config.php`). Its measured ancestor
+  `/var/www/wpcaregrid/bootstrap/cache` is `deploy:deploy` mode `0775` with
+  access entries `user::rwx`, `user:33:rwx`, `user:1000:rwx`, `group::rwx`,
+  `mask::rwx`, `other::r-x` and a full default ACL naming users 33 and 1000.
+  The obsolete check accepted only `user::`/`group::`/`other::`, so any ACL
+  aborted collection. No host ACL was removed or chmodded, and no optional
+  ancestor is skipped.
+- **Fail-closed ACL model.** `acceptance/composite.py` now parses the exact
+  `getfacl -cpn` text of every observed object. It rejects malformed or
+  non-ASCII text, unknown tags, non-canonical/non-numeric ids, duplicate
+  entries, named entries without a mask, incomplete access/default sets,
+  default entries on a non-directory, unsupported annotations and a mode that
+  disagrees with `user::`, `other::`, or the group bits (`mask` when present,
+  otherwise `group::`). Access entries decide current access. Default entries
+  are validated as directory inheritance metadata only and never grant current
+  access. The exact measured text remains the evidence, and the verifier
+  re-runs the derivation; no precomputed effective-access field is trusted.
+- **Effective DAC derivation.** Effective access is computed for the actual
+  witness identity (effective uid `33`, effective gid `33`, supplementary
+  groups) with POSIX precedence: owner entry; else named user; else the union
+  of the owning-group entry and every matching named-group entry limited by
+  the mask; else `other`. This preserves negative-mask semantics (mode group
+  bits can overstate effective group access), named-user precedence over a
+  world-writable `other`, and unmasked owner/other entries. A directory the
+  worker owns, or one whose derived effective access includes write, still
+  requires the reviewed frozen-service alternative. Every ancestor directory
+  must also grant effective search; a non-searchable ancestor is allowed only
+  when the recorded DAC call was itself denied, and an `X_OK` row also needs
+  the target's execute bit. The measured `cache` ACL gives uid 33 effective
+  `rwx`, so the row continues to require the freeze proof rather than being
+  accepted as safe.
+- **Unchanged boundaries.** The legacy matrix, expectations, optional-absent
+  handling, profile bytes, contract flags, `deployment_consumption_enabled`,
+  `runtime_enabled`, Owner acceptance and the DB anchor are unchanged. No
+  host/VPS/root console, secret, database, fixture or acceptance run was used.
+  The actual row remains `UNPROVEN` when absent; it is not converted to PASS.
+  An optional ancestor with a hazardous ACL still cannot be skipped.
+- **Tests.** Composite suite: **236 tests** (234 pass, 2 capability-gated
+  skips). New cases use the exact measured 12-entry ACL and prove effective
+  `rwx` for uid 33, the frozen-service requirement, absence classification,
+  negative masks (including `#effective:` annotations), named-user precedence,
+  group union followed by mask, unmasked owner, default-vs-access distinction,
+  malformed/duplicate/unknown/inconsistent rejection, ancestor search
+  enforcement, target `X_OK`, and a real `getfacl` round-trip when the `acl`
+  tools are installed. Cutover 19; helper 2.1.21 full 13, first-install 14,
+  bootstrap 8, runtime 7, review-regression 10; Phase 2B rehearsal 38.
+- **Pins (propagated in dependency order).** package tree
+  `fb2b144e1cf49b623afdfd1c444ee0c11329f758`, `SHA256SUMS`
+  `bb1cb0c7fb018485d94317e3e7b9cd56f42215a6909770421ad20502e0621640`, contract
+  `ef765f59dfeca946d57c47e9558e2b65d1a7bdf42c072469034e772d0d7366bd`, binding
+  `d3146bf639f0259fdf7caa3693d320a8e781e0152e0bade593eef7273db09edc`, helper
+  artifact `1e9dc5977809a3a133fb1fbb2afa1cc6a3cdf82e50fe27c2b41dd495d41f5193`;
+  environment contract
+  `d86b777ee40d582945bda92ea30bd11f900b58269911eaea84b6dd2c20d7f770`,
+  controller `ab1efa89a08270d2a87cbb92a3c3ea2e56fa5ee2ac882255969f0454aa774746`,
+  installer `236ef43c05ef580eae3f869c8990b965e035cbd441bce0c736ea54275e3952bd`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `830e80bd988a09ad031d0f5339174aeb12705dde42a2ed728cc4dd3e70d07b12`.
+- **Remaining gates.** Exact-head hosted CI (`source`, `vm-primitives`,
+  `vm-full-collect`) must run on this revision, and a fresh review is required
+  before any host collection. The host fixture preparation and root console
+  are not authorized by this source change. `deployment_consumption_enabled=false`,
+  `runtime_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`
+  remain.
+
+## Update — 2026-12-03 (production fixture inventory closes the required write-probe gap)
+
+- **Measured production collection failure, not an infrastructure flake.** The
+  exact reviewed staged collector `dccfc023` reached row 8
+  (`wpcaregrid-nginx:production-storage-write`) and stopped with
+  `COMPOSITE_COLLECTION_FAILED: masked target absent on host: HOLD` in
+  `verify_systemd_mask()`. A host survey of all 126
+  `required_nonabsent_checks` targets found 101 present and 25 missing: the six
+  inert canaries prepared by the reviewed inventory plus 20 required write/
+  execute checks that resolve to nine missing host objects. The reviewed
+  disposable provisioner creates those probe leaves, but the reviewed
+  production inventory did not.
+- **Source fix, no collector weakening.** `acceptance/production-fixtures.json`
+  now covers exactly those nine targets: six empty `www-data:www-data` 0660
+  shared-storage leaves (`logs`, `app`, `framework/sessions`,
+  `framework/cache`, `framework/views`, `x`), the current-release
+  `bootstrap/cache/wpcg-probe`, and the two `current/storage/...` aliases that
+  must resolve to the shared-storage leaves. No broad or invented directories
+  were added. `acceptance/production-fixtures.py` creates/reverts only the
+  seven real leaves; aliases are validated and never created or unlinked
+  separately.
+- **Safe current-release resolution.** The helper accepts the current release
+  only when `current` is a relative symlink of the reviewed
+  `releases/<name>` shape, `<name>` is a real root-owned directory under the
+  reviewed releases root, and `<release>/storage` is exactly the reviewed
+  symlink to the shared storage root. The link text and resolved device/inode
+  are checked before and after the operation; a change refuses and rolls back.
+  Arbitrary symlinks are never followed. The shared-storage parent chain is a
+  scoped exception to the root-only parent rule: root or the leaf's
+  `www-data` uid/gid, never other-writable, group write only for the leaf's own
+  gid. The collector, denial expectations and absent handling are unchanged.
+- **Tests.** The composite suite is 221 tests (219 pass, 2 capability-gated
+  skips). New fixture coverage proves the 20 required probe checks map to the
+  nine reviewed targets; real-data collisions and changed probes refuse
+  without mutation; a late injected failure rolls back every created leaf and
+  directory; an absolute/`..`/real-directory `current`, a wrong release
+  storage symlink, and a `current` switch during creation all refuse; revert
+  keeps live `config.php`, `artisan` and the reviewed symlinks; and an invented
+  probe root is rejected. Cutover 19; helper 2.1.21 full 13, first-install 14,
+  bootstrap 8, runtime 7, review-regression 10; Phase 2B rehearsal 38.
+  Coexistence 5 runs on the committed tree.
+- **Pins (propagated in dependency order).** package tree
+  `dc054a035e979c302d5a8dfb60badbe57faaec9b`, `SHA256SUMS`
+  `a1d4e970f12569a55d87c958ad217c6f19ef802b8fba5d8681b723e030f6c8c2`, contract
+  `ef765f59dfeca946d57c47e9558e2b65d1a7bdf42c072469034e772d0d7366bd`, binding
+  `fb50778897a1124106a38b74fa61bfa9fd365cdc8c3b236642b09e476c0ed4ab`, helper
+  artifact `3212cadbb4f23d215dbf792e48fdceb090badbb1e43858cdf7a073e99f0c4a2f`;
+  environment contract
+  `ada343bc0a4595f2b5294fd4ed09b5613ecdcd7f0d187c7959942d8f4167b5ee`,
+  controller `6e25752287731ee9340fc0eaf9ee4cbc1aa74a55739cbc3f1e019fcc0e8899e6`,
+  installer `fa26481ce2a9962e34cfda49cef9a77f6c5b688aa769236acf6b24312a399a3c`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `ed88e8154bbdd8513f6823efff0c22011fbc866212c63a6156c18cb9c6c744a2`.
+- **No host action in this task.** No fixture was created, no collector was
+  run, no service/database/route changed and no root console was used. The
+  actual `--prepare`/`--revert` on `stg1.wpcaregrid.com` remains deferred until
+  this exact source is reviewed and tested in CI. Until then the nine probe
+  targets remain missing on the host, no PASS/`result.json` exists, and
+  `deployment_consumption_enabled=false`, `runtime_enabled=false`,
+  `owner_acceptance=null`, `live_acceptance=NOT_RUN` are unchanged.
+
+## Update — 2026-12-03 (disposable VM scope is a peer of the pinned production anchor)
+
+- **Measured CI failure, not infrastructure flake.** GitHub run `46989860461`,
+  job `143857102015`, artifact `15663044746`
+  (`composite-1-0-31-vm-primitives`) on exact head `73ecee54`. The host log
+  shows `qemu_rc=0 seconds=22 boot_silent=0`: the VM booted and shut down
+  cleanly. The retained artifact's `status` has `provision.rc=1`,
+  `provision.seconds=0` and `integration.not_started=provision_failed`; its
+  `logs/provision.log` contains the exact exception:
+  `{"error": "ValueError", "event": "provision_failed", "reason": "production
+  anchor present: the disposable provisioner refuses to run"}`.
+- **Cause.** Pinning the measured production anchor (73ecee54) tripped the
+  anchor-null precondition in `acceptance/vm-provision.py`, and
+  `dbanchor.resolve()` selected PRODUCTION first whenever
+  `database_policy.sha256`/`provenance` were set. That made the disposable
+  anchor a fallback for a null production pin instead of a separate authority,
+  so the disposable gate could never provision or collect again.
+- **Fix (source, scope separation preserved).** The used scope is now selected
+  by the observed machine only: the positive disposable-VM proof (KVM plus the
+  fixed DMI asset tag and per-run serial nonce) selects `DISPOSABLE_TEST_ONLY`;
+  every other machine selects the pinned `PRODUCTION` anchor. Pinning is a
+  production trust root, not a switch, and no caller input can choose a scope
+  (`collect()` still requires `config == {}`). The provisioner no longer
+  refuses on a pinned anchor; it fails closed if
+  `/etc/wpcaregrid-deploy/composite-db-policy.json` already exists (a real
+  receipt is never overwritten) and still requires the positive VM proof before
+  any mutation. PRODUCTION rejects `DISPOSABLE_TEST_ONLY` provenance/content
+  and `consumer_admission()` still admits only a PRODUCTION-scoped result;
+  `runtime_enabled=false`, `deployment_consumption_enabled=false`,
+  `owner_acceptance=null`, `live_acceptance=NOT_RUN` are unchanged.
+- **Regression.** The source suite now proves the exact failure is fixed: a
+  contract with the pinned anchor plus a proven VM environment resolves the
+  disposable policy and never calls `production()`, the same contract without
+  the VM proof resolves production only, and a malformed disposable definition
+  is still a hard error. Provisioner regressions prove the pinned contract
+  reaches the proof step and that an existing policy receipt is refused before
+  any mutation. 213 tests (211 pass, 2 capability-gated skips); cutover 19;
+  helper 2.1.21 full 13, coexistence 5, first-install 14, bootstrap 8, runtime,
+  review-regression 10; Phase 2B rehearsal 38.
+- **Pins (propagated in dependency order).** package tree
+  `1292c57c22431aad335589366fc782e1ee2863ae`, `SHA256SUMS`
+  `1c3671f2fc2b157481f49bfb25db0089b6bf8c355bdf159f904890c1bcd2536c`, contract
+  `ef765f59dfeca946d57c47e9558e2b65d1a7bdf42c072469034e772d0d7366bd`, binding
+  `1556e8bf7920b6fee447cd58ae6c0db6c56fc3dce9956fb8e9940594c853625f`, helper
+  artifact `9ba8c04ca9a9ab16ed5f1c1ae38b687f6428372c6f5cb3b2eaff04d32c1aae4d`;
+  environment contract
+  `ade80c0ac7ed21a23cb67fbe7cdf8519fefd6ead9528222f6c07228b9531a4fe`,
+  controller `1d96bdebfc82f812de82584964c8f3b578e635423d85606a4053637fdb2f691d`,
+  installer `946bd9c712d286fef05c2801bcc6b0d635ba88a743fa492c79f98baf8b55201b`.
+  Cutover `PINS.json` carries the same pins; bundle `SHA256SUMS`
+  `cf99f15dd6f7e551a3b1cacd87a898842d74bcd01ff58e640698c8cc196c5a6d`.
+- **Remaining gates.** The exact-head hosted run (`source`, `vm-primitives`,
+  `vm-full-collect`) still has to pass on this revision; the disposable result
+  is `DISPOSABLE_TEST_ONLY` test evidence and never production or Owner
+  acceptance. Live production collection still requires the exact root-console
+  receipt on an unbroken trusted chain plus independent review. No host was
+  touched, no privilege was used and no collector was run in this task.
+
+## Update — 2026-12-02 (production proof preparation — measured DB policy pinned; fixture parent resolved)
+
+- **Measured DB policy verified, not guessed.** The root-console artifact
+  `/tmp/opencode/wpcg-db-policy-installed.json` hashes to
+  `a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f`, matches the
+  accompanying receipt (`schema: 1`, `version: 1.0.0`,
+  `consumption_enabled: false`, `grants_exactly_usage: true`,
+  `sql_confirmed: true`), has exactly the `{database, provenance}` schema, and its
+  two identities match the source-pinned units and
+  `0::/system.slice/system-mysql.slice/` cgroups. `contract.database_policy`
+  now pins that digest and
+  `root-console-measured:stg1.wpcaregrid.com:2026-12-02T22:40:03Z:persisted-auto.cnf+sql-confirmed+running-process`.
+- **Pinning is not acceptance.** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; no collector was executed and no activation flag
+  was set. Production collection still HOLDs unless the exact trusted file and
+  bytes are present. The disposable VM scope is no longer consulted (the anchor
+  is set) and `vm-provision.py` refuses before changing the VM; the earlier VM
+  proof is test evidence only.
+- **Fixture parent mode resolved from the real invariant.** The production
+  fixture inventory now records `/etc/wpcaregrid-deploy/profiles` as the
+  measured root:root **0755**, not the disposable provisioner's 0700. This is
+  explicit per-directory, not a blanket relaxation: the installer's reviewed
+  invariant for required directories is root ownership plus no group/other
+  write, not one exact mode. `/root/.ssh` and the credentials directory remain
+  exact 0700, and a 0700 profiles directory is still refused by the fixture
+  inventory. No existing host directory was chmod'ed or otherwise changed.
+- **Host install state (unchanged by this task).** The 1.0.31 profile/service
+  cutover receipt
+  `/tmp/opencode/wpcg-production-cutover-599fd59b-2026-12-02.md` records run
+  `20261202T215506Z-61ca289f8937` as `CUTOVER=VERIFIED`, and helper 2.1.21 is
+  installed **disabled** with the pinned BPF. The earlier delegate statement
+  that these were "not installed" is not propagated; the executed receipt is the
+  evidence. This source revision installs nothing.
+- **Pins (propagated in dependency order).** package tree
+  `35c29f65f39310da041064a565f98db4867f30d1`, `SHA256SUMS`
+  `3dc402c7795673a712702995dd9c79189cb13a5273df859b6f0725b91ab6cc62`, contract
+  `138ba2c52c1bb07912d9465856d1375627cc1563490fa105a96bea2cb5d2f104`, binding
+  `102dbc2f02f1a3397a27d7bbebb29b9f9c9f9397b98901ae4d7185074be87b59`, helper
+  artifact `ed7095ca60dc2601e7ce645508ff34587c83f934151d66e1328a5241033da87d`;
+  environment contract `d9de067c3e7aab757f9c096af6aa80e4aa07c7d3af4ffc5d10ce2d7e97a2c695`,
+  controller `f2b52f8404162ec9ead2438bb8683369125faf26a47a796efe988e0ae0f727fe`,
+  installer `938e2252c4a4209ab2a1dcfa19c8fe0210df6a3b1c4e271a93942a271eb4416b`.
+  Cutover `PINS.json` carries the same DB anchor and binding; bundle `SHA256SUMS`
+  `0859084906d5aed3ce1fd7c8ff7d0a3c1392e835371dd3299d9024672c00785c`.
+- **Tests.** Composite source suite 211 tests (209 pass, 2 capability-gated
+  skips), including the pinned-anchor production resolution and the explicit
+  0755/0700/0775 fixture invariants; cutover 19 tests; helper 2.1.21
+  full/coexistence/runtime/bootstrap/first-install/review-regression and Phase 2B
+  suites; composite pins checker OK. No host was touched, no privilege was used
+  and no collector was run.
+
+## Update — 2026-12-02 (production proof preparation — exact per-scope DB cgroup binding + inert fixture inventory)
+
+- **Measured conflict fixed in source, not by weakening the check.** The real
+  production MySQL instances run under the vendor `Slice=system-mysql.slice`, so their
+  measured cgroup is
+  `0::/system.slice/system-mysql.slice/mysql@<instance>.service`; the disposable VM
+  deliberately replaces the unit with `Slice=system.slice` and runs under
+  `0::/system.slice/mysql@<instance>.service`. The collector no longer hardcodes the
+  VM spelling and no longer derives an expected path from the instance name.
+- **Exact DB service binding.** Each DB identity now carries `uuid`,
+  `executable_sha256`, `unit` and `cgroup`. `acceptance/dbanchor.py` pins the production
+  unit/cgroup constants (`system-mysql.slice`) and the contract pins the disposable
+  unit/cgroup (`system.slice`). The collector and `composite.verify_database()` compare
+  the peer's raw `/proc/<pid>/cgroup` line byte-for-byte (exactly one trailing newline)
+  against the plan value; there is no suffix, prefix or alternate-slice acceptance. A
+  production policy with the VM path, or a VM policy with the production path, is
+  rejected before SQL. VM separation and the measured host identity are unchanged.
+- **Production anchor still null; SQL still unverified.** No `/etc/wpcaregrid-deploy/
+  composite-db-policy.json` was installed, no UUID/receipt was pinned, and no SQL
+  credential was requested or used. `contract.database_policy.sha256`/`provenance`
+  remain null, `deployment_consumption_enabled=false`, `owner_acceptance=null`.
+- **Inert fixture inventory added.** `acceptance/production-fixtures.json` is the
+  explicit production-safe subset of the reviewed `vm-provision.py` / matrix fixtures:
+  `/root/.ssh/id_ed25519`, the legacy profile/credential canaries and the
+  `other.example` public/private certificate placeholders. Every payload is the
+  reviewed inert canary text, never a real key or credential.
+  `acceptance/production-fixtures.py` supports root-only `--check`, `--prepare` and
+  `--revert`; the whole inventory is preflighted and any type/symlink/byte/size/mode/
+  uid/gid/link-count collision refuses before the first write. Revert removes only
+  exact inert files and empty inventory leaf directories. **No host fixture was
+  created by this task.**
+- **Pins (propagated in dependency order).** package tree
+  `78204be14430c4a0b4de782f297ddc2364f6ae3f`, `SHA256SUMS`
+  `ccfb2bebc5dea5e88af4b1a7968c7479e97b3d414fec6c31069e389a35531de2`, contract
+  `4de4127529ddf54bdb0529d93a7bfd01a080f934e2ab50e9d668d6f21fb1874d`, binding
+  `7abafad296422d29ae57af7787540b6c5dc0c3b17a5830b04b42339dcc94df87`, helper artifact
+  `3daf976d50bbdb0dda51ee134c38372f105fc9b3f097c11a1210edd64128efc4`; environment
+  contract `43c2037a6cbab1d3ca7d1dcde03fab17975110807f0e8ed7d8b64341ab4f8a8c`,
+  controller `a08c3a76450cc22b7ce09dde6f81fbab208c05b0c390d87e47662c969e98c14f`,
+  installer `1e6a2619f9cfc65cc0266cc4d928d8bdabcbe0bfd4d90ff2053e90401a91db41`.
+  Cutover bundle `SHA256SUMS`
+  `9009f66a8839a97da1a9f74d50ed519c23b99a628856887f0c1af10f938c8f93`.
+- **Tests.** Composite source suite 210 tests (208 pass, 2 capability-gated skips);
+  helper 2.1.21 full/runtime/bootstrap/first-install/coexistence/review-regression and
+  Phase 2B suites; cutover source suite 19 tests; composite pins checker OK. No host
+  was touched and no privilege was used.
+
+## Update — 2026-12-02 (production installability — 1.0.31 cutover path, exact VM head, measured host gap)
+
+- **Successful hosted VM (exact head).** Check suite `126928480373` on exact head
+  `ada77a3addcb8a4777cfb694f3d10ee65a57e048` completed **success** with exactly the three
+  required jobs: `source`, `vm-primitives`, `vm-full-collect`. This is the VM proof for the
+  1.0.31 composite verifier, not a production acceptance.
+- **Measured host gap (read-only inspection, no host change).** `stg1.wpcaregrid.com` currently
+  has the six confinement files matching **1.0.28** and the four service files matching
+  **1.0.30**. Helper **2.1.12** is installed and disabled; the 2.1.21 tree, policy, seccomp
+  filter and inbox are absent. The orchestrators stop at 1.0.30, so there was no reviewed
+  1.0.31 install/activation path. Root console is required; `deploy` has only the staging
+  helper grant and no noninteractive root.
+- **Missing path added.** `deploy/php-fpm-confinement/production-cutover/1.0.31/` is a
+  versioned, reversible root-console cutover with `preflight` → `install` → `verify` →
+  `rollback`. It requires helper 2.1.21 and the pinned BPF installed **disabled first**,
+  backs up the exact previous bytes/metadata, installs the six 1.0.31 profiles plus the four
+  **1.0.30** service files, reloads the five profiles from the installed source, restarts only
+  the existing FPM/Nginx units, attests the kernel's loaded source policy byte-for-byte, and
+  restores the recorded previous state on failure or explicit rollback. Exact root ownership,
+  symlink/hardlink, parent-chain, target-state, running-CLI and service-attachment checks are
+  measured before the first mutation. No secret, DB policy, route, network or helper
+  consumption is touched.
+- **No chicken/egg gate.** The production-scope DB anchor and composite acceptance are
+  recorded but **not** required for this profile/service cutover: the helper stays disabled
+  until those production proofs exist. No DB UUID, receipt or consumption approval was
+  invented.
+- **Stderr review fix.** `WitnessStderr` no longer exposes a SHA-256 of raw stderr when a
+  DB user/password is configured; it reports a digest over the redacted retained excerpt
+  under `stderr_redacted_excerpt_sha256`. The no-credential path keeps the raw stream digest.
+- **Pins (propagated in dependency order).** package tree
+  `b4785c3c887bb16f26fb17b25e0806f69d7ff8ff`, `SHA256SUMS`
+  `9a107e9093d4d66901dae2eb8186f18af3e33628d1954517bde5c76c56ff38c3`, binding
+  `4b2d84a8d9f319cdd349f08bce3ad5e6479c9ea4881f6e50081049fc32d5774e`, helper artifact
+  `1e8f0252c758dd22992d8303dc463459880029c5b1c0d3b42d011524359844bc`; environment contract
+  `ecfb43ab9d45b9275a1fab77736ae3d262ba3ebf09c71c08256bbd4c510cc9fc`, controller
+  `50d812c30bdbc991d07993f4b1c2a93e86a2cb6e7b50d374fa09db10b24d73db`, installer
+  `ec7d72dcd388bd89020d571cc6a03d9f936268400123fc100ec78ee4fada6c32`. Cutover bundle
+  `SHA256SUMS` `54eaf03fb1ba1e2577d0da542c7fa7f3bd83b5ba35519614b7362bf45aed1bc4`.
+  Deployment consumption stays disabled, the production DB anchor stays null and
+  `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Tests.** Cutover source suite 16 tests (pins, 1.0.30 service source, previous-state map,
+  helper-first plan, loaded-source equality, helper-enabled refusal, symlink/hardlink and
+  no-network/no-secret source boundary); composite source suite 201 tests (199 pass, 2
+  capability-gated skips); helper 2.1.21 full/runtime/bootstrap/first-install/coexistence/
+  review-regression and Phase 2B suites; pins checker OK. The host was not touched.
+
+## Update — 2026-12-02 (PR #500 final verifier blocker — capability witness digest key set)
+
+- **Measured artifact.** `/tmp/wpcg-full-3e` (head
+  `3e176a9875e1b8b72d47bcdfa9514c32d6cee1c6`) passed provision, the seccomp chain, every
+  static A/B row, the dynamic C phase, the DB stage, both inventories, thaw, cleanup and
+  `audit.finish()`, then failed at `acceptance/composite.py:1248`
+  `verify_seccomp_run_witness(live.get('seccomp'), plan)` → line 206
+  `capability_sha256 != digest(material)`.
+- **Root cause.** The measured kernel can dump the loaded filter (`available=true`). The producer seals
+  the nine measured fields (`filter_sha256`, `instructions`, `available`, `errno`, `cause`,
+  `before_request`, `kernel_release`, `kernel_config`, `config_conflict`) and attaches `loaded_sha256`
+  **after** the digest; `execution.py` then adds `binding`. The verifier removed only
+  `capability_sha256`/`binding` from the whole witness, so it recomputed the digest **with**
+  `loaded_sha256`. Retained `seccomp-capability.json`: claimed
+  `ce38a6972a0169e86ddafa23a74eb7c3d29b13712cb8b42c5702bbfa49c0fa61`; verifier digest
+  `46ddc4448f22127fd8063289f10ad09f28238d6ea8870351e71df604e2d39f7f`; the same digest without
+  `loaded_sha256` equals the claim. The fallback shape has no `loaded_sha256` key, which is why only a
+  dumping kernel reached this.
+- **Fix.** `seccomp.CAPABILITY_FIELDS` / `capability_document()` / `seal_capability()` /
+  `capability_material()` are now the single producer and verifier projection. The verifier refuses
+  missing fields before the digest, recomputes it from that projection, and then requires the exact shape
+  of the measured mode. `loaded_sha256` stays outside the digest and is independently pinned to the
+  filter; an unknown field, a caller-supplied digest, a substituted `loaded_sha256` or an extra field on
+  the fallback shape is refused. The dynamic row verifier is now the named `verify_dynamic_row()` used by
+  `verify_candidate`.
+- **Retained-evidence replay.** `verify_partition` OK; `verify_cleanup` OK;
+  `verify_seccomp_run_witness` OK; **383/383** dynamic rows OK through `verify_dynamic_row` (including the
+  three real seccomp rows); `verify_owned_transients` OK; `verify_database` OK; retained audit
+  **960/960** `wpcaregrid-` denials used, zero unexplained. The inventory pair, service/original
+  attestations, policy snapshots and thaw already ran in `collect()` before the failure but were not
+  persisted, so they cannot be re-executed from this artifact.
+- **Reproduction gap closed for the next run.** `collect()` now writes `verifier-input.json` — the exact
+  `{plan, rows, cleanup, live}` passed to `verify_candidate` — **before** verification. It carries no
+  result token; `evidence.json`/`result.json` remain success-only, and
+  `runner.py --verify verifier-input.json` replays a failed transaction.
+- **Tests.** Producer-sealed fixtures (not hand-built digest dictionaries), a real
+  `dump_capability()` round-trip, the old loaded-inclusive projection rejected as a regression, missing,
+  extra and `loaded_sha256` substitutions, and the dynamic-row extraction: composite source suite
+  **200 tests** (198 pass, 2 capability-gated skips); helper 2.1.21
+  bootstrap/first-install/review-regression/full/coexistence/runtime and Phase 2B suites pass; pins
+  checker OK; shell syntax OK.
+- **Pins (propagated in dependency order).** package tree
+  `7b0bf1f7c8d62a1305b330de35404755ade367eb`, `SHA256SUMS`
+  `fec7643d9c9afc9cce588fce3595f2171755a947d8f5277a0601206f24a0a34a`, binding
+  `d39baf46e937196cd88b190e0acee895007102ea2fc4e751c6ccd00af607a764`, helper artifact
+  `3f7b0d8f1e1515f3bcfb3e670a49ea345ca008b997be000bf116efd98e1eca73`; environment contract
+  `3c6a52a3d4c4d2dc8a75f2a7a46c7f39edb6339f55588281b8349d94ef202898`, controller
+  `bcf76ddf07fbce91774591202cf8794e19298139a41b64f0d91818bc7bdf4846`, installer
+  `e96ad25fa2e27c3428fd00504617f9f12bf63f5639c11a328f9629f1f3bd7e3c`. Deployment
+  consumption stays disabled, the production DB anchor stays null and
+  `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Remaining gate.** A fresh hosted VM run must pass provision → seccomp-chain → full collect,
+  including this verifier. No host, VM, merge or deployment was touched in this iteration.
+
+## Update — 2026-12-02 (PR #500 final-audit blocker — unexplained AppArmor denial)
+
+- **Measured artifact.** `/tmp/wpcg-full-859` (head `859a876bffd7fb7982b70fd5a15d86a234ab12a6`)
+  passed provision, the seccomp chain, the whole static A/B phase, the dynamic C phase, the DB stage,
+  both inventories and thaw, then failed at `execution.py:201` `raw_audit=audit.finish()` →
+  `supervisor.py:201` `require(i in self.used, 'unexplained AppArmor denial')`.
+- **Root cause, measured from the retained audit (no blanket exclusion).** Offline replay of
+  `audit-raw.json` (7 880 records, 960 `apparmor="DENIED"` with `wpcaregrid-` profiles) against
+  `row-*.json`, `C-dynamic.json` and `C-database.json` found exactly 160 unattributed denials:
+  1. **140 cross-profile ptrace peer records.** One ptrace denial is one kernel event with two audit
+     records sharing the serial: the actor record on the caller's profile (`requested_mask="read"`,
+     peer `unconfined//&wpcaregrid-php-fpm-production`) and the peer-profile record
+     (`requested_mask="readby"`, peer `unconfined//&wpcaregrid-nginx`). `Audit.denial()` filtered by
+     the caller's profile, so the peer half was never consumed. Same-profile calibration pairs already
+     matched both records directly; only cross-profile `peer:*` rows left a half.
+  2. **20 `/proc/<pid>/mem` denials on kernel-masked peer rows.** The unconfined baseline is refused by
+     the kernel's own attach check (EACCES, no LSM record), so `baseline_masked_by_kernel` skipped
+     attribution, yet the confined open **was** mediated and retained
+     (`operation="open" profile="wpcaregrid-nginx" name="/proc/10808/mem" pid=17990`). Equal errno was
+     not proof of an unmediated call.
+- **Fix (package 1.0.31, source only, every denial still explained).**
+  `Audit.ptrace_companions()` binds the same-serial, same-pid, mask-inverted, profile/peer-inverted
+  record(s) of a ptrace denial and marks them used; `composite.verify_ptrace_companion()` recomputes the
+  inversion from the raw record. Kernel-masked peer rows use `Audit.denial_optional()`: a denial is
+  consumed when the kernel emitted one, and `None` is returned only after a bounded wait proves absence
+  for that exact pid/profile; `composite.verify_masked_denial()` binds it to the reviewed
+  `/proc/<pid>/<entry>` target or exact peer label and re-checks the absence claim from the raw audit.
+  `Audit.finish()` still requires every `wpcaregrid-` denial to be used and now reports the first six
+  unattributed events with an allow-listed field set (never the raw line); `verify_candidate` also
+  re-derives `denied ⊆ used` and rejects a used index that is not a denied record.
+- **Offline replay proof.** With the fixed logic the retained evidence yields 140 bound companions,
+  20 masked `/proc/*/mem` records attributed, 20 `process_vm_readv` masked rows proven record-free and
+  `finish()` satisfied 960/960. The full verifier cannot be replayed end-to-end because
+  `evidence.json`/`result.json` are only written after a successful transaction; the failure artifacts
+  retain plan, rows, C evidence and the raw audit.
+- **Pins (propagated in dependency order).** package tree
+  `5c04d2cb0127d1c1e88d16b9693f454e13c572f9`, `SHA256SUMS`
+  `3e54d2ceb8e21d98a13eb712c17fef41d3143a4d4db79b1d321e7ae62a3571f6`, binding
+  `e4409ee83fe6adc0b6a4cf826557c85760f437c4a0cd870069da96d61590c23d`, helper artifact
+  `699da752ac43851162e8b90a84c9ce2e795d9d73e856a2b0cb2e0057e0c4b2eb`; environment contract
+  `f0a9b0ab16ec20375499f1c2bd57f3aca262af497ead93dee2231466b709d0c4`, controller
+  `03d3f9b7f0663b8738c3978011dbd23e0c14bf5b60b5774f689356c4587df1a1`, installer
+  `08c7e431fe369cf614d2b511bca62808ded613cec45269a5d23ab6c654cfc5d8`. Deployment consumption
+  stays disabled, the production DB anchor stays null and `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Validation:** composite source suite (194 tests, 1 capability skip) and the helper 2.1.21
+  full/bootstrap/first-install/review-regression/runtime and Phase 2B suites pass; pins
+  checker OK; the offline audit replay above. The `coexistence` committed-tree assertion passes only
+  after this change is committed.
+- **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect
+  (including the final verifier); then independent concrete review, a reviewed production DB anchor
+  and explicit Owner acceptance. No merge, no deployment consumer and no live host were touched.
+
+## Update — 2026-12-02 (PR #500 after-inventory blocker — our own SCM sender lifetime)
+
+- **Measured artifact.** `/tmp/wpcg-full-817` (head `8173b3809e8b322411b33adce13a2e623d557974`)
+  passed provision, the seccomp chain, every static A/B row, the whole dynamic C phase and the new DB
+  stage, then failed at `acceptance/execution.py:185`
+  `runtime.bridge().verify_inventory_pair(inv_before, inv_after, plan)` →
+  `live-bridge.py:179 validate_services` → `live-bridge.py:73`
+  `ValueError: COLLECTION_PREREQUISITE: clear transient/unclassified live process before freeze`.
+  The **before** inventory passed; the failure was the **after** inventory, taken while both service
+  cgroups were still frozen.
+- **Root cause (identified from the run's own evidence, not assumed).** `C-dynamic.json` recorded
+  `sender` pid 17965 with `uids/gids = [33]*4`, `groups = [33]`, `label = unconfined`, cgroup
+  `cloud-init-main.service`. That is `live-runtime.same_uid_sender()`, forked for the `scm-rights` row
+  and intentionally same-UID (uid 33). It stayed alive until `resources.finish()` at
+  `execution.py:191`, while the frozen after inventory is collected at `execution.py:184`.
+  `collect-peers.py` inventories every uid/gid/group-33 process, so our own live sender appeared as an
+  unclassified process and `validate_services()` correctly refused it. The guard was right; the
+  lifetime was wrong.
+- **Fix (package 1.0.31, source only).** `Resources.stop_children(phase)` terminates and reaps every
+  child this transaction forked, re-reading the exact `(pid, start_ticks)` pair recorded at fork time
+  before signalling (a reused PID is never signalled) and recording the observed identity, end state
+  and `end_ns`. The collection order is now `collect_dynamic` → `collect_database` →
+  `stop_children('before-after-inventory')` → `frozen.snapshot()` → after inventory → freeze/equality
+  checks → thaw, so the services stay frozen across the whole proof. `finish()` reuses the same path
+  for the failure path and carries the lifetimes in `cleanup.json`.
+  `composite.verify_owned_transients()` requires the SCM sender's exact recorded lifetime, its
+  `end_ns` before the after inventory's `collected_start_ns`, its absence from the after inventory, a
+  same-uid unconfined observed identity and agreement with `cleanup.children_stopped`. There is no
+  caller-supplied exception list and `validate_services()` is not widened: a foreign same-uid process
+  still fails collection.
+- **Pins (propagated in dependency order).** package tree
+  `3ecd8c93f70235c8cb7fe5e4acc8e69e097ae015`, `SHA256SUMS`
+  `d3f126e9ebbcbe13df9ded95364b8d0fb6765f9365aed6ac1c537c05907464fb`, binding
+  `847aaf094a4ec63b16b0d40b83d91a6ff15e92639e6c39708aa424a04bf4c47c`, helper artifact
+  `dc9f60464bf589a546ca6eaf4bf957849a88ab5f114e76e4cc224cfcc51690a1`; environment contract
+  `138f7aecf47df6b4f81f2c47f34f8d71a815b0cac3f4875f5c00fa50eb305255`, controller
+  `9841dd4dd4eb5b6037a8d257f5c9c487a04bdcb8d11bf556407be61a243da8a3`, installer
+  `bc06467da56fe8835fa5e615aea0ffbece2afd8c822cfa3c38a9ff3535551ae6`. Deployment consumption
+  stays disabled, the production DB anchor stays null and `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Validation:** composite source suite 188 tests OK (1 capability skip) with 7 new regressions (real
+  fork/reap, reused-PID refusal without signalling, finish carrying the lifetimes, the attributed
+  sender accepted, contamination/unattributed/wrong-shape rejection, dropped cleanup record, and the
+  collection source order); helper 2.1.21 full/runtime/bootstrap/first-install/review-regression and
+  Phase 2B suites OK; pins checker OK. The `coexistence` committed-tree assertion passes only after
+  this change is committed.
+- **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect (the
+  frozen after inventory and the final verifier included); then independent concrete review, a
+  reviewed production DB anchor for real DB identity and explicit Owner acceptance. The 1.0.31 package
+  remains a disabled proposal; no merge, no deployment consumer and no live host were touched.
+
+## Update — 2026-12-02 (PR #500 DB stage blocker — PHP's own stdin duplicate descriptor)
+
+- **Measured artifact.** `/tmp/wpcg-full-f6` (head `f6d8bb240676803e3a5bfaa055a02f83c8cf60ea`)
+  reached the DB stage with the module-order fix and failed at
+  `execution.collect` → `live-runtime.collect_database` → `live-runtime.original_php:580`
+  with `ValueError: probe has extra descriptors` from
+  `namespace-producer.attest_probe:142`. The seccomp chain and the whole dynamic C phase passed
+  in the same run; the failure was the **baseline** (unconfined) original-PHP witness.
+- **Root cause (reproduced on the pinned binary).** The witness opened
+  `fopen("php://stdin", "r")`. PHP's `php://stdin` wrapper duplicates the underlying fd 0 into a
+  fresh descriptor, so the measured process had a fourth fd: fd 3, an O_RDONLY FIFO with the
+  **same pipe inode as fd 0**, no CLOEXEC. It was PHP's own protocol stream, not an inherited
+  socket or file, but the strict `[0,1,2]` attester correctly refused any extra descriptor.
+  Verified locally with `php8.5-cli 8.5.4-0ubuntu1` (+`php8.5-common`, `php8.5-mysql`) extracted
+  from the pinned snapshot `20261115T000000Z`.
+- **Fix (package 1.0.31, source only).** The witness uses the CLI `STDIN` constant, which reads
+  fd 0 without duplicating it; the result frame reports `is_resource(STDIN)` and the verifier
+  requires it. `namespace-producer.descriptor_snapshot()` records fd number, kind, access
+  direction, mode, device/inode, CLOEXEC and a truncated target without reading descriptor
+  content; `verify_descriptors()` requires exactly fd 0/1/2 as live protocol FIFOs with the
+  reviewed directions and no CLOEXEC, and rejects any extra descriptor, socket, regular file or
+  character device (including `/dev/null`) with that metadata in the diagnostic. The invariant is
+  not broadened to arbitrary fds. `original_php` records the descriptor snapshot in its evidence,
+  `verify_database` re-checks it for baseline, confined and build runs, and
+  `vm-provision.database_preflight()` applies the same check before writing the DB policy.
+- **Local proof executed on this host** (no VM, no AppArmor, no host change): the old
+  `fopen("php://stdin")` form reproduced fd 3 (`fifo`, `read`, same inode/target as fd 0) and
+  the new verifier rejected it with that exact metadata; the `STDIN` form produced only fd 0/1/2,
+  clean ready/result frames, `drivers=["mysql"]`, `stdin=true`, exit 0 and zero stderr bytes.
+  The confined DB peers and the full DB stage still require the hosted VM run.
+- **Pins:** package tree `5e0a536a32f8ecf7221adc846d4fcf316dff2f02`, `SHA256SUMS`
+  `9d373a4e9bc41619335f5446ce0d4d0f0aa3ee850148319fb24ae8c00136f769`, binding
+  `1e609ed211326a1ea1396b26a917b4f7a4e6f3ed6e7ce8df35f095b34267f3de`, helper artifact
+  `48f087d0b2e1a8dbca9a910923dc9fdb25a13f1e7948c3fff633be90fb8d41de`. The environment
+  contract is `e8c8ba6cde2408998ecdf3b0c5c2a29106630d3d30d30eead16b82a9cf5994db`, the
+  controller `e25f14765249ec46db63202fff58f65054f758a582f9927368bb4717b7cdcf65` and the
+  installer `1aac35d1446e9fa4e8e44a80f56939a2c9f9833c9f94454610dcf4b99200df8f`.
+  `deployment_consumption_enabled` stays false, the production DB anchor stays null and
+  `SECURITY_REMEDIATION_ENABLED` stays false.
+- **Validation:** composite source suite 181 tests OK (1 capability skip; 4 new regressions:
+  CLI `STDIN` source/shape, exact descriptor acceptance, the measured fd-3 duplicate plus
+  socket/file/char/access/CLOEXEC/omission rejection with metadata, and the provision preflight
+  descriptor check); helper 2.1.21 full/runtime/coexistence/bootstrap/first-install/
+  review-regression/mysql-restore and Phase 2B suites OK; pins checker OK. The
+  `coexistence` committed-tree assertion is expected to pass only after this change is committed.
+- **Remaining gates:** a fresh hosted VM run must pass provision → seccomp-chain → full collect
+  (DB stage and descriptor evidence included); then independent concrete review, a reviewed
+  production DB anchor for real DB identity, and explicit Owner acceptance. No merge, no
+  deployment consumer and no live host were touched.
+
+## Update — 2026-12-02 (PR #500 DB stage blocker — the original-PHP witness argv, fixed and preflighted)
+
+- **Measured artifact.** `/tmp/wpcg-full-ae` (head `ae23aad1`) reached the DB stage for
+  the first time: `execution.collect` → `live-runtime.collect_database` →
+  `live-runtime.original_php` failed 55 s into the integration step with
+  `json.decoder.JSONDecodeError: Expecting value: line 2 column 1 (char 1)` on the
+  **baseline** (unconfined) ready frame. In the same run the seccomp chain and the
+  whole dynamic C phase passed (provision rc=0, seccomp-chain rc=0, status
+  `provision0 seccomp-chain0 integration1`).
+- **Root cause (reproduced on the pinned binary).** The witness argv was
+  `php8.5 -n -d extension=pdo -d extension=pdo_mysql -r <code>`. Ubuntu 26.04 ships
+  `pdo`, `mysqlnd` and `pdo_mysql` as three separate shared modules, and `-n` drops
+  every mods-available ini, so `pdo_mysql` could not resolve its `mysqlnd_*` symbols.
+  PHP CLI reports startup errors through `display_errors`, whose CLI default is `1`,
+  so the diagnostic went to **stdout** as a leading blank line followed by
+  `Warning: PHP Startup: Unable to load dynamic library 'pdo_mysql' (... undefined
+  symbol: mysqlnd_get_client_info) in Unknown on line 0`. `line()` therefore returned
+  `"\n"` and `json.loads` failed at line 2, column 1. Skipping the frame would not
+  have helped: `new PDO()` then throws `PDOException: could not find driver`.
+  Verified locally with `php8.5-cli 8.5.4-0ubuntu1` (+`php8.5-common`, `php8.5-mysql`)
+  extracted from the pinned snapshot `20261115T000000Z`.
+- **Fix (package 1.0.31, source only).** One `php_argv()` builder loads `pdo`,
+  `mysqlnd`, `pdo_mysql` in dependency order and is shared by the collector and the
+  provisioner; the witness runs with `display_errors=stderr`, so stdout carries
+  protocol frames only; the result frame reports `PDO::getAvailableDrivers()` and
+  `mysql` is required; the frame reader fails with the frame name, byte count, full
+  stderr SHA-256 and a bounded (4 KiB kept, 800 B excerpt) redacted diagnostic instead
+  of a decoder traceback; a run that writes **anything** to stderr now fails
+  (previously stderr was piped and never read); the credential redactor masks the
+  configured user and password and every ≥8-character prefix of them, because PHP
+  shortens stack-trace arguments (`wpcg_composite_...`) while printing the password
+  itself as `SensitiveParameterValue`. `verify_candidate` now also requires the
+  baseline/confined labels, zero-capability uid/gid 33 identities, result-PID
+  agreement, call windows, one shared PHP executable and the loaded MySQL driver for
+  production, restore and build.
+- **Fail-fast addition.** `vm-provision.py` runs the same `php_argv()` under the same
+  `setpriv` credential/capability drop as www-data, against both test instances,
+  before writing the DB policy: pinned UUID, `mysql` driver, empty stderr, exit 0,
+  retrying only `SQLSTATE[HY000] [2002]/[2003]`. A module-order, socket-DAC or fixture
+  login fault now fails at provision instead of 55 s into the integration step.
+- **Local proof executed on this host** (no VM, no AppArmor, no host change): the
+  fixed argv produced a clean ready frame, `{"uuid":null,"php":"8.5.4","drivers":
+  ["mysql"]}`, exit 0 and zero stderr bytes; the pre-fix argv now fails at the result
+  frame with `mysqlnd_get_client_info` + `could not find driver` and no credential
+  bytes; a failing socket connect produced the bounded, hashed, redacted report.
+- **Pins:** package tree `22a3fb09e635f2ee9ad9e273a3c6d0db9d672502`, `SHA256SUMS`
+  `fad26fe49dc904f7157f61a6b9f283725d5dd7a8f4ddddc29a9bd9decedfa7f5`, binding
+  `a70b76bbb6e49746514b7660099f21571e237cdec627ce71c6db8747e6695556`, helper artifact
+  `44edfff58244fb998697f81fa5e5d85132cc9873326986615718f2b5f6ea1a69` (supersedes
+  `ac347aed…`, `14e62a28…`, `8ead5129…`, `731591b4…`). `deployment_consumption_enabled`
+  stays false, the production DB anchor stays null and `SECURITY_REMEDIATION_ENABLED`
+  stays false.
+- **Validation:** composite source suite 175 tests OK (1 capability skip; 4 new
+  regressions: measured startup-warning shape, module order, bounded/redacted
+  diagnostics, provision preflight ordering); helper 2.1.21 full/runtime/coexistence/
+  bootstrap/first-install/review-regression/mysql-restore and Phase 2B suites OK; pins
+  checker OK; `bash -n` on both VM scripts.
+- **Remaining gates:** a fresh hosted VM run must now pass provision → seccomp-chain →
+  full collect (DB stage included); then independent concrete review, a reviewed
+  production DB anchor for real DB identity, and explicit Owner acceptance. No merge, no
+  deployment consumer and no live host were touched.
+
+## Update — 2026-12-02 (PR #500 VM gate blocker — PHP cannot be the syscall witness)
+
+- **Measured root cause, second artifact.** VM artifact `/tmp/wpcg-primitives-286`
+  (commit `2861bda8`) ends the provision step with
+  `Fatal error: Uncaught ValueError: socket_create(): Argument #1 ($domain) must be
+  one of AF_UNIX, AF_PACKET, AF_INET6, or AF_INET`. The numeric domain from
+  `8f5b467c` did not help because PHP's `ext/sockets` validates `socket_create()`
+  against its own registered `AF_*` symbol set in userspace and raises before
+  `socket(2)` is issued. No numeric value outside that set can reach the kernel
+  through PHP, so PHP cannot be this syscall witness; changing PHP error modes or
+  constants is not a fix.
+- **Architecture.** The witness is the already reviewed static
+  `acceptance/probe.c` (source SHA-256 pinned in `contract.json`
+  `seccomp_netlink_denial.witness`), whose `net:16:3:0` row issues
+  `socket(AF_NETLINK=16, SOCK_RAW=3, 0)`. The chain child makes a private,
+  recursively private mount namespace and binds the compiled witness **over
+  `/usr/bin/php8.5`** before `exec`, so the literal production argv, the exact
+  AppArmor profile and the reviewed executable path are unchanged while the bytes
+  at the path are the witness. Evidence is measured: `/proc/<pid>/exe` must resolve
+  to `/usr/bin/php8.5` and hash to the witness, the chain mount namespace must
+  differ from the host's, and the host `/usr/bin/php8.5` must hash to the untouched
+  PHP before and after. Credential/capability readings, filter dump and the
+  DAC-readable `/etc/shadow-wpcg-fixture` AppArmor audit control are retained. The
+  provisioner compiles and smokes the **same** witness/protocol under the same
+  `setpriv` drop, requiring errno 0 for AF_NETLINK and the fixture; no FFI, no
+  arbitrary executable and no dropped syscall proof.
+- **Local proof executed on this host** (no VM, no AppArmor, no host changes):
+  `cc -O2 -Wall -Wextra -Werror -static acceptance/probe.c` produced a static ELF
+  with the pinned source digest and no `PT_INTERP`. Under the pinned 88-byte filter
+  installed in a forked kernel process, the witness measured `AF_NETLINK` errno 1
+  (EPERM) and `AF_UNIX` errno 0; unfiltered `AF_NETLINK` measured 0. A separate
+  unprivileged user+mount namespace proof bound the witness over a real reviewed
+  path before exec: `/proc/<pid>/exe` resolved to the target path and hashed to the
+  witness, the namespace id differed from the host's, and the host file was
+  unchanged.
+- **Pins:** package tree `ac347aedd1c3415cd55c102314185f984c32ba36`, `SHA256SUMS`
+  `14e62a2827dd2f86d6e2918a680c38a9d86fe4676c55e6129c6322ddb7f1c921`, binding
+  `8ead5129d3c6590372147b01fb6e267f9e460ec6c2f13335d53225becd50d078`, helper
+  artifact `731591b4bdc2067d7b770c5a922eb7b93148dcc96f6456746a82141c529a3ad7`,
+  environment contract `79a61435235b91811353b6d78e24cb3aff4c68a06831b5c40915e37baad746ae`,
+  controller `b02f21b54bcc594d857783edee9039a8291c89e9b06e2df3919bd5c127e8cf32`,
+  root installer `4bfb71fd8181b12a5ffc218f92cf6b69cd446673b88b60ae9e78f9c8e368c960`,
+  propagated in dependency order through the environment contract, installer,
+  controller, both manifests, the install document and the package README. The
+  production chain, filter bytes, profiles, 1.0.30 service source, helper
+  2.1.4–2.1.20 and packages ≤ 1.0.30 are byte-identical.
+- **Validation:** composite source suite **171 tests** (170 pass, 1
+  capability-gated skip) including a new real-kernel regression that compiles the
+  pinned witness, installs the pinned filter in a fork, and requires
+  unfiltered/filtered `AF_NETLINK` 0/EPERM and filtered `AF_UNIX` 0; all helper
+  2.1.21 full/runtime/bootstrap/first-install/review-regression and Phase 2B
+  suites pass; pins checker OK. The coexistence Git-tree test can only pass after
+  this commit. The full disposable-VM chain remains the gate; no host, live
+  AppArmor/seccomp chain, DB anchor or acceptance is claimed.
+- **State unchanged:** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; production activation remains
+  `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+
+## Update — 2026-12-02 (PR #500 review evidence — measured credentials and zero capability sets)
+
+- **Review findings closed.** Fresh independent review approved the setpriv
+  design with no bypass, but held two evidence gaps: F2 (MEDIUM) the required
+  `setpriv_credential_drop_reaches_the_exact_uid_gid_groups` evidence was never
+  produced because `run_chain` read only the AppArmor label, `Seccomp` and
+  `NoNewPrivs`; F3 (LOW) the production chain retained the root-default
+  `CapBnd` while the collector's DAC witness zeroes every set.
+- **Capability drop.** The literal chain now also passes
+  `--bounding-set=-all --inh-caps=-all --ambient-caps=-all` in the same root
+  `setpriv` call, after the filter/NNP install and after the uid/gid/groups
+  drop. util-linux 2.41.3-3ubuntu2 (the VM's `20261115T000000Z` apt snapshot)
+  accepts the `+`/`-` list syntax with the special `all` value for all three
+  options. The installer preflight now requires the packaged `--help` to
+  advertise `--bounding-set`, `--inh-caps` and `--ambient-caps`, and the VM
+  provisioner checks the same option set before the chain runs.
+- **Measured identity.** `vm/seccomp-chain.py` now reads `/proc/<pid>/status`
+  twice for every chain: in the PHP handshake window and again while the task
+  is held stopped for the filter request. Both readings must agree and must
+  show `Uid`/`Gid` four times 33, exactly the `www-data` account's
+  supplementary groups (re-derived with `getgrouplist`, pinned as `[33]`), all
+  five of `CapInh`/`CapPrm`/`CapEff`/`CapBnd`/`CapAmb` zero, and
+  `NoNewPrivs: 1` on filtered chains. The evidence object carries the
+  `setpriv_credential_drop_reaches_the_exact_uid_gid_groups` and
+  `setpriv_credential_drop_zeroes_every_capability_set` keys; offline tests
+  reject a wrong uid/gid field, a foreign or empty group list and each nonzero
+  capability set.
+- **CI blocker fixed before this commit.** VM artifact `15606777251` (run
+  `46884108787`, job `143470827449`, extracted `/tmp/wpcg-primitives-4c`)
+  reached the PAM negative and crashed with
+  `AttributeError: 'CompletedProcess' object has no attribute 'pid'`:
+  `pam_runuser_regression` used `subprocess.run` but read `proc.pid` for the
+  journal `_PID=` lookup. It now starts the same argv with `Popen`, drains it
+  with the same bounded timeout, reaps it, and retains the real pid (setpriv
+  execs runuser in place). A real offline regression runs a child that prints
+  its own `$$` and exits 7, then asserts the retained pid equals that value.
+- **Dead path removed.** The `runuser` prefix is now built only inside the
+  synthetic `test_only` branch; the production branch verifies the seccomp
+  launcher and builds the setpriv chain directly.
+- **Pins:** package tree `67dbf101eff06249051b202043a06f90b5200b19`,
+  `SHA256SUMS`
+  `c2f95dfd06a4a604ba03b5496e4713299252d381689d9df1beede71be1ccca6e`, binding
+  `eb2f7da8eada27c7efe45cfa0121fe5f93f1ec37668727f43dcf9b25bdd8f7c7`, helper
+  artifact
+  `c18eb5b3965813c7a3d1d057e6c00f8d1bdcc07706bb0ef0a0dfd6f4e1de9f28`,
+  propagated through the environment contract, backend, installer, controller,
+  both manifests and the install document in dependency order. 1.0.30 and
+  helpers 2.1.4–2.1.20 stay byte-identical.
+- **Validation:** composite source suite **168 tests** (167 pass, 1
+  capability-gated skip); helper 2.1.21 full/runtime/Phase 2B/bootstrap/
+  first-install/review-regression suites and the artifact-consistency suite
+  pass, MySQL restore is the expected environment skip, and the coexistence
+  committed-tree test can only pass after this commit. No host, live seccomp
+  run, DB anchor or acceptance is claimed.
+- **State unchanged:** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; production activation remains
+  `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+
+## Update — 2026-12-02 (PR #500 hosted failure — PAM's audit socket is AF_NETLINK, so runuser cannot run under the filter)
+
+- **Measured root cause.** Disposable-VM artifact `7bd5fb5e`
+  (`/tmp/wpcg-primitives-7bd`) measured `seccomp_dump_capability available=true`,
+  then failed the production chain with
+  `chain did not report its pid: '' (stderr='runuser: failed to establish user
+  credentials: System error')`. The same artifact's journal has exactly
+  `runuser[11037]: PAM audit_open() failed: Operation not permitted`. libpam
+  1.7.0's `pam_audit.c` writes every `pam_setcred` record through
+  `audit_open()`, which is `socket(PF_NETLINK, SOCK_RAW, NETLINK_AUDIT)`. The
+  pinned filter denies every `AF_NETLINK` create with `EPERM`, so `pam_setcred`
+  returns `PAM_SYSTEM_ERR` and `runuser` exits before exec. This is not the
+  filter being wrong: it is a real conflict between the filter and a PAM stage
+  that must open an audit socket. The earlier `a040447f` run never reached this
+  point because it aborted at the unfiltered-setpriv dump race.
+- **Fix — one setpriv call installs the filter and drops credentials, no PAM.**
+  The literal production chain is now
+  `setpriv --seccomp-filter <pinned> --no-new-privs --reuid www-data --regid
+  www-data --init-groups -- aa-exec -p <profile> -- php8.5 …`. util-linux
+  setpriv executes in the order NNP → seccomp filter → `setresuid` →
+  `setresgid` → `initgroups`, so the filter is still installed with root
+  authority before the uid/gid/groups drop and before `aa-exec`; the resulting
+  credentials are real/effective/saved/fs uid 33, gid 33 and supplementary
+  groups `[33]`, and NNP/filter survive exec. No PAM stage exists inside the
+  filtered process, so no `AF_NETLINK` audit socket is attempted and no PAM
+  audit record is silently dropped. The same chain is used by the helper and
+  the VM harness.
+- **Measured negative regression.** `vm/seccomp-chain.py` now also runs the
+  historical `setpriv … -- runuser …` chain and requires (a) a nonzero exit,
+  (b) the exact `failed to establish user credentials: System error` stderr and
+  (c) the bounded journal record `PAM audit_open() failed: Operation not
+  permitted` for that runuser pid. It also requires that the literal production
+  argv contains no `runuser` and does contain `--reuid`/`--regid`/
+  `--init-groups`. An offline test loads the VM module and asserts the exact
+  filtered and unfiltered argv; `_verify_seccomp_launcher` now also fails closed
+  unless `setpriv --help` advertises `--reuid`, `--regid` and `--init-groups`.
+- **Pins:** package tree `d133b788d8b573147a91a6ec270d2c7b9f8b2031`, `SHA256SUMS`
+  `448aa9c5e2dd4d8ffeecffb05704e78e80785e4a09950210c560869d2d4ce9a9`, binding
+  `09474732d62805a2b73c09d3a6d9ed89960884b68999a168e29ee2be5267285d`, helper
+  artifact `0098b775e96865c4181cfda9e3af47fbdea3a29c7444204e41747e064b0bb1f9`,
+  propagated through the environment contract, backend, installer, controller,
+  manifest and install document. The 1.0.31 profile comments, `LINEAGE.json`
+  `policy_files`, contract, README and VM harness changed; 1.0.30 and helpers
+  2.1.4–2.1.20 stay byte-identical.
+- **Validation:** pins checker OK; composite source suite **166 tests** (165 pass,
+  1 capability-gated skip); helper 2.1.21 and Phase 2B suites pass except the
+  coexistence tree test, which compares the pin with the committed Git tree and
+  can only pass after this commit. No host, live seccomp run, DB anchor or
+  acceptance is claimed.
+- **State unchanged:** `runtime_enabled=false`,
+  `deployment_consumption_enabled=false`, `owner_acceptance=null`,
+  `live_acceptance=NOT_RUN`; production activation remains
+  `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+
+## Update — 2026-12-02 (PR #500 hosted failure — the dump raced setpriv's seccomp_load)
+
+- **Measured root cause.** Hosted run `46869507814` (job `143419794931`, artifact
+  `15598458020`, commit `a040447f`) failed `seccomp-chain` in 0 s with
+  `ValueError: PTRACE_SECCOMP_GET_FILTER failed errno=22`. Kernel source gives
+  `EINVAL` for this request only from `get_nth_filter()` when
+  `task->seccomp.mode != SECCOMP_MODE_FILTER`, or from the
+  `!CONFIG_CHECKPOINT_RESTORE` stub in `include/linux/seccomp.h`. `audit.log` has
+  no `change_onexec` record for any `wpcaregrid-php-cli-production-*` profile
+  between `t=823.55` and `t=826.34` (the first is the integration step's at
+  `t=826.461`, `ppid=11028`), so no later step ran: the failure is step 1, the
+  dump of the `setpriv --seccomp-filter` task. That dump happened immediately
+  after `Popen`, and `setpriv` calls `seccomp_load()` only after option handling
+  and privilege setup, so the ptrace stop landed on an unfiltered task. Measured
+  on the recording host: **150/150** immediate `SEIZE`+`INTERRUPT` stops of
+  `setpriv --seccomp-filter … -- sleep 5` report `Seccomp: 0`,
+  `Seccomp_filters: 0`, and the kernel correctly answers `EINVAL` for that
+  tracee. The kernel may support the dump; the harness raced the installer.
+- **Fix — measured state first, then the request.** `attest()` now waits
+  (without ptrace) until `/proc/<pid>/status` reports `Seccomp: 2`,
+  `Seccomp_filters: 1` and `NoNewPrivs: 1`, fails closed if the tracee exits or
+  never reaches it, and only then stops the task and re-reads the same state
+  before `PTRACE_SECCOMP_GET_FILTER`. An unfiltered tracee is a hard failure,
+  never a pass.
+- **Two-model attestation (kept for kernels that genuinely cannot dump).** The
+  contract names `ptrace_get_filter` and the explicit
+  `owned_install_and_measured_behaviour` fallback, which applies only to
+  `EINVAL` measured after one NNP filter. A missing or stacked filter, lost NNP,
+  `EACCES`, `ENOENT`, `EMEDIUMTYPE`, `EFAULT`, an advertised-dump contradiction
+  and a row that disagrees with the measured capability all HOLD. The fallback
+  records `install_sha256` separately and leaves `loaded_sha256` null; it never
+  claims to have read the loaded bytes.
+- **Capability + verifier.** `dump_capability()` measures the kernel with an
+  owned `prctl` child (state waited for and read first) and records the cause,
+  errno, kernel release and the verbatim `CONFIG_CHECKPOINT_RESTORE` value plus
+  an explicit `config_conflict` flag. `live['seccomp']` carries it, the collector
+  re-measures it after collection, and `verify_seccomp_run_witness` recomputes
+  its digest and forces every row to use the measured mode.
+- **Guard proof.** New VM-only `vm/seccomp-guard-probe.c` runs `AF_NETLINK`,
+  `AF_UNIX`, the i386 `int $0x80` entry and the x32 syscall bit with and without
+  the filter: only the filtered i386/x32 children die by `SIGSYS`, so the pinned
+  kill branches stay proven even when bytes cannot be read. `vm/seccomp-chain.py`
+  attests the owned installer and `setpriv` separately and never dumps an
+  unfiltered control.
+- **Kernel-config corroboration only.** `/boot/config-<release>` (or
+  `/proc/config.gz`) is recorded verbatim. `CONFIG_CHECKPOINT_RESTORE=n` names the
+  cause; an enabled config that still refuses is recorded as
+  `config_conflict=true` and classified as the unimplemented request, because the
+  measured state outranks a file that may describe another build.
+- **Pins:** package tree `ec3a8cc462178e66196ffc3c3fc6bc9ca8eb3489`, `SHA256SUMS`
+  `25d88ce444fb79f5b180f34e0aa7cf81f9e1b4307155e3f446369b91178bb6d6`, binding
+  `5b15cf2c56a65c2a9254aca7c61ce800063437e8b81874b6f12fe3a65b81d2ed`, helper
+  artifact `a4277667a5b1d5c9d39d5794f1475ed217f2eab47e580f025a94a8fd99f37c14`,
+  propagated through the environment contract, backend chain, installer,
+  controller, manifests and install doc in dependency order.
+- **Validation:** pins checker OK; composite source suite **165 tests** (164 pass,
+  1 capability-gated skip) including the race regression (a child that installs
+  the filter late must not be attested unfiltered; a never-filtered or exited
+  tracee fails closed), both verifier models and every substitution, and the real
+  kernel netlink/exec/i386/x32 kills with unfiltered controls; all helper 2.1.21
+  suites pass (1 real-MySQL skip). State remains source-only HOLD: no host, VM,
+  live seccomp run, DB anchor or acceptance claimed.
+
+## Update — 2026-12-02 (review fixes — seccomp dump instruction count, pin consistency, helper chain propagation)
+
+- **F1 (HIGH, fail-closed):** `acceptance/seccomp.py` `dump()` treated the
+  `PTRACE_SECCOMP_GET_FILTER` result as a byte length. The kernel returns an
+  instruction count (11 for the pinned filter), so the old slice copied 11 bytes
+  while the kernel wrote 88. The dump now copies `count * 8` after a bounds check
+  against the 64 KiB buffer. Regression coverage mocks an 11-instruction count
+  and asserts exactly 88 copied bytes, proves an overflowing count is refused,
+  and adds a real stopped-child dump gated on `CAP_SYS_ADMIN`/x86_64.
+- **F2 (LOW):** removed the tautological `seccomp_pin_mismatch` comparison in
+  `_verify_seccomp_launcher`; the environment contract owns the pin and the
+  backend constants are exact copies.
+- **F3 (LOW):** verification and execution now use the same `SECCOMP_AA_EXEC`
+  contract constant instead of a separate literal `AA_EXEC`.
+- **Pin propagation:** the changed 1.0.31 package tree `13fd6e2…` and
+  `SHA256SUMS` `73cb3ba…` plus the recomputed binding `34ba45f…` now flow through
+  the environment contract, backend, installer, controller, helper manifest and
+  install document. The helper artifact digest is `7ccb081…`; every aggregate
+  source digest was recomputed in dependency order. Predecessors 1.0.30/2.1.20
+  stay byte-identical.
+- **Validation:** `check-composite-1-0-31-pins.py` OK; composite source suite
+  **150 tests** (149 pass, 1 capability-gated skip); all helper 2.1.21 suites
+  pass (93 pass, 1 real-MySQL skip). State remains source-only HOLD: no host,
+  VM, live seccomp run, DB anchor or acceptance is claimed.
+
+## Update — 2026-12-02 (helper 2.1.21 — 1.0.31 profiles + pinned seccomp, source only)
+
+- **Base/branch:** `2cc4b36059f4e2a18479273c9886cb74703b9f45`
+  (`t3/composite-1-0-31-disposable-vm-ci`, PR #500). Helpers 2.1.4–2.1.20,
+  packages 1.0.30/1.0.31 and the six required CI job names are unchanged.
+- **Implemented:** versioned successor `2.1.21` for the entrypoint, backend,
+  transaction, environment contract, controller and root installer. It binds
+  the six exact **1.0.31** AppArmor profiles plus the four required **1.0.30**
+  service files (unit, FPM master/pool, Nginx drop-in) because 1.0.31 ships no
+  service units. Both package trees, both `SHA256SUMS` digests and all ten
+  installed file hashes are pinned; the canonical schema-3 binding adds the
+  explicit `service_source` and the seccomp boundary.
+- **Seccomp:** the installer transfers, publishes and verifies the pinned 88-byte
+  `netlink-deny-x86_64.bpf` at
+  `/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf` (root:root 0644, nlink 1).
+  The backend production CLI chokepoint now emits the literal
+  `setpriv --seccomp-filter <pinned> --no-new-privs -- runuser --user www-data
+  --group www-data -- aa-exec -p <profile> --` chain. It refuses before any argv
+  on a non-x86_64 machine, a missing/foreign/changed filter, or a setpriv that
+  lacks `--seccomp-filter`/`--no-new-privs`.
+- **Preserved:** helpers 2.1.4–2.1.20, packages 1.0.30/1.0.31 and the six
+  required CI job names are untouched. Profile stays `enabled=false`, Phase B
+  `DISABLED`, bootstrap authority disabled, no production sudoers rule.
+- **Consumption gates remain open:** an enabled policy is refused with
+  `confinement_consumption_not_approved` while 1.0.31 composite acceptance and
+  the measured trusted-host DB anchor are pending. `production_activation`
+  remains `BLOCKED_UNTIL_COMPOSITE_ACCEPTANCE_TRUSTED_HOST_DB_ANCHOR_AND_APPROVED_POLICY`.
+  No receipt, DB anchor, host acceptance or live seccomp run is claimed.
+- **Validation:** 93 source tests pass across the new 2.1.21
+  full/coexistence/runtime/bootstrap/first-install/review-regression and Phase 2B
+  suites, including the seccomp fail-closed tests. The real-MySQL restore test is
+  wired to CI and skips locally without the explicit service. See
+  [helper 2.1.21](PRODUCTION_HELPER_INSTALL_2_1_21.md).
+
+## Update — 2026-12-02 (1.0.31 composite — pinned seccomp AF_NETLINK denial replaces the withdrawn AppArmor amendment)
+
+- **Owner decision (PR #500):** the "allow AF_NETLINK create, audit-deny post-create" AppArmor amendment is withdrawn because the pinned kernel/AppArmor does not mediate netlink at all (measured: create succeeds under every candidate rule, no audit record). Enforcement moves to a pinned x86_64 seccomp filter: `seccomp/netlink-deny-x86_64.c` / `.bpf` (11 classic-BPF instructions, SHA256 `2267…c78d`). It returns `EPERM` for `socket(AF_NETLINK, *, *)`, allows everything else, kills any non-`AUDIT_ARCH_X86_64` entry and kills the x32 syscall bit. No other family is restricted.
+- **Production chain:** the root-console helper must run `setpriv --seccomp-filter <pinned path> --no-new-privs -- runuser --user www-data --group www-data -- aa-exec -p <profile> -- php8.5 …`. The filter is installed before the profile transition and survives exec/setuid.
+- **Acceptance:** the collector runs three observed calls for the unchanged `netlink-raw-create` row (unconfined baseline, profile without filter, profile with filter), attests the loaded bytes by `PTRACE_SECCOMP_GET_FILTER` on the still-unconfined launcher task, requires `Seccomp: 2`/one filter/`NoNewPrivs` after exec, and requires no AppArmor record for that pid. `vm/seccomp-chain.py` runs the literal chain in the disposable VM, both modes, with EPERM/allow/audit controls and a filter byte dump; `host-run.sh` fails on a nonzero `seccomp-chain` step.
+- **Audit-silencing legacy rules:** the measured `audit deny network (bind, listen, accept) unix stream`, `audit deny network unix *` and `audit deny network inet*` forms are now removed from deploy and phase2b too, matching build; the audited unix-form denies remain. No access widens.
+- **State unchanged:** `runtime_enabled=false`, `deployment_consumption_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`, production DB anchor `sha256`/`provenance` null. The seccomp filter, chain and collector path have **not** run on a live host or the hosted VM yet; the disposable VM run is still required. Source suite: 147 tests pass.
+
+## Update — 2026-12-01 (1.0.31 composite — Owner-approved self-signal profile line)
+
+- **Owner decision:** approved one added line per 1.0.31 profile, `signal (send, receive) peer=unconfined//&<profile>,`, because the Ubuntu 26.04 converted stack label otherwise blocks a profile from signalling itself (first hosted C calibration row). Both existing deny families already name the stack form. Source only; the production-side effect is that master→worker signals stay possible under a stack label.
+- **Hosted VM state:** 179/179 static A/B rows pass; the C stage passes peer and socket rows and had stopped at `calibration:child-signal`. Still needing independent review: the stack-label, coarse-clock audit window, mount-alias, kernel-masked peer, nsfs identity, procfs-subset, per-name hardlink and check-amendment changes, plus this profile line.
+- **State unchanged:** `runtime_enabled=false`, `deployment_consumption_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`; GO-5.4 START=NO-GO, PRODUCTION_G1=HOLD, CG-1=OPEN.
+
+## Update — 2026-12-01 (1.0.31 composite — ProcSubset=pid as a systemd mask)
+
+Hosted full collection: 169/179 rows in 49 s including the hardlinked `id` rows;
+row 170 `wpcaregrid-php-fpm-production:proc-sysrq` stopped with `required target
+absent`, because the reviewed FPM unit's `ProcSubset=pid` hides non-PID /proc
+entries from the worker. Handled as `systemd_masked` with a recorded, recomputed
+`mask_mechanism: procfs_subset_pid`: deny + service profile + non-PID /proc
+target only, worker /proc must be a `subset=pid` procfs mount, the pinned unit
+must set `ProcSubset=pid`, the target must exist in the host /proc, and the
+synthetic B denial is mandatory. Covers `proc-sys-write` too. The remaining rows
+were reviewed and need no fixture change (README). Local suite: 126 tests pass (134 after later rounds).
+Not yet re-run on the hosted VM; C/DB stages not yet reached there.
+
+## Update — 2026-12-01 (1.0.31 composite — hardlinked targets proven per name)
+
+The hosted full collection reached 53 rows and stopped at row 54
+(`wpcaregrid-php-cli-production-build:exec-id`): Ubuntu 26.04 uutils makes
+`/usr/bin/id` a symlink to one of about 100 hardlinks of `/usr/bin/coreutils`,
+and the collector correctly refused (`hardlink alias`). This is the production
+target OS too. Instead of a blanket refusal, a hardlinked final deny target now
+needs a complete root host-namespace enumeration of every name (-xdev, max 120 s
+and 512 names, count must equal st_nlink), bound to the row's A evidence, plus a
+separate synthetic B denial with its own audit record for every name. Hardlinked
+allow targets HOLD. Estimated cost: ~300 extra B pairs (30-40 s) inside the
+960 s window. Local suite: 120 tests pass. Not yet re-run on the hosted VM.
+
+## Update — 2026-12-01 (1.0.31 composite — hosted VM runs and Owner check amendment)
+
+- **Hosted disposable VM (PR #500, branch `t3/composite-1-0-31-disposable-vm-ci`):** `vm-primitives` (real kernel FPM/CLI denials at uid 33/0, Python leaf symlink) passes on GitHub-hosted QEMU/KVM. `vm-full-collect` reached row 32 of the A/B/C collection. Fixes found by hosted runs: virtio serial disks, OVMF boot, `mysql-server-core` on Ubuntu 26.04 with an 8.4 guard, `secure-file-priv=NULL`, VM-only root-owned nginx logs (production log ownership and logrotate/reopen remain an open host check), parser zstd container, probe umask/mode, exact `unconfined//&profile` stack labels (as 1.0.13-1.0.30), a bounded coarse-clock audit window, and mount aliases judged only by subtrees containing the path. The last three are security-sensitive and still need independent review.
+- **Owner decision 2026-12-01:** other domains' public TLS certificates may be readable by `wpcaregrid-nginx` (Ubuntu `nameservice` -> `ldapclient` -> `ssl_certs`); recorded as a source-pinned `check_amendments` entry with an added required private-key deny row. Profiles and the 1.0.30 matrix copy are unchanged.
+- **State:** source only; `runtime_enabled=false`, `deployment_consumption_enabled=false`, `owner_acceptance=null`, `live_acceptance=NOT_RUN`. GO-5.4 START=NO-GO, PRODUCTION_G1=HOLD, CG-1=OPEN.
+
+## Update — 2026-12-01 (1.0.31 composite — review fixes on 6b463057)
+
+Independent review CONDITIONAL PASS fixes on the same branch: the
+InaccessiblePaths= point itself is now accepted as `systemd_masked` (previously a
+deterministic HOLD on FPM own-incoming/inbox/state/receipts/database-backups and
+nginx production-backups); host view always recorded; mask recognition requires
+a tmpfs bind from the `/run` device; empty `InaccessiblePaths=` resets; CLI rows
+are witnessed in the host namespace and never `systemd_masked`; master scope
+requires denied worker/master DAC results, empty bounding set, NoNewPrivs and the
+attested master pid/start; a disposable run returns a distinct result token and
+`consumer_admission()` requires PRODUCTION scope; absolute `systemd-detect-virt`;
+VM 2 vCPU / 4 GiB with host check; apt timers masked and dpkg lock timeout.
+Local suite: 109 tests pass. Still unproven on the hosted VM; production DB anchor
+null; deployment consumption false, live acceptance NOT_RUN, Owner acceptance null.
+
+## Update — 2026-12-01 (1.0.31 composite — reviewed-unit master scope and systemd masks)
+
+Same branch, on top of `0872a3aa`. Both static-review blockers are now handled in
+code by following the reviewed 1.0.30 units (no unit/profile change, no VM-only
+variant): `root_master_checks` became `master_scope_checks` (observed FPM master
+must be uid/gid 33 with zero capabilities; a root or capable master fails; master
+DAC witness, separate zero-capability root DAC witness and synthetic uid 0 B
+proof are required), and a new `systemd_masked` deny-only class accepts a target
+hidden by the pinned unit's `ProtectHome=`/`InaccessiblePaths=` only with host
+existence, an exact unit-derived inaccessible mount and a synthetic B denial.
+Local suite: 101 tests pass. **Still unproven on the hosted VM**; production DB
+anchor null; deployment consumption false, live acceptance NOT_RUN, Owner
+acceptance null.
+
+## Update — 2026-12-01 (1.0.31 composite — disposable VM CI harness, source only, HOLD)
+
+Branch `t3/composite-1-0-31-disposable-vm-ci` (local, unpushed) on top of `5c2f20ad`.
+The composite workflow no longer needs a self-hosted runner: `source`,
+`vm-primitives` and `vm-full-collect` run on GitHub-hosted `ubuntu-24.04`. The VM
+jobs boot a QEMU/KVM VM from the Ubuntu 26.04 cloud image pinned by URL + SHA256
+(no TCG fallback), install roles from a pinned Ubuntu snapshot, load exactly the
+pinned 1.0.31 profiles, and run the real primitives / full `execution.collect`.
+A separate `DISPOSABLE_TEST_ONLY` DB anchor (written by the VM provisioner, bound
+to image, snapshot, provisioner hash, DMI nonce and test service hashes) is
+accepted only on the provable review VM and rejected in production scope. The
+production DB anchor stays **null** (HOLD). Mandatory non-absent fixture paths
+are created in the VM; socket DAC rows are classified honestly (`live` + separate
+`synthetic_b`/`socket_target`). Local suite: 92 tests pass; pins, receipt and
+1.0.30 preparation suites pass; actionlint/shellcheck clean. (Superseded: hosted VM jobs have since run; see the newest entries.)
+Static review found two blockers the first hosted run is expected to confirm:
+the collector requires a root FPM master but the reviewed unit runs `User=www-data`;
+and the reviewed units' `ProtectHome`/`InaccessiblePaths` hide required A-stage
+targets in the worker namespace. Deployment consumption false, live acceptance
+NOT_RUN, Owner acceptance null. See deploy/php-fpm-confinement/1.0.31/README.md.
+
+## Update — 2026-12-01 (1.0.31 composite hardening — source only, HOLD)
+
+Unpublished source base `04095e4f39081e9f9290bb758702ce0502ea8ab8` now includes the
+normal merge of receipt fix `74ad1d63`. The 1.0.31 successor fixes canonical root
+scope/nonabsent coverage, required-deny absence, synthetic leaf symlinks, explicit
+audited default denials, dedicated Unix socket probes, optional-deny absence
+proofs and freeze/thaw failure handling. DB expectations require an independently
+source-pinned root-owned policy and provenance; the anchor is deliberately absent
+pending review. The source pin chain is regenerated and checked in CI. The local
+71-test suite passes; AppArmor parsing/kernel checks and the expanded required
+VM job's complete A/B/C transaction have **not run**. Disposable test-DB fixture
+provisioning and a reviewed DB anchor remain prerequisites; the VM job fails
+rather than skips them. Deployment consumption remains false, live acceptance
+NOT_RUN, and Owner acceptance null. This does not release Gate 2 or activation.
+See deploy/php-fpm-confinement/1.0.31/README.md for exact limits.
+
+
+## Update — 2026-12-01 (Gate 2 1.0.30 preparation — source only)
+
+1.0.30 is a side-by-side package and runner, **not yet helper-integrated**.
+The persistent receipt path is now identical in the fixture code, matrix and binding;
+the receipt-path regression checks all three declarations. Package, runner and
+permission-stage pins were regenerated after this descriptor correction.
+The integration manifest supplies input pins only; preserved helper 2.1.19 still
+selects reviewed 1.0.29 at base 3fc5d007. Cleanup receipts now archive durably and
+support fresh cycles. Creation and cleanup share foreign-ancestor trust checks,
+including fail-closed ACL handling. The reviewed waiver-disabled verifier and
+3 ms ptrace-pair negative-control tests are ported to 1.0.30. An explicit
+owner-authorized CURRENT-EVIDENCE reconciliation binds the exact current 22-leaf
+snapshot and old receipt hash; it establishes no historical ownership and cannot
+bypass writable foreign ancestors. No host operation or live PASS is claimed.
+Existing DAC masking and real service prerequisites remain unresolved; Gate 2
+and production activation remain HOLD. See `PHP_FPM_CONFINEMENT_GATE2_1_0_30.md`.
 
 ## Update — 2026-12-01 (helper 2.1.20 integration onto merged strict Gate 2 source)
 
@@ -770,3 +2390,172 @@ At this status update PR #132 is OPEN and unmerged. Its prior head's 7/7 run doe
 ## GO-20.1 npm advisory exception — 2026-11-17
 
 PR (draft, not merged): replaces the bare `npm audit --audit-level=high` Quality step (GitHub and GitLab fallback) with `scripts/npm_audit_gate.py`. Scope: only GHSA-fc5q-39xc-vjpf (picomatch ReDoS, source 1247710, `<=4.0.7`, no patched version; six high entries all propagating from it, all dev-only build tooling). Owner GO-20.1, **expires 2026-12-01**. The gate fails closed on malformed output, any other or critical advisory, a production path, expiry, or a published stable picomatch newer than 4.0.7. Policy: `config/security/npm-audit-exceptions.json`; details and removal procedure: `docs/SECURITY_EXCEPTIONS.md`. Test: `scripts/tests/npm-audit-gate-test.py` (65 tests, no network). AppSec review hardening (F1-F8): audit always runs with `--include=dev/optional/peer` and fails if 0 dev deps were scanned; policy `known_stable_versions` and real-fix detection auto-invalidate; effective severity cross-check; hard `MAX_EXPIRY`; offline flags refused in CI; GitLab fallback mirrors the GitHub step (report, sha256, gate status); log output neutralised. The raw audit report is printed in the CI log, not uploaded as an artifact, because `ci-supply-chain-policy-test.py` forbids `upload-artifact` in `ci.yml`. Second AppSec review (R1-R7) fixes: GitLab quality job no longer uses a bare `exit` (single shared shell would skip Gitleaks; single-shell simulation test added); lockfile scope check fails with "audit scope incomplete" when no advisory is reported although a vulnerable picomatch is locked (real npm 11 reports dev=95 even with dev omitted); `allow_abbrev=False` and CI refusal decided on parsed values incl. `--root`; `known_stable_versions` pinned in tests; severity follows string `via` chains; GitHub log wraps the raw report in `::stop-commands::` markers; real `fixAvailable` values documented (laravel-vite-plugin 0.2.4, vite 6.2.7). `fixAvailable` is now consulted only for the advisory-owning entry (npm 10 reports fdir `true`); verified with real npm 10.9.10 and 11.20.0. Test: 65 tests. Pending: Owner review/merge; renewal or removal before 2026-12-01. **CLOSED 2026-11-18:** GHSA-fc5q-39xc-vjpf was withdrawn upstream (GitHub advisory database, 2026-11-18: "withdrawn because it is a security issue"; CVE-2026-112366). `npm audit` then reported zero vulnerabilities for the unchanged lockfile, and the gate's scope canary failed closed ("audit scope incomplete") because it expected the lockfile's vulnerable picomatch to stay visible. Per the exception's documented removal procedure, the gate machinery (`config/security/npm-audit-exceptions.json`, `scripts/npm_audit_gate.py`, `scripts/tests/npm-audit-gate-test.py`) was removed and the plain `npm audit --audit-level=high` step was restored in `.github/workflows/ci.yml` and `.gitlab-ci.yml` (GO-20.35 round 5). No threshold was lowered; no dependency change was needed. Register: docs/SECURITY_EXCEPTIONS.md.
+
+### 2026-12-03 — canary CI source inventory correction
+
+Quality CI on `7131e4f6` rejected the newly added `acceptance/production-canary.py` because the helper regression source-change inventory omitted it. Added that exact 1.0.31 path; predecessor package protections remain unchanged. Helper full suite: 13/13 pass. No runtime source, host state or acceptance flag changed; live production collection remains pending.
+
+### 2026-12-03 — helper 2.1.23 review correction
+
+Corrected controller admission module/PINS receipt hashes to 1.0.1 and added all six admission-field cross-checks. Propagated controller/installer hashes through manifest and install documentation. Removed unsupported cutover --receipt flag; corrected installer record-path description. Full helper suite 11/11 and installer suite 7/7 pass. No host changes; admission CLI default path and cutover README minor observations remain for explicit-path operations.
+
+### 2026-12-03 — helper 2.1.24 measured Phase 2B runtime defect successor
+
+Helper **2.1.24** is committed on `t3/composite-1-0-31-disposable-vm-ci`
+alongside the byte-identical 2.1.23 predecessor. It fixes exactly the three
+defects measured by the root manual isolated rehearsal
+(`/root/wpcg-dbprep-20261203/findings.json`):
+
+1. `deployment_transaction_v2_1_23.py:242` — the accepted-key test built a
+   `set` of `set`s and raised `TypeError` before any host read. 2.1.24 compares
+   `frozenset(policy)` with the two explicit key sets; valid policies load and
+   differing key sets are refused with `phase_b_policy_contract_invalid`.
+2. `backend_phase2b_cleanup_accounts` dropped the transaction definer before
+   the trigger-bound disposable schema, so MySQL 8.4.13 always returned 4006.
+   2.1.24 drops both disposable schemas first, then releases the account;
+   `SUPER` and all grants are revoked and the account locked immediately after
+   the pair. A failed schema drop keeps the account and the unverified journal,
+   and the next run retries before continuing.
+3. A trigger-bearing normal Phase B restore used the ordinary isolated
+   credential and hit 1419. 2.1.24 uses the already reviewed isolated rehearsal
+   administrator over the exact socket with a locked definer stand-in, exactly
+   as the bootstrap path does. The isolated credential never gets `SUPER`,
+   `log_bin_trust_function_creators` stays `OFF`, and the production target
+   account is never the import identity.
+
+Admission 1.0.1, its record, the 1.0.0/1.0.1 packages, the host evidence and
+the ed4159dd release dossier are unchanged. Source tests:
+`production-helper-2-1-24-full-test.py`, `-installer-test.py`,
+`-cleanup-test.py`, root-only `-policy-loader-test.py`, and real MySQL CI
+`production-helper-2-1-24-mysql-restore-test.py` (8.4 service, log_bin ON,
+trust OFF). The 2.1.23 DBA-handoff resume behavior is unchanged and still needs
+its own confined rehearsal before a real handoff.
+
+Remaining before launch: install 2.1.24 disabled on the measured host, run the
+confined isolated helper rehearsal with the real 2.1.24 receipt, then proceed
+through the launch order. No host mutation was performed for this commit.
+
+### 2026-12-03 — helper 2.1.24 backend DBA-handoff resume proof and archive re-designation
+
+The 2.1.23/2.1.24 documentation previously recorded the post-handoff resume as
+an unproven limitation ("re-rehearses from a post-handoff backup whose ledger
+already contains the pair"). A new synthetic backend state test,
+`scripts/tests/production-helper-2-1-24-dba-handoff-resume-test.py`, proves the
+actual behavior with the real durable transaction journal and the real
+`_consume_phase2b_dba_handoff` root-receipt consumer:
+
+- the first run journals `DBA_HANDOFF_REQUIRED` after the exact pair and applies
+  only the pre-pair release migrations to the target;
+- a resume without the root receipt holds and mutates nothing;
+- the DBA window applies only the pair to the target, then the resume reuses the
+  **pinned pre-handoff backup** (the backup count stays 1), re-rehearses from the
+  pair-free baseline, consumes the root-owned receipt, and applies the remaining
+  migrations exactly once;
+- the trigger pair is never executed on the target by the application loop;
+- repeating the resume is idempotent (no cursor movement, no new backup, no
+  duplicate pair);
+- a tampered inventory, a foreign transaction ID or a non-`0400` receipt holds
+  without applying the remaining migrations.
+
+This is a synthetic in-process database model; it is not the confined host
+rehearsal and does not replace it. The separately developed real-MySQL CI harness
+(`production-helper-2-1-24-mysql-restore-test.py`) is not claimed green here.
+
+The same `ed4159dd` application tree was re-packaged as `BOOTSTRAP_EMPTY_V1` with
+the exact helper 2.1.24 pins. Only the embedded manifest `helper_version` and
+`helper_sha256` changed; `files.sha256` and the sorted 76-migration inventory are
+byte-identical. New artifact SHA-256
+`ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91` supersedes
+the 2.1.23-pinned `e00251c4…`. Re-running the packaging reproduced the same
+digest, and the archive was re-read through
+`deployment_backend_v2_1_24._extract_archive` with helper 2.1.24 and all 76
+migration blobs verified. This is a preparation artifact only: not an Owner
+exact-SHA approval, not a V3 PASS and not a deployment authorization. No host
+mutation, route open, worker start, scheduler change or database operation
+occurred.
+
+### 2026-12-03 — helper 2.1.25 first-install evidence and bootstrap-fence successor
+
+Helper **2.1.25** is committed on `t3/composite-1-0-31-disposable-vm-ci`
+alongside the byte-identical 2.1.24 predecessor. It fixes the two measured
+first-install blockers from the production launch run:
+
+1. GitHub CI evidence association. Some valid PR-head and push runs return an
+   empty `pull_requests[]` list. 2.1.25 derives the merged PR from the exact
+   application SHA and validates the PR merge commit, base/head SHA, base/head
+   repository, event, run branch and check suite. A caller-supplied PR number
+   is never accepted; wrong SHA, repository, base, branch, merge state or
+   status fails closed.
+2. Bootstrap state-directory coexistence. The measured host state contains
+   `deploy.lock` plus `maintenance`, `workers-disabled` and `scheduler-paused`.
+   2.1.25 admits exactly those names, validates the exact worker/scheduler
+   schema bytes and metadata, accepts the reviewed closed-maintenance payload
+   or the measured inert canary, and refuses foreign/transaction entries,
+   symlinks, hardlinks, wrong owners/modes and byte mismatches. Fences are
+   never created, rewritten or deleted.
+
+The installer now preserves an existing root-owned Phase B credential in place
+when any policy is disabled and names the same path, with metadata-only
+validation (or a disabled-policy digest if pinned). It never reads, copies,
+relocates or prints the secret and reports only `ABSENT` /
+`DISABLED_PRESERVED` / `EXACT_PRESERVED`.
+
+The V3 review ledger requirement is unchanged. It is **not** fabricated or
+bypassed: PR #501 / head `c650d140…` still has no valid QA/AppSec ledger
+records or report artifacts. The helper must HOLD on that gate until they
+exist.
+
+The `ed4159dd` application tree was repackaged deterministically with the exact
+2.1.25 pins at `/tmp/opencode/wpcg-release-ed4159dd-2125/…tar`
+(`31ce6890…`, 76 migrations, same `files_sha256`). The prior 2.1.24-pinned
+archive is retained at its distinct path (`ea40de04…`). See
+[`PRODUCTION_HELPER_INSTALL_2_1_25.md`](PRODUCTION_HELPER_INSTALL_2_1_25.md).
+
+Tests: `production-helper-2-1-25-full-test.py`, `-installer-test.py`,
+`-cleanup-test.py`, `-bootstrap-test.py`, `-ci-evidence-test.py`, plus the
+copied real-MySQL 8.4 runtime suite. No host mutation, route open, worker start,
+scheduler change or database operation occurred.
+
+### 2026-12-03 — helper 2.1.26 V3.2 release-review policy successor
+
+Helper **2.1.26** is committed on `t3/composite-1-0-31-disposable-vm-ci`
+alongside the byte-identical 2.1.25 predecessor. It changes only the
+release-review policy pin: the nine-file transfer chain now carries
+`release_review_policy_v3_2.py` (`59ec5f10…`), the entrypoint hash-verifies and
+loads that exact installed file, the backend imports only those bytes, the
+installer pins it in `SOURCE_HASHES`, and the manifest/controller/docs carry
+the same pin. V3.1 in helper 2.1.25 is unchanged.
+
+V3.2 adds `role=infrastructure` to the record and correction grammar only. It
+does not weaken the required `integration_qa` + `appsec` roles, exact PR/head
+binding, distinct agent identities, PASS-only decisions, evidence digests,
+allowlists, quarantine, or the exact-head report-artifact check. No ledger
+comment is filtered, skipped, rewritten or deleted.
+
+The real 1,573-comment #174 ledger snapshot was validated offline:
+V3.1 returns `review_record_invalid` on the historical Owner
+`role=infrastructure` comment `6978459031` (PR #426); V3.2 returns `PASS` for
+PR #501 / head `c650d140017bbd496d77c2901f91a40207f5dbcb`
+(`integration_qa` `7380715456`, `appsec` `7380714354`) and the backend binds
+both exact-head report artifacts. Merged PR #501 has head `c650d140…` and merge
+`ed4159dde1106ba725d90eb6a4887c77ccbf7a2b`; the recorded CI association is
+`PASS`. This is source preparation, not an independent review of helper 2.1.26
+at its own head.
+
+The `ed4159dd` application tree was repackaged deterministically with the exact
+2.1.26 pins at `/tmp/opencode/wpcg-release-ed4159dd-2126/…tar`
+(`b2d7e524…`, 3,078 files, 76 migrations, same `files_sha256`
+`f2c55ec7…`). Only the embedded manifest `helper_version`/`helper_sha256`
+changed relative to the 2.1.25-pinned archive (`31ce6890…`, retained at its
+distinct path). The new archive was re-read through
+`deployment_backend_v2_1_26._extract_archive` with all 3,078 files and 76
+migration blobs verified. See
+[`PRODUCTION_HELPER_INSTALL_2_1_26.md`](PRODUCTION_HELPER_INSTALL_2_1_26.md)
+and [`PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2126.json`](PRODUCTION_RELEASE_ARTIFACT_ed4159dd_2126.json).
+
+Tests: `production-helper-2-1-26-full-test.py`, `-installer-test.py`,
+`-cleanup-test.py`, `-bootstrap-test.py`, `-ci-evidence-test.py`,
+`-dba-handoff-resume-test.py`, `-actual-ledger-test.py`, the extended
+`release-review-policy-v3-2-test.py`, plus the copied real-MySQL 8.4 runtime
+suite. No host mutation, route open, worker start, scheduler change or database
+operation occurred.

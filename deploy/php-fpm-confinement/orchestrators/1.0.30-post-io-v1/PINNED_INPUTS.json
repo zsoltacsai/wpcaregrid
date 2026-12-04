@@ -1,0 +1,41 @@
+{
+  "acceptance_package_tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
+  "acceptance_package_version": "1.0.30",
+  "artifact_kind": "commit-pinned-strict-acceptance-with-provenance-bounded-preparation",
+  "binding_json": "97861c7536be7f857f13eac713513cc6378e14ad0cde7708ac68ff044df0f865",
+  "minimum_systemd_major": 249,
+  "package_sha256sums": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
+  "permission_normalize": {
+    "mode_scope": "mode-bits-only",
+    "report_schema": 1,
+    "stage_version": "1.0.30"
+  },
+  "preparation": {
+    "automatic_waiver": false,
+    "current_evidence_reconciliation": "explicit-owner-token-bound-exact-current22-and-old-receipt-hash; no-historical-provenance",
+    "legacy_adoption": "historical-provenance-required",
+    "receipt_schema": 2,
+    "strict_results_required": 5
+  },
+  "probe_output_model": "systemd-append-files-v1",
+  "probe_profile_overlay": {
+    "ptrace_policy": "unchanged; deny ptrace remains",
+    "rule": "owner @{PROC}/@{pid}/stat r,",
+    "scope": "derived probe profile only"
+  },
+  "schema": 1,
+  "source_base": "3fc5d007350c911c18cb5bcb1040fd38416286d3",
+  "tools": {
+    "collect-peers.py": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "derive-probe-profile.py": "595e98aedbc41d853131821de6de42e3463c58d9c6db338eaddedb9d7cdfc396",
+    "fd-sender.py": "76940755668615cc7e2fbdcd236b04019f084d8ea7ac3599158dffcb7b9a85ac",
+    "fence-production.py": "b82521bbce0ff1825ea7c6202a3fcff01b150b7824abc7ece075378de015214b",
+    "fixtures.py": "53c13f35c6c87936a4b257c487d76208d46169a93046e8f186770745c1500836",
+    "fpm-canary-listener.py": "cdc6ade856c4c53cffd463e6489638cb0762ad40a7f7d80c79f5c4c76a66b9d3",
+    "matrix.json": "2acd1189897c359583982a98d200f67721747e86d1478996a0576076ae5c9943",
+    "probe.py": "512fbd22c28d22b5e02568593a3456b858fa48b88f48fd5fb154895bad43d2aa",
+    "rollback-order.py": "2877a39817cc2c103c395b7793890b369ab69873e2e57cdf7f018654ccba57c8",
+    "sibling-listener.py": "88046b95ef7eeaae3984c77d17a1abf5be969654556e32a8ad21fe8b0de95ea0",
+    "verify-acceptance.py": "651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac"
+  }
+}

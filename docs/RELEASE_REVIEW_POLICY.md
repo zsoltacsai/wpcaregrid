@@ -113,6 +113,40 @@ does not substitute for either valid record.
 The parser change is a proposal pending independent exact-HEAD QA/AppSec review and
 protected-branch integration. It does not post correction comments automatically.
 
+## V3.2 — infrastructure record compatibility (helper 2.1.26)
+
+Policy V3.2 (`scripts/release_review_policy_v3_2.py`, SHA-256 `59ec5f10…`) is
+the source successor adopted by production helper **2.1.26**. It changes only
+the record and correction role grammar:
+
+```
+role=integration_qa|appsec|infrastructure
+```
+
+The historical Owner-authored comment `6978459031` on the #174 ledger has
+`role=infrastructure`, PR #426 and a valid body. V3.1 rejected it as
+`review_record_invalid` before evaluating the release, which blocked the real
+ledger even after valid PR #501 evidence existed. V3.2 recognizes it as a
+well-formed, non-qualifying record. This is not a filtering or deletion rule:
+the comment stays in the ledger and is still parsed.
+
+The required roles remain exactly `integration_qa` and `appsec`, and V3.2
+keeps every V3.1 guard: Owner/`OWNER` identity, exact PR and head binding,
+latest-record-wins, `PASS` only, distinct agent identities, append-only
+correction handling, and the exact allowlists/quarantine. An infrastructure
+record can never satisfy either required role or make a non-PASS decision pass.
+
+The 1,573-comment live snapshot was validated offline: V3.1 fails with
+`review_record_invalid`; V3.2 returns `PASS` for PR #501 / head `c650d140…`
+using `integration_qa` comment `7380715456` and `appsec` comment `7380714354`,
+and the backend binds both exact-head report artifacts. The merged PR is #501
+(head `c650d140…`, merge `ed4159dd…`).
+
+Adoption is source-only until helper 2.1.26 is reviewed at its exact head and
+installed. Helper 2.1.25 still loads V3.1 and stays byte-identical. Installing
+2.1.26 does not enable the production profile; a separately approved enabled
+policy is still required.
+
 ## Not changed by this policy
 
 * **Owner-only decisions:** VPS configuration, privileged helper installation, staging or

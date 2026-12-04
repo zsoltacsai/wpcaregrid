@@ -1,0 +1,463 @@
+{
+  "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+  "migrations": [
+    {
+      "git_blob_sha": "05fb5d9ea95d1b527ba0e7074936553944b8d302",
+      "name": "0001_01_01_000000_create_users_table",
+      "path": "database/migrations/0001_01_01_000000_create_users_table.php",
+      "sha256": "10d79883bc08ce46510f9ad8b1830b4d06d586dc56ae2c8bac3b3e491f69a90f"
+    },
+    {
+      "git_blob_sha": "06dc7a5ee782ac3a0f3f1c471b03120d87f2e655",
+      "name": "0001_01_01_000001_create_cache_table",
+      "path": "database/migrations/0001_01_01_000001_create_cache_table.php",
+      "sha256": "fbb4665e5a977e71df4e74ec75b3c06ca4f17ad0de7138fe9786639189978e77"
+    },
+    {
+      "git_blob_sha": "edac6fee599f55c34fd7ade713079c7f007b2fe4",
+      "name": "0001_01_01_000002_create_jobs_table",
+      "path": "database/migrations/0001_01_01_000002_create_jobs_table.php",
+      "sha256": "df4910687180313a14a3f96a8bddd808ae145ed1b107cd772caf865c0dc2b746"
+    },
+    {
+      "git_blob_sha": "1eb86cb4ecd9cac5c773ce1c6382b78456fd76d6",
+      "name": "2026_09_25_000000_create_promotions_table",
+      "path": "database/migrations/2026_09_25_000000_create_promotions_table.php",
+      "sha256": "178e2a30eea43727db0367c357690640965f070f57f9db70c985a54612e20328"
+    },
+    {
+      "git_blob_sha": "355219dd9abee5d25204e66d191a9d4122a151f5",
+      "name": "2026_09_25_000001_create_checkout_intents_table",
+      "path": "database/migrations/2026_09_25_000001_create_checkout_intents_table.php",
+      "sha256": "72d2cd9cb42875247830bb14df149d68876af81b0d8a1bda01684beeb223e845"
+    },
+    {
+      "git_blob_sha": "6d7434b78a128cdf7f683e8dafd9b2ba9e1a52d4",
+      "name": "2026_09_26_000000_create_customers_table",
+      "path": "database/migrations/2026_09_26_000000_create_customers_table.php",
+      "sha256": "7bcc7294f31d1fb7a36f6a2d8d7068fa4f46cc7a7b7016b85fd0e77c4ea21637"
+    },
+    {
+      "git_blob_sha": "1d384970f48f3a3f68bbcaa1de37215334198d5a",
+      "name": "2026_09_26_000001_create_subscriptions_table",
+      "path": "database/migrations/2026_09_26_000001_create_subscriptions_table.php",
+      "sha256": "7e381a479a485ea71cade9b4d74b1a44b2815a0a91ad4d6725fa4c404ad0fd3b"
+    },
+    {
+      "git_blob_sha": "7cd487c815ab8990e6a3c5c1ea5a70235bfc106c",
+      "name": "2026_09_26_000002_create_websites_table",
+      "path": "database/migrations/2026_09_26_000002_create_websites_table.php",
+      "sha256": "072a0a090350fde36c15be170bdf3a2616e79dc39d9458ac1f13004e9bd64474"
+    },
+    {
+      "git_blob_sha": "5ff3429f72443c2d782fa9f15a9105f58cc959a1",
+      "name": "2026_09_26_000003_create_stripe_events_table",
+      "path": "database/migrations/2026_09_26_000003_create_stripe_events_table.php",
+      "sha256": "8ae09a9ef25e9ba3695475a19b5287fed5fa2374ab2c0b6ffb3360608981a3bb"
+    },
+    {
+      "git_blob_sha": "f84a3cbf8bd4ee87fab51d1ce428735cefbd73f3",
+      "name": "2026_09_27_000000_create_connectors_table",
+      "path": "database/migrations/2026_09_27_000000_create_connectors_table.php",
+      "sha256": "835dc4b02e9db247cbe027d915dfc52468fcda055620497fd6b95cc8bc405109"
+    },
+    {
+      "git_blob_sha": "5511208d7789c9a33125e6abd9525c13852ca0ba",
+      "name": "2026_09_28_000000_create_backups_tables",
+      "path": "database/migrations/2026_09_28_000000_create_backups_tables.php",
+      "sha256": "9fbe9f766ddd9f102878e7b9ae1db81adf8cdd71f47e323a0faf69647a14d8d5"
+    },
+    {
+      "git_blob_sha": "c7a4c27c4d338a6ed6f4f3c443a16003fc200f40",
+      "name": "2026_09_29_000000_create_admin_access_requests_table",
+      "path": "database/migrations/2026_09_29_000000_create_admin_access_requests_table.php",
+      "sha256": "8ed3fa465acc252f8caea7b0c5bd6210cd02ad2ac8066e0886b65e063a2e30c1"
+    },
+    {
+      "git_blob_sha": "e76da01848101ed228a3b3365459c043ab64f36c",
+      "name": "2026_09_30_000000_add_operator_console_support",
+      "path": "database/migrations/2026_09_30_000000_add_operator_console_support.php",
+      "sha256": "32ef8289049ad9c7f6028309c95a3dd5272b65ca09c60e54d25d6999239cdf40"
+    },
+    {
+      "git_blob_sha": "ce893e0a606248de7b8da1bd7237b2e968f5a4fd",
+      "name": "2026_10_01_000000_create_security_tables",
+      "path": "database/migrations/2026_10_01_000000_create_security_tables.php",
+      "sha256": "78136338f3894f8aec832b431e43d7435196fefc07b077b382f41b9be1a27f79"
+    },
+    {
+      "git_blob_sha": "6d55c4269fe940e46c5d71a788ba1cd75f8b4326",
+      "name": "2026_10_04_000000_create_owner_admin_tables",
+      "path": "database/migrations/2026_10_04_000000_create_owner_admin_tables.php",
+      "sha256": "1b07d32c7b85873d9512a6e2cd5c762b528b5e0468fb667a7c41274a2157f7b6"
+    },
+    {
+      "git_blob_sha": "2af43d168f99fe037bc420aa42c6df44b91eab76",
+      "name": "2026_10_04_000001_widen_reason_columns",
+      "path": "database/migrations/2026_10_04_000001_widen_reason_columns.php",
+      "sha256": "d2d8a265e9297ec3050c2525ac2e28f41c799f70dc661a4243feba3b9f2cedd3"
+    },
+    {
+      "git_blob_sha": "c8ffbf2eef669bfba78f405e024f141dc6e6787a",
+      "name": "2026_10_05_000000_add_locale_to_users_table",
+      "path": "database/migrations/2026_10_05_000000_add_locale_to_users_table.php",
+      "sha256": "4f1269f78fd9470e6f2ce417408a6c8d9402747acba0f18879a4de15359ff5e2"
+    },
+    {
+      "git_blob_sha": "654fca34661a6d92c8665d83da627dd19fa045bf",
+      "name": "2026_10_06_000000_add_owner_management_to_promotions",
+      "path": "database/migrations/2026_10_06_000000_add_owner_management_to_promotions.php",
+      "sha256": "966fa8f50e387c338c4933d469d67c1616ab8777cb3b7b7ff7d18fcd1fc81c65"
+    },
+    {
+      "git_blob_sha": "a2a787b33c41fb1b79ed0647d55f1036ec6809c6",
+      "name": "2026_10_06_000001_add_internal_plans_to_subscriptions",
+      "path": "database/migrations/2026_10_06_000001_add_internal_plans_to_subscriptions.php",
+      "sha256": "6f72cd9a6af3a3f8e0ce58eb8377dce39bdf4c4be50e9a2ae2e16b473e2f62a6"
+    },
+    {
+      "git_blob_sha": "a94f4e2e0f1e5234d4bc0dcf9aeee880a03741cd",
+      "name": "2026_10_06_000002_create_recovery_offers_table",
+      "path": "database/migrations/2026_10_06_000002_create_recovery_offers_table.php",
+      "sha256": "23b3b2d84cc812e3b3013f2a3da2437160cca02b9013a454b2bc206047e9f9fd"
+    },
+    {
+      "git_blob_sha": "1679bd6e5b360cce5525c5540cdb5c8b974bb4d2",
+      "name": "2026_10_06_000003_create_integration_credentials_table",
+      "path": "database/migrations/2026_10_06_000003_create_integration_credentials_table.php",
+      "sha256": "4f2be6d226942f69115f7d31a07570044e1989ab65267255972f5aa04983beaa"
+    },
+    {
+      "git_blob_sha": "6325be4454a4b0db4317ca67ba4f29f7d5578b89",
+      "name": "2026_10_07_000000_create_owner_settings_table",
+      "path": "database/migrations/2026_10_07_000000_create_owner_settings_table.php",
+      "sha256": "47074ad3184c9942e35236bb17d3826b5a781748fa49a4a6b8cf07f82abe0e54"
+    },
+    {
+      "git_blob_sha": "7cad22ba5330fc262e1397ade9d52bba6368658b",
+      "name": "2026_10_07_000001_add_billing_snapshots_and_coupon_reservations",
+      "path": "database/migrations/2026_10_07_000001_add_billing_snapshots_and_coupon_reservations.php",
+      "sha256": "039ea2cd9f801cbe9568e91f00ad97d20c7aacbd2867d824f203951db32d8dcb"
+    },
+    {
+      "git_blob_sha": "82912e084829cee1706752a4d1754e37226df583",
+      "name": "2026_10_07_000002_add_initial_discount_snapshots",
+      "path": "database/migrations/2026_10_07_000002_add_initial_discount_snapshots.php",
+      "sha256": "339daa2d23203845f517c7df331e11263d504b8835d2f43f3701755cdb727f65"
+    },
+    {
+      "git_blob_sha": "a52336e53377d7ad165d703fd3ff69900300665a",
+      "name": "2026_10_08_000001_create_tax_identity_and_profile_tables",
+      "path": "database/migrations/2026_10_08_000001_create_tax_identity_and_profile_tables.php",
+      "sha256": "58ab138e391ef8eeb0a4d1ac50bf57bdc8bc5be7e49e4fcc07cf54f243653c05"
+    },
+    {
+      "git_blob_sha": "d6f95c84ff66c40b54939a783923a54f82073277",
+      "name": "2026_10_08_000002_add_tax_evidence_and_nullable_identity_links",
+      "path": "database/migrations/2026_10_08_000002_add_tax_evidence_and_nullable_identity_links.php",
+      "sha256": "16a7cb7c399f9de02db6fa7b6fbbe8291473e25bed71c6831d996dbca73af909"
+    },
+    {
+      "git_blob_sha": "d973d264b215f69ece0649d54a2646e64be6f7ae",
+      "name": "2026_10_08_000003_create_invoice_intents_tables",
+      "path": "database/migrations/2026_10_08_000003_create_invoice_intents_tables.php",
+      "sha256": "9b33f0bcd6ac8018d1601b29fa128b5b9925803dbf97ab613b8ab4b4a31025ab"
+    },
+    {
+      "git_blob_sha": "0709bd61d4c2c478b73f0d8f193a62b5a481d04e",
+      "name": "2026_10_08_000004_create_szamlazz_billing_configuration_and_issuance_tables",
+      "path": "database/migrations/2026_10_08_000004_create_szamlazz_billing_configuration_and_issuance_tables.php",
+      "sha256": "baf4fbd1dc7d064c019e0fd3e24bf4464dac20b231169dd8e51b2bd0d5090cf9"
+    },
+    {
+      "git_blob_sha": "0dc87609be93b0dafbd47fa878f7108217909083",
+      "name": "2026_10_08_000005_create_szamlazz_synthetic_test_runs_table",
+      "path": "database/migrations/2026_10_08_000005_create_szamlazz_synthetic_test_runs_table.php",
+      "sha256": "664b946bb23adedf86b7f06561ac5958954e0e6566f2e7554383d6e2e9aab63f"
+    },
+    {
+      "git_blob_sha": "7c542cfcc7e02e8b4dedc2d8cfe06d9bc20df215",
+      "name": "2026_10_08_000006_create_szamlazz_synthetic_test_controls_table",
+      "path": "database/migrations/2026_10_08_000006_create_szamlazz_synthetic_test_controls_table.php",
+      "sha256": "ffd90063f62360d0c7cb9fcdb59edebc442436212f2187de3f9acbfd2392c9fd"
+    },
+    {
+      "git_blob_sha": "25948239b33097f775f9d585e56792a4fce27c80",
+      "name": "2026_10_08_000007_add_cancellation_to_szamlazz_synthetic_test_runs",
+      "path": "database/migrations/2026_10_08_000007_add_cancellation_to_szamlazz_synthetic_test_runs.php",
+      "sha256": "539833b402b5860002eed7ae16ee6f638139fad41eb96ece0f206eb2347615b8"
+    },
+    {
+      "git_blob_sha": "c4a9f366de205126ed412c80bed7f65fd5c7f2b5",
+      "name": "2026_10_10_000001_add_compensating_recovery_to_backup_restores",
+      "path": "database/migrations/2026_10_10_000001_add_compensating_recovery_to_backup_restores.php",
+      "sha256": "5961d736df7b184c379c3fb0f40f34fa4462d6254a640e15d257c17735ea7510"
+    },
+    {
+      "git_blob_sha": "56f989644a1879fd8008839747a603b269efb760",
+      "name": "2026_10_10_000001_create_synthetic_site_fixtures_table",
+      "path": "database/migrations/2026_10_10_000001_create_synthetic_site_fixtures_table.php",
+      "sha256": "e3df7b079eab7734b296aabfa920cf9ef08aa442dc820798e4f302cd65586e5b"
+    },
+    {
+      "git_blob_sha": "f39c9e2cf553f6e2ae1d025e4f810cd851288dd4",
+      "name": "2026_10_11_000100_create_platform_recovery_quarantined_jobs_table",
+      "path": "database/migrations/2026_10_11_000100_create_platform_recovery_quarantined_jobs_table.php",
+      "sha256": "61962959ca5eb348d5dd56f7c11ed89e1f6a8c01c8024b4b8ad122b8c5a01a42"
+    },
+    {
+      "git_blob_sha": "5b5165d16b2d08a520c8b5e20f8c0e2f9245e758",
+      "name": "2026_10_11_000101_create_platform_database_backups_table",
+      "path": "database/migrations/2026_10_11_000101_create_platform_database_backups_table.php",
+      "sha256": "7452c112a751bb19fc47c179f9d4d8a8668cf8bb83dea781667cd8bcb3b3c590"
+    },
+    {
+      "git_blob_sha": "de4d92fd8d2f1cb5f953f214eff3d20dbc87c892",
+      "name": "2026_10_11_000102_create_platform_recovery_quarantined_website_jobs_table",
+      "path": "database/migrations/2026_10_11_000102_create_platform_recovery_quarantined_website_jobs_table.php",
+      "sha256": "92ae75010245a776adb434fff8ee2bfa90ee6c3c1733bf2e11549f3e7b7fb599"
+    },
+    {
+      "git_blob_sha": "0bfa60caeb11b44d22b116938ac13a27b2602b99",
+      "name": "2026_10_11_000103_create_platform_backup_schedule_slots_table",
+      "path": "database/migrations/2026_10_11_000103_create_platform_backup_schedule_slots_table.php",
+      "sha256": "1aca7bb56724f8b3efe2c3e1df1812cddb0468e4727e9ce19822bfe6d2048475"
+    },
+    {
+      "git_blob_sha": "94e61feb5a7a19e3539071825362eec965a3d834",
+      "name": "2026_10_11_000104_create_platform_backup_deliveries_table",
+      "path": "database/migrations/2026_10_11_000104_create_platform_backup_deliveries_table.php",
+      "sha256": "3b9dbc8fe08b107027683152dfeb7ec9647de76ace24d81da3513766c86ecb77"
+    },
+    {
+      "git_blob_sha": "ebcb431de6f7404ccc5ab20143927c5deec2329f",
+      "name": "2026_10_12_000000_create_monitoring_tables",
+      "path": "database/migrations/2026_10_12_000000_create_monitoring_tables.php",
+      "sha256": "2170a7de9601da0e7631f59c3eb5f7239711b7327545a078a73c686f7df6f02b"
+    },
+    {
+      "git_blob_sha": "a7be979a8ded3529150c222326b2c3d1f3bca727",
+      "name": "2026_10_12_230000_create_stripe_webhook_inbox_table",
+      "path": "database/migrations/2026_10_12_230000_create_stripe_webhook_inbox_table.php",
+      "sha256": "c4ac980cbc8854afba3173f20a95233c6f1c44ed999afc923cd35ba3fc056005"
+    },
+    {
+      "git_blob_sha": "3cffde41e8ea75816bbef184871f3bfb1c7da7d9",
+      "name": "2026_10_12_231000_add_subscription_payment_grace",
+      "path": "database/migrations/2026_10_12_231000_add_subscription_payment_grace.php",
+      "sha256": "4f203de1009792d3342821c58d505b735312dc0a0ff5d2fdd651259e597ec234"
+    },
+    {
+      "git_blob_sha": "d229ed1fd0098d6748436d66dc154e00241a1101",
+      "name": "2026_10_12_232000_create_price_definition_versions",
+      "path": "database/migrations/2026_10_12_232000_create_price_definition_versions.php",
+      "sha256": "d2c9745fa005be44b9122f9dca1081681615e9ac08325d1f86116787cd16f675"
+    },
+    {
+      "git_blob_sha": "03ba18e9a33b5d68952ca42d3360391fcdf17293",
+      "name": "2026_10_12_233000_create_subscription_operations",
+      "path": "database/migrations/2026_10_12_233000_create_subscription_operations.php",
+      "sha256": "4bd3da85c40df9e3061a74d5e394811eebcb45dfab5e252253b2b29bd9ae2d19"
+    },
+    {
+      "git_blob_sha": "566fb57455a4950ea816228bc949fd4d307eacb9",
+      "name": "2026_10_12_234000_add_pending_plan_change_to_subscriptions",
+      "path": "database/migrations/2026_10_12_234000_add_pending_plan_change_to_subscriptions.php",
+      "sha256": "e6a1a8134c14ef70a11ce6b9f457fcc0f32ead9f6e7d678fc917782cad55a223"
+    },
+    {
+      "git_blob_sha": "2c6604e2ec3ab7523af9f37d2f05709b62b7bb83",
+      "name": "2026_10_12_235000_create_billing_email_outbox_table",
+      "path": "database/migrations/2026_10_12_235000_create_billing_email_outbox_table.php",
+      "sha256": "53c6efeaef54db5b5adbfc0654cb2aad01b314ff4865c8f2fd332d226885809c"
+    },
+    {
+      "git_blob_sha": "774c61429a4cc5612b56a6ff750bfe6da5c5c156",
+      "name": "2026_10_12_236000_add_subscription_reconciliation_state",
+      "path": "database/migrations/2026_10_12_236000_add_subscription_reconciliation_state.php",
+      "sha256": "544eaaf87230de3e72dc15b7dc29715df9c63175d49396180a10d951d8c1a1a4"
+    },
+    {
+      "git_blob_sha": "daabfe5daaeb4532dc5a34c7d8ff52c9737cc432",
+      "name": "2026_10_12_237000_add_billing_email_outbox_retry_schedule",
+      "path": "database/migrations/2026_10_12_237000_add_billing_email_outbox_retry_schedule.php",
+      "sha256": "f599a043de07af103bae1d931389a733a0121d13f99003288b5712b5dc7ee445"
+    },
+    {
+      "git_blob_sha": "9260bcc4b4f1b1d7caf4de740937ec409a3f3caf",
+      "name": "2026_10_12_238000_add_subscription_grace_expired_at",
+      "path": "database/migrations/2026_10_12_238000_add_subscription_grace_expired_at.php",
+      "sha256": "29a1163e9e77281fd45e3ab7b1883a9cbe19d6f9172fdf213c12e1cc4ed531c3"
+    },
+    {
+      "git_blob_sha": "a84b3ec42074da6067549123b78b826917f8d8b4",
+      "name": "2026_10_14_000001_add_seller_profile_supersession",
+      "path": "database/migrations/2026_10_14_000001_add_seller_profile_supersession.php",
+      "sha256": "6f54e107c7417fda9dd00ed4c770cd9cc176bcff22f820ad4a18c6625bf47d0c"
+    },
+    {
+      "git_blob_sha": "ad75f6640f8107ca5300244d5c5d2de6c44fafbb",
+      "name": "2026_10_14_000002_create_m12_privacy_foundation_tables",
+      "path": "database/migrations/2026_10_14_000002_create_m12_privacy_foundation_tables.php",
+      "sha256": "ad567afcfa2c97583b03555ab0dec448cadab90e755515a41d4a278b29770f6c"
+    },
+    {
+      "git_blob_sha": "caf7b37fa8371ed0a3221b3c4e9be106bb9c38e2",
+      "name": "2026_10_14_000003_add_m12_wave4_report_only_retention",
+      "path": "database/migrations/2026_10_14_000003_add_m12_wave4_report_only_retention.php",
+      "sha256": "a99b3e9793aa95740a174b302d228d376ff730958c35acbff6a8f72ae5bf2b72"
+    },
+    {
+      "git_blob_sha": "6a3f5fa8b5f48f3be32ab04eeb290623f6cb50a1",
+      "name": "2026_10_15_000001_add_backup_deletion_reconciliation",
+      "path": "database/migrations/2026_10_15_000001_add_backup_deletion_reconciliation.php",
+      "sha256": "b7dc6678108bed296c152de1952c052edd4f3d7c9207c648bd572e8ab6c83d72"
+    },
+    {
+      "git_blob_sha": "89a1adbbaa1f9eed4808ed6e46fffaf7cb674e90",
+      "name": "2026_10_15_000001_create_m12_privacy_export_artifacts",
+      "path": "database/migrations/2026_10_15_000001_create_m12_privacy_export_artifacts.php",
+      "sha256": "4174a36edbdb8b07c5f710db1237560ec1592e4de69ff99ad94c497e08a0fd27"
+    },
+    {
+      "git_blob_sha": "1281d33bd5a55c9c394797a0742de24da82f2c51",
+      "name": "2026_10_15_000002_create_legal_document_versions_and_acceptances",
+      "path": "database/migrations/2026_10_15_000002_create_legal_document_versions_and_acceptances.php",
+      "sha256": "8425ce03c8af7eb426f6fc6879e03d76e6c494fd1fc6560d654f0b00c1421577"
+    },
+    {
+      "git_blob_sha": "f6e1168c2f8fed0d2b9cbaa5ca1d7ee6b4827e1c",
+      "name": "2026_10_15_000002_create_privacy_tombstone_replay_evidence",
+      "path": "database/migrations/2026_10_15_000002_create_privacy_tombstone_replay_evidence.php",
+      "sha256": "f033917c005c6222309b92039a835a94941b4b76b9a3b697db24b016d83d3617"
+    },
+    {
+      "git_blob_sha": "deaf31b7cfbcbceee4054aafc7237de9146e9860",
+      "name": "2026_10_15_000003_create_privacy_erasure_execution_plans",
+      "path": "database/migrations/2026_10_15_000003_create_privacy_erasure_execution_plans.php",
+      "sha256": "4403dc2d57faeda8a05be205b239c4a10e11e4978402aaf19b44f0ace7d115e9"
+    },
+    {
+      "git_blob_sha": "c866d7fc89adf0f280c18a5b192b8440e427021c",
+      "name": "2026_10_16_000001_create_website_capability_snapshots",
+      "path": "database/migrations/2026_10_16_000001_create_website_capability_snapshots.php",
+      "sha256": "8f737c822c4e2cf88bd36759c5ebe68d809ad35d045cec2eaf50dbfef634dc6f"
+    },
+    {
+      "git_blob_sha": "28ee413f895af733d32665b432f7bb56ef5da908",
+      "name": "2026_10_17_000001_create_subscription_backup_entitlements",
+      "path": "database/migrations/2026_10_17_000001_create_subscription_backup_entitlements.php",
+      "sha256": "994c0b729e80ad2e7047c57bc2e27fe63629646e55f72d51c09b55348b1ef666"
+    },
+    {
+      "git_blob_sha": "0d464aceb08d11189804538165cc8b0876047347",
+      "name": "2026_10_17_000002_create_backup_gfs_evaluations_table",
+      "path": "database/migrations/2026_10_17_000002_create_backup_gfs_evaluations_table.php",
+      "sha256": "9a17657345003bdd4a1a6c2b7536cbeda78c1e17332e9167139dc75d015af0af"
+    },
+    {
+      "git_blob_sha": "d06d34b42244f909887d5e8c31e3b840c7623547",
+      "name": "2026_10_17_000003_create_backup_owner_policy_tables",
+      "path": "database/migrations/2026_10_17_000003_create_backup_owner_policy_tables.php",
+      "sha256": "d2886643e0b2c5f495fbbd4c7a2e6b5a100871c83fa6f26c5cc5817e8a026f1e"
+    },
+    {
+      "git_blob_sha": "441f64daac4073599aaf69d891d0ee246c55ff77",
+      "name": "2026_10_17_000004_create_backup_protection_holds_table",
+      "path": "database/migrations/2026_10_17_000004_create_backup_protection_holds_table.php",
+      "sha256": "cb5b9f6115c8fe8f45355dde4388b12c07811cf6f743f79ab5b2bc9d3ac06696"
+    },
+    {
+      "git_blob_sha": "4f06b1291753003c6a3148c5043daf87358fb1e9",
+      "name": "2026_10_17_000005_create_ai_provider_statuses_table",
+      "path": "database/migrations/2026_10_17_000005_create_ai_provider_statuses_table.php",
+      "sha256": "fa02c3a2ebe3e787dd64340642322107eae97361233998bbd6e617ebe9e59c90"
+    },
+    {
+      "git_blob_sha": "3d62facb8a3f49840b2685f7e830b6c72a69f9dd",
+      "name": "2026_10_23_000001_add_intended_website_to_checkout_intents",
+      "path": "database/migrations/2026_10_23_000001_add_intended_website_to_checkout_intents.php",
+      "sha256": "45cdb2ff318301312383eebfc1a2172505cbdc5f4eb3cb4022fc792f28bd707f"
+    },
+    {
+      "git_blob_sha": "91f5dcc92f9ef5a366274ddeddf31b4231ad1476",
+      "name": "2026_10_23_160000_create_m14_security_scan_window_table",
+      "path": "database/migrations/2026_10_23_160000_create_m14_security_scan_window_table.php",
+      "sha256": "675b805bacacfed52130f612888ec55d1c5557b18ce2f8b61661acfc75248b8c"
+    },
+    {
+      "git_blob_sha": "cce877a9608799c149bd2ddb6a61c90a43027197",
+      "name": "2026_10_23_180000_add_m14_scan_binding_and_side_effect_isolation",
+      "path": "database/migrations/2026_10_23_180000_add_m14_scan_binding_and_side_effect_isolation.php",
+      "sha256": "1793ad0b948c69b202bc6861c928524b29181f1c1d5d20f8807534afbada6e51"
+    },
+    {
+      "git_blob_sha": "6dc9d172be4d0323f3024e1ebfc156200b401a05",
+      "name": "2026_10_25_200000_add_locale_snapshot_to_checkout_intents",
+      "path": "database/migrations/2026_10_25_200000_add_locale_snapshot_to_checkout_intents.php",
+      "sha256": "93bb884062421e2561a4b773b725cde981fa3607f940c4fb7737cfbd89f1a349"
+    },
+    {
+      "git_blob_sha": "2aaab09025173a1592aa5ec44391f52860390fac",
+      "name": "2026_10_26_000001_create_backup_download_grants_table",
+      "path": "database/migrations/2026_10_26_000001_create_backup_download_grants_table.php",
+      "sha256": "341bec3e7d5816cb68740257f99daef5d99422936ce6d63bf23c312a197e2e21"
+    },
+    {
+      "git_blob_sha": "87e8fee38b959be323492ce9e465da09a4db2fb4",
+      "name": "2026_10_30_000001_create_deployment_transition_fences",
+      "path": "database/migrations/2026_10_30_000001_create_deployment_transition_fences.php",
+      "sha256": "7a90dc60cb4bab8e9c895a4daae98d7e2c6e6b25fa761749a4e21d520ae31cf3"
+    },
+    {
+      "git_blob_sha": "08132a21ea056f8a57091ba8651810824472d978",
+      "name": "2026_10_30_000002_create_transition_bridge_requests_table",
+      "path": "database/migrations/2026_10_30_000002_create_transition_bridge_requests_table.php",
+      "sha256": "9944451f0379f8017c5c216b91cd52a8d4747b054873b9753a81033a7261c3d6"
+    },
+    {
+      "git_blob_sha": "246061f64ebc1d0df06da79442de05d3021b6819",
+      "name": "2026_11_02_000000_create_stripe_catalogue_tables",
+      "path": "database/migrations/2026_11_02_000000_create_stripe_catalogue_tables.php",
+      "sha256": "5253f8e78de2f001ac789b2793165ed973f2c57a52d304c36de6983200593d80"
+    },
+    {
+      "git_blob_sha": "87f8d8a2a387e7096a476cefffc2c1002fa47455",
+      "name": "2026_11_02_000001_add_phase2b_fence_tuple_columns",
+      "path": "database/migrations/2026_11_02_000001_add_phase2b_fence_tuple_columns.php",
+      "sha256": "f507b18dff946f0939b2c54d778c1d2fdcfeec7a83c813f5c199950b2ad9094a"
+    },
+    {
+      "git_blob_sha": "4e0b152bedbea77fd5bcd1290fc617f7acc20b11",
+      "name": "2026_11_02_000002_create_transition_v2_requests_table",
+      "path": "database/migrations/2026_11_02_000002_create_transition_v2_requests_table.php",
+      "sha256": "f616d65af26cce1677582b48d3165b8e5811169f1a8735d221b8e5d82ae494da"
+    },
+    {
+      "git_blob_sha": "1ee8b8339298a65801e6391446af88e3f8af6738",
+      "name": "2026_11_02_000003_create_transition_history_events_table",
+      "path": "database/migrations/2026_11_02_000003_create_transition_history_events_table.php",
+      "sha256": "fec0ae70fcd373bce7f21ec5dc274c9f53d9961d5c0833b92ab437912741e5c1"
+    },
+    {
+      "git_blob_sha": "39222ec996d5fff85d50501b0e49a305fe2b5dda",
+      "name": "2026_11_10_000001_create_platform_update_tables",
+      "path": "database/migrations/2026_11_10_000001_create_platform_update_tables.php",
+      "sha256": "6e99dab5309165c0ad9a0f87cd9f9e9dee5e186a3e16e4d59adc79509d75e515"
+    },
+    {
+      "git_blob_sha": "edb4b734c9658dd5989022cf68eae332ebc987f2",
+      "name": "2026_11_10_000002_create_platform_update_notifications_table",
+      "path": "database/migrations/2026_11_10_000002_create_platform_update_notifications_table.php",
+      "sha256": "7acdc09b5d81d1f8174c657d5c669aba19615f4ee0069befd5dc86521841ec39"
+    },
+    {
+      "git_blob_sha": "940b30f5b676c2f0dd1627c749396a210d9a1176",
+      "name": "2026_11_15_000001_verify_phase2b_trigger_definers",
+      "path": "database/migrations/2026_11_15_000001_verify_phase2b_trigger_definers.php",
+      "sha256": "cffd4c94e436c412adbbedbde9a6a1131d94d8a98ee24355e485d70312b1caa5"
+    }
+  ],
+  "schema": 1
+}

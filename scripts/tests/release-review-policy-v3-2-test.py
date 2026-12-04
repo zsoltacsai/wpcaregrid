@@ -134,6 +134,117 @@ class ReleaseReviewPolicyV32Tests(unittest.TestCase):
                 items + corrections + [unrelated], pr_number=417,
                 head_sha=HEAD, repository_owner=OWNER)
 
+    def test_v32_is_v31_plus_the_infrastructure_role_only(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "release_review_policy_v3_1_compare",
+            Path(__file__).resolve().parents[1] / "release_review_policy_v3_1.py")
+        v31 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(v31)
+        self.assertEqual(policy.ROLES, v31.ROLES)
+        self.assertEqual(policy.ROLES, ("integration_qa", "appsec"))
+        self.assertEqual(policy.DECISIONS, v31.DECISIONS)
+        self.assertEqual(policy.REVIEWER_KIND, v31.REVIEWER_KIND)
+        for name in ("_LEGACY_CORRECTION_ALLOWLIST", "_EXACT_OWNER_INVALIDATION_ALLOWLIST",
+                     "_MALFORMED_CORRECTION_QUARANTINE"):
+            self.assertEqual(getattr(policy, name), getattr(v31, name), name)
+        self.assertEqual(policy._LEGACY_AGENT_RECORD.pattern,
+                         v31._LEGACY_AGENT_RECORD.pattern)
+        self.assertEqual(
+            policy._RECORD.pattern.replace("|infrastructure", ""),
+            v31._RECORD.pattern)
+        self.assertEqual(
+            policy._CORRECTION.pattern.replace("|infrastructure", ""),
+            v31._CORRECTION.pattern)
+        import inspect
+        for name in ("render_record", "render_correction", "_owner_comment",
+                     "_body_sha256", "_correction_target_fields",
+                     "_authorized_corrections", "_sort_key",
+                     "verify_agent_release_reviews"):
+            self.assertEqual(inspect.getsource(getattr(policy, name)),
+                             inspect.getsource(getattr(v31, name)), name)
+        digest = "a" * 64
+        for role in ("integration_qa", "appsec"):
+            self.assertEqual(
+                policy.render_record(role=role, pr=501, head_sha=HEAD,
+                                     agent=f"{role}.agent", decision="PASS",
+                                     evidence_sha256=digest),
+                v31.render_record(role=role, pr=501, head_sha=HEAD,
+                                  agent=f"{role}.agent", decision="PASS",
+                                  evidence_sha256=digest))
+        with self.assertRaisesRegex(v31.ReviewRefused, "review_record_invalid"):
+            v31.render_record(role="infrastructure", pr=501, head_sha=HEAD,
+                              agent="infra.agent", decision="PASS",
+                              evidence_sha256=digest)
+        policy.render_record(role="infrastructure", pr=501, head_sha=HEAD,
+                             agent="infra.agent", decision="PASS",
+                             evidence_sha256=digest)
+
+    def test_v32_keeps_exact_head_separation_and_pass_guards(self):
+        qa = policy.render_record(
+            role="integration_qa", pr=440, head_sha=HEAD,
+            agent="same-agent", decision="PASS", evidence_sha256="2" * 64)
+        appsec = policy.render_record(
+            role="appsec", pr=440, head_sha=HEAD,
+            agent="same-agent", decision="PASS", evidence_sha256="3" * 64)
+        comments = [
+            owner_comment(8000000001, qa, "2026-11-18T13:00:00Z"),
+            owner_comment(8000000002, appsec, "2026-11-18T13:01:00Z"),
+        ]
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_roles_not_separate"):
+            policy.verify_agent_release_reviews(
+                comments, pr_number=440, head_sha=HEAD, repository_owner=OWNER)
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_evidence_missing"):
+            policy.verify_agent_release_reviews(
+                comments, pr_number=440, head_sha="4" * 40, repository_owner=OWNER)
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_evidence_missing"):
+            policy.verify_agent_release_reviews(
+                comments, pr_number=441, head_sha=HEAD, repository_owner=OWNER)
+
+        changes = policy.render_record(
+            role="appsec", pr=440, head_sha=HEAD,
+            agent="other-agent", decision="CHANGES_REQUIRED",
+            evidence_sha256="3" * 64)
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_not_pass"):
+            policy.verify_agent_release_reviews(
+                [comments[0], owner_comment(8000000003, changes, "2026-11-18T13:02:00Z")],
+                pr_number=440, head_sha=HEAD, repository_owner=OWNER)
+
+    def test_infrastructure_cannot_satisfy_or_disturb_either_required_role(self):
+        infra = policy.render_record(
+            role="infrastructure", pr=501, head_sha=HEAD,
+            agent="infra.agent", decision="PASS", evidence_sha256="1" * 64)
+        qa = policy.render_record(
+            role="integration_qa", pr=501, head_sha=HEAD,
+            agent="qa.agent", decision="PASS", evidence_sha256="2" * 64)
+        appsec = policy.render_record(
+            role="appsec", pr=501, head_sha=HEAD,
+            agent="security.agent", decision="PASS", evidence_sha256="3" * 64)
+        infra_comment = owner_comment(8000000001, infra, "2026-11-18T13:00:00Z")
+        qa_comment = owner_comment(8000000002, qa, "2026-11-18T13:01:00Z")
+        appsec_comment = owner_comment(8000000003, appsec, "2026-11-18T13:02:00Z")
+        result = policy.verify_agent_release_reviews(
+            [infra_comment, qa_comment, appsec_comment],
+            pr_number=501, head_sha=HEAD, repository_owner=OWNER)
+        self.assertEqual(set(result), {"integration_qa", "appsec"})
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_evidence_missing"):
+            policy.verify_agent_release_reviews(
+                [infra_comment, qa_comment], pr_number=501, head_sha=HEAD,
+                repository_owner=OWNER)
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_evidence_missing"):
+            policy.verify_agent_release_reviews(
+                [infra_comment, appsec_comment], pr_number=501, head_sha=HEAD,
+                repository_owner=OWNER)
+
+    def test_malformed_infrastructure_record_still_fails_closed(self):
+        malformed = ("WPCG_RELEASE_REVIEW_V3\nrole=infrastructure\npr=426\n"
+                     f"head_sha={'9' * 40}\nagent=infra.agent\nreviewer_kind=ai_agent\n"
+                     "decision=PASS\n")
+        with self.assertRaisesRegex(policy.ReviewRefused, "review_record_invalid"):
+            policy.verify_agent_release_reviews(
+                [owner_comment(8000000001, malformed, "2026-11-18T13:00:00Z")],
+                pr_number=426, head_sha="9" * 40, repository_owner=OWNER)
+
 
 if __name__ == "__main__":
     unittest.main()

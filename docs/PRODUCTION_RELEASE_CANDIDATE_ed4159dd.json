@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "repository": "zsoltacsai/wpcaregrid",
+  "protected_primary": "claude/ecstatic-wozniak-oemyuf",
+  "candidate_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "candidate_status": "OPERATOR_DESIGNATED_FOR_RELEASE_PREPARATION_PENDING_INDEPENDENT_REVIEW_AND_OWNER_EXACT_SHA_GO",
+  "designation": {
+    "designated_by": "implementation sub-agent acting as operator",
+    "designated_at_utc": "2026-12-03T10:51:00Z",
+    "authority_basis": "The user's 2026-12-03 broad launch-authority instruction to prepare the concrete production release without repeatedly asking for Owner designation.",
+    "owner_exact_sha_approval": false,
+    "owner_go": "REQUIRED_BEFORE_PRODUCTION_ACTIVATION",
+    "note": "This is an operator designation for release preparation. It is not an Owner exact-SHA approval, not a V3 review PASS and not a production deployment authorization.",
+    "dba_handoff_resume_proof": "scripts/tests/production-helper-2-1-24-dba-handoff-resume-test.py: pinned pre-handoff backup reuse, real root receipt consume, remaining-migration resume and idempotent replay (synthetic state model)",
+    "archive_redesignated_at_utc": "2026-12-03T12:30:00Z",
+    "archive_redesignation_note": "The same ed4159dd application tree was re-packaged with the exact helper 2.1.24 pins after the 2.1.24 measured-defect successor. Only helper_version/helper_sha256 in the embedded manifest changed; files and the 76-migration inventory are byte-identical."
+  },
+  "candidate_identity": {
+    "merge_commit": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "merge_pr": 501,
+    "merge_commit_message": "Merge pull request #501 from zsoltacsai/fix/ws-ghsa-37g9-w4hg-h9qr",
+    "reviewed_pr_head_sha": "c650d140017bbd496d77c2901f91a40207f5dbcb",
+    "first_parent_base_sha": "1a2bb355277fe20da4ea72c9765d6373920e35cd",
+    "committed_at": "2026-12-01T21:31:20+01:00",
+    "tree_sha": "4a0e5a010369ddf8f96743f68467bf3d5b9aaab4",
+    "primary_observed_at_utc": "2026-12-03T10:38:00Z",
+    "primary_observation": "git ls-remote origin refs/heads/claude/ecstatic-wozniak-oemyuf returned ed4159dde1106ba725d90eb6a4887c77ccbf7a2b"
+  },
+  "ci": {
+    "run_id": 46738662401,
+    "url": "https://github.com/zsoltacsai/wpcaregrid/actions/runs/46738662401",
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "head_branch": "claude/ecstatic-wozniak-oemyuf",
+    "head_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "status": "completed",
+    "conclusion": "success",
+    "jobs": {
+      "success": 38,
+      "total": 38
+    },
+    "check_runs": {
+      "success": 39,
+      "total": 39
+    },
+    "marketing_browser_e2e_run_id": 46738662097,
+    "marketing_browser_e2e_conclusion": "success"
+  },
+  "prior_candidate_recovery": {
+    "candidate_sha": "5e0e784c69bcd5cfdcaa3f03a4734cb62ed40bd8",
+    "dossier": "docs/PRODUCTION_RELEASE_PREPARATION_5e0e784.md",
+    "manifest": "docs/PRODUCTION_RELEASE_CANDIDATE_5e0e784.json",
+    "production_decision": "NO_GO",
+    "integration_qa": "PASS for source-level marketing-only route isolation only; production runtime BLOCKED",
+    "appsec": "BLOCKED",
+    "appsec_reason": "Static source review found the marketing-only HTTP gate sound, but no fresh exact-release runtime evidence proved that production queue workers and the scheduler were persistently fenced. The marketing-only middleware does not stop queued or scheduled customer/payment/Connector/backup work.",
+    "v3_review_ledger": "NOT_POSTED",
+    "disposition": "Not reused as a release. The new candidate is a later protected-primary merge with the same marketing-only HTTP fence. The prior AppSec blocker is an operational evidence gate; the 2026-12-03 host fence receipt now supplies the missing worker/scheduler observation for this host, but independent AppSec review of the new exact SHA and an exact-release runtime check are still required. No V3 PASS is claimed."
+  },
+  "candidate_source_review": {
+    "security_relevant_changes_since_5e0e784": [
+      "app/Http/Middleware/MarketingOnlyReleaseGate.php: the test-runtime exemption now also requires the source-level WPCG_TEST_RUNTIME marker; environment/config alone cannot disable the gate (hardening, not a weakening).",
+      "config/database.php: adds DB_PHASE2B_TRIGGER_DEFINER for the Phase 2B trigger-definer verification migration.",
+      "database/migrations/2026_11_15_000001_verify_phase2b_trigger_definers.php: new read-only verification migration (the 76th migration; 5e0e784 had 75)."
+    ],
+    "unchanged_since_5e0e784": [
+      "bootstrap/app.php",
+      "routes/web.php",
+      "routes/api.php",
+      "routes/console.php",
+      "config/marketing_release.php",
+      "app/Release/StagingSchedulePolicy.php"
+    ],
+    "source_evidence": [
+      "bootstrap/app.php:37-40 appends MarketingOnlyReleaseGate globally after SecurityHeaders.",
+      "app/Http/Middleware/MarketingOnlyReleaseGate.php:46-60 defines the narrow public path list; :115-123 requires the source-level test marker and exact testing environment for the only exemption.",
+      "config/marketing_release.php:3-38 defaults to marketing_only and admits staging profiles only under exact staging predicates.",
+      "routes/web.php:55-103 defines checkout, Stripe webhook, authentication and customer routes downstream of the global gate.",
+      "routes/console.php:20-78 schedules customer/payment/Connector/backup work and attaches StagingSchedulePolicy to every event.",
+      "app/Release/StagingSchedulePolicy.php:9-16,103-107 explicitly leaves the production schedule unchanged; the production fence is the systemd/Supervisor boundary described in the launch plan."
+    ]
+  },
+  "artifact": {
+    "local_staging_path": "/tmp/opencode/wpcg-release-ed4159dd/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "artifact_sha256": "ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91",
+    "artifact_bytes": 48578560,
+    "source_archive_sha256": "f29ddea6cac42e58f943e159a9e316fa522c79dce65a6793a3f7259552bbba03",
+    "release_manifest_path_in_archive": "release-manifest.json",
+    "release_manifest_embedded_sha256": "8d5862ebfa097b53272ba4a117a93bd70143b74491fe6c2675d8414cb1e5d65a",
+    "release_manifest_pretty_copy_sha256": "b863ebfe79185be5946fa3ac8db599c52e8f71a273285e9c76a9d8fed3bede39",
+    "files_manifest_local_path": "/tmp/opencode/wpcg-release-ed4159dd/files.sha256",
+    "files_manifest_sha256": "c95a71d761d770571363ef1f8ada01cbd67d5a1ef72cbe3e301821d71aaac72c",
+    "migration_inventory_file_sha256": "4daca567c3ea60f4d99f3aa735eca7b251c4b86425d9e90b4843522f4efd96c8",
+    "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
+    "files": 3078,
+    "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+    "migrations": 76,
+    "installation_mode": "BOOTSTRAP_EMPTY_V1",
+    "profile": "production",
+    "base_application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "php_minimum": "8.4",
+    "database_scope": "migrations",
+    "build": {
+      "method": "Offline reproduction of production_deploy_controller_2_1_24.py bootstrap-package using git archive of the exact commit, npm ci and npm run build in a disposable tree.",
+      "node_version": "v22.23.5",
+      "npm_version": "10.9.9",
+      "package_lock_sha256": "292850729b2c597f27f3002b1b35c353e72ced63470799a4b8b93d26d5ad3806",
+      "npm_ci_packages": 103,
+      "frontend_files_sha256": "e626d4f2c288ffe3f5a9eb87351e3facd717896dc1fa22bbb91f572b8f2c70b5",
+      "frontend_files": 25,
+      "built_assets_match_committed_public_build": true
+    },
+    "verification": {
+      "method": "scripts/deployment_backend_v2_1_24._extract_archive with PROFILE=production",
+      "result": "PASS",
+      "files_match_sidecar_manifest": true,
+      "manifest_schema_verified": true,
+      "migration_files_verified": true,
+      "frontend_build_verified": true,
+      "archive_member_metadata": "uid=0 gid=0 mode=0644 mtime=0 for every member",
+      "forbidden_paths_in_archive": [],
+      "secret_scan": "No private key, live Stripe key or webhook signing secret, AWS access key, GitHub token or literal APP_KEY was found. Two test-fixture matches were inspected: tests/Feature/Owner/StripeCatalogueTest.php contains a deliberately non-secret webhook fixture, and scripts/tests/staging-next-laravel-deploy-e2e-test.py contains a synthetic APP_KEY fixture. Neither is a production credential.",
+      "deterministic_rebuild": true,
+      "application_files_and_76_migration_inventory_identical_to_predecessor_build": true
+    }
+  },
+  "composer_inventory": {
+    "local_staging_path": "/tmp/opencode/wpcg-release-ed4159dd/composer-inventory.json",
+    "composer_lock_sha256": "236d939ec1eca3a9db43c3cded8ab0775106bf50de99a5b3936f7c38e7e72678",
+    "content_hash": "13e73a69e6a94fc89d0b1b87d429bf66",
+    "platform": {
+      "php": "^8.4.1",
+      "ext-curl": "*"
+    },
+    "packages": 87,
+    "packages_dev": 34,
+    "repositories": null,
+    "minimum_stability": "stable",
+    "prefer_stable": true,
+    "all_dist_and_source_urls_https": true,
+    "vendor_in_artifact": false,
+    "provisioning": "shared/vendor is excluded from the release archive and must be provisioned root-owned from this composer.lock on the host before bootstrap. composer install must not run from the deploy-owned checkout during bootstrap."
+  },
+  "helper_pins": {
+    "helper_version": "2.1.24",
+    "helper_contract": "wpcaregrid-deployment-profile-v2.2",
+    "helper_artifact_sha256": "3f610b1dbce8da07f7b5f90402a199051f74e671d2ebbfec4caff146a8f0f5cf",
+    "manifest": "deploy/release-manifests/production-deployment-helper-2.1.24.json",
+    "entrypoint_sha256": "a521905034b9e911f9beb4ba207a7fac4000c2edcdb4b7568e24fff629cdae7a",
+    "backend_sha256": "f44e16a41c729ee49e61f150dc7e51ef0f9d79c14c00524bcb226d1ee0e46ea6",
+    "transaction_module_sha256": "3525937648c6afeff6eab716177de09403b14515dc511c0d99c26c03a0ad55b4",
+    "environment_contract_sha256": "d91f247152a23248af1715e1f77e792dd37d3f0f23592fdb10d185b1192185a8",
+    "release_review_policy_sha256": "5559217003066b77fb2533c8a113fa6d19c497924add59e1db3e023641143d6f",
+    "controller_sha256": "a3b3b93639ec0c747b55c7dc010ad7f0456d43949f373eb00464f32beaacc66b",
+    "root_installer_sha256": "3a0d9134f52495e13580325b39f06ebc2405647328074b4752f6c20ca85c2dab",
+    "admission": {
+      "version": "1.0.1",
+      "record_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.1.json",
+      "record_file_sha256": "8ce3ba47eb1e6912dca206ed1f08f6907ab906a20fdda39a772ed8b5c21bfb06",
+      "record_digest": "3f56eede898ebb576694048154b0c2b0e8b800e7f8e2a96aefc4bcac1854b35a",
+      "evidence_sha256": "04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40",
+      "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
+      "consumption": "PINNED_ADMISSION_CONSUMER"
+    },
+    "confinement": {
+      "package_version": "1.0.31",
+      "sha256sums_sha256": "1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3",
+      "package_tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+      "binding_sha256": "a56c38bbc005230a92d7522cd9eb1a7d155b21e9f3f22a083e66749314f0c700",
+      "service_source_package_version": "1.0.30",
+      "seccomp_filter_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+      "seccomp_filter_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d"
+    }
+  },
+  "host_evidence": {
+    "source": "/tmp/opencode/wpcg-launch-20261203/SUMMARY.md and its recorded outputs",
+    "measured_at": "2026-12-03 (second pass)",
+    "host": "stg1.wpcaregrid.com",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "admission_1_0_1": "PASS, evidence=04be06a291fca8d32af284044bbfd0741677b65771c36aaebcbbc5172148cd40, record=3f56eede898ebb576694048154b0c2b0e8b800e7f8e2a96aefc4bcac1854b35a, host_checked=True",
+    "helper_2_1_23": "INSTALL=PASS, PRODUCTION_PROFILE=DISABLED, PRODUCTION_SUDOERS=ABSENT, ADMISSION_RECORD=EXACT, ADMISSION_CONSUMPTION=PINNED_ADMISSION_CONSUMER, seccomp_filter_state=EXACT; second run INSTALL=NO_OP",
+    "cutover_1_0_32": "CUTOVER=VERIFIED, run 20261203T103714Z-057b4ad5e786, receipt b37f5fa4…",
+    "shared_bpf": "inode 655656, sha256 226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d, unchanged before and after",
+    "jobs_fence": {
+      "scheduler_timer": "wpcaregrid-production-scheduler.timer masked/inactive/dead",
+      "scheduler_service": "wpcaregrid-production-scheduler.service masked/inactive/dead",
+      "workers_disabled_marker_sha256": "b0eda617aefe7e82efd5d924712c2bb8d6ed07e6a47fbc3cbec822dffd50c0d7",
+      "scheduler_paused_marker_sha256": "ebc5ecbb6214c8f98eacde1f4f124e0e443ed007b627d18c08d923abc98c9a0d",
+      "production_supervisor_programs": "absent"
+    },
+    "application_state": "current -> releases/wpcg-fixture; wpcg_prod_main has 0 InnoDB tables; wpcg_prod_restore_main absent",
+    "public_http": "loopback, loopback Host and origin all return 404",
+    "phase_b": "policy candidate prepared but not installed; production-database-2.0.0.json credentials absent; no DB user/password provisioned",
+    "bootstrap_policy": "candidate prepared but not installed; every digest null because no approved application SHA, shared env/vendor/nginx dump or fixture removal existed at that time"
+  },
+  "bootstrap_prerequisites": {
+    "fixed_values_available_now": {
+      "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+      "artifact_sha256": "ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91",
+      "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+      "local_port": 8443,
+      "mode": "BOOTSTRAP_EMPTY_V1"
+    },
+    "still_required_before_policy_write": {
+      "shared_env_sha256": "UNKNOWN: root-owned shared/.env 0640 has not been provisioned",
+      "shared_vendor_sha256": "UNKNOWN: root-owned shared/vendor from composer.lock has not been provisioned",
+      "nginx_dump_sha256": "UNKNOWN: candidate nginx dump has not been captured and approved",
+      "bootstrap_policy_enabled_true": "REQUIRED: a disabled or placeholder policy cannot execute",
+      "owner_bootstrap_approval": "REQUIRED"
+    }
+  },
+  "migration_impact": {
+    "inventory_path": "/tmp/opencode/wpcg-release-ed4159dd/migration-inventory.json",
+    "repository_inventory": "docs/PRODUCTION_RELEASE_MIGRATIONS_ed4159dd.json",
+    "count": 76,
+    "new_since_5e0e784": [
+      "2026_11_15_000001_verify_phase2b_trigger_definers"
+    ],
+    "destructive_up_operations": [],
+    "down_operations_are_not_the_rollback_plan": true,
+    "trigger_creating_migrations": [
+      "2026_11_02_000002_create_transition_v2_requests_table",
+      "2026_11_02_000003_create_transition_history_events_table"
+    ],
+    "triggers_created": 6,
+    "append_only_trigger_guard": "transition_v2_requests and transition_history_events get immutable INSERT/UPDATE/DELETE triggers; down() throws when rows exist and is not used as rollback.",
+    "new_definer_gate": "2026_11_15_000001_verify_phase2b_trigger_definers fails unless DB_PHASE2B_TRIGGER_DEFINER exactly equals the DEFINER of all six triggers.",
+    "empty_database_impact": "The current production target wpcg_prod_main has 0 InnoDB tables. Bootstrapping creates schema objects only; no existing customer data is deleted or truncated.",
+    "non_empty_database_impact": "NOT AUTHORIZED. This dossier is BOOTSTRAP_EMPTY_V1 only. Running these migrations against any non-empty database requires a fresh verified backup, isolated restore and full rehearsal.",
+    "trigger_privilege_risk": "The prior synthetic MySQL 8.4.11 qualification reported least_privilege_path=UNRESOLVED_SUPER_ONLY: trigger creation with binary logging ON and log_bin_trust_function_creators=OFF failed for the application account without SUPER. The exact production privilege/definer route is still UNKNOWN and must be reviewed before migration execution."
+  },
+  "environment_prerequisites": {
+    "application": [
+      "APP_ENV=production",
+      "APP_DEBUG=false",
+      "APP_URL=https://wpcaregrid.com",
+      "APP_KEY generated and stored only in the root-owned shared .env",
+      "MARKETING_RELEASE_PROFILE=marketing_only",
+      "MARKETING_RELEASE_ENFORCEMENT_MODE=enforced",
+      "CAREGRID_DEPLOYMENT_ENV=production"
+    ],
+    "database": [
+      "DB_CONNECTION=mysql",
+      "DB_HOST=127.0.0.1",
+      "DB_PORT=3308",
+      "DB_DATABASE=wpcg_prod_main",
+      "DB_USERNAME/DB_PASSWORD provisioned root-only; never placed in source, logs or evidence",
+      "DB_PHASE2B_TRIGGER_DEFINER set to the exact trigger-definer account (user@host) used by the reviewed DBA path; a blank value makes the new migration fail closed"
+    ],
+    "safety_defaults": [
+      "STRIPE_ALLOW_LIVE_MODE=false",
+      "SECURITY_REMEDIATION_ENABLED=false",
+      "ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false",
+      "BACKUP_RESTORE_ENABLED=false until separately approved",
+      "PLATFORM_UPDATES_ENABLED=false for the marketing-only phase",
+      "no live Stripe key, webhook secret, AWS/SFTP credential, mail credential or invoice-provider credential in source or the archive"
+    ],
+    "session_and_queue": [
+      "SESSION_DRIVER/SESSION_DOMAIN/SESSION_SECURE appropriate for https://wpcaregrid.com",
+      "QUEUE_CONNECTION and worker programs remain fenced at the systemd/Supervisor boundary",
+      "CACHE_STORE/Redis settings provisioned without exposing secrets in evidence"
+    ]
+  },
+  "fixture_removal_plan": {
+    "current_state": "current -> releases/wpcg-fixture; wpcg_prod_main has 0 InnoDB tables; public and loopback return 404",
+    "preconditions": [
+      "Owner/operator approval for the bootstrap mutation window",
+      "record fixture symlink inode, target and directory digest before removal",
+      "confirm no production worker/scheduler/service is running",
+      "confirm the bootstrap policy and artifact digest are approved and the shared env/vendor/nginx inputs are provisioned"
+    ],
+    "steps": [
+      "Re-observe current, releases/wpcg-fixture, wpcg_prod_main table count and the two fence markers; stop on any drift.",
+      "Remove the current symlink without touching its target (no-replace, explicit path).",
+      "Remove releases/wpcg-fixture after proving it is the recorded fixture directory and not a real release; preserve a sanitized inventory/hash record.",
+      "Verify current is absent and releases/wpcg-fixture is absent; a dangling link or manufactured fixture must be refused by the bootstrap gate.",
+      "Run bootstrap-plan, then bootstrap-package, then bootstrap-release under the deployment lock; any HOLD is a stop, not a weaker retry."
+    ],
+    "not_performed": true,
+    "note": "No host, database, route, fixture or service mutation was performed by this task."
+  },
+  "release_gates": {
+    "candidate_identity": "PASS (exact protected-primary merge observed)",
+    "ci": "PASS (CI 38/38 jobs, 39/39 check runs)",
+    "artifact_build_and_contract_verification": "PASS (BOOTSTRAP_EMPTY_V1 archive verified with the 2.1.24 backend; deterministic artifact ea40de0429ad5af50b5ef22b03ded6a12fc447507dc9612fa28164608184bd91)",
+    "independent_v3_reviews": "HOLD (no V3 review ledger record; independent QA and AppSec must review the exact SHA)",
+    "appsec": "HOLD (prior 5e0e784 blocker recovered; exact-SHA runtime acceptance still required)",
+    "bootstrap_policy": "HOLD (shared env/vendor/nginx digests and Owner approval missing)",
+    "fixture_removal": "HOLD (not executed)",
+    "phase_b_credentials": "HOLD (credentials file absent)",
+    "migration_rehearsal": "HOLD (trigger/definer privilege route unresolved)",
+    "isolated_restore_rehearsal": "HOLD (restore DB absent)",
+    "enabled_schema2_policy": "HOLD (policy candidate not installed)",
+    "route_open": "HOLD (separate Owner approval)",
+    "functional_checks": "HOLD (requires deployed exact SHA and route open)",
+    "owner_exact_sha_go": "REQUIRED"
+  },
+  "production_decision": "NO_GO",
+  "decision_note": "This is a complete, reviewable release-preparation dossier and reproducible bootstrap archive. It is not an approval, not a deployment and not a claim that V3 review passed.",
+  "revision_history": [
+    {
+      "date": "2026-12-03",
+      "change": "Re-designated the BOOTSTRAP_EMPTY_V1 archive with helper 2.1.24 pins (helper_version/helper_sha256 only). Application files and the 76-migration inventory are byte-identical to the 2.1.23-pinned build e00251c4. Not an Owner exact-SHA approval or V3 PASS."
+    }
+  ]
+}

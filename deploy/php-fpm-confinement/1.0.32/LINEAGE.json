@@ -1,0 +1,32 @@
+{
+  "external_files": {
+    "collect-peers.py": "ff70498c54223c2d533c352cd422835bcc9c1354a29c5e96269010c61e4fbba7",
+    "verify-acceptance.py": "651f084655c94989764fb475d803b7cde9e674baf82549b4025cd337cdececac"
+  },
+  "files": {
+    "acceptance/legacy-matrix.json": "c3f0b387c2d25e9e6cbb697efb2ba83d1f4df16d5551f624dda11e1d5d284f76"
+  },
+  "source_base": "79427e84",
+  "predecessor_policy_files": {
+    "apparmor/abstractions/wpcaregrid-php-fpm-common": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6",
+    "apparmor/wpcaregrid-nginx": "60ba6bf38a0aac54632e0e159d3b175c0587dc2d33c8ee6bd44546b25d7d7098",
+    "apparmor/wpcaregrid-php-cli-production-build": "c73fb443ca3b7bcfad948c8ae318bddd79db94a9e4d00a7bf30037bdead21291",
+    "apparmor/wpcaregrid-php-cli-production-deploy": "f5ecb2e02c025d5d33544494e808c15bfef0adb98a71a8c448abd03a084de2ca",
+    "apparmor/wpcaregrid-php-cli-production-phase2b": "a85b7ca74de6ee372f3e12f96c459fd70c864ec6f32af2e1b737b2b83121949c",
+    "apparmor/wpcaregrid-php-fpm-production": "4e579a620337a47c8962db147e836118e822c56b958835ada9d76084a5cc1003"
+  },
+  "policy_files": {
+    "apparmor/wpcaregrid-nginx": "01767c8ea7426d79f107fccd4a2a6581c59861b6b2d4491b462e481948a646ac",
+    "apparmor/wpcaregrid-php-cli-production-build": "3127e31184588e3efe1fb7ef390d2783dca22332555f5a981af550e66f19b214",
+    "apparmor/wpcaregrid-php-cli-production-deploy": "07f2703c3d782b6ae82c5e4058c00d6383e8ed563048992fcb24e174d4a05251",
+    "apparmor/wpcaregrid-php-cli-production-phase2b": "ab205e6c4b38db9096c8447daec7e6c7820ffacf330fe9c635588e96342642cf",
+    "apparmor/wpcaregrid-php-fpm-production": "7c4a53b11ded3e5313a918fa1ef7c0fd6e304f047388b60444318232b03f3f34",
+    "apparmor/abstractions/wpcaregrid-php-fpm-common": "bb20c8ab0118e6a0b0cf4d1ee9df1fde58720434c601bfdbaac794da188423f6"
+  },
+  "successor_of": {
+    "package": "confinement-composite-1.0.31",
+    "package_tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+    "scope": "collector, verifier, immutable matrix and every AppArmor/policy file are byte-identical; only the disposable-VM provisioning contract, its version-bound binding and the provisioning scripts differ"
+  },
+  "successor_source_base": "a54589b3"
+}

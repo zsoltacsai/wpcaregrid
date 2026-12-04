@@ -1,0 +1,17 @@
+{
+  "artifact_kind": "disabled-composite-source-proposal",
+  "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
+  "contract_sha256": "1d0632cdf1bb9b24dfa88eee2dee69bfd93c11e4015e6ad233e0e61a7e8ca632",
+  "deployment_consumption_enabled": false,
+  "helper_integration": "NOT_INTEGRATED",
+  "live_acceptance": "NOT_RUN",
+  "owner_acceptance": null,
+  "package_tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+  "package_version": "1.0.31",
+  "runtime_enabled": false,
+  "schema": 1,
+  "sha256sums_sha256": "1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3",
+  "source_base": "04095e4f39081e9f9290bb758702ce0502ea8ab8",
+  "status": "HOLD_LIVE_COMPOSITE_ACCEPTANCE_AND_OWNER_ACCEPTANCE_REQUIRED",
+  "strict5_equivalent": false
+}

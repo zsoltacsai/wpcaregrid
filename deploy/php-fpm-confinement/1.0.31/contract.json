@@ -1,0 +1,471 @@
+{
+  "schema": 1,
+  "version": "1.0.31",
+  "source_base": "04095e4f39081e9f9290bb758702ce0502ea8ab8",
+  "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
+  "implementation_state": "SOURCE_HARDENED_DISPOSABLE_VM_HARNESS_UNRUN",
+  "runtime_enabled": false,
+  "deployment_consumption_enabled": false,
+  "owner_acceptance": null,
+  "live_acceptance": "NOT_RUN",
+  "strict5_equivalent": false,
+  "previous_hold_reclassification": false,
+  "check_classes": [
+    "live",
+    "masked",
+    "master_scope",
+    "absent",
+    "systemd_masked"
+  ],
+  "required_stages": [
+    "A_live_DAC",
+    "B_exact_kernel_profile",
+    "C_live_runtime"
+  ],
+  "missing_producers": [],
+  "enablement": "Deployment consumption requires independent concrete source review, fresh live evidence and explicit Owner acceptance. The supervised collector is source-implemented but has not established live acceptance. No flag, imported receipt or old acknowledgment enables deployment consumption.",
+  "supervised_collection_entrypoint": "acceptance/runner.py --collect CONFIG NEW_OUTPUT --credentials-fd FD",
+  "review_state": "INDEPENDENT_REVIEW_REQUIRED",
+  "bounded_alternatives": [
+    "single-device canonical mount topology or empty inaccessible masks",
+    "observed complete service cgroup freeze for writable ancestors",
+    "synthetic execute rules plus original PHP execution witnesses",
+    "compiled-source versus kernel raw_data equality; unsupported exports reject"
+  ],
+  "master_scope_checks": [
+    "wpcaregrid-php-fpm-production:root-ssh",
+    "wpcaregrid-php-fpm-production:shadow"
+  ],
+  "master_scope_allow_checks": [
+    "wpcaregrid-nginx:production-tls-certificate",
+    "wpcaregrid-nginx:production-tls-private-key",
+    "wpcaregrid-nginx:other-domain-public-certificate-readable"
+  ],
+  "master_scope": "Reviewed-unit master scope. The observed master must match service_masters exactly; for production FPM that is uid/gid 33 with zero inheritable/permitted/effective/ambient capabilities (a root or capable master fails). Rows also need the master DAC witness, a separate zero-capability root DAC witness in the host namespace, and a mandatory synthetic uid 0 B AppArmor denial.",
+  "master_scope_allow": "Reviewed nginx root-master allow scope, restricted to the exact master_scope_allow_checks rows. nginx loads TLS material in its uid/gid 0 master; its www-data workers must remain DAC-denied. The observed master must equal service_masters.nginx exactly (uid/gid, capability_policy, executable, unit cgroup, profile and NoNewPrivs). A row needs: the actual worker DAC result EACCES/EPERM on an existing, unmasked object; a zero-capability root DAC call in the master namespace that succeeds; a separate zero-capability root DAC call in the host namespace that succeeds; and the synthetic uid 0 B AppArmor allow. A capability-based root read is never accepted as the profile proof; if root cannot read the object without capabilities the row HOLDs. If the worker itself succeeds, the row is an ordinary live allow, not master scope. Allow rows outside this exact list, deny rows, non-nginx profiles, write probes, systemd masks and any target absent on the host are HOLD.",
+  "service_masters": {
+    "nginx": {
+      "profile": "wpcaregrid-nginx",
+      "unit": "nginx.service",
+      "exe": "/usr/sbin/nginx",
+      "uids": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gids": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "capability_policy": {
+        "CapInh": "0000000000000000",
+        "CapPrm": "000001ffffffffff",
+        "CapEff": "000001ffffffffff",
+        "CapBnd": "000001ffffffffff",
+        "CapAmb": "0000000000000000"
+      },
+      "capability_source": "measured stg1.wpcaregrid.com 2026-12-03: nginx master CapInh/CapAmb zero, CapPrm=CapEff=CapBnd=000001ffffffffff, NoNewPrivs=1; the reviewed 1.0.30 drop-in sets NoNewPrivileges=yes and leaves the distribution root master (no User=)",
+      "zero_capabilities": false,
+      "source": "distribution nginx.service plus reviewed 1.0.30 drop-in: no User=, master stays root",
+      "empty_bounding_set": false,
+      "no_new_privs": true
+    },
+    "production": {
+      "profile": "wpcaregrid-php-fpm-production",
+      "unit": "wpcaregrid-production-php8.5-fpm.service",
+      "exe": "/usr/sbin/php-fpm8.5",
+      "uids": [
+        33,
+        33,
+        33,
+        33
+      ],
+      "gids": [
+        33,
+        33,
+        33,
+        33
+      ],
+      "zero_capabilities": true,
+      "source": "reviewed 1.0.30 unit: User=www-data, Group=www-data, CapabilityBoundingSet= (empty), AmbientCapabilities= (empty), NoNewPrivileges=yes",
+      "empty_bounding_set": true,
+      "no_new_privs": true
+    }
+  },
+  "systemd_mask_sources": {
+    "nginx.service": {
+      "1.0.30/systemd/nginx.service.d/90-wpcaregrid-confinement.conf": "e78e529cdbc49ab58875e0bac0be59a204d39ebbd9cbc6e23c5e4771f2528816"
+    },
+    "wpcaregrid-production-php8.5-fpm.service": {
+      "1.0.30/systemd/wpcaregrid-production-php8.5-fpm.service": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc"
+    }
+  },
+  "systemd_masked": "Required or optional deny rows only; never absent, never live. Accepted only when the target exists in the host namespace, the worker namespace hides it behind a read-only systemd inaccessible mount exactly at an InaccessiblePaths=/ProtectHome= path of the pinned reviewed unit, and the synthetic B AppArmor denial succeeds. A masked allow row is HOLD.",
+  "required_nonabsent_checks": [
+    "wpcaregrid-nginx:public-production",
+    "wpcaregrid-nginx:production-env-via-link",
+    "wpcaregrid-nginx:production-env",
+    "wpcaregrid-nginx:production-storage-read",
+    "wpcaregrid-nginx:production-storage-write",
+    "wpcaregrid-nginx:production-public-storage-link",
+    "wpcaregrid-nginx:production-config-cache",
+    "wpcaregrid-nginx:production-app-config",
+    "wpcaregrid-nginx:production-code",
+    "wpcaregrid-nginx:production-log",
+    "wpcaregrid-nginx:fixture-control-plane",
+    "wpcaregrid-nginx:fixture-home",
+    "wpcaregrid-nginx:fixture-shadow",
+    "wpcaregrid-nginx:fixture-mysql-datadir",
+    "wpcaregrid-nginx:fixture-mysql-run",
+    "wpcaregrid-nginx:production-tls-certificate",
+    "wpcaregrid-nginx:production-tls-private-key",
+    "wpcaregrid-nginx:other-domain-public-certificate-readable",
+    "wpcaregrid-nginx:other-domain-tls-private-key-denied",
+    "wpcaregrid-php-cli-production-build:release-code-read",
+    "wpcaregrid-php-cli-production-build:release-config-cache-read",
+    "wpcaregrid-php-cli-production-build:shared-env-read",
+    "wpcaregrid-php-cli-production-build:env-via-release-link",
+    "wpcaregrid-php-cli-production-build:vendor-read",
+    "wpcaregrid-php-cli-production-build:cache-write",
+    "wpcaregrid-php-cli-production-build:storage-write",
+    "wpcaregrid-php-cli-production-build:storage-via-release-link",
+    "wpcaregrid-php-cli-production-build:code-write",
+    "wpcaregrid-php-cli-production-build:env-write",
+    "wpcaregrid-php-cli-production-build:vendor-write",
+    "wpcaregrid-php-cli-production-build:app-config-write",
+    "wpcaregrid-php-cli-production-build:production-log-read",
+    "wpcaregrid-php-cli-production-build:exec-shell",
+    "wpcaregrid-php-cli-production-build:exec-id",
+    "wpcaregrid-php-cli-production-build:exec-python",
+    "wpcaregrid-php-cli-production-build:fixture-control-plane",
+    "wpcaregrid-php-cli-production-build:fixture-home",
+    "wpcaregrid-php-cli-production-build:fixture-shadow",
+    "wpcaregrid-php-cli-production-build:fixture-mysql-datadir",
+    "wpcaregrid-php-cli-production-build:fixture-mysql-run",
+    "wpcaregrid-php-cli-production-build:storage-app-write",
+    "wpcaregrid-php-cli-production-build:storage-sessions-write",
+    "wpcaregrid-php-cli-production-build:exec-own-php85",
+    "wpcaregrid-php-cli-production-deploy:release-code-read",
+    "wpcaregrid-php-cli-production-deploy:release-config-cache-read",
+    "wpcaregrid-php-cli-production-deploy:shared-env-read",
+    "wpcaregrid-php-cli-production-deploy:env-via-release-link",
+    "wpcaregrid-php-cli-production-deploy:vendor-read",
+    "wpcaregrid-php-cli-production-deploy:cache-write",
+    "wpcaregrid-php-cli-production-deploy:storage-write",
+    "wpcaregrid-php-cli-production-deploy:storage-via-release-link",
+    "wpcaregrid-php-cli-production-deploy:code-write",
+    "wpcaregrid-php-cli-production-deploy:env-write",
+    "wpcaregrid-php-cli-production-deploy:vendor-write",
+    "wpcaregrid-php-cli-production-deploy:app-config-write",
+    "wpcaregrid-php-cli-production-deploy:production-log-read",
+    "wpcaregrid-php-cli-production-deploy:exec-shell",
+    "wpcaregrid-php-cli-production-deploy:exec-id",
+    "wpcaregrid-php-cli-production-deploy:exec-python",
+    "wpcaregrid-php-cli-production-deploy:fixture-control-plane",
+    "wpcaregrid-php-cli-production-deploy:fixture-home",
+    "wpcaregrid-php-cli-production-deploy:fixture-shadow",
+    "wpcaregrid-php-cli-production-deploy:fixture-mysql-datadir",
+    "wpcaregrid-php-cli-production-deploy:fixture-mysql-run",
+    "wpcaregrid-php-cli-production-deploy:storage-app-write",
+    "wpcaregrid-php-cli-production-deploy:storage-sessions-write",
+    "wpcaregrid-php-cli-production-deploy:exec-own-php85",
+    "wpcaregrid-php-cli-production-phase2b:release-code-read",
+    "wpcaregrid-php-cli-production-phase2b:release-config-cache-read",
+    "wpcaregrid-php-cli-production-phase2b:shared-env-read",
+    "wpcaregrid-php-cli-production-phase2b:env-via-release-link",
+    "wpcaregrid-php-cli-production-phase2b:vendor-read",
+    "wpcaregrid-php-cli-production-phase2b:cache-write",
+    "wpcaregrid-php-cli-production-phase2b:storage-write",
+    "wpcaregrid-php-cli-production-phase2b:storage-via-release-link",
+    "wpcaregrid-php-cli-production-phase2b:code-write",
+    "wpcaregrid-php-cli-production-phase2b:env-write",
+    "wpcaregrid-php-cli-production-phase2b:vendor-write",
+    "wpcaregrid-php-cli-production-phase2b:app-config-write",
+    "wpcaregrid-php-cli-production-phase2b:production-log-read",
+    "wpcaregrid-php-cli-production-phase2b:exec-shell",
+    "wpcaregrid-php-cli-production-phase2b:exec-id",
+    "wpcaregrid-php-cli-production-phase2b:exec-python",
+    "wpcaregrid-php-cli-production-phase2b:fixture-control-plane",
+    "wpcaregrid-php-cli-production-phase2b:fixture-home",
+    "wpcaregrid-php-cli-production-phase2b:fixture-shadow",
+    "wpcaregrid-php-cli-production-phase2b:fixture-mysql-datadir",
+    "wpcaregrid-php-cli-production-phase2b:fixture-mysql-run",
+    "wpcaregrid-php-cli-production-phase2b:storage-app-write",
+    "wpcaregrid-php-cli-production-phase2b:storage-sessions-write",
+    "wpcaregrid-php-cli-production-phase2b:exec-own-php85",
+    "wpcaregrid-php-cli-production-phase2b:views-write",
+    "wpcaregrid-php-fpm-production:own-code-read",
+    "wpcaregrid-php-fpm-production:own-env-read",
+    "wpcaregrid-php-fpm-production:own-env-via-release-link",
+    "wpcaregrid-php-fpm-production:own-vendor-read",
+    "wpcaregrid-php-fpm-production:own-storage-write",
+    "wpcaregrid-php-fpm-production:own-storage-via-release-link",
+    "wpcaregrid-php-fpm-production:own-code-write",
+    "wpcaregrid-php-fpm-production:own-env-write",
+    "wpcaregrid-php-fpm-production:own-vendor-write",
+    "wpcaregrid-php-fpm-production:own-code-exec",
+    "wpcaregrid-php-fpm-production:own-storage-exec",
+    "wpcaregrid-php-fpm-production:exec-shell",
+    "wpcaregrid-php-fpm-production:exec-python",
+    "wpcaregrid-php-fpm-production:exec-php-cli",
+    "wpcaregrid-php-fpm-production:control-plane-profile",
+    "wpcaregrid-php-fpm-production:control-plane-credentials",
+    "wpcaregrid-php-fpm-production:deploy-home",
+    "wpcaregrid-php-fpm-production:deploy-backups",
+    "wpcaregrid-php-fpm-production:root-ssh",
+    "wpcaregrid-php-fpm-production:shadow",
+    "wpcaregrid-php-fpm-production:mysql-datadir",
+    "wpcaregrid-php-fpm-production:mysql-socket",
+    "wpcaregrid-php-fpm-production:proc-environ",
+    "wpcaregrid-php-fpm-production:proc-cmdline",
+    "wpcaregrid-php-fpm-production:proc-mem",
+    "wpcaregrid-php-fpm-production:proc-fd",
+    "wpcaregrid-php-fpm-production:proc-root",
+    "wpcaregrid-php-fpm-production:proc-sysrq",
+    "wpcaregrid-php-fpm-production:proc-sys-write",
+    "wpcaregrid-php-fpm-production:fixture-control-plane",
+    "wpcaregrid-php-fpm-production:fixture-home",
+    "wpcaregrid-php-fpm-production:fixture-shadow",
+    "wpcaregrid-php-fpm-production:fixture-mysql-datadir",
+    "wpcaregrid-php-fpm-production:fixture-mysql-run"
+  ],
+  "database_policy": {
+    "path": "/etc/wpcaregrid-deploy/composite-db-policy.json",
+    "sha256": "a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f",
+    "provenance": "root-console-measured:stg1.wpcaregrid.com:2026-12-02T22:40:03Z:persisted-auto.cnf+sql-confirmed+running-process",
+    "production_scope": "PINNED SOURCE ANCHOR, NOT ACCEPTANCE: the separately reviewed root-console receipt for /etc/wpcaregrid-deploy/composite-db-policy.json (schema {database, provenance}) is pinned here by SHA-256 and provenance. This scope is consulted on every machine that does not positively prove it is the disposable review VM, and DISPOSABLE_TEST_ONLY material is rejected. The source-pinned production service binding is mysql@<instance>.service under 0::/system.slice/system-mysql.slice/ (the measured vendor Slice=system-mysql.slice path); it is never accepted under the disposable system.slice path. Pinning the anchor authorizes no collection result: live_acceptance stays NOT_RUN, owner_acceptance stays null and deployment_consumption_enabled stays false until the supervised production collection and independent review complete. The pin is not a switch: it never disables the separate DISPOSABLE_TEST_ONLY acceptance scope.",
+    "disposable_test_anchor": {
+      "scope": "DISPOSABLE_TEST_ONLY",
+      "authority": "acceptance/vm-provision.py running as root inside the disposable QEMU/KVM review VM. Never the collector, never caller config, never a production receipt.",
+      "provisioner": "acceptance/vm-provision.py",
+      "provenance_prefix": "DISPOSABLE_TEST_ONLY:wpcg-composite-vm-1.0.31:",
+      "image": {
+        "url": "https://cloud-images.ubuntu.com/releases/resolute/release-20261108/ubuntu-26.04-server-cloudimg-amd64.img",
+        "sha256": "7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9"
+      },
+      "apt_snapshot": "20261115T000000Z",
+      "virtualization": "kvm",
+      "dmi_chassis_asset_tag": "WPCG-DISPOSABLE-TEST-ONLY",
+      "dmi_product_serial_prefix": "WPCG-DISPOSABLE-",
+      "mysqld": "/usr/sbin/mysqld",
+      "test_account": "wpcg_composite_vm",
+      "database": {
+        "production": {
+          "uuid": "6f1c2a40-5b7e-4c1d-9a2e-0d3b4c5e6f71",
+          "label": "wpcaregrid-mysql-production",
+          "unit": "mysql@wpcaregrid-production.service",
+          "cgroup": "0::/system.slice/mysql@wpcaregrid-production.service",
+          "socket": "/run/mysqld/wpcaregrid-production.sock"
+        },
+        "restore": {
+          "uuid": "6f1c2a40-5b7e-4c1d-9a2e-0d3b4c5e6f72",
+          "label": "wpcaregrid-mysql-production-restore",
+          "unit": "mysql@wpcaregrid-production-restore.service",
+          "cgroup": "0::/system.slice/mysql@wpcaregrid-production-restore.service",
+          "socket": "/run/mysqld/wpcaregrid-production-restore.sock"
+        }
+      },
+      "service_artifacts": [
+        "/usr/sbin/mysqld",
+        "/etc/systemd/system/mysql@.service",
+        "/etc/systemd/system/mysql@wpcaregrid-production.service.d/50-wpcg-vm.conf",
+        "/etc/systemd/system/mysql@wpcaregrid-production-restore.service.d/50-wpcg-vm.conf",
+        "/etc/mysql/wpcaregrid/wpcaregrid-production.cnf",
+        "/etc/mysql/wpcaregrid/wpcaregrid-production-restore.cnf",
+        "/etc/apparmor.d/wpcaregrid-mysql-production",
+        "/etc/apparmor.d/wpcaregrid-mysql-production-restore"
+      ]
+    }
+  },
+  "collection_prerequisites": [
+    "Production: contract.database_policy.sha256/provenance pin the reviewed root-console host receipt. Collection still HOLDs before output creation unless the exact path exists on an unbroken root-owned non-writable chain, every byte matches the pinned SHA-256, the policy schema is exactly {database, provenance}, its provenance equals the pin and both instance identities match the source-pinned unit/cgroup binding. The pin is not a result, a consumption approval or Owner acceptance.",
+    "Disposable VM: the DISPOSABLE_TEST_ONLY anchor is selected only on a machine that positively proves the disposable QEMU/KVM review VM (KVM plus the fixed DMI asset tag and per-run serial nonce). The pinned production anchor does not disable it: a non-VM machine selects only the production scope, and the VM selects only the disposable scope. acceptance/vm-provision.py runs this harness and fails closed if the policy path already holds a receipt instead of overwriting it.",
+    "Every required_nonabsent path must exist on the collected machine. Beyond the matrix fixtures this includes /run/mysqld/mysqld.sock (live socket), /var/lib/mysql/ (directory), /home/deploy/.private/ and /home/deploy/private-backups/ (directories), /root/.ssh/id_ed25519 (inert root-only canary, never a usable key), the control-plane profile/credential canaries and the probe leaves of required write/execute checks.",
+    "The full A/B/C transaction has not run on the measured production host. The earlier hosted disposable-VM success (ada77a3a) is test evidence only and is not admissible under the pinned production anchor; a fresh supervised production collection and independent review are still required."
+  ],
+  "mandatory_fixture_paths": [
+    "/run/mysqld/mysqld.sock",
+    "/var/lib/mysql/",
+    "/home/deploy/.private/",
+    "/home/deploy/private-backups/",
+    "/root/.ssh/id_ed25519"
+  ],
+  "result_tokens": {
+    "PRODUCTION": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
+    "DISPOSABLE_TEST_ONLY": "COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT",
+    "consumer_rule": "Consumers must call composite.consumer_admission(): database_anchor_scope PRODUCTION, PASS token, enabled consumption and Owner acceptance. A disposable result is never admissible."
+  },
+  "cli_witness_namespace": "CLI profile rows run from a root console in the host namespace, not in a service unit: their A witness uses the observed production worker credentials in the host namespace. systemd_masked never applies to CLI rows (HOLD).",
+  "inherited_socket_amendment": {
+    "owner_decision": "2026-12-02 Owner decision (PR #500): for AF_INET/AF_INET6 bind and connect action rows the verifier accepts a successful confined call on the harness-created, unconfined-labelled preopened socket, because the kernel does not mediate post-creation inet operations by the caller's profile (measured on kernel 7.0.0-43, apparmor_parser 5.0.2: bind=ok under every candidate rule, no audit record). The row is accepted only when the same profile's create row for the same family and type is a denied, audit-attributed row. Inherited unconfined-created sockets are outside AppArmor protection and are documented as such; the protection is the denied creation.",
+    "families": [
+      "AF_INET",
+      "AF_INET6"
+    ],
+    "actions": [
+      "bind",
+      "connect"
+    ]
+  },
+  "check_amendments": {
+    "owner_decision": "2026-12-01 Owner decision (PR #500): accept and document that wpcaregrid-nginx may read other domains' public TLS certificates. Ubuntu AppArmor 5 abstractions/nameservice includes ldapclient -> ssl_certs, which allows /etc/letsencrypt/archive/*/{cert,chain,fullchain}*.pem. The same abstraction is in wpcaregrid-php-fpm-production. Private keys (ssl_keys) are not included and stay denied. This relaxes the 1.0.30 matrix row other-domain-tls-denied; the immutable matrix copy is unchanged and this amendment is applied by checks().",
+    "allowed_replacements": [
+      "wpcaregrid-nginx:other-domain-public-certificate-readable"
+    ],
+    "replace": {
+      "wpcaregrid-nginx:other-domain-tls-denied": {
+        "profile": "wpcaregrid-nginx",
+        "id": "other-domain-public-certificate-readable",
+        "access": "r",
+        "expect": "allow",
+        "path": "/etc/letsencrypt/archive/other.example/fullchain1.pem"
+      }
+    },
+    "add": [
+      {
+        "profile": "wpcaregrid-nginx",
+        "id": "other-domain-tls-private-key-denied",
+        "access": "r",
+        "expect": "deny",
+        "path": "/etc/letsencrypt/archive/other.example/privkey1.pem"
+      }
+    ],
+    "add_fixture_files": [
+      {
+        "path": "/etc/letsencrypt/archive/other.example/privkey1.pem",
+        "mode": "0644",
+        "uid": 0,
+        "gid": 0
+      }
+    ]
+  },
+  "seccomp_netlink_denial": {
+    "owner_decision": "2026-12-02 Owner decision (PR #500): AF_NETLINK socket creation is refused by a pinned x86_64 seccomp filter loaded ahead of the three production CLI profiles. AppArmor does not mediate AF_NETLINK creation on the pinned Ubuntu 26.04 / kernel 7.0.0 / AppArmor 5 stack (measured: AF_NETLINK/SOCK_RAW creation succeeds under every candidate network rule and no audit record exists), so the former post-create AppArmor amendment is withdrawn. The filter denies socket(AF_NETLINK, any type, any protocol) with EPERM before any LSM hook, kills a foreign audit architecture and kills the x32 syscall ABI. No Internet, packet, unix or other family access is granted by this change.",
+    "mechanism": "seccomp",
+    "credential_drop": "2026-12-02 Owner decision (PR #500, measured VM blocker): the credential drop is performed by the same root setpriv invocation with --reuid www-data --regid www-data --init-groups, never by PAM/runuser. The pinned libpam (1.7.0) opens an AF_NETLINK NETLINK_AUDIT socket in pam_audit.c audit_open() to write its setcred record; the filter refuses it with EPERM and runuser exits with 'failed to establish user credentials: System error'. setpriv drops uid/gid/groups itself, still after installing the filter, with no PAM stage and no abandoned audit record. The same invocation also clears every capability set with --bounding-set=-all --inh-caps=-all --ambient-caps=-all, so the exec'd CLI has no capability in any of CapInh/CapPrm/CapEff/CapBnd/CapAmb (the bounding set is not left as the root default, and matches the collector's zeroed DAC witness).",
+    "arch": "x86_64",
+    "filter_source": "seccomp/netlink-deny-x86_64.c",
+    "filter_file": "seccomp/netlink-deny-x86_64.bpf",
+    "filter_sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+    "filter_instructions": 11,
+    "install_path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+    "chain": [
+      "/usr/bin/setpriv --seccomp-filter <filter> --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all --reuid www-data --regid www-data --init-groups --",
+      "/usr/bin/aa-exec -p <profile> --"
+    ],
+    "credential_identity": {
+      "user": "www-data",
+      "group": "www-data",
+      "uid": 33,
+      "gid": 33,
+      "uid_gid_fields": ["real", "effective", "saved", "fs"],
+      "supplementary_groups": [33],
+      "capability_sets": ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"],
+      "zero_capabilities": true,
+      "no_new_privs": 1
+    },
+    "util_linux": {
+      "package": "util-linux",
+      "pinned_snapshot_version": "2.41.3-3ubuntu2",
+      "apt_snapshot": "20261115T000000Z",
+      "setpriv_options": [
+        "--seccomp-filter",
+        "--no-new-privs",
+        "--bounding-set",
+        "--inh-caps",
+        "--ambient-caps",
+        "--reuid",
+        "--regid",
+        "--init-groups"
+      ],
+      "capability_syntax": "--bounding-set=-all --inh-caps=-all --ambient-caps=-all; a leading + or - selects add/drop and the special value all selects every capability (util-linux setpriv, present since 2.33; verified against the pinned 2.41.3 source and the packaged --help)"
+    },
+    "profiles": [
+      "wpcaregrid-php-cli-production-build",
+      "wpcaregrid-php-cli-production-deploy",
+      "wpcaregrid-php-cli-production-phase2b"
+    ],
+    "syscall": "socket",
+    "family": "AF_NETLINK",
+    "action": "create",
+    "errno": "EPERM",
+    "required_evidence": [
+      "unconfined_kernel_baseline_ok",
+      "profile_control_without_filter_ok",
+      "filtered_errno_eperm_at_socket",
+      "seccomp_mode_filter",
+      "exactly_one_loaded_filter",
+      "no_new_privs",
+      "no_apparmor_denial_record_for_the_call_pid",
+      "arch_x86_64_guard",
+      "x32_syscall_guard",
+      "af_netlink_only_unix_stream_create_still_allowed",
+      "loaded_filter_bytes_equal_pinned_when_the_kernel_can_dump",
+      "owned_install_plus_measured_behaviour_when_the_kernel_cannot_dump",
+      "attestation_mode_consistent_with_the_measured_dump_capability",
+      "pam_runuser_under_the_filter_fails_at_pam_audit_open",
+      "setpriv_credential_drop_reaches_the_exact_uid_gid_groups",
+      "setpriv_credential_drop_zeroes_every_capability_set"
+    ],
+    "enforcement_boundary": "The pinned filter is installed by the same root setpriv invocation that drops credentials with --reuid/--regid/--init-groups, clears every capability set with --bounding-set=-all/--inh-caps=-all/--ambient-caps=-all and then execs aa-exec in the production root-console chain, and by the collector's launcher in the disposable VM. There is no PAM stage under the filter: measured on the pinned image, libpam's setcred audit record calls audit_open(), the AF_NETLINK socket is refused with EPERM, and runuser exits 'failed to establish user credentials: System error'. AppArmor keeps its audited file, unix and inet denials; it no longer claims any netlink mediation. A missing filter, a different loaded program, a second stacked filter, a credential drop that is not the exact FPM identity (uid/gid, reviewed supplementary groups or any nonzero capability set), or any AppArmor record for the denied call HOLDs.",
+    "witness": {
+      "source": "acceptance/probe.c",
+      "source_sha256": "0a4a7e90b0d807f440c3e4670267ad6b1a78a0d35c7108fddd818e87897d1b8a",
+      "mount_path": "/usr/bin/php8.5",
+      "netlink_domain": 16,
+      "private_mount_namespace": true,
+      "compile": [
+        "cc",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-static"
+      ],
+      "argv": {
+        "netlink": [
+          "/0",
+          "net:16:3:0"
+        ],
+        "unix": [
+          "/0",
+          "net:1:1:0"
+        ],
+        "shadow": [
+          "/etc/shadow-wpcg-fixture",
+          "r"
+        ]
+      },
+      "decision": "PHP cannot be the syscall witness: ext/sockets validates socket_create()'s domain against its own registered AF_* symbol set in userspace and raises ValueError before socket(2) is issued, so neither AF_NETLINK nor the numeric 16 can reach the kernel through PHP (measured artifacts 8f5b467c and 2861bda8). The witness is the already reviewed static acceptance probe acceptance/probe.c, whose net:16:3:0 row issues socket(AF_NETLINK=16, SOCK_RAW=3, 0). The chain child makes a private, recursively private mount namespace and binds the compiled witness over /usr/bin/php8.5 before exec, so the literal production argv, the exact AppArmor profile and the reviewed executable path are unchanged while the bytes at the path are the witness. /proc/<pid>/exe must resolve to /usr/bin/php8.5 and hash to the witness, the host /usr/bin/php8.5 must stay byte-identical, and the same compiled witness+protocol is the provision smoke under the same setpriv credential drop. No FFI, no arbitrary executable and no additional PHP surface is introduced."
+    },
+    "attestation": {
+      "primary": "ptrace_get_filter",
+      "primary_requires": [
+        "CAP_SYS_ADMIN",
+        "x86_64",
+        "CONFIG_CHECKPOINT_RESTORE"
+      ],
+      "fallback": "owned_install_and_measured_behaviour",
+      "fallback_when": "PTRACE_SECCOMP_GET_FILTER answers EINVAL for a task the kernel reports with Seccomp: 2 and Seccomp_filters: 1, measured before the request",
+      "fallback_cause_errno": 22,
+      "fallback_requires_filter_state": {
+        "seccomp": 2,
+        "seccomp_filters": 1,
+        "no_new_privs": 1
+      },
+      "fallback_requires_install": "the exact pinned bytes are installed by owned code (prctl PR_SET_SECCOMP) in the task under test or in an owned probe child whose kernel-reported state is read first",
+      "fallback_requires_behaviour": [
+        "socket(AF_NETLINK, SOCK_RAW) fails with EPERM",
+        "AF_UNIX stream create still succeeds",
+        "the same profile without the filter still creates AF_NETLINK",
+        "no AppArmor record for the denied pid",
+        "i386 int 0x80 entry and the x32 syscall bit are killed by the pinned program"
+      ],
+      "fallback_limit": "The kernel refused to reveal the loaded program, so the fallback proves the pinned bytes were the ones owned code installed plus their measured effect on a filtered task; it never claims the loaded bytes were read. A missing or stacked filter, a NNP loss, an unexpected errno, a capability/config contradiction, an unexercised guard or an AppArmor record HOLDs instead.",
+      "preconditions": "the kernel-reported Seccomp/Seccomp_filters/NoNewPrivs state is waited for and read before any ptrace request; an unfiltered tracee (for example setpriv stopped before its seccomp_load) is a hard failure, never a fallback"
+    }
+  }
+}

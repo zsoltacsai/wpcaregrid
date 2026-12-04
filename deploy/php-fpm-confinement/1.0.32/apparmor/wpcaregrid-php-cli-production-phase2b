@@ -1,0 +1,140 @@
+# wpcaregrid-php-fpm-confinement 1.0.25 -- isolated Phase 2B migration rehearsal CLI (PHP 8.5, www-data)
+# Install as /etc/apparmor.d/wpcaregrid-php-cli-production-phase2b. Selected ONLY by the production
+# root-console helper, per command, as
+#   setpriv --seccomp-filter <pinned> --no-new-privs --bounding-set=-all --inh-caps=-all
+#   --ambient-caps=-all --reuid www-data --regid www-data --init-groups -- /usr/bin/aa-exec -p wpcaregrid-php-cli-production-phase2b -- /usr/bin/php8.5 -r <fixed runner>
+# It is not bound to any systemd unit, has no drop-in and no exec-path attachment: each CLI run is a
+# short-lived root-console child, never a service. The production FPM profile is deliberately NOT widened
+# for this; this is a separate, enforce-attached profile on the same www-data UID so it can be proven in
+# complete peer inventories (label "wpcaregrid-php-cli-production-phase2b (enforce)", exe /usr/bin/php8.5).
+# Exactly the helper's needs and nothing more:
+#   * run /usr/bin/php8.5 only (no shell, no other binary, no other PHP);
+#   * read the production release tree (the reviewed migration and its vendor), shared vendor and shared .env;
+#   * no application-tree writes;
+#   * network: only a unix STREAM connect to the exact isolated production restore instance socket;
+#   * deny the production instance socket, every staging tree, the control plane, deploy state, backups,
+#     every other credential and every other socket;
+#   * deny TCP/IPv4/IPv6 and every non-unix-stream family.
+# Only the exact Phase 2B rehearsal runner is allowed by the helper's CLI contract. The runner embeds the
+# isolated socket path literally and connects with unix_socket only; it has no host/port and no TCP fallback,
+# so it cannot reach the production instance even if the helper argv were tampered with. Phase B stays
+# DISABLED by default: this profile is an artifact only and is not installed or loaded by the repository.
+# The exact paths are assumptions confirmed in complain mode; anything unlisted fails closed.
+# Source artifact: not installed or loaded by the repository.
+#include <tunables/global>
+
+profile wpcaregrid-php-cli-production-phase2b flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/wpcaregrid-php-fpm-common>
+
+  /usr/bin/php8.5 mrix,
+  /usr/lib/php/{,**} mr,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /etc/php/8.5/{cli,mods-available}/{,**} r,
+  /usr/share/zoneinfo/{,**} r,
+  /etc/localtime r,
+  /proc/[0-9]*/maps r,
+
+  # Production application and configuration are read-only in this profile.
+  /var/www/wpcaregrid-production/releases/{,**} r,
+  /var/lib/wpcaregrid-deploy/production/shared/.env r,
+  /var/lib/wpcaregrid-deploy/production/shared/vendor/{,**} r,
+  # The candidate's storage/vendor/.env are symlinks to the shared directories during
+  # rehearsal. The migration bootstrap may take Laravel's isolated cache lock and write
+  # bounded framework cache/views and app log files, exactly like the offline build CLI.
+  # Nothing under app/, config/, routes/, database/, resources/ or vendor/ is writable.
+  /var/lib/wpcaregrid-deploy/production/shared/storage/ r,
+  /var/lib/wpcaregrid-deploy/production/shared/storage/framework/ r,
+  /var/lib/wpcaregrid-deploy/production/shared/storage/logs/{,**} rwk,
+  /var/lib/wpcaregrid-deploy/production/shared/storage/framework/{cache,views}/{,**} rwk,
+  /var/www/wpcaregrid-production/releases/*/bootstrap/cache/{,**} rwk,
+
+  # NO TCP, NO IPv6, NO OTHER NETWORK. AppArmor cannot restrict a TCP destination, so any inet/inet6 right
+  # would be a direct exfiltration path: every internet-family socket is denied. The one exception is a
+  # unix STREAM connect to exactly the isolated restore instance socket, /run/mysqld/wpcaregrid-production-restore.sock
+  # (the restore instance in scripts/production_g1_mysql_contract.py). The path is fixed in this file and bound
+  # by the package binding; there is no environment-controlled path and no TCP fallback. The production instance
+  # socket and every other socket are denied explicitly, so this profile's only possible database peer is the
+  # isolated restore instance. If the host's restore socket is elsewhere the runner is refused (fail closed).
+  # Journald stdout streams and /dev/log are denied: they are unix stream/dgram sinks that would carry text off
+  # the host when a journal shipper is present. The helper must start the CLI with no inherited sockets.
+  # AppArmor cannot tell a query from DDL on an allowed socket; the helper's fixed argv and exact-socket rule
+  # are the enforcement, and the transaction coordinator still never crosses the target DBA boundary here.
+  network (create, connect, shutdown, send, receive, getattr, getopt, setopt) unix stream,
+  /run/mysqld/wpcaregrid-production-restore.sock rw,
+  audit deny unix type=dgram,
+  audit deny unix type=seqpacket,
+  audit deny unix type=raw,
+  audit deny unix (bind, listen, accept) type=stream,
+  # (1.0.31: the legacy `audit deny network ...` forms removed here were measured to silence the audit record
+  # of the very denial they duplicated on Ubuntu 26.04 / AppArmor 5 (see vm/diag-abstract.py and the cli-build
+  # profile). The unix-form denies above are the audited equivalents. An explicit `audit deny network inet*`
+  # also left no record; this allowlist profile grants no inet/inet6, so the implicit default deny is audited.
+  # AppArmor does not mediate AF_NETLINK creation on the pinned kernel: the production CLI chain denies it with
+  # the pinned seccomp filter loaded by setpriv, so no netlink rule is claimed here.)
+  audit deny /run/mysqld/wpcaregrid-production.sock rwklm,
+  audit deny /run/mysqld/mysqld.sock rwklm,
+  audit deny /run/mysqld/wpcaregrid-production-restore.sock.lock rwklm,
+  audit deny /run/mysqld/*.pid rwklm,
+  audit deny /run/mysqld/{,**} x,
+  audit deny /run/systemd/journal/{,**} rwklm,
+  audit deny /dev/log rwklm,
+  audit deny userns,
+
+  signal (send, receive) peer=wpcaregrid-php-cli-production-phase2b,
+  signal (send, receive) peer=unconfined//&wpcaregrid-php-cli-production-phase2b,
+  signal (receive) peer=unconfined,
+
+  # Explicit audited denials: every other environment, state and backups, shells and other binaries.
+  audit deny /var/www/wpcaregrid-staging-new/{,**} rwklm,
+  audit deny /var/www/wpcaregrid-staging-new/{,**} x,
+  audit deny /var/www/wpcaregrid/{,**} rwklm,
+  audit deny /var/www/wpcaregrid/{,**} x,
+  audit deny /var/lib/wpcaregrid-deploy/staging-next/{,**} rwklm,
+  audit deny /var/lib/wpcaregrid-deploy/staging-next/{,**} x,
+  audit deny /var/lib/wpcaregrid/{,**} rwklm,
+  audit deny /var/lib/wpcaregrid-deploy/production/state/{,**} rwklm,
+  audit deny /var/lib/wpcaregrid-deploy/production/{incoming,inbox,receipts,database-backups}/{,**} rwklm,
+  audit deny /var/log/wpcaregrid-production/{,**} rwklm,
+  audit deny /run/php/{,**} rwklm,
+  audit deny /etc/wpcaregrid-deploy/{,**} rwklm,
+  audit deny /etc/wpcaregrid-deploy/{,**} x,
+  audit deny /{usr/,}{bin,sbin}/{dash,bash,sh,perl*,curl,wget,nc,ncat,socat,env,id,php,php8.[0-46-9],php-fpm*} x,
+  audit deny /var/www/wpcaregrid-production/releases/*/{app,config,routes,database,resources,vendor}/{,**} w,
+  audit deny /var/www/wpcaregrid-production/releases/*/{.env*,artisan,composer.*} w,
+  audit deny /var/www/wpcaregrid-production/releases/*/storage/{,**} w,
+  audit deny signal (send) peer=wpcaregrid-php-fpm-production,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-php-fpm-production,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-php-fpm-production,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-fpm-production,
+  audit deny signal (send) peer=wpcaregrid-php-fpm-staging-next,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-php-fpm-staging-next,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-php-fpm-staging-next,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-fpm-staging-next,
+  audit deny signal (send) peer=wpcaregrid-php-fpm-staging-legacy,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-php-fpm-staging-legacy,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-php-fpm-staging-legacy,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-fpm-staging-legacy,
+  audit deny signal (send) peer=wpcaregrid-nginx,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-nginx,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-nginx,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-nginx,
+  audit deny signal (send) peer=wpcaregrid-php-cli-staging,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-php-cli-staging,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-php-cli-staging,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-cli-staging,
+  audit deny signal (send) peer=wpcaregrid-php-cli-production-deploy,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-php-cli-production-deploy,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-php-cli-production-deploy,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-cli-production-deploy,
+  audit deny signal (send) peer=wpcaregrid-php-cli-production-build,
+  audit deny signal (send) peer=unconfined//&wpcaregrid-php-cli-production-build,
+  audit deny signal (send) set=("exists") peer=wpcaregrid-php-cli-production-build,
+  audit deny signal (send) set=("exists") peer=unconfined//&wpcaregrid-php-cli-production-build,
+  # 1.0.31 audited default denials; no new allow permissions.
+  audit deny /var/www/wpcaregrid-production/{current,releases/*}/{artisan,config/**,app/**,routes/**} w,
+  audit deny /var/lib/wpcaregrid-deploy/production/shared/.env w,
+  audit deny /var/lib/wpcaregrid-deploy/production/shared/vendor/{,**} w,
+  audit deny /var/www/wpcaregrid-production/{,**} x,
+  audit deny /usr/bin/python3{,.[0-9]*} x,
+}

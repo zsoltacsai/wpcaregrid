@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "helper_version": "2.1.28",
+  "helper_artifact_sha256": "8dc7a1e18de9797840593bcd1a932fb7418ca431073ffa423eda73f28b773ac4",
+  "installation_mode": "BOOTSTRAP_EMPTY_V1",
+  "artifact": {
+    "path": "/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2128/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "8d9fe105150500b579092caadf0079dabec4661028bcf7cd931f539a5bc09cc7",
+    "bytes": 48578560
+  },
+  "files_sha256": "f2c55ec7753a501c5f38e1628fc37476254d9890bbacf87a9acb49fbb10ff6f3",
+  "frontend_files_sha256": "e626d4f2c288ffe3f5a9eb87351e3facd717896dc1fa22bbb91f572b8f2c70b5",
+  "package_lock_sha256": "292850729b2c597f27f3002b1b35c353e72ced63470799a4b8b93d26d5ad3806",
+  "migration_inventory_sha256": "a95a3eeff687cd7168810027f2456c3e6a245fdaeb5b50c8e7ba8062dc78d762",
+  "migrations": 76,
+  "release_manifest_sha256": "a91f95a5a009b8870eaf56a5468638a0c34dae5c687f7999917cfc396b6199b7",
+  "deterministic_rebuild": true,
+  "prior_artifact_2_1_27": {
+    "path": "/home/zsolt/.local/state/wpcaregrid/release-ed4159dd-2127/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "275d3829eaacf72348fda791d9de1682983e4bcce26ed61df3c8d881401871b1",
+    "retained_distinct": true
+  },
+  "prior_artifact_2_1_26": {
+    "path": "/tmp/opencode/wpcg-release-ed4159dd-2126/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b.tar",
+    "sha256": "b2d7e524ca90437cf035f5df78857429322c95ab2e2174969d5f39f31431a1dd",
+    "retained_distinct": true
+  },
+  "release_gate": "PREPARATION_ONLY_NOT_OWNER_APPROVAL_NOT_INDEPENDENT_V3_REVIEW",
+  "review_ledger": "V3_2_ACTUAL_LEDGER_PASS_SOURCE_PREPARATION_ONLY",
+  "archive_contract_verification": {
+    "backend": "scripts/deployment_backend_v2_1_28.py",
+    "result": "PASS",
+    "files": 3078,
+    "migrations": 76
+  }
+}

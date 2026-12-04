@@ -47,7 +47,7 @@ jobs:
       - name: Compile production-only AppArmor profiles without loading them
         run: |
           set -euo pipefail
-          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27 deploy/php-fpm-confinement/1.0.28 deploy/php-fpm-confinement/1.0.29; do
+          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27 deploy/php-fpm-confinement/1.0.28 deploy/php-fpm-confinement/1.0.29 deploy/php-fpm-confinement/1.0.30; do
             for profile in "$pkg"/apparmor/wpcaregrid-*; do
               apparmor_parser -Q -K -I "$pkg/apparmor" "$profile"
             done
@@ -279,6 +279,170 @@ jobs:
           python3 scripts/tests/production-helper-2-1-20-coexistence-test.py
           python3 scripts/tests/production-helper-2-1-20-runtime-test.py
           python3 scripts/tests/phase2b-isolated-rehearsal-2-1-20-test.py
+      - name: Production helper 2.1.21 1.0.31 profiles and pinned seccomp tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-21-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-21-first-install-test.py
+          python3 scripts/tests/production-helper-2-1-21-review-regressions-test.py
+          python3 scripts/tests/production-helper-2-1-21-full-test.py
+          python3 scripts/tests/production-helper-2-1-21-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-21-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-21-test.py
+          python3 scripts/tests/production-cutover-1-0-31-test.py
+
+      - name: Production helper 2.1.22 pinned admission consumer tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-22-admission-consumer-test.py
+          python3 scripts/tests/production-helper-2-1-22-full-test.py
+          python3 scripts/tests/production-helper-2-1-22-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-22-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-22-first-install-test.py
+          python3 scripts/tests/production-helper-2-1-22-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-22-review-regressions-test.py
+          python3 scripts/check-production-admission-1-0-0-pins.py
+      - name: Production admission 1.0.1, helper 2.1.23 shared-BPF and cutover 1.0.32 tests
+        run: |
+          python3 scripts/check-production-admission-1-0-1-pins.py
+          python3 scripts/tests/production-admission-1-0-1-test.py
+          python3 scripts/tests/production-helper-2-1-23-full-test.py
+          python3 scripts/tests/production-helper-2-1-23-installer-test.py
+          python3 scripts/tests/production-cutover-1-0-32-test.py
+      - name: Production helper 2.1.24 runtime-defect successor tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-24-full-test.py
+          python3 scripts/tests/production-helper-2-1-24-installer-test.py
+          python3 scripts/tests/production-helper-2-1-24-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-24-dba-handoff-resume-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-24-policy-loader-test.py
+      - name: Production helper 2.1.25 evidence and bootstrap-fence successor tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-25-full-test.py
+          python3 scripts/tests/production-helper-2-1-25-installer-test.py
+          python3 scripts/tests/production-helper-2-1-25-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-25-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-25-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-25-dba-handoff-resume-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-25-policy-loader-test.py
+      - name: Production helper 2.1.26 V3.2 policy successor and ledger tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-26-full-test.py
+          python3 scripts/tests/production-fixture-coexistence-1-0-0-test.py
+          python3 scripts/tests/production-helper-2-1-26-installer-test.py
+          python3 scripts/tests/production-helper-2-1-26-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-26-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-26-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-26-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-26-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-26-policy-loader-test.py
+      - name: Production admission 1.0.2 fresh post-upgrade and helper 2.1.27 tests
+        run: |
+          python3 scripts/check-production-admission-1-0-2-pins.py
+          python3 scripts/tests/production-admission-1-0-2-test.py
+          python3 scripts/tests/production-helper-2-1-27-admission-test.py
+          python3 scripts/tests/production-helper-2-1-27-full-test.py
+          python3 scripts/tests/production-helper-2-1-27-installer-test.py
+          python3 scripts/tests/production-helper-2-1-27-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-27-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-27-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-27-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-27-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-27-policy-loader-test.py
+      - name: Production helper 2.1.28 first-install contract successor tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-28-admission-test.py
+          python3 scripts/tests/production-helper-2-1-28-full-test.py
+          python3 scripts/tests/production-helper-2-1-28-installer-test.py
+          python3 scripts/tests/production-helper-2-1-28-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-28-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-28-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-28-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-28-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-28-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-28-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-28-policy-loader-test.py
+      - name: Production helper 2.1.29 offline signed evidence successor tests
+        run: |
+          python3 scripts/tests/release-evidence-bundle-test.py
+          python3 scripts/tests/production-helper-2-1-29-offline-test.py
+          python3 scripts/tests/production-helper-2-1-29-admission-test.py
+          python3 scripts/tests/production-helper-2-1-29-full-test.py
+          python3 scripts/tests/production-helper-2-1-29-installer-test.py
+          python3 scripts/tests/production-helper-2-1-29-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-29-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-29-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-29-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-29-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-29-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-29-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-29-policy-loader-test.py
+      - name: Production helper 2.1.30 offline signed evidence successor tests
+        run: |
+          python3 scripts/tests/release-evidence-bundle-test.py
+          python3 scripts/tests/production-helper-2-1-30-offline-test.py
+          python3 scripts/tests/production-helper-2-1-30-admission-test.py
+          python3 scripts/tests/production-helper-2-1-30-full-test.py
+          python3 scripts/tests/production-helper-2-1-30-installer-test.py
+          python3 scripts/tests/production-helper-2-1-30-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-30-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-30-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-30-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-30-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-30-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-30-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-30-policy-loader-test.py
+      - name: Production helper 2.1.31 backup alias and paused artifact successor tests
+        run: |
+          python3 scripts/tests/release-evidence-bundle-test.py
+          python3 scripts/tests/production-helper-2-1-31-offline-test.py
+          python3 scripts/tests/production-helper-2-1-31-admission-test.py
+          python3 scripts/tests/production-helper-2-1-31-full-test.py
+          python3 scripts/tests/production-helper-2-1-31-installer-test.py
+          python3 scripts/tests/production-helper-2-1-31-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-31-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-31-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-31-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-31-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-31-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-31-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-31-policy-loader-test.py
+          python3 scripts/tests/production-helper-2-1-31-backup-alias-test.py
+          python3 scripts/tests/deployment-transaction-backup-sql-2-1-31-test.py
+      - name: Production helper 2.1.32 backup alias and paused artifact successor tests
+        run: |
+          python3 scripts/tests/release-evidence-bundle-test.py
+          python3 scripts/tests/production-helper-2-1-32-offline-test.py
+          python3 scripts/tests/production-helper-2-1-32-admission-test.py
+          python3 scripts/tests/production-helper-2-1-32-full-test.py
+          python3 scripts/tests/production-helper-2-1-32-installer-test.py
+          python3 scripts/tests/production-helper-2-1-32-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-32-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-32-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-32-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-32-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-32-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-32-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-32-policy-loader-test.py
+          python3 scripts/tests/production-helper-2-1-32-backup-alias-test.py
+          python3 scripts/tests/production-helper-2-1-32-postmigration-recovery-test.py
+          python3 scripts/tests/deployment-transaction-backup-sql-2-1-32-test.py
+      - name: Production helper 2.1.33 backup alias and paused artifact successor tests
+        run: |
+          python3 scripts/tests/release-evidence-bundle-test.py
+          python3 scripts/tests/production-helper-2-1-33-offline-test.py
+          python3 scripts/tests/production-helper-2-1-33-admission-test.py
+          python3 scripts/tests/production-helper-2-1-33-full-test.py
+          python3 scripts/tests/production-helper-2-1-33-installer-test.py
+          python3 scripts/tests/production-helper-2-1-33-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-33-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-33-autoload-test.py
+          python3 scripts/tests/production-helper-2-1-33-bootstrap-transport-test.py
+          python3 scripts/tests/production-helper-2-1-33-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-33-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-33-actual-ledger-test.py
+          sudo -n python3 -B scripts/tests/production-helper-2-1-33-policy-loader-test.py
+          python3 scripts/tests/production-helper-2-1-33-backup-alias-test.py
+          python3 scripts/tests/production-helper-2-1-33-postmigration-recovery-test.py
+          python3 scripts/tests/deployment-transaction-backup-sql-2-1-33-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |
           python3 scripts/tests/production-helper-2-1-19-full-test.py
@@ -289,6 +453,10 @@ jobs:
           python3 scripts/tests/production-only-confinement-1-0-29-verifier-test.py
           python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-29-integrity-test.py
           python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-29-test.py
+          python3 scripts/tests/production-only-confinement-1-0-30-verifier-test.py
+          python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-30-integrity-test.py
+          python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-30-test.py
+          python3 scripts/tests/php-fpm-confinement-preparation-1-0-30-test.py
 
       - name: GO-20 confinement 1.0.7 compile-only AppArmor parser check (no kernel load)
         run: |
@@ -481,6 +649,7 @@ jobs:
       - name: Frontend build
         run: |
           npm ci
+          python3 scripts/tests/tailwind-source-policy-test.py
           npm run build
           python3 scripts/tests/verify-committed-vite-build.py
 
@@ -608,6 +777,93 @@ jobs:
           WPCG_PHASE2B_MYSQL_PORT: '3308'
           WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
         run: python3 scripts/tests/production-helper-2-1-20-mysql-restore-test.py
+
+      - name: Required helper 2.1.21 and 2.1.22 real MySQL foreign-definer recovery restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/production-helper-2-1-21-mysql-restore-test.py
+          python3 scripts/tests/production-helper-2-1-22-mysql-restore-test.py
+
+      - name: Required helper 2.1.24 real MySQL cleanup order, definer drop and trigger restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-24-mysql-restore-test.py
+
+      - name: Required helper 2.1.25 real MySQL cleanup order, definer drop and trigger restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-25-mysql-restore-test.py
+
+      - name: Required helper 2.1.26 real MySQL cleanup order, definer drop and trigger restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-26-mysql-restore-test.py
+
+      - name: Required helper 2.1.27 real MySQL cleanup order, definer drop and trigger restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-27-mysql-restore-test.py
+
+      - name: Required helper 2.1.28 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-28-mysql-restore-test.py
+
+      - name: Required helper 2.1.29 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-29-mysql-restore-test.py
+
+      - name: Required helper 2.1.30 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/production-helper-2-1-30-migration-context-test.py
+          python3 scripts/tests/production-helper-2-1-30-mysql-restore-test.py
+
+      - name: Required helper 2.1.31 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/production-helper-2-1-31-migration-context-test.py
+          python3 scripts/tests/production-helper-2-1-31-mysql-restore-test.py
+
+      - name: Required helper 2.1.32 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/production-helper-2-1-32-migration-context-test.py
+          python3 scripts/tests/production-helper-2-1-32-mysql-restore-test.py
+
+      - name: Required helper 2.1.33 real MySQL cleanup order, definer drop, trigger restore and production observation
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/production-helper-2-1-33-migration-context-test.py
+          python3 scripts/tests/production-helper-2-1-33-mysql-restore-test.py
 
       - name: Gated interrupted staging migration recovery rehearsal (isolated MySQL 8.4.11)
         env:
