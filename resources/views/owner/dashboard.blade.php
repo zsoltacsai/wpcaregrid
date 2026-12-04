@@ -11,9 +11,9 @@
                 @endforeach
                 <span class="mt-0.5 text-[11px] text-muted">{{ __('owner.dashboard.mrr_note') }}</span>
             </div>
-            <x-operator.metric :label="__('owner.dashboard.metrics.active_customers')" :value="$metrics['active_customers']" :href="route('owner.customers.index')" data-metric="active_customers" />
+            <x-operator.metric :label="__('owner.dashboard.metrics.active_customers')" :value="$metrics['active_customers']" :href="config('marketing_release.profile') === 'production_owner' ? null : route('owner.customers.index')" data-metric="active_customers" />
             <x-operator.metric :label="__('owner.dashboard.metrics.active_subscriptions')" :value="$metrics['active_subscriptions']" data-metric="active_subscriptions" />
-            <x-operator.metric :label="__('owner.dashboard.metrics.active_websites')" :value="$metrics['active_websites']" :href="route('owner.websites.index')" data-metric="active_websites" />
+            <x-operator.metric :label="__('owner.dashboard.metrics.active_websites')" :value="$metrics['active_websites']" :href="config('marketing_release.profile') === 'production_owner' ? null : route('owner.websites.index')" data-metric="active_websites" />
         </div>
     </section>
 
@@ -23,7 +23,7 @@
             <x-operator.metric :label="__('owner.dashboard.metrics.healthy_websites')" :value="$metrics['healthy_websites']" tone="positive" data-metric="healthy_websites" />
             <x-operator.metric :label="__('owner.dashboard.metrics.attention_websites')" :value="$metrics['attention_websites']" tone="warning" data-metric="attention_websites" />
             <x-operator.metric :label="__('owner.dashboard.metrics.critical_websites')" :value="$metrics['critical_websites']" tone="danger" data-metric="critical_websites" />
-            <x-operator.metric :label="__('owner.dashboard.metrics.failed_backups')" :value="$metrics['failed_backups']" tone="danger" :href="route('owner.websites.index', ['backup' => 'failed'])" data-metric="failed_backups" />
+            <x-operator.metric :label="__('owner.dashboard.metrics.failed_backups')" :value="$metrics['failed_backups']" tone="danger" :href="config('marketing_release.profile') === 'production_owner' ? null : route('owner.websites.index', ['backup' => 'failed'])" data-metric="failed_backups" />
             <x-operator.metric :label="__('owner.dashboard.metrics.open_security_findings')" :value="$metrics['open_security_findings']" tone="warning" data-metric="open_security_findings" />
             <x-operator.metric :label="__('owner.dashboard.metrics.expired_licenses')" :value="$metrics['expired_licenses']" tone="warning" data-metric="expired_licenses" />
         </div>

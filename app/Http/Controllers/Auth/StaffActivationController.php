@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,13 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
  */
 class StaffActivationController extends Controller
 {
+    public function showFragment(): View
+    {
+        abort_unless(config('marketing_release.profile') === 'production_owner', 404);
+
+        return view('auth.staff-activate', ['token' => '', 'email' => null]);
+    }
+
     public function show(Request $request, string $token): View
     {
         return view('auth.staff-activate', ['token' => $token, 'email' => is_string($request->query('email')) ? $request->query('email') : null]);
@@ -39,6 +47,10 @@ class StaffActivationController extends Controller
         $user = User::where('email', $email)->first();
         $eligible = $user !== null && ! $user->customer()->exists()
             && ($user->isOwner() || ($user->isOperator() && $user->operator_disabled_at === null));
+
+        if (config('marketing_release.profile') === 'production_owner') {
+            $eligible = $eligible && app(ProductionOwnerProfile::class)->allowsUser($user);
+        }
 
         $status = $eligible ? Password::broker('staff_invitations')->reset(
             [...$request->only('password', 'password_confirmation', 'token'), 'email' => $email],

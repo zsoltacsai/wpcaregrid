@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Owner;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Owner\AdminAudit;
+use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +39,10 @@ class LoginController extends Controller
             'password' => $credentials['password'],
             fn (Builder $query) => $query->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')->whereDoesntHave('customer'),
         ];
+
+        if (config('marketing_release.profile') === 'production_owner') {
+            $attempt[] = fn (Builder $query) => $query->where('email', app(ProductionOwnerProfile::class)->ownerEmail());
+        }
 
         if (! $guard->attempt($attempt)) {
             Log::notice('Owner sign-in refused.', ['ip' => $request->ip()]);

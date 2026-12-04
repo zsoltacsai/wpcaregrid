@@ -31,6 +31,9 @@
                 <x-form.field name="password" type="password" :label="__('owner.auth.password')" autocomplete="current-password" required />
                 <x-ui.button type="submit" size="lg" class="w-full">{{ __('owner.auth.submit') }}</x-ui.button>
             </form>
+            @if (config('marketing_release.profile') === 'production_owner')
+                <p class="mt-4 text-sm"><a href="{{ route('password.request') }}">{{ __('account.auth.forgot_title') }}</a></p>
+            @endif
         </div>
     </main>
 </body>

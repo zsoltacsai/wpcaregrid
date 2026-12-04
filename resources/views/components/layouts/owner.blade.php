@@ -28,6 +28,9 @@
         ['route' => 'owner.integrations.index', 'active' => 'owner.integrations.*', 'label' => __('owner.nav.integrations'), 'icon' => 'key'],
         ['route' => 'owner.dns.cloudflare.index', 'active' => 'owner.dns.cloudflare.*', 'label' => __('owner.nav.dns'), 'icon' => 'globe'],
     ];
+    if (config('marketing_release.profile') === 'production_owner') {
+        $navigation = array_values(array_filter($navigation, fn ($item) => $item['route'] === 'owner.dashboard'));
+    }
     $refusal = session('owner_error');
 @endphp
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Release\ProductionOwnerProfile;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,7 +19,9 @@ class EnsureOwner
     {
         $user = Auth::guard('owner')->user();
 
-        if (! $user?->isOwner() || ! $user->hasVerifiedEmail() || $user->customer()->exists()) {
+        if (! $user?->isOwner() || ! $user->hasVerifiedEmail() || $user->customer()->exists()
+            || (config('marketing_release.profile') === 'production_owner'
+                && ! app(ProductionOwnerProfile::class)->allowsUser($user))) {
             Auth::guard('owner')->logout();
             $request->session()->regenerate(true);
             $request->session()->regenerateToken();

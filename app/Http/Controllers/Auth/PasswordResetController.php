@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Auth;
 use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Release\ProductionOwnerProfile;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +21,7 @@ class PasswordResetController extends Controller
 {
     public function request(): View
     {
-        return view('auth.forgot-password');
+        return view('auth.forgot-password', ['loginRoute' => config('marketing_release.profile') === 'production_owner' ? 'owner.login' : 'login']);
     }
 
     /** Always the same answer, so the form cannot reveal which emails have accounts. */
@@ -27,9 +29,16 @@ class PasswordResetController extends Controller
     {
         $request->validate(['email' => ['required', 'string', 'email', 'max:254']]);
 
-        Password::sendResetLink(['email' => mb_strtolower(trim($request->input('email')))]);
+        Password::sendResetLink($this->credentials($request));
 
         return back()->with('status', __('account.auth.link_sent'));
+    }
+
+    public function editFragment(): View
+    {
+        abort_unless(config('marketing_release.profile') === 'production_owner', 404);
+
+        return view('auth.reset-password', ['token' => '', 'email' => null]);
     }
 
     public function edit(Request $request, string $token): View
@@ -46,7 +55,7 @@ class PasswordResetController extends Controller
         ]);
 
         $status = Password::reset(
-            [...$request->only('password', 'password_confirmation', 'token'), 'email' => mb_strtolower(trim($request->input('email')))],
+            [...$request->only('password', 'password_confirmation', 'token'), ...$this->credentials($request)],
             function (User $user, string $password) {
                 DB::transaction(function () use ($user, $password) {
                     $user->forceFill([
@@ -73,6 +82,19 @@ class PasswordResetController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('status', __('account.auth.reset_done'));
+        return redirect()->route(config('marketing_release.profile') === 'production_owner' ? 'owner.login' : 'login')->with('status', __('account.auth.reset_done'));
+    }
+
+    private function credentials(Request $request): array
+    {
+        $credentials = ['email' => mb_strtolower(trim($request->input('email')))];
+        if (config('marketing_release.profile') === 'production_owner') {
+            $credentials[] = fn (Builder $query) => $query
+                ->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')
+                ->where('email', app(ProductionOwnerProfile::class)->ownerEmail())
+                ->whereDoesntHave('customer');
+        }
+
+        return $credentials;
     }
 }
