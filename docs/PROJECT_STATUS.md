@@ -1,3 +1,38 @@
+## Current host checkpoint — 72 migrations; helper 2.1.31 prepared
+
+This entry supersedes the older runtime notes below. Helper 2.1.30 is
+installed; its source aeb9211858004e9fcff8e3dd9af9ad54f46a2740 passed all
+42 checks. The bounded 2.1.29 recovery completed with verified backup
+rehearsals; its failed journals and release remain archived, not relabelled.
+
+The new real confined rehearsal passed all 76 migrations. Target transaction
+`d0f3a0fcfb3296421dcc6c05d66749f5` paused at cursor 71 for the exact DBA pair.
+The first pair member actually executed before the DBA executor's **post**-PHP
+confinement observation failed because of a manually loaded contract module
+identity mismatch. The executor's finally block revoked and locked the
+account. A claim that no pair member ran was incorrect and is superseded.
+Actual target now has 72 ledger rows and 3 triggers; schema, ledger and data
+match the first expected DBA checkpoint exactly. The second member has not
+run. The durable helper cursor is correctly still 71, awaiting a real receipt.
+No journal/checkpoint was edited, no receipt fabricated, no route opened.
+
+The next bounded backup exposed a real SQL guard false positive: the approved
+trigger uses `FROM deployment_transition_fences AS f` and `f.fence_key`, but
+the guard rejects every unquoted alias. 2.1.31 is a versioned source successor
+that accepts explicit local-table AS aliases while preserving cross-schema,
+system-schema, function-call and table-target refusal. Existing 2.1.30 bytes
+and admission 1.0.2 are unchanged. Exact predecessor archive compatibility
+lets the unchanged transaction/archive resume, without resetting migrations.
+
+A diagnostic 2.1.31 guard accepted the actual 72-migration dump; the actual
+paused journal also validates unchanged under 2.1.31. These are diagnostic
+checks, **not an installed-helper or launch receipt**. The production definer
+is locked, global USAGE only, no sessions. Public/loopback remain 404; workers
+and scheduler stay fenced. Production is **not deployed**. 2.1.31 CI and then
+its disabled install/validated activation remain next, followed by only the
+second DBA migration, genuine receipt consumption, remaining migrations,
+post-mutation backup/restore proof, loopback acceptance and route opening.
+
 ## Actual bootstrap 2.1.29 — recovery hold; 2.1.30 source preparation
 
 The real host bootstrap passed offline admission, the isolated restore and all
