@@ -60,3 +60,10 @@ re-checks password fingerprint and generation under the same lock before inserti
 already in flight when a reset or password change committed installs nothing and signs nobody in. The pending
 fingerprint is taken from the user snapshot the password was verified against (`begin()` refuses if the stored hash
 has changed since).
+
+## Addendum: timing floor and enrolment lockout
+
+The password step of both staff guards now uses `SessionGuard::validate()` (with `getLastAttempted()`), so it keeps the guard's timebox
+(an unknown login and a wrong password cost the same minimum time) and still never rehashes the stored password. First enrolment honours
+the per-login lockout like the challenge: while a login is locked out, a setup submission is refused (and not counted again), so the
+password alone cannot be used to keep guessing enrolment codes.

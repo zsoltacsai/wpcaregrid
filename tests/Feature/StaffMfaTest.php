@@ -537,6 +537,38 @@ class StaffMfaTest extends TestCase
         $this->get(route('owner.mfa.setup'))->assertOk();
     }
 
+    public function test_the_password_step_keeps_the_guards_timing_floor_for_unknown_and_wrong_logins(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $floor = 0.15; // the guard's timebox is 200 ms; leave slack for the clock
+
+        $started = microtime(true);
+        $this->post(route('owner.login.store'), ['email' => 'nobody@example.invalid', 'password' => 'x'])->assertSessionHasErrors('email');
+        $this->assertGreaterThanOrEqual($floor, microtime(true) - $started);
+
+        $started = microtime(true);
+        $this->post(route('owner.login.store'), ['email' => $owner->email, 'password' => 'wrong'])->assertSessionHasErrors('email');
+        $this->assertGreaterThanOrEqual($floor, microtime(true) - $started);
+    }
+
+    public function test_first_enrolment_is_refused_while_the_login_is_locked_out_and_installs_nothing(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        for ($i = 0; $i < (int) config('staff_mfa.lockout_failures'); $i++) {
+            StaffMfa::hitFailure($owner);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))])
+            ->assertSessionHasErrors('code');
+
+        $this->assertNull(StaffMfa::credentialFor($owner));
+        $this->assertGuest('owner');
+    }
+
     public function test_a_refused_setup_removes_only_its_own_credential(): void
     {
         $owner = $this->owner(['password' => self::PASSWORD]);

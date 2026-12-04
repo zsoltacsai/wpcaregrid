@@ -80,9 +80,11 @@ final class StaffMfa
     public static function passwordStep(SessionGuard $guard, array $attempt): bool
     {
         self::$checkedUser = null;
-        $provider = $guard->getProvider();
-        $user = $provider->retrieveByCredentials($attempt);
-        if ($user instanceof User && $provider->validateCredentials($user, ['password' => $attempt['password']])) {
+        // validate() keeps the guard's timebox (a floor on the response time, so an unknown login and a wrong
+        // password are not told apart by timing) and, unlike once()/attempt(), never rehashes the stored password.
+        $valid = $guard->validate($attempt);
+        $user = $guard->getLastAttempted();
+        if ($valid && $user instanceof User) {
             self::$checkedUser = $user;
 
             return true;

@@ -97,6 +97,11 @@ class StaffMfaController extends Controller
             return redirect()->route("{$guard}.mfa.challenge");
         }
 
+        if (StaffMfa::lockedOut($user)) {
+            // First enrolment is password-only, so it honours the per-login lockout like the challenge does.
+            return $this->failed($request, $guard, $pending, $user, 'staff_mfa.setup_failed');
+        }
+
         $secret = StaffMfa::newSetupSecret($request->session());
         $enrolled = StaffMfa::enrol($user, $secret, $input, $pending['pw'], $pending['gen']);
         if ($enrolled === false) {
