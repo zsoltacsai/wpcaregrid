@@ -423,6 +423,7 @@ jobs:
           python3 scripts/tests/production-helper-2-1-32-actual-ledger-test.py
           sudo -n python3 -B scripts/tests/production-helper-2-1-32-policy-loader-test.py
           python3 scripts/tests/production-helper-2-1-32-backup-alias-test.py
+          python3 scripts/tests/production-helper-2-1-32-postmigration-recovery-test.py
           python3 scripts/tests/deployment-transaction-backup-sql-2-1-32-test.py
       - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
         run: |

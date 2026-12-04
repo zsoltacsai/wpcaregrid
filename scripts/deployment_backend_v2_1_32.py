@@ -6386,6 +6386,97 @@ def _bootstrap_verify_inventory(profile, candidate, manifest):
     return inventory
 
 
+def _bootstrap_recover_postmigration_backup(profile, state, db_policy):
+    """Fixed recovery for the measured post-migration SQL-guard false positive.
+
+    Never rerun target DDL, change a cursor, discard an original backup, or
+    accept a caller-supplied proof. Both real isolated restores must equal the
+    last durable migration checkpoint before either recovery state can advance.
+    Caller already holds deploy.lock and has verified CI/reviews/shared inputs.
+    """
+    _require(state.get("state") == "RECOVERY_REQUIRED"
+             and state.get("failure_cause") == "phase_b_backup_sql_unsafe"
+             and state.get("application_sha") == _RESUME_2130_APP
+             and state.get("artifact_sha256") == _RESUME_2130_ARTIFACT
+             and not state.get("recovery_artifacts"), "postmigration_recovery_state_invalid")
+    txid = state.get("database_transaction_id")
+    _require(isinstance(txid, str) and re.fullmatch(r"[0-9a-f]{32}", txid) is not None,
+             "postmigration_recovery_identity_invalid")
+    transaction = None
+    try:
+        raw = _read_regular_nofollow(profile.state_dir / ("db-release-" + txid + ".json"),
+                                    max_bytes=262144, expected_uid=0, expected_mode=0o600)
+        journal = _strict_json(raw)
+        _require(journal.get("application_sha") == state["application_sha"]
+                 and journal.get("artifact_sha256") == state["artifact_sha256"]
+                 and journal.get("transaction_id") == txid, "postmigration_recovery_identity_invalid")
+        identity = _TRANSACTION_MODULE.TransactionIdentity(**{key: journal[key] for key in (
+            "application_sha", "previous_sha", "artifact_sha256", "backup_sha256",
+            "backup_filename", "mysql_uuid_sha256", "migrations")})
+        identity = _TRANSACTION_MODULE.TransactionIdentity(
+            application_sha=identity.application_sha, previous_sha=identity.previous_sha,
+            artifact_sha256=identity.artifact_sha256, backup_sha256=identity.backup_sha256,
+            backup_filename=identity.backup_filename, mysql_uuid_sha256=identity.mysql_uuid_sha256,
+            migrations=tuple(identity.migrations))
+        transaction = DatabaseReleaseTransaction(profile.state_dir, identity)
+        transaction.__enter__()
+        _require(transaction.transaction_id == txid, "postmigration_recovery_identity_invalid")
+        transaction._validate_state(journal)
+        _require(transaction.state == journal, "postmigration_recovery_journal_changed")
+        _require(journal["state"] == "RECOVERY_REQUIRED"
+                 and journal["migration_cursor"] == len(journal["migrations"])
+                 and journal["evidence"].get("recovery_required") == {
+                     "reason": "phase_b_backup_sql_unsafe"}
+                 and journal["migration_before"] is None and journal["migration_started_at"] is None
+                 and "MIGRATIONS_VERIFIED" in journal["evidence"],
+                 "postmigration_recovery_state_invalid")
+        last = journal["evidence"]["migration:" + journal["migrations"][-1]]
+        keys = ("schema_sha256", "ledger_sha256", "data_sha256")
+        expected = {key: last[key] for key in keys}
+        _verify_phase_b_fences(profile, db_policy)
+        _verify_database_socket(profile)
+        target = database_fingerprint(db_policy, database=DATABASE, isolated=False)
+        _require({key: target[key] for key in keys} == expected
+                 and list(target["migrations"]) == journal["migrations"],
+                 "postmigration_recovery_target_drift")
+        history_path, history_sha = _write_receipt(profile, {
+            "operation": "postmigration-recovery-original-journals", "bootstrap": dict(state),
+            "database": journal, "database_journal_sha256": hashlib.sha256(raw).hexdigest()})
+        backup, backup_sha = create_database_backup(db_policy, application_sha=state["application_sha"])
+        _cleanup_isolated_databases_verified(profile, db_policy, txid)
+        _verify_isolated_database_socket()
+        names = _bootstrap_restore_recovery(profile, db_policy, backup, txid, state)
+        restored = []
+        for name in names:
+            observed = database_fingerprint(db_policy, database=name, isolated=True)
+            item = {key: observed[key] for key in keys}
+            _require(item == expected and list(observed["migrations"]) == journal["migrations"],
+                     "postmigration_recovery_restore_mismatch")
+            restored.append(item)
+        _require(len(restored) == 2, "postmigration_recovery_restore_mismatch")
+        _bootstrap_cleanup_restore_definer(profile, db_policy, txid, state)
+        _verify_phase_b_fences(profile, db_policy)
+        _verify_database_socket(profile)
+        after = database_fingerprint(db_policy, database=DATABASE, isolated=False)
+        _require({key: after[key] for key in keys} == expected
+                 and list(after["migrations"]) == journal["migrations"],
+                 "postmigration_recovery_target_drift")
+        proof = {"schema": 1, "transaction_id": txid, "target": expected,
+                 "restored": restored, "cleanup_verified": True, "backup_sha256": backup_sha,
+                 "original_journals_receipt": history_path, "original_journals_sha256": history_sha}
+        proof_path, proof_sha = _write_receipt(profile, {
+            "operation": "postmigration-backup-recovery", "result": "PASS", **proof})
+        proof["receipt_sha256"] = proof_sha
+        transaction.resume_verified_postmigration_backup_recovery(proof)
+        _bootstrap_checkpoint(profile, state, "ADMITTED", failure_cause=None,
+            reason="verified_postmigration_backup_recovery", database_journal="MIGRATIONS_VERIFIED",
+            postmigration_recovery_receipt=proof_path, postmigration_recovery_sha256=proof_sha,
+            recovery_artifacts=[{"path": str(backup), "sha256": backup_sha, "restore_verified": True}])
+    finally:
+        if transaction is not None:
+            transaction.__exit__(None, None, None)
+
+
 def _bootstrap_admit(profile, *, application_sha, artifact_sha256):
     _require(profile.name == "production", "bootstrap_production_only")
     policy = _bootstrap_load_policy(profile, application_sha, artifact_sha256)
@@ -6413,6 +6504,8 @@ def _bootstrap_admit(profile, *, application_sha, artifact_sha256):
                  and state.get("artifact_sha256") == artifact_sha256
                  and state.get("policy_sha256") == profile.bootstrap_policy_sha256
                  and state.get("state") in _BOOTSTRAP_STATES, "bootstrap_journal_identity_mismatch")
+        if state["state"] == "RECOVERY_REQUIRED":
+            _bootstrap_recover_postmigration_backup(profile, state, db_policy)
         _require(state["state"] != "RECOVERY_REQUIRED", "bootstrap_manual_recovery_required")
         if state["state"] == "PUBLICATION_STARTED":
             _bootstrap_fail_closed(profile, state, activated=True, mutated=True,

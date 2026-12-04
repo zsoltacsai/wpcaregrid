@@ -169,7 +169,7 @@ edit or regenerate them.
 ```sh
 set -eu
 src=/home/deploy/.private/wpcg-production-helper-installer-2.1.32/install_production_helper_2_1_32.py
-expected=261cf5a6b9607a95dba89ede88cd9c569f1f97586b5e01142974d9a08b2b9db9
+expected=bb162530b0ef4cc113e4ddc48ca0d7d386a43762347c83bfc6e6187f485eb000
 d=$(/usr/bin/mktemp -d /root/wpcg-production-installer.XXXXXX)
 trap '/usr/bin/rm -f -- "$d/install.py"; /usr/bin/rmdir -- "$d"' EXIT
 test "$(/usr/bin/stat -c '%U:%G:%a' "$d")" = root:root:700
@@ -267,16 +267,16 @@ production deployment.
 | Artifact | SHA-256 |
 | --- | --- |
 | `scripts/wpcaregrid-deploy-production-priv-2_1_32.py` | `f7c4946a86e57527757e62e762b15575619f04ba240cd75ac380366589f7e39d` |
-| `scripts/deployment_backend_v2_1_32.py` | `e4a08dd6a72a3c6da478f08d360c499415bb92e8a0830be54ef47f7e544371b4` |
-| `scripts/deployment_transaction_v2_1_32.py` | `2d54f9280e30399f7af82b57ac408f5dff34c1b33a0f7b669899ea908c38aefd` |
+| `scripts/deployment_backend_v2_1_32.py` | `77c95b1c94e6fba53a026daf52c14d67e1ac69bfbf4e301deb08fe70c9729f94` |
+| `scripts/deployment_transaction_v2_1_32.py` | `e211bf6d26215e7ac48bfec5d6313f58fb4f23cde951bbabfe12e06461881e84` |
 | `scripts/deployment_environment_contract_2_1_32.py` | `9e48bbba5e55949411ae2edf77b09a9015928d5b1e01b2ac760cf45f2b6cc1e0` |
 | `scripts/release_review_policy_v3_2.py` | `59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9` |
-| `scripts/production_deploy_controller_2_1_32.py` | `40555a39d8c8c52d806dc8fdc5089ebff5577c9496dcffbe96ac8b91bed22f8c` |
-| `scripts/install_production_helper_2_1_32.py` | `261cf5a6b9607a95dba89ede88cd9c569f1f97586b5e01142974d9a08b2b9db9` |
+| `scripts/production_deploy_controller_2_1_32.py` | `f6e64c795f3f5b0d738273cdeffdd745aa7563bc0c3773498a50877fc78431fa` |
+| `scripts/install_production_helper_2_1_32.py` | `bb162530b0ef4cc113e4ddc48ca0d7d386a43762347c83bfc6e6187f485eb000` |
 | `deploy/php-fpm-confinement/production-admission/1.0.2/admission.py` | `c74c20a7ee5650b3bac4cfa695ed34a5966133a67b28d6ec2d2e5845c0aec936` |
 | `deploy/php-fpm-confinement/production-admission/1.0.2/PINS.json` | `447841db022916e91f74d46bd4b7a3506be2eeb86a948b491197c60125153181` |
 | `deploy/php-fpm-confinement/production-admission/1.0.2/ADMISSION.json` | `f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58` |
-| `helper artifact digest` | `637b092773f6074673c8bf61a98d1009dbcf3a16b5e6e55eca70d7d7c35e7f4f` |
+| `helper artifact digest` | `3794b28d63581eefa6315952765f4afbe01ace868dc367462471b2d951d10f7f` |
 
 Confinement binding digest:
 `a56c38bbc005230a92d7522cd9eb1a7d155b21e9f3f22a083e66749314f0c700`.
@@ -329,3 +329,21 @@ No 2.1.32 host installation or runtime PASS is claimed by this document.
 ## Current recovery gate
 
 Target has all76 migrations and6 triggers. The final dump exposed forward local-table references in an interleaved mysqldump. The two-pass SQL guard fixes that measured issue. Both actual journals remain RECOVERY_REQUIRED; no automatic resume or journal reset is authorized by this source change. A verified post-migration recovery procedure and real restore proof remain required before publication.
+
+## Verified post-migration recovery operation
+
+Normal bootstrap-release may recover only the exact ed4159dd/4eea9a71
+predecessor bootstrap whose complete migration sequence entered
+RECOVERY_REQUIRED solely for phase_b_backup_sql_unsafe. Both original journals
+are retained in a root receipt. The actual target must still equal the last
+durable migration checkpoint, with the exact complete ledger and no in-flight
+migration. A new safety-checked dump is restored into BOTH owned isolated
+schemas; all three fingerprints and the complete ledger must match. Schemas
+and the locked definer stand-in are cleaned before either journal advances.
+The original recovery reason remains in DB evidence, together with the actual
+recovery receipt. Cursor, context, original backup and transaction identity are
+never reset or rewritten to another identity. Any mismatch fails closed.
+No recovery proof is accepted from a CLI argument or environment variable.
+The fixed backend produces it through the real restore operations.
+A crash between the two journal transitions can require further verified
+operator recovery; it cannot silently admit a partial transaction.

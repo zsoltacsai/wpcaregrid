@@ -2138,6 +2138,38 @@ class DatabaseReleaseTransaction:
         updated["evidence"] = {**state["evidence"], target: dict(evidence)}
         self._persist(updated)
 
+    def resume_verified_postmigration_backup_recovery(self, proof: Mapping[str, object]) -> None:
+        """Resume only a complete migration sequence after actual dump restore proof.
+
+        The backend constructs this proof from fixed isolated restore operations;
+        it is not an input exposed by the privileged command-line interface.
+        Preserve the original recovery evidence and exact transaction identity.
+        """
+        state = self.state
+        _require(state["state"] == "RECOVERY_REQUIRED"
+                 and state["migration_cursor"] == len(state["migrations"])
+                 and bool(state["migrations"]) and state["migration_before"] is None
+                 and state["migration_started_at"] is None
+                 and state["evidence"].get("recovery_required") == {
+                     "reason": "phase_b_backup_sql_unsafe"}
+                 and "MIGRATIONS_VERIFIED" in state["evidence"],
+                 "postmigration_recovery_state_invalid")
+        last = state["evidence"].get("migration:" + state["migrations"][-1], {})
+        keys = ("schema_sha256", "ledger_sha256", "data_sha256")
+        _require(isinstance(proof, dict) and proof.get("schema") == 1
+                 and proof.get("transaction_id") == self.transaction_id
+                 and proof.get("target") == {key: last.get(key) for key in keys}
+                 and proof.get("restored") == [proof.get("target"), proof.get("target")]
+                 and proof.get("cleanup_verified") is True
+                 and all(re.fullmatch(r"[0-9a-f]{64}", str(proof.get(key, "")))
+                         for key in ("backup_sha256", "receipt_sha256"))
+                 and all(re.fullmatch(r"[0-9a-f]{64}", str(last.get(key, ""))) for key in keys),
+                 "postmigration_recovery_proof_invalid")
+        updated = dict(state)
+        updated["state"] = "MIGRATIONS_VERIFIED"
+        updated["evidence"] = {**state["evidence"], "POSTMIGRATION_BACKUP_RECOVERY": dict(proof)}
+        self._persist(updated)
+
     def mark_recovery_required(self, reason_code: str) -> None:
         """Persist a sanitized stop state after any uncertain post-mutation outcome."""
         state = self._ensure_open()

@@ -1,3 +1,17 @@
+## 2.1.32 verified recovery source prepared — not installed
+
+All42 checks passed on initial b1d3253f SQL-guard successor. The previously
+missing recovery operation is now implemented before any 2.1.32 install:
+normal bootstrap-release can recover ONLY the exact complete ed4159dd/4ee
+transaction and exact backup SQL refusal. It proves target equals the last
+durable checkpoint, preserves both original journals in a root receipt, makes
+a new real dump, restores both isolated copies, compares schema/ledger/data
+and full ledger, and cleans the schemas/stand-in before advancing state.
+No target DDL, migration replay, cursor reset, context reset or original
+backup substitution occurs. Seven failure/order/real transition tests pass.
+The host stays RECOVERY_REQUIRED cursor76, six triggers, public404 until the
+updated source CI and actual confined recovery/restore/runtime gates pass.
+
 ## Current host — all76 migrations, six triggers; post-mutation recovery gate
 
 Helper2.1.31 f71f5c4 all42 CI PASS; installed/verified, admission host PASS,

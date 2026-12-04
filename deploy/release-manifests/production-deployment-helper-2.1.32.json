@@ -16,13 +16,13 @@
   "controller": "scripts/production_deploy_controller_2_1_32.py",
   "root_installer": "scripts/install_production_helper_2_1_32.py",
   "entrypoint_sha256": "f7c4946a86e57527757e62e762b15575619f04ba240cd75ac380366589f7e39d",
-  "backend_sha256": "e4a08dd6a72a3c6da478f08d360c499415bb92e8a0830be54ef47f7e544371b4",
-  "transaction_module_sha256": "2d54f9280e30399f7af82b57ac408f5dff34c1b33a0f7b669899ea908c38aefd",
+  "backend_sha256": "77c95b1c94e6fba53a026daf52c14d67e1ac69bfbf4e301deb08fe70c9729f94",
+  "transaction_module_sha256": "e211bf6d26215e7ac48bfec5d6313f58fb4f23cde951bbabfe12e06461881e84",
   "environment_contract_sha256": "9e48bbba5e55949411ae2edf77b09a9015928d5b1e01b2ac760cf45f2b6cc1e0",
   "release_review_policy_sha256": "59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9",
-  "controller_sha256": "40555a39d8c8c52d806dc8fdc5089ebff5577c9496dcffbe96ac8b91bed22f8c",
-  "root_installer_sha256": "261cf5a6b9607a95dba89ede88cd9c569f1f97586b5e01142974d9a08b2b9db9",
-  "helper_artifact_sha256": "637b092773f6074673c8bf61a98d1009dbcf3a16b5e6e55eca70d7d7c35e7f4f",
+  "controller_sha256": "f6e64c795f3f5b0d738273cdeffdd745aa7563bc0c3773498a50877fc78431fa",
+  "root_installer_sha256": "bb162530b0ef4cc113e4ddc48ca0d7d386a43762347c83bfc6e6187f485eb000",
+  "helper_artifact_sha256": "3794b28d63581eefa6315952765f4afbe01ace868dc367462471b2d951d10f7f",
   "policy_schema": 2,
   "php_fpm_confinement_pin": {
     "schema": 3,
@@ -279,5 +279,12 @@
     "embedded_helper_version": "2.1.30",
     "embedded_helper_sha256": "40d7118829e873cd017851486bbe91c4f0bff736559c3119e523a28322434e2f",
     "journal_rewrite": false
+  },
+  "postmigration_backup_recovery": {
+    "failure": "phase_b_backup_sql_unsafe",
+    "target_ddl": "NEVER",
+    "cursor_change": "NEVER",
+    "required_proof": "last_checkpoint_matches_and_two_actual_isolated_restores_match_then_cleanup",
+    "original_journals": "RETAINED_IN_ROOT_RECEIPT"
   }
 }
