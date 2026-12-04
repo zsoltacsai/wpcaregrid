@@ -524,4 +524,32 @@ class StaffMfaTest extends TestCase
             ->assertRedirect(route('owner.login'));
         $this->assertGuest('owner');
     }
+
+    public function test_the_password_step_never_rehashes_the_stored_password(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $before = DB::table('users')->where('id', $owner->id)->value('password');
+        config(['hashing.bcrypt.rounds' => 12]); // would require a rehash of a cheaper stored hash
+
+        $this->passwordStep($owner);
+
+        $this->assertSame($before, DB::table('users')->where('id', $owner->id)->value('password'));
+        $this->get(route('owner.mfa.setup'))->assertOk();
+    }
+
+    public function test_a_refused_setup_removes_only_its_own_credential(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $secret = Totp::generateSecret();
+        $pending = ['pw' => StaffMfa::freshPasswordFingerprint($owner), 'gen' => 0];
+        $a = StaffMfa::enrol($owner, $secret, Totp::code($secret, Totp::step(time())), $pending['pw'], 0);
+        StaffMfa::reset($owner);
+        $secretB = Totp::generateSecret();
+        $b = StaffMfa::enrol($owner, $secretB, Totp::code($secretB, Totp::step(time())), $pending['pw'], 1);
+
+        StaffMfa::discardCredential($owner, $a['epoch']);
+
+        $this->assertSame($b['epoch'], StaffMfaCredential::first()->proof_token);
+        $this->assertSame(1, StaffMfa::generation($owner->id));
+    }
 }

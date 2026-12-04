@@ -114,7 +114,7 @@ class StaffMfaController extends Controller
         if ($this->refused) {
             // The login changed between the credential write and completion: leave no authenticator behind.
             $request->session()->forget('staff_mfa.recovery_codes');
-            StaffMfa::reset($user);
+            StaffMfa::discardCredential($user, $enrolled['epoch']);
 
             return $done;
         }

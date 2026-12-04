@@ -4,6 +4,7 @@ namespace App\Auth;
 
 use App\Models\StaffMfaCredential;
 use App\Models\User;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +66,38 @@ final class StaffMfa
         $hash = User::query()->whereKey($userId)->value('password');
 
         return is_string($hash) ? self::passwordFingerprint($hash) : null;
+    }
+
+    private static ?User $checkedUser = null;
+
+    /**
+     * Password step for the staff guards when MFA is required: finds the eligible user, verifies the password
+     * and signs nobody in. Unlike SessionGuard::once()/attempt() it never rehashes the stored password, so a
+     * slow login can never overwrite a hash that a password reset replaced in the meantime.
+     *
+     * @param  array<int|string, mixed>  $attempt  credentials plus query constraints, as for attempt()
+     */
+    public static function passwordStep(SessionGuard $guard, array $attempt): bool
+    {
+        self::$checkedUser = null;
+        $provider = $guard->getProvider();
+        $user = $provider->retrieveByCredentials($attempt);
+        if ($user instanceof User && $provider->validateCredentials($user, ['password' => $attempt['password']])) {
+            self::$checkedUser = $user;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /** The user the last successful passwordStep() verified. */
+    public static function checkedUser(): User
+    {
+        $user = self::$checkedUser;
+        self::$checkedUser = null;
+
+        return $user ?? throw new \LogicException('No password step result.');
     }
 
     /** Durable, per-login counter that survives credential deletion; every console MFA reset increments it. */
@@ -307,6 +340,15 @@ final class StaffMfa
         self::clearFailures($user);
 
         return $removed;
+    }
+
+    /** Remove exactly the credential a refused setup created; a newer credential or generation is left alone. */
+    public static function discardCredential(User $user, string $epoch): void
+    {
+        DB::transaction(function () use ($user, $epoch): void {
+            self::lockLogin($user->id);
+            StaffMfaCredential::query()->where('user_id', $user->id)->where('proof_token', $epoch)->delete();
+        });
     }
 
     public static function normaliseRecoveryCode(string $input): ?string
