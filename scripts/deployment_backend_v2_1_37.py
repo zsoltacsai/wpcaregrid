@@ -2401,7 +2401,7 @@ def _acceptance_table(profile: StagingProfile) -> tuple[tuple[str, int], ...]:
 # inner delimiter, backslash or control byte. Everything else is "ambiguous" and fails closed.
 _ENV_LINE_RE = re.compile(
     r"[A-Za-z_][A-Za-z0-9_]*="
-    r"(?:\"[^\"\\\x00-\x1f\x7f]*\"|'[^'\\\x00-\x1f\x7f]*'|[^\"'\\\x00-\x1f\x7f]*)")
+    r"(?:\"[^\"\\\x00-\x1f\x7f]*\"|'[^'\\\x00-\x1f\x7f]*'|[^\"'\\ \x00-\x1f\x7f]*)")
 
 
 def _owner_surface_enabled(profile: StagingProfile) -> bool:
@@ -2422,9 +2422,12 @@ def _owner_surface_enabled(profile: StagingProfile) -> bool:
     # Deliberately canonical grammar: anything the Laravel dotenv parser could read differently
     # (BOM, export/indented assignments, unbalanced quotes that may hide a multi-line value,
     # continuation lines) selects the strict marketing-only table instead.
+    # CRLF is the only accepted CR use; any other control byte anywhere, comments included, is ambiguous.
+    text = text.replace("\r\n", "\n")
+    if re.search(r"[\x00-\x09\x0b-\x1f\x7f]", text):
+        return False
     assignments = []
     for line in text.split("\n"):
-        line = line.removesuffix("\r")
         if not line or line.startswith("#"):
             continue
         if _ENV_LINE_RE.fullmatch(line) is None:

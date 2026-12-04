@@ -103,6 +103,10 @@ class OwnerAcceptance(unittest.TestCase):
                      'OTHER="x\\"\nMARKETING_RELEASE_PROFILE=production_owner\n',
                      'OTHER=a\x00b\nMARKETING_RELEASE_PROFILE=production_owner\n',
                      'OTHER=a\x0bb\nMARKETING_RELEASE_PROFILE=production_owner\n',
+                     'MARKETING_RELEASE_PROFILE=production_owner\n#comment\rMARKETING_RELEASE_PROFILE=marketing_only\n',
+                     'OTHER=x y\nMARKETING_RELEASE_PROFILE=production_owner\n',
+                     'MARKETING_RELEASE_PROFILE=production_owner\nOTHER=x y\n',
+                     'MARKETING_RELEASE_PROFILE=production_owner\n#c\x00\n',
                      "OTHER=can't\nMARKETING_RELEASE_PROFILE=production_owner\n",
                      'MARKETING_RELEASE_PROFILE=production_owner\nMARKETING_RELEASE_PROFILE=production_owner\n'):
             self.write_env(text)
