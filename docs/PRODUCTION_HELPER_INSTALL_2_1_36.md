@@ -15,3 +15,14 @@ Review corrections: an unreceipted no-DDL activation now enters the same fenced 
 Pre-activation no-DDL read/cleanup errors retain FENCES_CLOSED or MIGRATIONS_VERIFIED instead of marking RECOVERY_REQUIRED. The gate stays closed, and the next invocation re-restores the pinned backup and rechecks its unchanged checkpoint before retrying. Migration-bearing and post-activation ambiguous failures retain the conservative recovery path. The ninth focused test covers retryable-journal preservation; this does not claim automatic recovery from an unreceipted pointer switch.
 
 QA review corrections: a release **with** migrations that fails before the first migration is applied (for example a missing DBA receipt) keeps its resumable journal exactly as in 2.1.35; only a started mutation or a no-DDL journal enters the stop path. A retryable no-DDL stop returns `HOLD/phase_b_retryable`, distinct from `phase_b_recovery_required`. A no-DDL failure after the pointer switch (`activated`), or a drifted/invalidated target (`empty_migration_database_changed`, `phase_b_restore_target_*_mismatch`), marks `RECOVERY_REQUIRED` instead of looping. Open: `preflight` reconciles the active release before `deploy`, so resuming a retryable journal through the controller still needs a journal-aware preflight (not yet implemented).
+
+## Independent review record (head a8fa97db, DeepSeek V4.1 Flash, read-only)
+
+QA: PASS WITH FINDINGS (corrected above; the journal-aware `preflight` and `deploy_release`-level no-DDL tests remain open). AppSec: PASS WITH FINDINGS, no Critical/High. Open, not yet changed in code:
+
+- **Low:** after a durable PASS receipt, a failing `advance("COMPLETE")` re-closes the maintenance gate and `preflight` cannot reconcile while the gate returns 503. Recovery is to remove the verified gate and re-run `preflight`. Reachable for code-only releases as well.
+- **Low:** the no-DDL freeze gate lives in the application-writable storage tree, so it is an availability control; tampering is caught afterwards by the unchanged-database comparison (`empty_migration_database_changed`, now `RECOVERY_REQUIRED`).
+- **Low:** `database_scope`, `database_migrations` and `database_rehearsal_required` are read from the unhashed `release-manifest.json`; the source-delta check runs only for a freshly staged release, not when an existing `releases/<sha>` is resumed.
+- **Info:** owner provisioning calls `_run_fixed` directly with a hash-pinned PHP snippet instead of the exact-argv allow-list; any edit to that snippet is a root-console DB mutation channel and needs explicit review.
+
+Not verified by either review: host AppArmor/seccomp behaviour, a real restore or no-DDL deploy, and live manifest values.
