@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Release;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/** First production owner surface: fixed owner identity, local reads and auth only. */
+final class ProductionOwnerProfile
+{
+    public function identityValid(): bool
+    {
+        return config('marketing_release.production_owner_enabled') === true
+            && config('marketing_release.profile') === 'production_owner'
+            && config('marketing_release.enforcement_mode') === 'enforced'
+            && config('app.env') === 'production'
+            && config('app.deployment_environment') === 'production'
+            && config('app.url') === 'https://wpcaregrid.com'
+            && config('app.debug') === false
+            && config('session.secure') === true
+            && config('session.http_only') === true
+            && in_array(config('session.same_site'), ['lax', 'strict'], true)
+            && config('session.driver') === 'database'
+            && config('database.default') === 'mysql'
+            && ! filled(config('database.connections.mysql.url'))
+            && in_array(config('database.connections.mysql.unix_socket', ''), ['', '/run/mysqld/wpcaregrid-production.sock'], true)
+            && config('database.connections.mysql.host') === '127.0.0.1'
+            && in_array(config('database.connections.mysql.port'), ['3308', 3308], true)
+            && config('database.connections.mysql.database') === 'wpcg_prod_main'
+            && filter_var($this->ownerEmail(), FILTER_VALIDATE_EMAIL) !== false
+            && is_string(config('marketing_release.production_owner_db_uuid_sha256'))
+            && preg_match('/^[a-f0-9]{64}$/D', config('marketing_release.production_owner_db_uuid_sha256')) === 1;
+    }
+
+    public function ownerEmail(): string
+    {
+        $email = config('marketing_release.production_owner_email', '');
+
+        return is_string($email) ? strtolower(trim($email)) : '';
+    }
+
+    public function allowsUser(?User $user): bool
+    {
+        return $user !== null && $user->isOwner() && ! $user->customer()->exists()
+            && strtolower($user->email) === $this->ownerEmail();
+    }
+
+    public function allowsRequest(Request $request): bool
+    {
+        if (! $this->identityValid() || ! $request->isSecure()
+            || strtolower((string) $request->headers->get('host')) !== 'wpcaregrid.com') {
+            return false;
+        }
+        foreach (['forwarded', 'x-forwarded-host', 'x-forwarded-for', 'x-forwarded-proto'] as $header) {
+            if ($request->headers->has($header)) {
+                return false;
+            }
+        }
+        if ($request->method() !== strtoupper($request->getRealMethod())) {
+            return false;
+        }
+        $path = $request->getPathInfo();
+        $read = in_array($request->method(), ['GET', 'HEAD'], true)
+            && (in_array($path, ['/owner', '/owner/login', '/forgot-password', '/staff/activate', '/reset-password'], true));
+        $auth = $request->method() === 'POST'
+            && in_array($path, ['/owner/login', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'], true);
+        if (! $read && ! $auth) {
+            return false;
+        }
+        try {
+            $row = DB::connection('mysql')->selectOne('SELECT @@server_uuid AS server_uuid, DATABASE() AS database_name, @@port AS server_port');
+
+            return $row !== null && $row->database_name === 'wpcg_prod_main'
+                && (int) $row->server_port === 3308
+                && hash_equals((string) config('marketing_release.production_owner_db_uuid_sha256'), hash('sha256', $row->server_uuid));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+}

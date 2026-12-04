@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Auth;
 use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
 /**
@@ -22,23 +26,46 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
  */
 class StaffActivationController extends Controller
 {
+    public function showFragment(): View
+    {
+        abort_unless(config('marketing_release.profile') === 'production_owner', 404);
+
+        return view('auth.staff-activate', ['token' => '', 'email' => null]);
+    }
+
     public function show(Request $request, string $token): View
     {
         return view('auth.staff-activate', ['token' => $token, 'email' => is_string($request->query('email')) ? $request->query('email') : null]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|Response
     {
-        $request->validate([
+        $rules = [
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email', 'max:254'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)],
-        ]);
+        ];
+        if (config('marketing_release.profile') === 'production_owner') {
+            $validator = Validator::make($request->all(), $rules);
+            if ($validator->fails()) {
+                return response()->view('auth.staff-activate', [
+                    'token' => is_string($request->input('token')) ? $request->input('token') : '',
+                    'email' => is_string($request->input('email')) ? $request->input('email') : null,
+                    'errors' => (new ViewErrorBag)->put('default', $validator->errors()),
+                ], 422);
+            }
+        } else {
+            $request->validate($rules);
+        }
 
         $email = mb_strtolower(trim($request->input('email')));
         $user = User::where('email', $email)->first();
         $eligible = $user !== null && ! $user->customer()->exists()
             && ($user->isOwner() || ($user->isOperator() && $user->operator_disabled_at === null));
+
+        if (config('marketing_release.profile') === 'production_owner') {
+            $eligible = $eligible && app(ProductionOwnerProfile::class)->allowsUser($user);
+        }
 
         $status = $eligible ? Password::broker('staff_invitations')->reset(
             [...$request->only('password', 'password_confirmation', 'token'), 'email' => $email],

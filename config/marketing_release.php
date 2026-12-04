@@ -29,7 +29,21 @@ $stagingMailAllowlist = array_values(array_filter(array_map(
     static fn (string $entry): string => strtolower(trim($entry)),
     explode(',', (string) env('STAGING_MAIL_ALLOWLIST', '')),
 ), static fn (string $entry): bool => $entry !== ''));
+$productionOwnerEligible = $configuredProfile === 'production_owner'
+    && filter_var(env('PRODUCTION_OWNER_ACCESS_ENABLED', false), FILTER_VALIDATE_BOOL)
+    && $configuredTestAppEnvironment === 'production'
+    && $configuredTestDeploymentEnvironment === 'production'
+    && $configuredAppUrl === 'https://wpcaregrid.com'
+    && ! filter_var($configuredAppDebug, FILTER_VALIDATE_BOOL)
+    && $configuredEnforcementMode === 'enforced'
+    && env('DB_CONNECTION', 'sqlite') === 'mysql'
+    && env('DB_HOST') === '127.0.0.1'
+    && (string) env('DB_PORT') === '3308'
+    && env('DB_DATABASE') === 'wpcg_prod_main';
 $profileAllowed = ['marketing_only', 'invitation_beta'];
+if ($productionOwnerEligible) {
+    $profileAllowed[] = 'production_owner';
+}
 if ($stagingAdminQaEnabled) {
     $profileAllowed[] = 'staging_admin_qa';
 }
@@ -54,6 +68,9 @@ return [
     // The QA surface requires an explicit non-production deployment identity,
     // a synthetic-only dataset declaration and debug=false at config load.
     'staging_admin_qa_enabled' => $stagingAdminQaEnabled,
+    'production_owner_enabled' => $productionOwnerEligible,
+    'production_owner_email' => env('PRODUCTION_OWNER_EMAIL', ''),
+    'production_owner_db_uuid_sha256' => env('PRODUCTION_OWNER_DB_UUID_SHA256'),
 
     // staging_active: true only when the whole staging-next identity above is proven.
     'staging_active_enabled' => $stagingActiveEligible,

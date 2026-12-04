@@ -71,6 +71,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:password-email')->name('password.email');
+    Route::get('/reset-password', [PasswordResetController::class, 'editFragment'])->name('password.reset.fragment');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:login')->name('password.update');
     Route::get('/account/activate/{token}', [ActivationController::class, 'show'])->name('account.activate');
@@ -80,6 +81,7 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 // Invited operators and owners set their own password; they then sign in on their own login page.
+Route::get('/staff/activate', [StaffActivationController::class, 'showFragment'])->name('staff.activate.fragment');
 Route::get('/staff/activate/{token}', [StaffActivationController::class, 'show'])->name('staff.activate');
 Route::post('/staff/activate', [StaffActivationController::class, 'store'])->middleware('throttle:login')->name('staff.activate.store');
 

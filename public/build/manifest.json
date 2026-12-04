@@ -88,7 +88,7 @@
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2"
   },
   "resources/css/app.css": {
-    "file": "assets/app-GUnrCNAc.css",
+    "file": "assets/app-CF1imCAI.css",
     "name": "app",
     "names": [
       "app.css"
@@ -121,7 +121,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BJXKyfj7.js",
+    "file": "assets/app-5ido08Ve.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

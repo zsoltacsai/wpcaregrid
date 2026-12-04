@@ -6,6 +6,6 @@
             <x-ui.button type="submit" size="lg" class="w-full">{{ __('account.auth.send_link') }}</x-ui.button>
         </form>
 
-        <p class="mt-6 text-sm"><a href="{{ route('login') }}" class="rounded-sm font-medium text-primary underline decoration-line-strong underline-offset-4 hover:decoration-primary">{{ __('account.auth.back_to_login') }}</a></p>
+        <p class="mt-6 text-sm"><a href="{{ route($loginRoute ?? 'login') }}" class="rounded-sm font-medium text-primary underline decoration-line-strong underline-offset-4 hover:decoration-primary">{{ __('account.auth.back_to_login') }}</a></p>
     </x-auth.card>
 </x-layouts.marketing>
