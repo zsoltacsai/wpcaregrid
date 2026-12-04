@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -30,7 +31,9 @@ class Opener:
         code, location = self.answers[path]
         if code == 200:
             return mock.MagicMock(**{"__enter__.return_value.status": 200, "__enter__.return_value.read.return_value": b""})
-        headers = {"Location": location} if location else {}
+        headers = Message()
+        for value in ([location] if isinstance(location, str) else (location or [])):
+            headers["Location"] = value
         raise urllib.error.HTTPError(request.full_url, code, "x", headers, io.BytesIO(b""))
 
 
@@ -73,7 +76,8 @@ class OwnerAcceptance(unittest.TestCase):
         self.assertEqual(dict(B._acceptance_table(self.profile))[f"https://{HOST}/owner"], 302)
         self.assertTrue(self.accept(self.answers())[0])
         for bad in ((404, None), (200, None), (302, "https://evil.example/owner/login"),
-                    (302, f"https://{HOST}/owner"), (302, None)):
+                    (302, f"https://{HOST}/owner"), (302, None),
+                    (302, ["/owner/login", "https://evil.example/owner/login"])):
             self.assertFalse(self.accept(self.answers(bad))[0], bad)
 
     def test_owner_profile_does_not_open_any_other_route(self):
@@ -89,6 +93,17 @@ class OwnerAcceptance(unittest.TestCase):
                      "MARKETING_RELEASE_PROFILE=other\n", "", "#MARKETING_RELEASE_PROFILE=production_owner\n"):
             self.write_env(text)
             self.assertFalse(B._owner_surface_enabled(self.profile), text)
+        for text in ('MARKETING_RELEASE_PROFILE="production_owner\n',
+                     'MARKETING_RELEASE_PROFILE=production_owner\nexport MARKETING_RELEASE_PROFILE=marketing_only\n',
+                     'OTHER="x\nMARKETING_RELEASE_PROFILE=production_owner\ny"\n',
+                     '\ufeffMARKETING_RELEASE_PROFILE=production_owner\n',
+                     ' MARKETING_RELEASE_PROFILE=production_owner\n',
+                     'MARKETING_RELEASE_PROFILE="production_owner"\n',
+                     'MARKETING_RELEASE_PROFILE=production_owner\nMARKETING_RELEASE_PROFILE=production_owner\n'):
+            self.write_env(text)
+            self.assertFalse(B._owner_surface_enabled(self.profile), text)
+        self.write_env("A=b\r\nMARKETING_RELEASE_PROFILE=production_owner\r\n# c\n\nB=\"x y\"\n")
+        self.assertTrue(B._owner_surface_enabled(self.profile))
         self.write_env("MARKETING_RELEASE_PROFILE=production_owner\n"); os.chmod(self.env, 0o644)
         self.assertFalse(B._owner_surface_enabled(self.profile))
         self.env.unlink()

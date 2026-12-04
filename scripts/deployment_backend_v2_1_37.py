@@ -2375,7 +2375,8 @@ def _bounded_acceptance(profile: StagingProfile, *, timeout: float = 8.0,
             body = response.read(MAX_HTTP_BODY_BYTES + 1)
             passed = passed and code == expected_status and len(body) <= MAX_HTTP_BODY_BYTES
             if owner_probe:
-                passed = passed and response.headers.get("Location") in {
+                locations = response.headers.get_all("Location") or []
+                passed = passed and len(locations) == 1 and locations[0] in {
                     f"https://{APPLICATION_HOST}/owner/login", "/owner/login"}
         except (urllib.error.URLError, TimeoutError, OSError):
             code = 0
@@ -2407,11 +2408,22 @@ def _owner_surface_enabled(profile: StagingProfile) -> bool:
     try:
         raw = _read_regular_nofollow(profile.shared_env_file, max_bytes=1_000_000,
                                      expected_uid=profile.expected_owner_uid, expected_mode=0o640)
-        values = [line.split("=", 1)[1].strip().strip("\"'") for line in raw.decode("utf-8").splitlines()
-                  if line.startswith("MARKETING_RELEASE_PROFILE=")]
+        text = raw.decode("utf-8")
     except (DeployRefused, UnicodeError):
         return False
-    return values == ["production_owner"]
+    # Deliberately canonical grammar: anything the Laravel dotenv parser could read differently
+    # (BOM, export/indented assignments, unbalanced quotes that may hide a multi-line value,
+    # continuation lines) selects the strict marketing-only table instead.
+    assignments = []
+    for line in text.split("\n"):
+        line = line.removesuffix("\r")
+        if not line or line.startswith("#"):
+            continue
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line) is None or line.count('"') % 2 or line.count("'") % 2:
+            return False
+        assignments.append(line)
+    values = [line for line in assignments if line.partition("=")[0] == "MARKETING_RELEASE_PROFILE"]
+    return values == ["MARKETING_RELEASE_PROFILE=production_owner"]
 
 
 def _basic_auth_header(profile: StagingProfile) -> str | None:
