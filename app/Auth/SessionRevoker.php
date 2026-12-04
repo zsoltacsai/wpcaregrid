@@ -57,6 +57,7 @@ final class SessionRevoker
                     foreach ($guardKeys as $key) {
                         if (isset($attributes[$key]) && is_scalar($attributes[$key]) && (string) $attributes[$key] === (string) $user->getAuthIdentifier()) {
                             $matchingIds[] = $session->id;
+
                             continue 2;
                         }
                     }

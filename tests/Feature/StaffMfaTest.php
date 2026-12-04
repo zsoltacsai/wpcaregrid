@@ -9,7 +9,10 @@ use App\Models\Customer;
 use App\Models\StaffMfaCredential;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Concerns\ActsAsOwner;
 use Tests\Concerns\OperatesConsole;
 use Tests\TestCase;
@@ -137,7 +140,7 @@ class StaffMfaTest extends TestCase
         $owner = $this->owner(['password' => self::PASSWORD]);
         $this->enrol($owner);
         $this->passwordStep($owner);
-        \Illuminate\Support\Facades\Cache::flush(); // the per-minute login throttle is separate from the attempt cap
+        Cache::flush(); // the per-minute login throttle is separate from the attempt cap
 
         for ($i = 0; $i < 4; $i++) {
             $this->post(route('owner.mfa.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
@@ -150,7 +153,7 @@ class StaffMfaTest extends TestCase
     {
         $owner = $this->owner(['password' => self::PASSWORD]);
         [$secret] = $this->enrol($owner);
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class); // isolate the per-login counter from the route throttle
+        $this->withoutMiddleware(ThrottleRequests::class); // isolate the per-login counter from the route throttle
 
         for ($session = 0; $session < 3; $session++) {
             $this->passwordStep($owner);
@@ -194,15 +197,15 @@ class StaffMfaTest extends TestCase
             StaffMfa::hitFailure($owner);
         }
         $this->assertTrue(StaffMfa::lockedOut($owner));
-        $this->assertSame(10, \Illuminate\Support\Facades\RateLimiter::attempts("staff-mfa:{$owner->id}"));
+        $this->assertSame(10, RateLimiter::attempts("staff-mfa:{$owner->id}"));
         StaffMfa::hitFailure($owner);
-        $this->assertSame(10, \Illuminate\Support\Facades\RateLimiter::attempts("staff-mfa:{$owner->id}"), 'a locked login is not counted again');
+        $this->assertSame(10, RateLimiter::attempts("staff-mfa:{$owner->id}"), 'a locked login is not counted again');
 
         // After the short window passes the daily counter still locks the login out.
-        \Illuminate\Support\Facades\RateLimiter::clear("staff-mfa:{$owner->id}");
+        RateLimiter::clear("staff-mfa:{$owner->id}");
         $this->assertFalse(StaffMfa::lockedOut($owner));
         for ($i = 0; $i < 10; $i++) {
-            \Illuminate\Support\Facades\RateLimiter::hit("staff-mfa-day:{$owner->id}", 86400);
+            RateLimiter::hit("staff-mfa-day:{$owner->id}", 86400);
         }
         $this->assertTrue(StaffMfa::lockedOut($owner));
     }

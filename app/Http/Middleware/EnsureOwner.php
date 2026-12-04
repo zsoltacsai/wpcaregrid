@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
-use App\Release\ProductionOwnerProfile;
 use App\Auth\StaffMfa;
+use App\Release\ProductionOwnerProfile;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
