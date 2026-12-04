@@ -42,6 +42,19 @@ class ProductionOwnerAuthenticationTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_invalid_password_can_be_corrected_without_reopening_private_link(): void
+    {
+        $owner = $this->user();
+        foreach (['/staff/activate' => 'staff_invitations', '/reset-password' => null] as $path => $broker) {
+            $token = Password::broker($broker)->createToken($owner);
+            $response = $this->post($path, ['email' => $owner->email, 'token' => $token,
+                'password' => 'short', 'password_confirmation' => 'different']);
+            $response->assertStatus(422)->assertSee('value="'.$token.'"', false);
+            $this->assertFalse(session()->hasOldInput('token'));
+            $this->assertTrue(Password::broker($broker)->tokenExists($owner, $token));
+        }
+    }
+
     public function test_private_cli_invitation_activates_once_without_queued_mail_and_owner_can_sign_in(): void
     {
         $this->assertSame(0, Artisan::call('owner:user', ['email' => 'owner@example.com', '--link-only' => true]));

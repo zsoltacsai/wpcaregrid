@@ -11,10 +11,13 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
 class PasswordResetController extends Controller
@@ -46,13 +49,25 @@ class PasswordResetController extends Controller
         return view('auth.reset-password', ['token' => $token, 'email' => $request->query('email')]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request): RedirectResponse|Response
     {
-        $request->validate([
+        $rules = [
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email', 'max:254'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)],
-        ]);
+        ];
+        if (config('marketing_release.profile') === 'production_owner') {
+            $validator = Validator::make($request->all(), $rules);
+            if ($validator->fails()) {
+                return response()->view('auth.reset-password', [
+                    'token' => is_string($request->input('token')) ? $request->input('token') : '',
+                    'email' => is_string($request->input('email')) ? $request->input('email') : null,
+                    'errors' => (new ViewErrorBag)->put('default', $validator->errors()),
+                ], 422);
+            }
+        } else {
+            $request->validate($rules);
+        }
 
         $status = Password::reset(
             [...$request->only('password', 'password_confirmation', 'token'), ...$this->credentials($request)],
