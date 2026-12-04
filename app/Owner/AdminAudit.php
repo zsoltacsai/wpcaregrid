@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
 final class AdminAudit
 {
     public const EVENTS = [
-        'owner.signed_in',
+        'owner.signed_in', 'owner.mfa_enrolled', 'owner.mfa_recovery_used', 'owner.mfa_reset',
         'content.created', 'content.updated', 'content.published', 'content.unpublished', 'content.draft_discarded',
         'price.created', 'price.updated', 'price.published', 'price.draft_discarded',
         'customer.updated', 'customer.vat_rechecked', 'customer.vat_review_resolved',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\StaffMfa;
 use App\Release\ProductionOwnerProfile;
 use Closure;
 use Illuminate\Http\Request;
@@ -27,6 +28,15 @@ class EnsureOwner
             $request->session()->regenerateToken();
 
             return redirect()->route('owner.login')->withErrors(['email' => __('owner.auth.not_owner')]);
+        }
+
+        // Defence in depth: a session that did not pass the second step never opens the area.
+        if (StaffMfa::required() && ! StaffMfa::sessionVerified($request->session(), 'owner', $user)) {
+            Auth::guard('owner')->logout();
+            $request->session()->regenerate(true);
+            $request->session()->regenerateToken();
+
+            return redirect()->route('owner.login');
         }
 
         $response = $next($request);

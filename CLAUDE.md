@@ -639,6 +639,8 @@ Do not grant permissions implicitly.
 
 Do not implement customer impersonation.
 
+Owner and operator sign-in require a second step (TOTP with recovery codes, `docs/STAFF_MFA.md`); the `production_owner` profile does not open without it.
+
 Sensitive operations must call existing services.
 
 Known commit:

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\StaffMfaController;
 use App\Http\Controllers\Owner\AiProviderHealthController;
 use App\Http\Controllers\Owner\BackupRetentionPolicyController;
 use App\Http\Controllers\Owner\CloudflareDnsController;
@@ -54,11 +55,16 @@ Route::prefix('owner')->name('owner.')->group(function () {
     Route::middleware('guest:owner')->group(function () {
         Route::get('/login', [LoginController::class, 'show'])->name('login');
         Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
+        Route::get('/mfa', [StaffMfaController::class, 'challenge'])->defaults('staff_guard', 'owner')->name('mfa.challenge');
+        Route::post('/mfa', [StaffMfaController::class, 'verify'])->defaults('staff_guard', 'owner')->middleware('throttle:staff-mfa')->name('mfa.verify');
+        Route::get('/mfa/setup', [StaffMfaController::class, 'setup'])->defaults('staff_guard', 'owner')->name('mfa.setup');
+        Route::post('/mfa/setup', [StaffMfaController::class, 'storeSetup'])->defaults('staff_guard', 'owner')->middleware('throttle:staff-mfa')->name('mfa.setup.store');
     });
 
     Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:owner')->name('logout');
 
     Route::middleware(['auth:owner', 'owner'])->group(function () {
+        Route::get('/mfa/recovery-codes', [StaffMfaController::class, 'recovery'])->defaults('staff_guard', 'owner')->name('mfa.recovery');
         Route::get('/', DashboardController::class)->middleware('can:owner.dashboard.view')->name('dashboard');
 
         Route::get('/customers', [CustomerController::class, 'index'])->middleware('can:owner.customers.view')->name('customers.index');

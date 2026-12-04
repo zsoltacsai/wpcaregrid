@@ -190,6 +190,8 @@ class MarketingOnlyReleaseGateTest extends TestCase
             ['GET', '/account/websites'], ['GET', '/en/pricing'],
             ['POST', '/login'], ['POST', '/owner/login'], ['POST', '/operator/login'],
             ['POST', '/logout'],
+            ['GET', '/owner/mfa'], ['GET', '/owner/mfa/setup'], ['GET', '/owner/mfa/recovery-codes'], ['POST', '/owner/mfa'], ['POST', '/owner/mfa/setup'],
+            ['GET', '/operator/mfa'], ['GET', '/operator/mfa/setup'], ['GET', '/operator/mfa/recovery-codes'], ['POST', '/operator/mfa'], ['POST', '/operator/mfa/setup'],
         ] as [$method, $path]) {
             [$response, $dispatched] = $this->runGate(
                 $path, $method, host: 'staging-next.wpcaregrid.com', profile: 'staging_admin_qa'

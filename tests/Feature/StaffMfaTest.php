@@ -1,0 +1,392 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Auth\SessionRevoker;
+use App\Auth\StaffMfa;
+use App\Auth\Totp;
+use App\Models\AdminAuditEvent;
+use App\Models\Customer;
+use App\Models\StaffMfaCredential;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Tests\Concerns\ActsAsOwner;
+use Tests\Concerns\OperatesConsole;
+use Tests\TestCase;
+
+/** Mandatory second step for the owner and operator areas (docs/STAFF_MFA.md). */
+class StaffMfaTest extends TestCase
+{
+    use ActsAsOwner, OperatesConsole, RefreshDatabase;
+
+    private const PASSWORD = 'owner-password-123';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['staff_mfa.required' => true]);
+    }
+
+    private function passwordStep(User $user, string $area = 'owner'): void
+    {
+        $this->post(route("{$area}.login.store"), ['email' => $user->email, 'password' => self::PASSWORD]);
+    }
+
+    private function secretFromSetupPage(string $area = 'owner'): string
+    {
+        $page = $this->get(route("{$area}.mfa.setup"))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~data-testid="mfa-secret">([A-Z2-7 ]+)<~', $page, $match));
+
+        return str_replace(' ', '', $match[1]);
+    }
+
+    /** Enrols the user and returns [secret, recovery codes]; the browser session ends logged out again. */
+    private function enrol(User $user, string $area = 'owner'): array
+    {
+        $this->passwordStep($user, $area);
+        $secret = $this->secretFromSetupPage($area);
+        $response = $this->post(route("{$area}.mfa.setup.store"), ['code' => Totp::code($secret, Totp::step(time()))]);
+        $response->assertRedirect(route("{$area}.mfa.recovery"));
+        $page = $this->get(route("{$area}.mfa.recovery"))->assertOk()->getContent();
+        preg_match_all('~<li>([0-9a-f]{5}(?:-[0-9a-f]{5}){3})</li>~', $page, $codes);
+        $this->post(route("{$area}.logout"));
+        $this->assertGuest($area);
+
+        return [$secret, $codes[1]];
+    }
+
+    public function test_the_password_step_signs_nobody_in_and_leads_to_the_enrolment_for_a_new_login(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+
+        $this->passwordStep($owner);
+
+        $this->assertGuest('owner');
+        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.login'));
+        $this->get(route('owner.mfa.setup'))->assertOk()->assertSee('Set up your authenticator');
+    }
+
+    public function test_enrolment_needs_a_valid_code_stores_the_secret_encrypted_and_shows_recovery_codes_once(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+
+        $this->post(route('owner.mfa.setup.store'), ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->assertGuest('owner');
+        $this->assertSame(0, StaffMfaCredential::count());
+
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))])
+            ->assertRedirect(route('owner.mfa.recovery'));
+        $this->assertAuthenticatedAs($owner, 'owner');
+
+        $page = $this->get(route('owner.mfa.recovery'))->assertOk()->assertSee('Save your recovery codes');
+        preg_match_all('~<li>([0-9a-f]{5}(?:-[0-9a-f]{5}){3})</li>~', $page->getContent(), $codes);
+        $this->assertCount(8, $codes[1]);
+        $this->get(route('owner.mfa.recovery'))->assertRedirect(route('owner.dashboard'));
+
+        $raw = DB::table('staff_mfa_credentials')->first();
+        $this->assertStringNotContainsString($secret, $raw->secret);
+        foreach ($codes[1] as $code) {
+            $this->assertStringNotContainsString(str_replace('-', '', $code), $raw->recovery_codes);
+        }
+        $this->assertSame($secret, StaffMfaCredential::first()->secret);
+        $this->assertTrue(AdminAuditEvent::where('event', 'owner.mfa_enrolled')->exists());
+    }
+
+    public function test_an_enrolled_login_must_pass_the_challenge_and_a_code_works_only_once(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+        $next = Totp::code($secret, Totp::step(time()) + 1);
+
+        $this->passwordStep($owner);
+        $this->assertGuest('owner');
+        $this->get(route('owner.mfa.challenge'))->assertOk()->assertSee('Second step');
+        $this->post(route('owner.mfa.verify'), ['code' => '123456'])->assertSessionHasErrors('code');
+        $this->assertGuest('owner');
+        $this->post(route('owner.mfa.verify'), ['code' => $next])->assertRedirect(route('owner.dashboard'));
+        $this->assertAuthenticatedAs($owner, 'owner');
+        $this->get(route('owner.dashboard'))->assertOk();
+        $this->post(route('owner.logout'));
+
+        $this->passwordStep($owner);
+        $this->post(route('owner.mfa.verify'), ['code' => $next])->assertSessionHasErrors('code');
+        $this->assertGuest('owner');
+    }
+
+    public function test_a_recovery_code_works_once_and_only_for_its_login(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [, $codes] = $this->enrol($owner);
+
+        $this->passwordStep($owner);
+        $this->post(route('owner.mfa.verify'), ['code' => strtoupper($codes[0])])->assertRedirect(route('owner.dashboard'));
+        $this->assertAuthenticatedAs($owner, 'owner');
+        $this->assertCount(7, StaffMfaCredential::first()->recovery_codes);
+        $this->assertTrue(AdminAuditEvent::where('event', 'owner.mfa_recovery_used')->exists());
+        $this->post(route('owner.logout'));
+
+        $this->passwordStep($owner);
+        $this->post(route('owner.mfa.verify'), ['code' => $codes[0]])->assertSessionHasErrors('code');
+        $this->assertGuest('owner');
+    }
+
+    public function test_five_wrong_codes_end_the_pending_sign_in(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->enrol($owner);
+        $this->passwordStep($owner);
+        Cache::flush(); // the per-minute login throttle is separate from the attempt cap
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->post(route('owner.mfa.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
+        }
+        $this->post(route('owner.mfa.verify'), ['code' => '000000'])->assertRedirect(route('owner.login'));
+        $this->get(route('owner.mfa.challenge'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_failures_are_counted_per_login_across_sessions_and_block_even_a_correct_code(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+        $this->withoutMiddleware(ThrottleRequests::class); // isolate the per-login counter from the route throttle
+
+        for ($session = 0; $session < 3; $session++) {
+            $this->passwordStep($owner);
+            for ($i = 0; $i < 4; $i++) {
+                $this->post(route('owner.mfa.verify'), ['code' => '000000']);
+            }
+        }
+
+        $this->passwordStep($owner);
+        $this->post(route('owner.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)]);
+        $this->assertGuest('owner');
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_a_reset_ends_pending_and_signed_in_sessions_and_clears_the_lockout(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->enrol($owner);
+        $payload = fn (array $attributes) => base64_encode(json_encode($attributes));
+        config(['session.driver' => 'database', 'session.table' => 'sessions']);
+        DB::table('sessions')->insert([
+            ['id' => 'pending-session', 'user_id' => null, 'ip_address' => '203.0.113.1', 'user_agent' => 'x', 'payload' => $payload(['staff_mfa' => ['pending' => ['guard' => 'owner', 'user_id' => $owner->id, 'expires' => time() + 300, 'attempts' => 0]]]), 'last_activity' => time()],
+            ['id' => 'foreign-session', 'user_id' => null, 'ip_address' => '203.0.113.2', 'user_agent' => 'x', 'payload' => $payload(['staff_mfa' => ['pending' => ['guard' => 'owner', 'user_id' => $owner->id + 99]]]), 'last_activity' => time()],
+        ]);
+        for ($i = 0; $i < 10; $i++) {
+            StaffMfa::hitFailure($owner);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+
+        $this->artisan('staff:mfa-reset', ['email' => $owner->email])->assertSuccessful();
+
+        $this->assertNull(DB::table('sessions')->where('id', 'pending-session')->first());
+        $this->assertNotNull(DB::table('sessions')->where('id', 'foreign-session')->first());
+        $this->assertFalse(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_a_reset_also_ends_sessions_attributed_to_another_identity_and_encrypted_sessions(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $customer = Customer::factory()->withUser()->create()->user;
+        config(['session.driver' => 'database', 'session.table' => 'sessions']);
+        $pending = ['staff_mfa' => ['pending' => ['guard' => 'owner', 'user_id' => $owner->id, 'expires' => time() + 300, 'attempts' => 0]]];
+        $signedIn = [Auth::guard('owner')->getName() => $owner->id];
+        DB::table('sessions')->insert([
+            ['id' => 'shared-browser', 'user_id' => $customer->id, 'ip_address' => '203.0.113.1', 'user_agent' => 'x', 'payload' => base64_encode(json_encode($pending)), 'last_activity' => time()],
+            ['id' => 'other-identity-signed-in', 'user_id' => $customer->id, 'ip_address' => '203.0.113.2', 'user_agent' => 'x', 'payload' => base64_encode(json_encode($signedIn)), 'last_activity' => time()],
+            ['id' => 'unrelated', 'user_id' => $customer->id, 'ip_address' => '203.0.113.3', 'user_agent' => 'x', 'payload' => base64_encode(json_encode(['x' => 1])), 'last_activity' => time()],
+        ]);
+
+        // SESSION_ENCRYPT: Laravel's EncryptedStore stores encrypt() of the payload string.
+        config(['session.encrypt' => true]);
+        $sealed = fn (array $attributes) => app('encrypter')->encrypt(json_encode($attributes));
+        $this->assertSame(json_encode($pending), app('encrypter')->decrypt($sealed($pending)));
+        DB::table('sessions')->insert([
+            ['id' => 'encrypted-pending', 'user_id' => null, 'ip_address' => '203.0.113.4', 'user_agent' => 'x', 'payload' => base64_encode($sealed($pending)), 'last_activity' => time()],
+            ['id' => 'encrypted-signed-in', 'user_id' => null, 'ip_address' => '203.0.113.5', 'user_agent' => 'x', 'payload' => base64_encode($sealed($signedIn)), 'last_activity' => time()],
+        ]);
+        // the first three rows are plain JSON: read them with encryption off
+        config(['session.encrypt' => false]);
+        (new SessionRevoker)->revoke($owner);
+        $this->assertSame(['encrypted-pending', 'encrypted-signed-in', 'unrelated'], DB::table('sessions')->orderBy('id')->pluck('id')->all(), 'plain rows: both identity-crossing sessions are gone, the unrelated one stays');
+
+        config(['session.encrypt' => true]);
+        (new SessionRevoker)->revoke($owner);
+        $this->assertSame(['unrelated'], DB::table('sessions')->pluck('id')->all(), 'encrypted rows are read with decrypt()');
+    }
+
+    public function test_a_lockout_does_not_extend_itself_and_escalates_after_repeated_windows(): void
+    {
+        $owner = $this->owner();
+        for ($i = 0; $i < 10; $i++) {
+            StaffMfa::hitFailure($owner);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+        $this->assertSame(10, RateLimiter::attempts("staff-mfa:{$owner->id}"));
+        StaffMfa::hitFailure($owner);
+        $this->assertSame(10, RateLimiter::attempts("staff-mfa:{$owner->id}"), 'a locked login is not counted again');
+
+        // After the short window passes the daily counter still locks the login out.
+        RateLimiter::clear("staff-mfa:{$owner->id}");
+        $this->assertFalse(StaffMfa::lockedOut($owner));
+        for ($i = 0; $i < 10; $i++) {
+            RateLimiter::hit("staff-mfa-day:{$owner->id}", 86400);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_the_secret_and_recovery_pages_are_never_cached_and_codes_wait_encrypted_in_the_session(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+        $this->get(route('owner.mfa.setup'))->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))]);
+        $held = session('staff_mfa.recovery_codes');
+        $this->assertIsString($held);
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{5}-[0-9a-f]{5}/', $held);
+        $this->get(route('owner.mfa.recovery'))->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function test_the_guard_of_a_pending_state_is_bound(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->enrol($owner);
+        $this->withSession(['staff_mfa.pending' => ['guard' => 'operator', 'user_id' => $owner->id, 'expires' => time() + 300, 'attempts' => 0]])
+            ->get(route('owner.mfa.challenge'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_the_real_config_file_requires_mfa_unless_explicitly_false(): void
+    {
+        $read = function (?string $value): bool {
+            $previous = [$_ENV['STAFF_MFA_REQUIRED'] ?? null, $_SERVER['STAFF_MFA_REQUIRED'] ?? null, getenv('STAFF_MFA_REQUIRED')];
+            unset($_ENV['STAFF_MFA_REQUIRED'], $_SERVER['STAFF_MFA_REQUIRED']);
+            putenv($value === null ? 'STAFF_MFA_REQUIRED' : 'STAFF_MFA_REQUIRED='.$value);
+            try {
+                if ($value !== null) {
+                    $_ENV['STAFF_MFA_REQUIRED'] = $_SERVER['STAFF_MFA_REQUIRED'] = $value;
+                }
+
+                return (require config_path('staff_mfa.php'))['required'];
+            } finally {
+                unset($_ENV['STAFF_MFA_REQUIRED'], $_SERVER['STAFF_MFA_REQUIRED']);
+                putenv($previous[2] === false ? 'STAFF_MFA_REQUIRED' : 'STAFF_MFA_REQUIRED='.$previous[2]);
+                if ($previous[0] !== null) {
+                    $_ENV['STAFF_MFA_REQUIRED'] = $previous[0];
+                }
+                if ($previous[1] !== null) {
+                    $_SERVER['STAFF_MFA_REQUIRED'] = $previous[1];
+                }
+            }
+        };
+
+        $this->assertTrue($read(null), 'unset');
+        $this->assertTrue($read(''), 'empty');
+        $this->assertTrue($read('maybe'), 'garbage');
+        $this->assertTrue($read('true'));
+        $this->assertFalse($read('false'));
+    }
+
+    public function test_an_expired_pending_state_is_refused(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->enrol($owner);
+        $this->withSession(['staff_mfa.pending' => ['guard' => 'owner', 'user_id' => $owner->id, 'expires' => time() - 1, 'attempts' => 0]])
+            ->get(route('owner.mfa.challenge'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_no_pending_state_means_no_second_step_pages(): void
+    {
+        $this->get(route('owner.mfa.challenge'))->assertRedirect(route('owner.login'));
+        $this->get(route('owner.mfa.setup'))->assertRedirect(route('owner.login'));
+        $this->post(route('owner.mfa.verify'), ['code' => '123456'])->assertRedirect(route('owner.login'));
+        $this->post(route('owner.mfa.setup.store'), ['code' => '123456'])->assertRedirect(route('owner.login'));
+        $this->assertGuest('owner');
+    }
+
+    public function test_a_pending_state_of_one_area_is_useless_in_the_other_and_for_non_staff(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $this->get(route('operator.mfa.setup'))->assertRedirect(route('operator.login'));
+
+        $customer = Customer::factory()->withUser()->create()->user;
+        $this->withSession(['staff_mfa.pending' => ['guard' => 'owner', 'user_id' => $customer->id, 'expires' => time() + 300, 'attempts' => 0]])
+            ->get(route('owner.mfa.setup'))->assertRedirect(route('owner.login'));
+        $this->assertGuest('owner');
+    }
+
+    public function test_a_session_that_never_passed_the_second_step_does_not_open_either_area(): void
+    {
+        $this->actingAs($this->owner(), 'owner');
+        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.login'));
+
+        $this->actingAs($this->operator(), 'operator');
+        $this->get(route('operator.dashboard'))->assertRedirect(route('operator.login'));
+    }
+
+    public function test_the_operator_console_has_the_same_second_step(): void
+    {
+        $operator = $this->operator();
+        $operator->forceFill(['password' => self::PASSWORD])->save();
+        [$secret] = $this->enrol($operator, 'operator');
+
+        $this->passwordStep($operator, 'operator');
+        $this->assertGuest('operator');
+        $this->post(route('operator.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])
+            ->assertRedirect(route('operator.dashboard'));
+        $this->assertAuthenticatedAs($operator, 'operator');
+        $this->get(route('operator.dashboard'))->assertOk();
+    }
+
+    public function test_a_wrong_password_never_reaches_the_second_step(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->post(route('owner.login.store'), ['email' => $owner->email, 'password' => 'wrong'])->assertSessionHasErrors('email');
+        $this->get(route('owner.mfa.setup'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_enrolment_is_possible_exactly_once_a_reset_is_a_console_act(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+
+        $this->passwordStep($owner);
+        $this->get(route('owner.mfa.setup'))->assertRedirect(route('owner.mfa.challenge'));
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])
+            ->assertRedirect(route('owner.mfa.challenge'));
+        $this->assertGuest('owner');
+
+        $this->artisan('staff:mfa-reset', ['email' => $owner->email])->assertSuccessful();
+        $this->assertSame(0, StaffMfaCredential::count());
+        $this->assertTrue(AdminAuditEvent::where('event', 'owner.mfa_reset')->exists());
+        $this->artisan('staff:mfa-reset', ['email' => 'nobody@example.com'])->assertFailed();
+    }
+
+    public function test_the_requirement_fails_closed_for_anything_but_an_explicit_false(): void
+    {
+        foreach ([true, 'yes', 'maybe', null, 1] as $value) {
+            config(['staff_mfa.required' => $value]);
+            $this->assertTrue(StaffMfa::required(), var_export($value, true));
+        }
+        config(['staff_mfa.required' => false]);
+        $this->assertFalse(StaffMfa::required());
+    }
+
+    public function test_with_the_requirement_off_the_password_step_still_signs_in_as_before(): void
+    {
+        config(['staff_mfa.required' => false]);
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $this->assertAuthenticatedAs($owner, 'owner');
+    }
+}

@@ -33,7 +33,7 @@ class OwnerAccessTest extends TestCase
             $middleware = $route->gatherMiddleware();
             $this->assertContains('web', $middleware, $route->uri());
 
-            if (in_array($route->getName(), ['owner.login', 'owner.login.store', 'owner.logout'], true)) {
+            if (in_array($route->getName(), ['owner.login', 'owner.login.store', 'owner.logout', 'owner.mfa.challenge', 'owner.mfa.verify', 'owner.mfa.setup', 'owner.mfa.setup.store', 'owner.mfa.recovery'], true)) {
                 continue;
             }
 

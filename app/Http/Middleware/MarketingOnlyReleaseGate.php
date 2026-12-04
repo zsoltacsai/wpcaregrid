@@ -44,6 +44,9 @@ final class MarketingOnlyReleaseGate
         '/owner/logout',
     ];
 
+    /** Second sign-in step of the owner and operator areas: pages are read, the forms are posted. */
+    private const STAGING_ADMIN_QA_MFA_PATHS = ['/owner/mfa', '/owner/mfa/setup', '/operator/mfa', '/operator/mfa/setup'];
+
     private const PUBLIC_PATHS = [
         '/',
         '/up',
@@ -177,11 +180,15 @@ final class MarketingOnlyReleaseGate
             return $method === 'POST';
         }
 
+        if (in_array($path, self::STAGING_ADMIN_QA_MFA_PATHS, true) && $method === 'POST') {
+            return true;
+        }
+
         if (! in_array($method, ['GET', 'HEAD'], true)) {
             return false;
         }
 
-        if (in_array($path, ['/up', '/login', '/owner/login', '/operator/login'], true)) {
+        if (in_array($path, ['/up', '/login', '/owner/login', '/operator/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/operator/mfa', '/operator/mfa/setup', '/operator/mfa/recovery-codes'], true)) {
             return true;
         }
 

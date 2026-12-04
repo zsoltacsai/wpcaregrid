@@ -27,7 +27,7 @@ class ProductionOwnerProfileTest extends TestCase
             'database.default' => 'mysql', 'database.connections.mysql.host' => '127.0.0.1',
             'database.connections.mysql.port' => '3308', 'database.connections.mysql.database' => 'wpcg_prod_main',
             'database.connections.mysql.url' => null, 'database.connections.mysql.unix_socket' => '',
-            'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax', 'session.driver' => 'database',
+            'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax', 'session.driver' => 'database', 'staff_mfa.required' => true,
         ]);
     }
 
@@ -80,7 +80,8 @@ class ProductionOwnerProfileTest extends TestCase
 
     public function test_missing_or_mismatched_environment_or_cookie_identity_refuses(): void
     {
-        foreach (['marketing_release.production_owner_enabled' => false, 'marketing_release.production_owner_email' => '', 'app.env' => 'staging', 'app.debug' => true, 'app.deployment_environment' => 'staging_next', 'database.connections.mysql.port' => 3309, 'database.connections.mysql.url' => 'mysql://foreign', 'session.secure' => false, 'session.http_only' => false, 'session.driver' => 'array'] as $key => $value) {
+        $this->probe(); // a passing database probe, so only the configuration identity can refuse
+        foreach (['marketing_release.production_owner_enabled' => false, 'marketing_release.production_owner_email' => '', 'app.env' => 'staging', 'app.debug' => true, 'app.deployment_environment' => 'staging_next', 'database.connections.mysql.port' => 3309, 'database.connections.mysql.url' => 'mysql://foreign', 'session.secure' => false, 'session.http_only' => false, 'session.driver' => 'array', 'staff_mfa.required' => false] as $key => $value) {
             $original = config($key);
             config([$key => $value]);
             $this->assertSame(404, $this->gate('/owner/login')->getStatusCode(), $key);
