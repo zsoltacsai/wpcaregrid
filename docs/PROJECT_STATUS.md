@@ -1,3 +1,19 @@
+## 2.1.33 receipt correction — CI required before host install
+
+All42 checks passed on892b4351. Exact2.1.32 installed/verified on host, BPF
+unchanged, enabled policy and original phase/bootstrap policy pins validated.
+Actual recovery reached the first original-journal receipt writer and refused
+receipt_timestamp_invalid because completed_at was missing. This occurred
+before backup capture or either journal transition. Target remains76/6 and
+RECOVERY_REQUIRED; no route opened, no migrations rerun.
+
+Versioned2.1.33 supplies actual timestamps and exact app/artifact identities
+for both receipts. Results are HISTORY_PRESERVED and RECOVERY_VERIFIED, never
+a deployment PASS. Seven recovery tests now use the actual durable receipt
+writer (only directory trust is synthetic), and the same success test fails
+against unchanged2.1.32 with the measured receipt_timestamp_invalid. Full15,
+alias11, SQLguard19 and handoff6 tests pass locally.2.1.33 is NOT installed.
+
 ## 2.1.32 verified recovery source prepared — not installed
 
 All42 checks passed on initial b1d3253f SQL-guard successor. The previously
