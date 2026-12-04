@@ -10,7 +10,17 @@ class StaffMfaCredential extends Model
 {
     protected $guarded = ['id'];
 
-    protected $hidden = ['secret', 'recovery_codes'];
+    protected $hidden = ['secret', 'recovery_codes', 'proof_token'];
+
+    /** Every credential row carries its own random proof token; sessions are bound to it. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $credential): void {
+            if (! is_string($credential->proof_token) || $credential->proof_token === '') {
+                $credential->proof_token = bin2hex(random_bytes(32));
+            }
+        });
+    }
 
     protected function casts(): array
     {
