@@ -1,0 +1,28 @@
+[Unit]
+Description=WP CareGrid production scheduler (one schedule:run)
+Documentation=file:///usr/share/doc/wpcaregrid/PRODUCTION_RUNTIME_JOBS.md
+# Masked or paused means no schedule:run, ever. The helper requires this unit masked while it deploys.
+ConditionPathExists=!/var/lib/wpcaregrid-deploy/production/state/scheduler-paused
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+AppArmorProfile=wpcaregrid-php-cli-production-runtime
+WorkingDirectory=/var/www/wpcaregrid-production/current
+ExecStart=/usr/bin/php8.5 /var/www/wpcaregrid-production/current/artisan schedule:run --no-interaction
+TimeoutStartSec=300
+KillMode=control-group
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/wpcaregrid-deploy/production/shared/storage
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+UMask=0027
+SyslogIdentifier=wpcaregrid-production-scheduler

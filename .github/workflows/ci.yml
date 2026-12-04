@@ -382,6 +382,7 @@ jobs:
           python3 scripts/tests/production-owner-provisioning-1-0-4-test.py
           python3 scripts/tests/production-helper-2-1-37-owner-acceptance-test.py
           python3 scripts/tests/build-host-node-wrapper-test.py
+          python3 scripts/tests/production-runtime-jobs-test.py
           python3 scripts/tests/production-helper-2-1-38-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-38-installer-test.py
           python3 scripts/tests/production-helper-2-1-38-cleanup-test.py
