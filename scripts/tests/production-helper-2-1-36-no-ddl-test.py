@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Real durable coordinator + backend restore seams; synthetic, no host claims."""
+import contextlib, importlib.util, pathlib, sys, unittest
+from unittest import mock
+p=pathlib.Path(__file__).with_name('production-helper-2-1-36-dba-handoff-resume-test.py')
+s=importlib.util.spec_from_file_location('handoff36',p);m=importlib.util.module_from_spec(s);sys.modules[s.name]=m;s.loader.exec_module(m)
+
+class NoDDL(unittest.TestCase):
+ def run_flow(self, tamper=None):
+  h=m.HandoffHarness(self)
+  with contextlib.ExitStack() as stack:
+   for patch in h.patches():stack.enter_context(patch)
+   flow=m.BACKEND._prepare_phase_b_database(h.profile,pathlib.Path('/release'),previous_sha=m.PREVIOUS_SHA,application_sha=m.APPLICATION_SHA,artifact_sha256=m.ARTIFACT_SHA,migrations=[])
+   tx=flow['transaction']
+   try:
+    self.assertEqual(h.tally['backup'],1)
+    self.assertEqual(tx.state['state'],'FENCES_CLOSED')
+    self.assertEqual(flow['expected_after'],{})
+    def observe():
+     snap=h.database.fingerprint(h.policy,database=m.BACKEND.DATABASE,isolated=False)
+     if tamper:snap[tamper]='e'*64
+     return snap
+    apply=mock.Mock(side_effect=AssertionError('no target migration allowed'))
+    if tamper:
+     with self.assertRaisesRegex(m.TRANSACTION.TransactionRefused,'empty_migration_database_changed'):
+      tx.apply_rehearsed_migrations(expected_after={},observe=observe,apply_one=apply)
+     self.assertEqual(tx.state['state'],'FENCES_CLOSED')
+    else:
+     tx.apply_rehearsed_migrations(expected_after={},observe=observe,apply_one=apply)
+     self.assertEqual(tx.state['state'],'MIGRATIONS_VERIFIED')
+     tx.apply_rehearsed_migrations(expected_after={},observe=observe,apply_one=apply)
+     self.assertEqual(tx.state['migration_cursor'],0)
+    apply.assert_not_called()
+   finally:tx.__exit__(None,None,None)
+ def test_no_ddl_still_requires_real_restore_checkpoint(self):self.run_flow()
+ def test_schema_drift_refuses(self):self.run_flow('schema_sha256')
+ def test_ledger_drift_refuses(self):self.run_flow('ledger_sha256')
+ def test_data_drift_refuses(self):self.run_flow('data_sha256')
+if __name__=='__main__':unittest.main()

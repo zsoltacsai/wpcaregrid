@@ -1,0 +1,11 @@
+# Production helper 2.1.36 — application updates without DDL
+
+Measured on the production host: helper 2.1.35 returned `database_scope_not_rehearsed` for primary `5ede15f49a5db70f3230561227ddfff5910548bd`, artifact `287384b52db490157880faefe411567d99d722d5d6db7b02c33ead6afdde4a2f`. This candidate changes PHP application code but has zero migration changes. The marketing-only Phase A allowlist is intentionally unchanged.
+
+The successor permits an empty migration sequence through the existing Phase B backup, isolated restore, schema/ledger/data comparison, fence and durable journal path. It closes the maintenance gate before the no-DDL backup. An empty declared sequence must have identical migration source paths and blobs to the prior release. No migration callback or DBA handoff runs for that sequence. Before advancing, the coordinator requires the target schema, ledger and data to match the verified restore checkpoint. Its receipt records the unchanged fingerprint; resume remains journal-bound and idempotent. Runtime acceptance and atomic activation remain mandatory.
+
+The installed release manifest records `database_rehearsal_required=true`; reconciliation therefore still verifies the complete database transaction for an application update whose `database_scope` is `unchanged`. `database_changed=false` honestly distinguishes this from a migration-bearing release. The compiled exact 5ede/2.1.33 archive handover, frozen 2.1.33 vendor bridge, admission 1.0.2, V3.2 and confinement remain unchanged. No source archive is rebuilt or relabelled.
+
+Install disabled using the exact manifest `deploy/release-manifests/production-deployment-helper-2.1.36.json`; verify NO_OP and unchanged BPF inode. Enable only the measured policy pins. Companion 1.0.3 binds this helper. Predecessors 2.1.35 and companion 1.0.2 are preserved. Do not enable 2.1.34 (persisted bridge incompatibility).
+
+Tests cover actual backend preparation plus durable coordinator advancement for zero DDL, refusal of schema/ledger/data drift, and no migration callback, alongside predecessor DBA-handoff regressions. These are synthetic source tests, not a production restore receipt. A confined host run and owner activation are still pending. No new host acceptance or deployment PASS is claimed.
