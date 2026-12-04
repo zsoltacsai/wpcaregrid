@@ -1,5 +1,16 @@
 # WP CareGrid — Project Status
 
+## Production scheduler, workers and platform backup are live (2026-12-05, production)
+
+- New confined runtime profile `wpcaregrid-php-cli-production-runtime` (outside the pinned confinement package),
+  real scheduler units and two Supervisor workers; `wpcaregrid-production-jobs close|open` closes/opens the
+  helper's job fence. Helper 2.1.38 `preflight` PASS with the fence closed and these installed.
+- Platform database backup to Hetzner Object Storage (`wpcaregrid-platform-db`, fsn1): encrypted, uploaded and
+  verified by an isolated import; the scheduled slot path produced a verified backup too. Details and the
+  release procedure: `docs/PRODUCTION_RUNTIME_JOBS.md`; artifacts: `deploy/production-runtime/`.
+- Pending for the Owner: keep an off-host copy of the backup encryption key (`k1`).
+- Still open: customer-site backup storage, transactional email, pilot onboarding, remediation rehearsal.
+
 ## First-launch readiness: owner access with MFA is live (2026-12-04, production)
 
 - **Deployed:** production runs `e905ce681c5382a831e02edcba0bf023b5b49de6` (PR #509 merge; contains #504 helper source, #505 MFA,

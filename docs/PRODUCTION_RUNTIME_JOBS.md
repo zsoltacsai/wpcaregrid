@@ -1,0 +1,63 @@
+# Production scheduler, queue workers and platform database backup
+
+Status: live on the production VPS since 2026-12-05 (CET night of 2026-12-04). Source of truth for the installed
+files: `deploy/production-runtime/`. This is not part of the pinned confinement package (1.0.31/1.0.30) and not
+part of a helper release: it is installed by root and observed by the helper only through the existing
+`production_jobs_fence`.
+
+## What runs
+
+| Part | Where | Notes |
+|---|---|---|
+| Scheduler | `wpcaregrid-production-scheduler.timer` / `.service` (`/usr/lib/systemd/system`) | one `schedule:run` per minute as `www-data`, `AppArmorProfile=wpcaregrid-php-cli-production-runtime`, honours the `scheduler-paused` marker |
+| Workers | Supervisor `wpcaregrid-production-default`, `wpcaregrid-production-backups` | `autostart=false`; started by `wpcaregrid-production-jobs open` and at boot by `wpcaregrid-production-workers.service` unless `workers-disabled` exists |
+| Profile | `/etc/apparmor.d/wpcaregrid-php-cli-production-runtime` | enforce. php8.5, mysqldump, mysql (children inherit the profile), TCP/HTTPS, write only to `shared/storage` and `/tmp`; no shell, python, curl, other environments, deploy state or credentials |
+| Fence tool | `/usr/local/sbin/wpcaregrid-production-jobs close\|open\|status` | root only |
+
+The deploy, build and phase2b CLI profiles are unchanged: the deploy profile still has no TCP and no `mysqldump`.
+The runtime profile has the same trust position as the production FPM profile (both read `.env` and have inet);
+AppArmor cannot restrict a TCP destination, so it bounds the filesystem and the executables.
+
+## Releases: close the fences first
+
+The helper (2.1.38) requires `production_jobs_fence` closed for `preflight` and `release`: scheduler timer and service
+**masked** and inactive, both production workers `STOPPED` and not autostarting, both markers present with their exact bytes.
+
+```
+wpcaregrid-production-jobs close      # waits for the running job, verifies, exits 4 if the fence is not closed
+... helper preflight / release ...
+wpcaregrid-production-jobs open       # refuses (exit 3) while deploy.lock is held
+```
+
+Closing waits for the running worker job (`stopwaitsecs`: 150 s default queue, 3700 s backups queue). Mask is a
+`/dev/null` symlink in `/etc/systemd/system`, the unit files stay in `/usr/lib/systemd/system`.
+After a reboot the timer and the workers come up on their own unless the markers exist.
+
+`preflight` was run with the fence closed and these units/profile installed: PASS. A release also rebuilds
+`bootstrap/cache/config.php` from the shared `.env`; a changed `.env` only takes effect after that or after the
+manual rebuild below.
+
+## Platform database backup (Hetzner Object Storage)
+
+- Bucket `wpcaregrid-platform-db`, endpoint `https://fsn1.your-objectstorage.com`, region `fsn1`, path-style. The
+  access keys are project-wide at Hetzner (cannot be scoped to one bucket) and live only in the production `.env`
+  (`root:www-data 0640`) and the Owner's secret store.
+- Objects are libsodium-encrypted (`*.sql.gz.enc` plus a manifest) before upload; no plaintext SQL is stored.
+  Keyring: `PLATFORM_DB_BACKUP_ENCRYPTION_KEYRING` (`k1`). **The key exists only on the VPS and in one copy the
+  Owner must keep off the host (password manager). Without it the backups cannot be decrypted.**
+- Verification imports the decrypted dump into the isolated restore MySQL instance (port 3309, `wpcg_m9_dr_*`
+  schemas, account `wpcg_prod_iso`) and only then marks the backup `verified`. On that instance (a disposable
+  sandbox) the following were set once, as `wpcg_p2b_admin`: `GRANT SET_ANY_DEFINER` to `wpcg_prod_iso` and a locked
+  placeholder account `wpcg_prod_trigger@localhost`, because the dump contains the Phase 2B triggers with that definer.
+- Cadence comes from Owner Admin (`backups.primary.*`); the scheduler evaluates it every ten minutes.
+  `php artisan platform:database-backup` takes one on demand; `platform:database-backup-verify {uuid}` re-verifies.
+
+Manual `.env` change: edit the shared `.env` (one-line grammar the helper validates, single-quoted JSON allowed),
+then as root run `artisan config:cache` under `wpcaregrid-php-cli-production-build` as `www-data`, restore
+`root:www-data 0640` on `config.php` and `root:root 0755` on `bootstrap/cache`. The next release does this itself.
+
+## Not covered
+
+- Customer-site backups (`BACKUP_STORAGE` is still empty), transactional email (`MAIL_MAILER=log`) and the live
+  restore path stay off (`BACKUP_RESTORE_ENABLED=false`, `SECURITY_REMEDIATION_ENABLED=false`).
+- The two legacy Supervisor programs `wpcaregrid-default` and `wpcaregrid-backups` (FATAL) are outside this scope.

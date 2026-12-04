@@ -1,0 +1,11 @@
+[Unit]
+Description=WP CareGrid production scheduler, every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=false
+Unit=wpcaregrid-production-scheduler.service
+
+[Install]
+WantedBy=timers.target
