@@ -352,6 +352,26 @@ jobs:
           python3 scripts/tests/release-review-policy-v3-1-test.py
           python3 scripts/tests/release-review-policy-v3-2-test.py
           python3 scripts/tests/production-owner-provisioning-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-1-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-2-test.py
+          python3 scripts/tests/production-helper-2-1-34-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-34-installer-test.py
+          python3 scripts/tests/production-helper-2-1-34-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-34-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-34-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-35-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-35-installer-test.py
+          python3 scripts/tests/production-helper-2-1-35-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-35-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-35-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-36-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-36-installer-test.py
+          python3 scripts/tests/production-helper-2-1-36-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-36-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-36-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-36-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-36-deploy-release-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-3-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py
           python3 scripts/tests/production-deployment-profile-isolation-test.py
           python3 scripts/tests/production-deployment-controller-test.py
