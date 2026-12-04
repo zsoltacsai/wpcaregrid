@@ -3,7 +3,7 @@
 ## First-launch readiness: owner access with MFA is live (2026-12-04, production)
 
 - **Deployed:** production runs `e905ce681c5382a831e02edcba0bf023b5b49de6` (PR #509 merge; contains #504 helper source, #505 MFA,
-  #506 surface registry). Helper stays **2.1.35** (helper 2.1.36 is source only and not installed: this release is
+  #506 surface registry). Helper was 2.1.35 at activation, now 2.1.38 (helper 2.1.36 is source only and not installed: this release is
   migration-bearing, 2.1.36 only adds the no-DDL path). Release receipt `deploy-fef9df19…` PASS; one additive migration
   (`staff_mfa_credentials`, `staff_mfa_generations`) applied through the normal Phase B transaction (backup, isolated
   rehearsal), no DBA hand-off needed (no trigger migration).
@@ -32,6 +32,13 @@
   Release evidence for the helper is a signed offline bundle (Owner key under `~/.local/state/wpcaregrid/offline-release-authority`,
   30 minute window, published to `/etc/wpcaregrid-deploy/release-evidence.json`); the collector used 2.1.35's own admission functions.
   Root console sessions on this host must be real logind sessions (`systemd-run --pty -p PAMName=login -p User=root …`), plain `su -` is refused.
+- **Helper 2.1.38 (2026-12-04):** installed and enabled (2.1.35 enabled, 2.1.36 never installed, 2.1.37 installed disabled). Its
+  `preflight` returns PASS under `production_owner`, resolving the 2.1.35 HOLD above (owner-aware `/owner` acceptance: 302 to
+  `/owner/login` only while the canonical shared `.env` pins exactly `MARKETING_RELEASE_PROFILE=production_owner`, plus the exact 2.1.35
+  release predecessor). Independent Codex reviews: four rounds on 2.1.37 (env grammar differential-tested against phpdotenv, 0 disagreements
+  in 3108 inputs), PASS on the 2.1.38 delta. See `docs/PRODUCTION_HELPER_INSTALL_2_1_37.md` / `_2_1_38.md`.
+- **Build host (AVX):** a root-owned `/usr/local/bin/node` wrapper (`deploy/build-host/`) runs node under qemu-user only on CPUs without AVX2.
+  Measured as the deploy user: `npm ci` 22 s, `npm run build` 9 s, output identical to the committed `public/build`. The wrapper stays installed.
 - Still closed by design: owner mutations, customer/operator/connector/billing routes, workers, scheduler, restore/remediation.
 
 ## Update — 2026-12-01 (helper 2.1.20 integration onto merged strict Gate 2 source)
