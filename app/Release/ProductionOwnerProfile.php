@@ -64,7 +64,8 @@ final class ProductionOwnerProfile
         }
         $path = $request->getPathInfo();
         $read = in_array($request->method(), ['GET', 'HEAD'], true)
-            && (in_array($path, ['/owner', '/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/forgot-password', '/staff/activate', '/reset-password'], true));
+            && (in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/forgot-password', '/staff/activate', '/reset-password'], true)
+                || app(ProductionOwnerSurfaces::class)->allowsRead($path));
         $auth = $request->method() === 'POST'
             && in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'], true);
         if (! $read && ! $auth) {

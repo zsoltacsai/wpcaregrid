@@ -48,3 +48,22 @@ submits it in the POST body. Legacy token-path endpoints stay closed in this pro
 
 Rollback must restore the reviewed marketing-only configuration and its policy pins;
 retain deployment journals and account audit evidence. Never reset journals to retry.
+
+## Owner surfaces (separately switchable)
+
+`PRODUCTION_OWNER_SURFACES` (comma separated, `App\Release\ProductionOwnerSurfaces`) names the owner read surfaces the
+`production_owner` profile opens. Sign-in, MFA, logout and password-reset paths are always part of the profile and
+are not surfaces.
+
+| Name | Opens (GET/HEAD only) |
+| --- | --- |
+| `dashboard` | `/owner` (default when the variable is absent) |
+| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}` |
+| `websites_read` | `/owner/websites`, `/owner/websites/{uuid}` |
+| `operators_read` | `/owner/operators`, `/owner/operators/{id}` |
+
+Rules: an unknown or misspelled name opens nothing; an empty value opens only the sign-in paths; no surface opens a
+POST/PUT/DELETE, a sibling path (`/permissions`, `/internal-plans`, `/connector-package`) or anything that calls out.
+Opening one more surface is a configuration change and an explicit decision, not a code change. The operator console
+is not a surface here: it needs its own identity pin first. The release that adds this variable changes no default:
+without it the profile behaves as before (dashboard only).
