@@ -58,7 +58,9 @@ class LoginController extends Controller
             $user = $guard->user();
             $guard->forgetUser();
             $request->session()->regenerate();
-            StaffMfa::begin($request->session(), 'owner', $user);
+            if (! StaffMfa::begin($request->session(), 'owner', $user)) {
+                throw ValidationException::withMessages(['email' => __('owner.auth.failed')]);
+            }
 
             return redirect()->route(StaffMfa::credentialFor($user) === null ? 'owner.mfa.setup' : 'owner.mfa.challenge');
         }

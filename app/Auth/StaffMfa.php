@@ -67,13 +67,42 @@ final class StaffMfa
         return is_string($hash) ? self::passwordFingerprint($hash) : null;
     }
 
-    /** @return array{guard: string, user_id: int, expires: int, attempts: int, pw: string}|null */
+    /** Durable, per-login counter that survives credential deletion; every console MFA reset increments it. */
+    public static function generation(int $userId): int
+    {
+        return (int) DB::table('staff_mfa_generations')->where('user_id', $userId)->value('generation');
+    }
+
+    /**
+     * Serialises enrolment, reset and the fingerprint read for one login on its users row and returns the
+     * stored password fingerprint (null if the account is gone). Call inside a transaction.
+     */
+    private static function lockLogin(int $userId): ?string
+    {
+        $hash = DB::table('users')->where('id', $userId)->lockForUpdate()->value('password');
+
+        return is_string($hash) ? self::passwordFingerprint($hash) : null;
+    }
+
+    /** Call inside a transaction that holds lockLogin(). */
+    private static function rotateGeneration(int $userId): void
+    {
+        $current = DB::table('staff_mfa_generations')->where('user_id', $userId)->lockForUpdate()->value('generation');
+        if ($current === null) {
+            DB::table('staff_mfa_generations')->insert(['user_id' => $userId, 'generation' => 1]);
+
+            return;
+        }
+        DB::table('staff_mfa_generations')->where('user_id', $userId)->update(['generation' => ((int) $current) + 1]);
+    }
+
+    /** @return array{guard: string, user_id: int, expires: int, attempts: int, pw: string, gen: int}|null */
     public static function pending(Session $session, string $guard): ?array
     {
         $pending = $session->get('staff_mfa.pending');
         if (! is_array($pending) || ($pending['guard'] ?? null) !== $guard
             || ! is_int($pending['user_id'] ?? null) || ! is_int($pending['expires'] ?? null)
-            || ! is_int($pending['attempts'] ?? null) || ! is_string($pending['pw'] ?? null)) {
+            || ! is_int($pending['attempts'] ?? null) || ! is_string($pending['pw'] ?? null) || ! is_int($pending['gen'] ?? null)) {
             return null;
         }
         if ($pending['expires'] < time() || $pending['attempts'] >= (int) config('staff_mfa.max_attempts')) {
@@ -85,16 +114,28 @@ final class StaffMfa
         return $pending;
     }
 
-    public static function begin(Session $session, string $guard, User $user): void
+    /**
+     * Records the pending second step. The password fingerprint is taken from the user snapshot the password
+     * was checked against; if the stored hash has changed since, nothing is recorded and false is returned.
+     */
+    public static function begin(Session $session, string $guard, User $user): bool
     {
+        $snapshot = self::passwordFingerprint($user->getAuthPassword());
+        $current = self::currentPasswordFingerprint($user->id);
+        if ($current === null || ! hash_equals($snapshot, $current)) {
+            return false;
+        }
         $session->forget(['staff_mfa.setup_secret', 'staff_mfa.recovery_codes']);
         $session->put('staff_mfa.pending', [
             'guard' => $guard,
             'user_id' => $user->id,
             'expires' => time() + 60 * (int) config('staff_mfa.pending_minutes'),
             'attempts' => 0,
-            'pw' => self::currentPasswordFingerprint($user->id) ?? '',
+            'pw' => $snapshot,
+            'gen' => self::generation($user->id),
         ]);
+
+        return true;
     }
 
     public static function clearPending(Session $session): void
@@ -114,12 +155,13 @@ final class StaffMfa
      * again on every request: removing the factor or changing the password ends the session even if the
      * request that created it was already past its own checks when the reset ran.
      */
-    public static function markVerified(Session $session, string $guard, User $user, string $epoch, string $passwordFingerprint): void
+    public static function markVerified(Session $session, string $guard, User $user, string $epoch, string $passwordFingerprint, int $generation): void
     {
         $session->put("staff_mfa.verified.{$guard}", [
             'user_id' => $user->id,
             'epoch' => $epoch,
             'pw' => $passwordFingerprint,
+            'gen' => $generation,
         ]);
     }
 
@@ -127,7 +169,8 @@ final class StaffMfa
     {
         $proof = $session->get("staff_mfa.verified.{$guard}");
         if ($user === null || ! is_array($proof) || ($proof['user_id'] ?? null) !== $user->id
-            || ! is_string($proof['epoch'] ?? null) || ! is_string($proof['pw'] ?? null)
+            || ! is_string($proof['epoch'] ?? null) || ! is_string($proof['pw'] ?? null) || ! is_int($proof['gen'] ?? null)
+            || $proof['gen'] !== self::generation($user->id)
             || ! hash_equals(self::passwordFingerprint($user->getAuthPassword()), $proof['pw'])) {
             return false;
         }
@@ -211,19 +254,26 @@ final class StaffMfa
     }
 
     /**
-     * Confirm a first enrolment: the secret is stored only after the user proved they hold it.
+     * Confirm a first enrolment: the secret is stored only after the user proved they hold it, and only while
+     * the login is still the one the password step saw (same password, same MFA generation), checked under
+     * the login's row lock.
      *
-     * @return array{codes: list<string>, epoch: string}|null the recovery codes (shown once) and the
-     *                                                        credential proof token, or null if the code is wrong
+     * @return array{codes: list<string>, epoch: string}|false|null the recovery codes (shown once) and the
+     *                                                              credential proof token; null if the code is wrong;
+     *                                                              false if the login changed since the password step
      */
-    public static function enrol(User $user, string $secret, string $input): ?array
+    public static function enrol(User $user, string $secret, string $input, string $passwordFingerprint, int $generation): array|false|null
     {
         $step = Totp::verify($secret, $input, time());
         if ($step === null) {
             return null;
         }
 
-        return DB::transaction(function () use ($user, $secret, $step): ?array {
+        return DB::transaction(function () use ($user, $secret, $step, $passwordFingerprint, $generation): array|false|null {
+            $current = self::lockLogin($user->id);
+            if ($current === null || ! hash_equals($passwordFingerprint, $current) || self::generation($user->id) !== $generation) {
+                return false;
+            }
             if (StaffMfaCredential::query()->where('user_id', $user->id)->lockForUpdate()->exists()) {
                 return null; // enrolment is possible exactly once; a reset is an explicit console act
             }
@@ -246,7 +296,13 @@ final class StaffMfa
     /** Remove the credential, sign the login out everywhere (including a pending second step) and clear its lockout. */
     public static function reset(User $user): bool
     {
-        $removed = StaffMfaCredential::query()->where('user_id', $user->id)->delete() > 0;
+        $removed = DB::transaction(function () use ($user): bool {
+            self::lockLogin($user->id);
+            $deleted = StaffMfaCredential::query()->where('user_id', $user->id)->delete() > 0;
+            self::rotateGeneration($user->id); // revokes every pending or verified state, in flight or not
+
+            return $deleted;
+        });
         app(SessionRevoker::class)->revoke($user);
         self::clearFailures($user);
 

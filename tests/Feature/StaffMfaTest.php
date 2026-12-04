@@ -462,4 +462,66 @@ class StaffMfaTest extends TestCase
         $this->assertStringNotContainsString($codes[0], json_encode(session()->all()));
         $this->assertGuest('owner');
     }
+
+    public function test_a_reset_ends_a_pending_enrolment_even_if_its_request_resumes_afterwards(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+
+        StaffMfa::reset($owner); // runs while the setup request is "in flight"
+
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))])
+            ->assertRedirect(route('owner.login'));
+        $this->assertSame(0, StaffMfaCredential::count());
+        $this->assertGuest('owner');
+    }
+
+    public function test_enrolment_in_flight_when_the_generation_changes_installs_nothing(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $pending = session('staff_mfa.pending');
+        $secret = Totp::generateSecret();
+
+        StaffMfa::reset($owner);
+
+        $this->assertFalse(StaffMfa::enrol($owner, $secret, Totp::code($secret, Totp::step(time())), $pending['pw'], $pending['gen']));
+        $this->assertSame(0, StaffMfaCredential::count());
+    }
+
+    public function test_enrolment_with_a_password_proof_from_before_a_password_change_installs_nothing(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $pending = session('staff_mfa.pending');
+        $owner->forceFill(['password' => 'a-different-password-456'])->save();
+        $secret = Totp::generateSecret();
+
+        $this->assertFalse(StaffMfa::enrol($owner, $secret, Totp::code($secret, Totp::step(time())), $pending['pw'], $pending['gen']));
+        $this->assertSame(0, StaffMfaCredential::count());
+    }
+
+    public function test_a_password_changed_between_the_check_and_the_pending_record_is_not_bound(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $stale = User::query()->find($owner->id); // the snapshot the password was checked against
+        $owner->forceFill(['password' => 'a-different-password-456'])->save();
+
+        $this->assertFalse(StaffMfa::begin($this->app['session.store'], 'owner', $stale));
+        $this->assertNull($this->app['session.store']->get('staff_mfa.pending'));
+    }
+
+    public function test_a_second_step_in_flight_when_the_mfa_is_reset_does_not_sign_in(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+        $this->passwordStep($owner);
+        StaffMfa::reset($owner);
+        $this->withSession(['staff_mfa.pending' => session('staff_mfa.pending')]);
+
+        $this->post(route('owner.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])
+            ->assertRedirect(route('owner.login'));
+        $this->assertGuest('owner');
+    }
 }

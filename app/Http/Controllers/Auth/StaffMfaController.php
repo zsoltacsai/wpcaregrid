@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Log;
  */
 class StaffMfaController extends Controller
 {
+    /** Set by complete() when it refused to sign in. */
+    private bool $refused = false;
+
     public function challenge(Request $request): Response|RedirectResponse
     {
         [$guard, $pending, $user] = $this->context($request);
@@ -95,14 +98,26 @@ class StaffMfaController extends Controller
         }
 
         $secret = StaffMfa::newSetupSecret($request->session());
-        $enrolled = StaffMfa::enrol($user, $secret, $input);
+        $enrolled = StaffMfa::enrol($user, $secret, $input, $pending['pw'], $pending['gen']);
+        if ($enrolled === false) {
+            StaffMfa::clearPending($request->session());
+
+            return $this->toLogin($guard)->withErrors(['email' => __('staff_mfa.session_ended')]);
+        }
         if ($enrolled === null) {
             return $this->failed($request, $guard, $pending, $user, 'staff_mfa.setup_failed');
         }
         $this->audit($guard, $user, 'mfa_enrolled');
         $request->session()->put('staff_mfa.recovery_codes', Crypt::encryptString(json_encode($enrolled['codes'], JSON_THROW_ON_ERROR)));
 
-        $this->complete($request, $guard, $pending, $user, $enrolled['epoch'], intended: false);
+        $done = $this->complete($request, $guard, $pending, $user, $enrolled['epoch'], intended: false);
+        if ($this->refused) {
+            // The login changed between the credential write and completion: leave no authenticator behind.
+            $request->session()->forget('staff_mfa.recovery_codes');
+            StaffMfa::reset($user);
+
+            return $done;
+        }
 
         return redirect()->route("{$guard}.mfa.recovery");
     }
@@ -143,7 +158,9 @@ class StaffMfaController extends Controller
         $guard = $this->guard($request);
         $pending = StaffMfa::pending($request->session(), $guard);
         $user = $pending === null ? null : User::query()->find($pending['user_id']);
-        if ($user !== null && ! $this->eligible($guard, $user)) {
+        if ($user !== null && (! $this->eligible($guard, $user)
+                || ! hash_equals($pending['pw'], (string) StaffMfa::freshPasswordFingerprint($user))
+                || StaffMfa::generation($user->id) !== $pending['gen'])) {
             StaffMfa::clearPending($request->session());
             $user = null;
         }
@@ -192,8 +209,10 @@ class StaffMfaController extends Controller
         // for the identity and password the password step saw, and bind the session to the verified credential.
         $fresh = User::query()->find($user->id);
         $fingerprint = $fresh === null ? null : StaffMfa::freshPasswordFingerprint($fresh);
+        $generation = $fresh === null ? null : StaffMfa::generation($fresh->id);
         if ($fresh === null || $fingerprint === null || ! hash_equals($pending['pw'], $fingerprint)
-            || ! $this->eligible($guard, $fresh)) {
+            || $generation !== $pending['gen'] || ! $this->eligible($guard, $fresh)) {
+            $this->refused = true;
             StaffMfa::clearPending($request->session());
 
             return $this->toLogin($guard)->withErrors(['email' => __('staff_mfa.session_ended')]);
@@ -203,7 +222,7 @@ class StaffMfaController extends Controller
         Auth::guard($guard)->login($user);
         $request->session()->regenerate();
         StaffMfa::clearPending($request->session());
-        StaffMfa::markVerified($request->session(), $guard, $user, $epoch, $fingerprint);
+        StaffMfa::markVerified($request->session(), $guard, $user, $epoch, $fingerprint, $pending['gen']);
         $this->audit($guard, $user, 'signed_in');
 
         $home = route("{$guard}.dashboard");

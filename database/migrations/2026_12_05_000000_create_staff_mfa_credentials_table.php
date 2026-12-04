@@ -18,10 +18,17 @@ return new class extends Migration
             $table->timestamp('confirmed_at')->nullable();
             $table->timestamps();
         });
+
+        // Durable per-login counter; survives credential deletion. Rotated by every console MFA reset.
+        Schema::create('staff_mfa_generations', function (Blueprint $table) {
+            $table->foreignId('user_id')->primary()->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('generation')->default(0);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('staff_mfa_generations');
         Schema::dropIfExists('staff_mfa_credentials');
     }
 };

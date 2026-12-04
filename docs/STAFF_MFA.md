@@ -53,3 +53,10 @@ re-creating the credential, or changing the password, ends the session even when
 in flight and wrote its session after the reset scan. Completion also re-reads the account and refuses when the
 password changed since the password step. Validation failures on the code fields never flash the submitted code
 (manual check, no `$request->validate()`).
+
+The proof and the pending state also carry the login's **MFA generation** (`staff_mfa_generations`, created by the same
+migration; survives credential deletion). `StaffMfa::reset()` rotates it under the login's `users` row lock; enrolment
+re-checks password fingerprint and generation under the same lock before inserting a credential, so a request that was
+already in flight when a reset or password change committed installs nothing and signs nobody in. The pending
+fingerprint is taken from the user snapshot the password was verified against (`begin()` refuses if the stored hash
+has changed since).
