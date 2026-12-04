@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Auth\SessionRevoker;
 use App\Auth\StaffMfa;
 use App\Auth\Totp;
 use App\Models\AdminAuditEvent;
@@ -10,6 +11,7 @@ use App\Models\StaffMfaCredential;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -188,6 +190,37 @@ class StaffMfaTest extends TestCase
         $this->assertNull(DB::table('sessions')->where('id', 'pending-session')->first());
         $this->assertNotNull(DB::table('sessions')->where('id', 'foreign-session')->first());
         $this->assertFalse(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_a_reset_also_ends_sessions_attributed_to_another_identity_and_encrypted_sessions(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $customer = Customer::factory()->withUser()->create()->user;
+        config(['session.driver' => 'database', 'session.table' => 'sessions']);
+        $pending = ['staff_mfa' => ['pending' => ['guard' => 'owner', 'user_id' => $owner->id, 'expires' => time() + 300, 'attempts' => 0]]];
+        $signedIn = [Auth::guard('owner')->getName() => $owner->id];
+        DB::table('sessions')->insert([
+            ['id' => 'shared-browser', 'user_id' => $customer->id, 'ip_address' => '203.0.113.1', 'user_agent' => 'x', 'payload' => base64_encode(json_encode($pending)), 'last_activity' => time()],
+            ['id' => 'other-identity-signed-in', 'user_id' => $customer->id, 'ip_address' => '203.0.113.2', 'user_agent' => 'x', 'payload' => base64_encode(json_encode($signedIn)), 'last_activity' => time()],
+            ['id' => 'unrelated', 'user_id' => $customer->id, 'ip_address' => '203.0.113.3', 'user_agent' => 'x', 'payload' => base64_encode(json_encode(['x' => 1])), 'last_activity' => time()],
+        ]);
+
+        // SESSION_ENCRYPT: Laravel's EncryptedStore stores encrypt() of the payload string.
+        config(['session.encrypt' => true]);
+        $sealed = fn (array $attributes) => app('encrypter')->encrypt(json_encode($attributes));
+        $this->assertSame(json_encode($pending), app('encrypter')->decrypt($sealed($pending)));
+        DB::table('sessions')->insert([
+            ['id' => 'encrypted-pending', 'user_id' => null, 'ip_address' => '203.0.113.4', 'user_agent' => 'x', 'payload' => base64_encode($sealed($pending)), 'last_activity' => time()],
+            ['id' => 'encrypted-signed-in', 'user_id' => null, 'ip_address' => '203.0.113.5', 'user_agent' => 'x', 'payload' => base64_encode($sealed($signedIn)), 'last_activity' => time()],
+        ]);
+        // the first three rows are plain JSON: read them with encryption off
+        config(['session.encrypt' => false]);
+        (new SessionRevoker)->revoke($owner);
+        $this->assertSame(['encrypted-pending', 'encrypted-signed-in', 'unrelated'], DB::table('sessions')->orderBy('id')->pluck('id')->all(), 'plain rows: both identity-crossing sessions are gone, the unrelated one stays');
+
+        config(['session.encrypt' => true]);
+        (new SessionRevoker)->revoke($owner);
+        $this->assertSame(['unrelated'], DB::table('sessions')->pluck('id')->all(), 'encrypted rows are read with decrypt()');
     }
 
     public function test_a_lockout_does_not_extend_itself_and_escalates_after_repeated_windows(): void
