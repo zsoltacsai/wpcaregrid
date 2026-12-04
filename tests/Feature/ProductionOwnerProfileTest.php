@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\MarketingOnlyReleaseGate;
+use App\Release\ProductionOwnerSurfaces;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ class ProductionOwnerProfileTest extends TestCase
     public function test_exact_owner_surface_dispatches_and_every_other_business_surface_stays_closed(): void
     {
         $this->probe();
-        foreach ([['/owner', 'GET'], ['/owner/login', 'GET'], ['/owner/login', 'POST'], ['/owner/logout', 'POST'], ['/staff/activate', 'GET'], ['/reset-password', 'GET'], ['/staff/activate', 'POST'], ['/forgot-password', 'POST'], ['/reset-password', 'POST']] as [$path, $method]) {
+        foreach ([['/owner', 'GET'], ['/owner/login', 'GET'], ['/owner/mfa', 'GET'], ['/owner/mfa', 'POST'], ['/owner/mfa/setup', 'GET'], ['/owner/mfa/setup', 'POST'], ['/owner/mfa/recovery-codes', 'GET'], ['/owner/login', 'POST'], ['/owner/logout', 'POST'], ['/staff/activate', 'GET'], ['/reset-password', 'GET'], ['/staff/activate', 'POST'], ['/forgot-password', 'POST'], ['/reset-password', 'POST']] as [$path, $method]) {
             $this->assertSame(204, $this->gate($path, $method)->getStatusCode(), $path);
         }
         foreach ([['/staff/activate/'.str_repeat('a', 64), 'GET'], ['/reset-password/'.str_repeat('a', 64), 'GET'], ['/owner/customers', 'GET'], ['/owner', 'POST'], ['/owner/settings', 'PUT'], ['/operator/login', 'GET'], ['/account', 'GET'], ['/checkout', 'POST'], ['/stripe/webhook', 'POST'], ['/api/v1/connector/jobs', 'GET']] as [$path, $method]) {
@@ -100,5 +101,58 @@ class ProductionOwnerProfileTest extends TestCase
         $this->assertSame(204, $this->gate('/en/', server: ['REMOTE_ADDR' => '203.0.113.99'])->getStatusCode());
         $this->assertSame(200, $this->gate('/up')->getStatusCode());
         $this->assertSame(404, $this->gate('/owner/login')->getStatusCode());
+    }
+
+    public function test_each_owner_read_surface_opens_only_by_name_and_only_for_reads(): void
+    {
+        $this->probe();
+        $uuid = '123e4567-e89b-12d3-a456-426614174000';
+        $pages = ['customers_read' => ['/owner/customers', '/owner/customers/'.$uuid], 'websites_read' => ['/owner/websites', '/owner/websites/'.$uuid], 'operators_read' => ['/owner/operators', '/owner/operators/12']];
+
+        config(['marketing_release.production_owner_surfaces' => ['dashboard']]);
+        foreach ($pages as $paths) {
+            foreach ($paths as $path) {
+                $this->assertSame(404, $this->gate($path)->getStatusCode(), $path);
+            }
+        }
+        $this->assertSame(204, $this->gate('/owner')->getStatusCode());
+
+        foreach ($pages as $surface => $paths) {
+            config(['marketing_release.production_owner_surfaces' => ['dashboard', $surface]]);
+            foreach ($paths as $path) {
+                $this->assertSame(204, $this->gate($path)->getStatusCode(), "$surface $path");
+                $this->assertSame(404, $this->gate($path, 'POST')->getStatusCode(), "$surface POST $path");
+                $this->assertSame(404, $this->gate($path, 'PUT')->getStatusCode(), "$surface PUT $path");
+            }
+            foreach ($pages as $other => $otherPaths) {
+                if ($other !== $surface) {
+                    $this->assertSame(404, $this->gate($otherPaths[0])->getStatusCode(), "$surface must not open $other");
+                }
+            }
+        }
+    }
+
+    public function test_surface_names_fail_closed_and_mutating_or_sibling_paths_never_open(): void
+    {
+        $this->probe();
+        foreach ([[], 'dashboard', ['unknown', 'Dashboard', 'customers'], null, [1, false]] as $value) {
+            config(['marketing_release.production_owner_surfaces' => $value]);
+            $this->assertSame(404, $this->gate('/owner')->getStatusCode(), var_export($value, true));
+            $this->assertSame(404, $this->gate('/owner/customers')->getStatusCode());
+        }
+        config(['marketing_release.production_owner_surfaces' => ['customers_read', 'websites_read', 'operators_read']]);
+        foreach (['/owner/customers/not-a-uuid', '/owner/customers/123e4567-e89b-12d3-a456-426614174000/internal-plans', '/owner/operators/12/permissions', '/owner/websites/123e4567-e89b-12d3-a456-426614174000/connector-package', '/owner/customers/', '/owner/customers/..%2Fsettings', '/owner/coupons'] as $path) {
+            $this->assertSame(404, $this->gate($path)->getStatusCode(), $path);
+        }
+        $this->assertSame(404, $this->gate('/owner')->getStatusCode(), 'the dashboard is its own surface');
+    }
+
+    public function test_the_surface_list_parses_names_and_drops_everything_else(): void
+    {
+        $this->assertSame(['dashboard'], ProductionOwnerSurfaces::parse(null));
+        $this->assertSame([], ProductionOwnerSurfaces::parse(''));
+        $this->assertSame(['dashboard', 'customers_read', 'x y'], ProductionOwnerSurfaces::parse(' Dashboard , customers_read,,x y '));
+        config(['marketing_release.production_owner_surfaces' => ProductionOwnerSurfaces::parse('dashboard,x y,customers_read')]);
+        $this->assertSame(['dashboard', 'customers_read'], app(ProductionOwnerSurfaces::class)->enabled());
     }
 }

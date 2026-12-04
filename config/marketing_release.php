@@ -70,6 +70,8 @@ return [
     'staging_admin_qa_enabled' => $stagingAdminQaEnabled,
     'production_owner_enabled' => $productionOwnerEligible,
     'production_owner_email' => env('PRODUCTION_OWNER_EMAIL', ''),
+    // Owner read surfaces opened on production, by name (App\Release\ProductionOwnerSurfaces). Unknown names open nothing.
+    'production_owner_surfaces' => \App\Release\ProductionOwnerSurfaces::parse(env('PRODUCTION_OWNER_SURFACES')),
     'production_owner_db_uuid_sha256' => env('PRODUCTION_OWNER_DB_UUID_SHA256'),
 
     // staging_active: true only when the whole staging-next identity above is proven.
