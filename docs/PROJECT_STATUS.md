@@ -1,5 +1,9 @@
 # WP CareGrid — Project Status
 
+## Transactional email is live (2026-12-05, production)
+
+Resend over SMTP, domain verified, test mail delivered through the app. See `docs/TRANSACTIONAL_EMAIL.md`. Next on the roadmap: controlled pilot onboarding.
+
 ## Production scheduler, workers and platform backup are live (2026-12-05, production)
 
 - New confined runtime profile `wpcaregrid-php-cli-production-runtime` (outside the pinned confinement package),
