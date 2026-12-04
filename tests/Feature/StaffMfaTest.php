@@ -146,6 +146,25 @@ class StaffMfaTest extends TestCase
         $this->get(route('owner.mfa.challenge'))->assertRedirect(route('owner.login'));
     }
 
+    public function test_failures_are_counted_per_login_across_sessions_and_block_even_a_correct_code(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class); // isolate the per-login counter from the route throttle
+
+        for ($session = 0; $session < 3; $session++) {
+            $this->passwordStep($owner);
+            for ($i = 0; $i < 4; $i++) {
+                $this->post(route('owner.mfa.verify'), ['code' => '000000']);
+            }
+        }
+
+        $this->passwordStep($owner);
+        $this->post(route('owner.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)]);
+        $this->assertGuest('owner');
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+    }
+
     public function test_an_expired_pending_state_is_refused(): void
     {
         $owner = $this->owner(['password' => self::PASSWORD]);

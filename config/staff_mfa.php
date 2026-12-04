@@ -9,6 +9,8 @@ return [
     'required' => filter_var(env('STAFF_MFA_REQUIRED', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
     'pending_minutes' => 10,
     'max_attempts' => 5,
+    'lockout_failures' => 10,
+    'lockout_minutes' => 15,
     'recovery_codes' => 8,
     'issuer' => 'WP CareGrid',
 ];

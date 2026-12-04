@@ -46,7 +46,8 @@ class StaffMfaController extends Controller
         }
 
         $totp = preg_match('/^[0-9 ]{6,7}$/D', $input) === 1;
-        $ok = $totp ? StaffMfa::verifyTotp($user, $input) : StaffMfa::consumeRecoveryCode($user, $input);
+        $ok = ! StaffMfa::lockedOut($user)
+            && ($totp ? StaffMfa::verifyTotp($user, $input) : StaffMfa::consumeRecoveryCode($user, $input));
         if (! $ok) {
             return $this->failed($request, $guard, $pending, $user, 'staff_mfa.challenge_failed');
         }
@@ -148,6 +149,7 @@ class StaffMfaController extends Controller
 
     private function failed(Request $request, string $guard, ?array $pending, User $user, string $message): RedirectResponse
     {
+        StaffMfa::hitFailure($user);
         StaffMfa::recordFailure($request->session(), $pending);
         Log::notice('Staff MFA step refused.', ['guard' => $guard, 'user' => $user->id, 'ip' => $request->ip()]);
         if (StaffMfa::pending($request->session(), $guard) === null) {
@@ -159,6 +161,7 @@ class StaffMfaController extends Controller
 
     private function complete(Request $request, string $guard, User $user, bool $intended = true): RedirectResponse
     {
+        StaffMfa::clearFailures($user);
         Auth::guard($guard)->login($user);
         $request->session()->regenerate();
         StaffMfa::clearPending($request->session());

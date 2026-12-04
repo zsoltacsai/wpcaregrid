@@ -9,6 +9,8 @@ Second step for the owner (`/owner`) and operator (`/operator`) guards. Customer
 - First sign-in enrols a TOTP authenticator (RFC 6238, SHA-1, 6 digits, 30 s, ±1 step). The secret is stored only
   after the user proves they hold it, then 8 one-time recovery codes are shown once.
 - Later sign-ins need a TOTP code or one unused recovery code. A time step is accepted once (`last_used_step`).
+- Wrong codes are also counted per login across sessions and IPs (10 in 15 minutes, `config/staff_mfa.php`); while
+  locked out even a correct code is refused. A successful second step clears the counter.
 - `EnsureOwner` / `EnsureOperator` also require the session to carry the second-step proof for that login, so a
   guard session created any other way never opens the area.
 - Storage: `staff_mfa_credentials` (one row per login). Secret and recovery-code hashes (HMAC-SHA256 with the app

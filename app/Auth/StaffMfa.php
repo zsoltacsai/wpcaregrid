@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Mandatory second factor for the owner and operator guards. The password step never
@@ -16,6 +17,22 @@ use Illuminate\Support\Facades\DB;
 final class StaffMfa
 {
     public const GUARDS = ['owner', 'operator'];
+
+    /** Wrong second-step codes per login across all sessions and IPs: a restarted session does not reset it. */
+    public static function lockedOut(User $user): bool
+    {
+        return RateLimiter::tooManyAttempts("staff-mfa:{$user->id}", (int) config('staff_mfa.lockout_failures'));
+    }
+
+    public static function hitFailure(User $user): void
+    {
+        RateLimiter::hit("staff-mfa:{$user->id}", 60 * (int) config('staff_mfa.lockout_minutes'));
+    }
+
+    public static function clearFailures(User $user): void
+    {
+        RateLimiter::clear("staff-mfa:{$user->id}");
+    }
 
     public static function required(): bool
     {
