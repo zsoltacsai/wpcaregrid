@@ -76,7 +76,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:login')->name('password.update');
     Route::get('/account/activate/{token}', [ActivationController::class, 'show'])->name('account.activate');
-    Route::post('/account/activate', [ActivationController::class, 'store'])->middleware('throttle:login')->name('account.activate.store');
+    Route::post('/account/activate', [ActivationController::class, 'store'])->middleware(['throttle:login', EnsureInvitedPilotCustomer::class])->name('account.activate.store');
 });
 
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');

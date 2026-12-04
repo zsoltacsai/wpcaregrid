@@ -168,7 +168,7 @@ class ProductionPilotTest extends TestCase
 
     public function test_the_customer_area_and_checkout_routes_carry_the_invitation_middleware(): void
     {
-        foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.websites.pairing-code'] as $name) {
+        foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.websites.pairing-code', 'account.activate.store'] as $name) {
             $route = app('router')->getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
             $this->assertContains(\App\Http\Middleware\EnsureInvitedPilotCustomer::class, $route->gatherMiddleware(), $name);
