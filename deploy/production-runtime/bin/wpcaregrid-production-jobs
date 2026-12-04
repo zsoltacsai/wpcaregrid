@@ -38,7 +38,7 @@ write_marker() { # path bytes
 program_state() { { supervisorctl status "$1" 2>&1 || true; } | awk 'NR==1{print $2}'; }
 
 marker_ok() { # path bytes
-    [[ -f $1 && ! -L $1 && $(stat -c '%a %u %g %h' "$1") == '600 0 0 1' && $(cat "$1") == "$2" ]]
+    [[ -f $1 && ! -L $1 && $(stat -c '%a %u %g %h' "$1") == '600 0 0 1' ]] && printf '%s\n' "$2" | cmp -s - "$1"
 }
 
 verify_closed() {
@@ -82,8 +82,8 @@ open_jobs() {
     if ! { supervisorctl reread >/dev/null && systemctl daemon-reload; }; then
         echo 'prepare failed; leaving the fence as it is' >&2; return 1
     fi
-    rm -f "$SCHEDULER_MARKER" "$WORKERS_MARKER"
     local program ok=1
+    rm -f "$SCHEDULER_MARKER" "$WORKERS_MARKER" || ok=0
     systemctl unmask "$TIMER" "$SERVICE" >/dev/null || ok=0
     systemctl enable --now "$TIMER" >/dev/null || ok=0
     for program in "${PROGRAMS[@]}"; do
@@ -96,7 +96,7 @@ open_jobs() {
         close_jobs || true
         return 1
     fi
-    status
+    status || true
 }
 
 boot_jobs() {
@@ -108,7 +108,7 @@ boot_jobs() {
 status() {
     local program marker
     printf 'scheduler timer: %s / %s\n' "$(systemctl show -p LoadState --value "$TIMER")" "$(systemctl is-active "$TIMER" || true)"
-    for program in "${PROGRAMS[@]}"; do { supervisorctl status "$program" 2>&1 || true; } | head -1; done
+    for program in "${PROGRAMS[@]}"; do printf '%s %s\n' "$program" "$(program_state "$program")"; done
     for marker in "$SCHEDULER_MARKER" "$WORKERS_MARKER"; do
         if [[ -e $marker ]]; then echo "marker present: $(basename "$marker")"; else echo "marker absent: $(basename "$marker")"; fi
     done
