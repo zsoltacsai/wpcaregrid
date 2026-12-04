@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\StaffMfaController;
 use App\Http\Controllers\Operator\ActivityController;
 use App\Http\Controllers\Operator\AdminAccessController;
 use App\Http\Controllers\Operator\BackupController;
@@ -11,7 +12,6 @@ use App\Http\Controllers\Operator\SecurityFindingController;
 use App\Http\Controllers\Operator\SecurityIncidentController;
 use App\Http\Controllers\Operator\UpdateController;
 use App\Http\Controllers\Operator\WebsiteController;
-use App\Http\Controllers\Auth\StaffMfaController;
 use Illuminate\Support\Facades\Route;
 
 /*

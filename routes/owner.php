@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\StaffMfaController;
 use App\Http\Controllers\Owner\AiProviderHealthController;
 use App\Http\Controllers\Owner\BackupRetentionPolicyController;
 use App\Http\Controllers\Owner\CloudflareDnsController;
@@ -33,7 +34,6 @@ use App\Http\Controllers\Owner\SystemController;
 use App\Http\Controllers\Owner\VatVerificationController as OwnerVatVerificationController;
 use App\Http\Controllers\Owner\WebsiteController;
 use App\Models\Promotion;
-use App\Http\Controllers\Auth\StaffMfaController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
