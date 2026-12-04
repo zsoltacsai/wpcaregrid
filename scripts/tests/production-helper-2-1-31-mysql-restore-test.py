@@ -207,12 +207,12 @@ class MySQLRuntime(unittest.TestCase):
                       "CREATE TABLE `" + database + "`.`probe` (id INT PRIMARY KEY);")
         for index in range(triggers):
             self.root_sql(
-                "CREATE DEFINER=" + self.definer_account + " TRIGGER `" + database
+                "DELIMITER $$\nCREATE DEFINER=" + self.definer_account + " TRIGGER `" + database
                 + "`.`probe_block_" + str(index) + "` BEFORE INSERT ON `" + database
                 + "`.`probe` FOR EACH ROW BEGIN "
                 "IF EXISTS (SELECT 1 FROM probe AS f WHERE f.id = NEW.id) THEN "
                 "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='duplicate'; END IF; "
-                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='restore_trigger_proof'; END;")
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='restore_trigger_proof'; END$$\nDELIMITER ;\n")
 
     def account(self, credential):
         """The exact disposable-only identity at the host the server observes."""
