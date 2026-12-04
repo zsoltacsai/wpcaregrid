@@ -2202,7 +2202,8 @@ def _reconcile_unreceipted_active_release(profile: StagingProfile, *, applicatio
                                           active_path: Path, active_manifest: Mapping[str, object],
                                           artifact_sha256: str) -> DeploymentResult:
     """Reconcile a pointer switch that occurred before a durable success receipt."""
-    if active_manifest.get("database_scope") == "migrations":
+    if (active_manifest.get("database_scope") == "migrations"
+            or active_manifest.get("database_rehearsal_required") is True):
         try:
             _create_maintenance_gate(profile)
         except DeployRefused as error:
@@ -4450,7 +4451,7 @@ def _stop_after_database_mutation(profile: StagingProfile, *, phase_b,
             if state == "ACCEPTANCE_VERIFIED":
                 durable = _successful_receipt(profile, application_sha, artifact_sha256)
                 receipt_backed = (durable is not None
-                                  and durable[0].get("database_changed") is True
+                                  and durable[0].get("database_changed") is bool(transaction.identity.migrations)
                                   and durable[0].get("database_transaction_id") == transaction.transaction_id)
             else:
                 receipt_backed = False

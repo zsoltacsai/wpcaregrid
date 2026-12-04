@@ -36,4 +36,16 @@ class NoDDL(unittest.TestCase):
  def test_schema_drift_refuses(self):self.run_flow('schema_sha256')
  def test_ledger_drift_refuses(self):self.run_flow('ledger_sha256')
  def test_data_drift_refuses(self):self.run_flow('data_sha256')
+ def test_unreceipted_no_ddl_activation_holds_without_writing_pass(self):
+  with mock.patch.object(m.BACKEND,'_create_maintenance_gate'), mock.patch.object(m.BACKEND,'_write_receipt') as writer:
+   result=m.BACKEND._reconcile_unreceipted_active_release(object(),application_sha=m.APPLICATION_SHA,active_path=pathlib.Path('/release'),active_manifest={'database_scope':'unchanged','database_rehearsal_required':True},artifact_sha256=m.ARTIFACT_SHA)
+   self.assertEqual(result.reason,'phase_b_unreceipted_activation_requires_recovery')
+   writer.assert_not_called()
+ def test_no_ddl_durable_receipt_is_not_marked_recovery_required(self):
+  from types import SimpleNamespace
+  tx=SimpleNamespace(state={'state':'ACCEPTANCE_VERIFIED'},transaction_id='a'*32,identity=SimpleNamespace(migrations=()),mark_recovery_required=mock.Mock())
+  receipt=({'database_changed':False,'database_transaction_id':tx.transaction_id},'b'*64)
+  with mock.patch.object(m.BACKEND,'_ensure_maintenance_gate_closed'),mock.patch.object(m.BACKEND,'_successful_receipt',return_value=receipt):
+   m.BACKEND._stop_after_database_mutation(object(),phase_b={'transaction':tx},application_sha=m.APPLICATION_SHA,previous_sha=m.PREVIOUS_SHA,artifact_sha256=m.ARTIFACT_SHA,reason_code='test_failure')
+  tx.mark_recovery_required.assert_not_called()
 if __name__=='__main__':unittest.main()
