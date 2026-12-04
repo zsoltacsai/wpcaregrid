@@ -42,8 +42,10 @@ final class MarketingOnlyReleaseGate
         '/logout',
         '/operator/logout',
         '/owner/logout',
-        '/operator/mfa', '/operator/mfa/setup', '/owner/mfa', '/owner/mfa/setup',
     ];
+
+    /** Second sign-in step of the owner and operator areas: pages are read, the forms are posted. */
+    private const STAGING_ADMIN_QA_MFA_PATHS = ['/owner/mfa', '/owner/mfa/setup', '/operator/mfa', '/operator/mfa/setup'];
 
     private const PUBLIC_PATHS = [
         '/',
@@ -176,6 +178,10 @@ final class MarketingOnlyReleaseGate
 
         if (in_array($path, self::STAGING_ADMIN_QA_AUTH_POSTS, true)) {
             return $method === 'POST';
+        }
+
+        if (in_array($path, self::STAGING_ADMIN_QA_MFA_PATHS, true) && $method === 'POST') {
+            return true;
         }
 
         if (! in_array($method, ['GET', 'HEAD'], true)) {

@@ -25,9 +25,9 @@ Route::prefix('operator')->name('operator.')->group(function () {
         Route::get('/login', [LoginController::class, 'show'])->name('login');
         Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
         Route::get('/mfa', [StaffMfaController::class, 'challenge'])->defaults('staff_guard', 'operator')->name('mfa.challenge');
-        Route::post('/mfa', [StaffMfaController::class, 'verify'])->defaults('staff_guard', 'operator')->middleware('throttle:login')->name('mfa.verify');
+        Route::post('/mfa', [StaffMfaController::class, 'verify'])->defaults('staff_guard', 'operator')->middleware('throttle:staff-mfa')->name('mfa.verify');
         Route::get('/mfa/setup', [StaffMfaController::class, 'setup'])->defaults('staff_guard', 'operator')->name('mfa.setup');
-        Route::post('/mfa/setup', [StaffMfaController::class, 'storeSetup'])->defaults('staff_guard', 'operator')->middleware('throttle:login')->name('mfa.setup.store');
+        Route::post('/mfa/setup', [StaffMfaController::class, 'storeSetup'])->defaults('staff_guard', 'operator')->middleware('throttle:staff-mfa')->name('mfa.setup.store');
     });
 
     Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:operator')->name('logout');

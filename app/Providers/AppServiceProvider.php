@@ -194,6 +194,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
         ]);
 
+        // Second sign-in step: keyed by the login waiting in this session, never by a posted field.
+        RateLimiter::for('staff-mfa', fn (Request $request) => [
+            Limit::perMinute(5)->by('mfa|'.(is_int($id = $request->session()->get('staff_mfa.pending.user_id')) ? $id : 'none').'|'.$request->ip()),
+            Limit::perMinute(20)->by('mfa-ip|'.$request->ip()),
+        ]);
+
         RateLimiter::for('password-email', fn (Request $request) => [
             Limit::perMinute(3)->by(mb_strtolower((string) $request->input('email'))),
             Limit::perMinute(10)->by($request->ip()),

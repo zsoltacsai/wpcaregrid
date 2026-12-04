@@ -1,5 +1,14 @@
 # WP CareGrid — Project Status
 
+## First-launch readiness: MFA and owner surfaces (2026-12-05)
+
+- PR #505 (draft): mandatory TOTP MFA for owner/operator sign-in (`docs/STAFF_MFA.md`), independently reviewed
+  (no Critical/High; Medium/Low findings fixed on the branch). Needs a migration-bearing release (new table).
+- PR #506 (draft, stacked on #505): per-surface registry `PRODUCTION_OWNER_SURFACES` for the production owner profile.
+- Production remains on `ed4159dd` (marketing only); nothing from these PRs is deployed. Next: merge #504, #505, #506,
+  migration-bearing release through the helper (DBA hand-off), then create the owner account.
+- Test note: Security and Backups feature suites fail locally on a full `/tmp` (disk quota), also on an untouched tree.
+
 ## Update — 2026-12-01 (helper 2.1.20 integration onto merged strict Gate 2 source)
 
 - **Exact base/source/branch:** merged primary `a61790202c36ec0078ce36de674d2a58eba7b156` (PR #498, including `a52eb08e50229bb6531a8e46865a2308fdcf35b1` and `3fc5d007`); source-approved bootstrap `2d069bea4b49d55efa335c88aab5169d3e37528a`; integration branch `t3/bootstrap-2-1-20-integration`. Normal merge preserves both histories. Helper 2.1.19, package/runner/permission stage 1.0.29 are byte-identical to this primary. All 2.1.20 confinement, artifact, installer, controller, manifest and documentation pins now bind the approved primary bytes. No 1.0.30/1.0.31 composite work is included.

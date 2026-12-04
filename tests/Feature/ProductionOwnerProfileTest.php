@@ -81,6 +81,7 @@ class ProductionOwnerProfileTest extends TestCase
 
     public function test_missing_or_mismatched_environment_or_cookie_identity_refuses(): void
     {
+        $this->probe(); // a passing database probe, so only the configuration identity can refuse
         foreach (['marketing_release.production_owner_enabled' => false, 'marketing_release.production_owner_email' => '', 'app.env' => 'staging', 'app.debug' => true, 'app.deployment_environment' => 'staging_next', 'database.connections.mysql.port' => 3309, 'database.connections.mysql.url' => 'mysql://foreign', 'session.secure' => false, 'session.http_only' => false, 'session.driver' => 'array', 'staff_mfa.required' => false] as $key => $value) {
             $original = config($key);
             config([$key => $value]);

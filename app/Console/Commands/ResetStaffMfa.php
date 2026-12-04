@@ -29,11 +29,13 @@ class ResetStaffMfa extends Command
 
             return self::FAILURE;
         }
-        $removed = StaffMfa::reset($user);
-        if ($user->isOwner()) {
-            AdminAudit::record(null, 'owner.mfa_reset', 'owner', (string) $user->id);
-        } else {
-            Log::info('Operator MFA reset.', ['operator' => $user->id]);
+        $removed = StaffMfa::reset($user); // also signs this login out everywhere and clears its lockout
+        if ($removed) {
+            if ($user->isOwner()) {
+                AdminAudit::record(null, 'owner.mfa_reset', 'owner', (string) $user->id);
+            } else {
+                Log::info('Operator MFA reset.', ['operator' => $user->id]);
+            }
         }
         $this->info($removed ? 'MFA credential removed; the next sign-in enrols a new authenticator.' : 'This login had no MFA credential.');
 
