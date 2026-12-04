@@ -351,6 +351,7 @@ jobs:
           python3 scripts/tests/release-review-policy-v3-test.py
           python3 scripts/tests/release-review-policy-v3-1-test.py
           python3 scripts/tests/release-review-policy-v3-2-test.py
+          python3 scripts/tests/production-owner-provisioning-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py
           python3 scripts/tests/production-deployment-profile-isolation-test.py
           python3 scripts/tests/production-deployment-controller-test.py
