@@ -2097,8 +2097,14 @@ def _successful_receipt_exists(profile: StagingProfile, application_sha: str,
 
 def _reconcile_database_success_receipt(profile: StagingProfile, *, receipt: Mapping[str, object],
                                         receipt_sha256: str, application_sha: str,
-                                        active_path: Path, active_manifest: Mapping[str, object], bootstrap_policy=None) -> None:
-    """Finish only a receipt-backed transaction after independently rechecking its live DB state."""
+                                        active_path: Path, active_manifest: Mapping[str, object], bootstrap_policy=None,
+                                        accept_http: bool = True) -> None:
+    """Finish only a receipt-backed transaction after independently rechecking its live DB state.
+
+    ``accept_http=False`` is used only by the preflight retry offer, where a closed maintenance
+    gate makes live HTTP acceptance impossible: every database identity, backup and fingerprint
+    check still runs, the transaction is never advanced, and the fence check is left to ``deploy``.
+    """
     migration_scope = active_manifest.get("database_scope") == "migrations"
     _require(receipt.get("database_changed") is migration_scope,
              "phase_b_release_receipt_scope_mismatch")
@@ -2107,7 +2113,9 @@ def _reconcile_database_success_receipt(profile: StagingProfile, *, receipt: Map
     observed_sha, observed_path, _observed_files = _current_release(profile)
     _require(observed_sha == application_sha and observed_path == active_path,
              "phase_b_receipt_active_release_mismatch")
-    if bootstrap_policy is None:
+    if not accept_http:
+        _verify_runtime(profile, active_path)
+    elif bootstrap_policy is None:
         _verify_runtime(profile, active_path)
         healthy, _statuses, _unauthenticated = _bounded_acceptance(profile)
         _require(healthy, "phase_b_receipt_acceptance_reverification_failed")
@@ -2167,6 +2175,8 @@ def _reconcile_database_success_receipt(profile: StagingProfile, *, receipt: Map
         _require(_receipt_database_identity_matches(
                      current, final_migration, identity, migrations, state=state.get("state")),
                  "phase_b_receipt_database_state_mismatch")
+        if not accept_http:
+            return
         _verify_phase_b_fences(profile, policy)
         if state.get("state") == "ACCEPTANCE_VERIFIED":
             transaction.advance("COMPLETE", {"release_receipt_sha256": receipt_sha256})
@@ -5606,6 +5616,13 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
                         "helper_contract": HELPER_CONTRACT}
         runtime = _verify_runtime(profile, active_path)
         if pending_retry is not None:
+            # Only the live HTTP acceptance is impossible behind the retry's closed gate; the
+            # active release's database identity, pinned backup and fingerprint still must match.
+            _reconcile_database_success_receipt(
+                profile, receipt=prior_receipt[0], receipt_sha256=prior_receipt[1],
+                application_sha=active_sha, active_path=active_path, active_manifest=active_manifest,
+                accept_http=False,
+            )
             return {"result": "PASS", "profile": profile.name, "helper_version": HELPER_VERSION,
                 "helper_contract": HELPER_CONTRACT, "helper_artifact_sha256": profile.helper_artifact_sha256,
                 "application_sha": active_sha,

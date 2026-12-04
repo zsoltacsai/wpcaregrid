@@ -30,3 +30,23 @@ Not verified by either review: host AppArmor/seccomp behaviour, a real restore o
 ## Re-review record (head 5e88bc89, DeepSeek V4.1 Flash, read-only)
 
 QA re-review: PASS WITH FINDINGS; findings 1-6 FIXED, 7 partly (the `preflight` branch had no test). Addressed afterwards: preflight tests (qualifying retry, unverifiable gate, missing receipt, foreign base), a gate that cannot be verified now falls back to the strict path instead of stranding the journal, the selector also requires `previous_sha == active_sha`, and `_NO_DDL_NON_RETRYABLE` accepts the component-suffixed schema-mismatch codes. Recorded, not changed: the controller retry branch calls `deploy` without `stage` (if `inbox/<sha>.tar` is gone the retry is refused with `file_unavailable`); the retry offer exists only for no-DDL journals, so a migration-bearing `DBA_HANDOFF_REQUIRED` resume still cannot be driven through `controller release` (same as 2.1.35); a no-DDL failure before `FENCES_CLOSED` leaves a journal the selector does not offer; `preflight` returns `None` after a successful unreceipted-release reconcile (unchanged from 2.1.35).
+
+## AppSec re-review record (head 5e88bc89)
+
+Verdict: PASS WITH FINDINGS, no Critical/High.
+
+- Fixed: the preflight retry offer no longer skips the whole database reconciliation of the active release.
+  `_reconcile_database_success_receipt(..., accept_http=False)` runs the journal identity, pinned backup and live
+  fingerprint checks and skips only the live HTTP acceptance, the fence check and the `COMPLETE` advance (`deploy`
+  re-verifies fences itself). Drift of the active release therefore blocks the offer. Tested, mutation-verified.
+- Recorded, unchanged: a failing `COMPLETE` advance after a PASS receipt re-closes the gate and also strands other
+  gated unfinished journals the selector excludes (`PREPARED`/`BACKUP_VERIFIED`/`RESTORE_REHEARSAL_VERIFIED`,
+  migration-bearing `DBA_HANDOFF_REQUIRED`); recovery stays manual (remove gate, strict preflight). The gate is
+  application-writable (availability only). `release-manifest.json` migration fields are not hash-chained.
+  Owner provisioning's pinned PHP snippet needs explicit review on any edit.
+- Recorded, new: the selector does not validate `profile`/`database`/`schema`/`evidence` or inbox presence (the
+  transaction module and `deploy` do, fail-closed); its ownership/no-follow paths are mocked in tests.
+  `phase_b_restore_target_*_mismatch` raised during preparation returns a direct HOLD (journal stays `PREPARED`/
+  `BACKUP_VERIFIED`, not offered for retry), not `RECOVERY_REQUIRED`. A gate re-creation failure on the stop path
+  leaves the failed candidate serving (pre-existing, needs `storage/framework` to vanish).
+- Not verified by any review: host behaviour (AppArmor/seccomp, real restore, real preflight/deploy).

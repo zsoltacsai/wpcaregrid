@@ -231,12 +231,15 @@ class PreflightPendingRetry(unittest.TestCase):
         self.assertEqual(d.run().reason, "phase_b_retryable")
         return d
 
-    def preflight(self, d, *, receipt=True, gate_ok=True):
+    def preflight(self, d, *, receipt=True, gate_ok=True, reconcile_error=None):
         h, root = d.h, d.h.root
-        calls = {"reconcile": 0, "unreceipted": 0}
+        calls = {"reconcile": 0, "unreceipted": 0, "accept_http": []}
 
-        def reconcile(*_a, **_k):
+        def reconcile(*_a, **kwargs):
             calls["reconcile"] += 1
+            calls["accept_http"].append(kwargs.get("accept_http", True))
+            if reconcile_error is not None and kwargs.get("accept_http", True) is False:
+                raise reconcile_error
 
         def unreceipted(*_a, **_k):
             calls["unreceipted"] += 1
@@ -266,14 +269,21 @@ class PreflightPendingRetry(unittest.TestCase):
         self.assertEqual(result["result"], "PASS", result)
         self.assertEqual(result["pending_retry"]["application_sha"], m.APPLICATION_SHA)
         self.assertEqual(result["application_sha"], self.ACTIVE)
-        self.assertEqual(calls["reconcile"], 0, "live acceptance of the active release is skipped")
+        self.assertEqual(calls["accept_http"], [False],
+                         "only live HTTP acceptance is skipped; the database reconciliation still runs")
+
+    def test_database_drift_of_the_active_release_blocks_the_retry_offer(self):
+        d = self.retryable()
+        with self.assertRaises(B.DeployRefused) as caught:
+            self.preflight(d, reconcile_error=B.DeployRefused("phase_b_receipt_database_state_mismatch"))
+        self.assertEqual(str(caught.exception), "phase_b_receipt_database_state_mismatch")
 
     def test_an_unverifiable_gate_falls_back_to_the_strict_path(self):
         d = self.retryable()
         result, calls = self.preflight(d, gate_ok=False)
         self.assertEqual(result["result"], "PASS", result)
         self.assertNotIn("pending_retry", result)
-        self.assertEqual(calls["reconcile"], 1, "the strict path re-checks the live site")
+        self.assertEqual(calls["accept_http"], [True], "the strict path re-checks the live site")
 
     def test_without_a_durable_receipt_for_the_active_release_no_retry_is_offered(self):
         d = self.retryable()
