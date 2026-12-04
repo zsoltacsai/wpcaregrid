@@ -152,6 +152,9 @@ class ProductionOwnerProfileTest extends TestCase
     {
         $this->assertSame(['dashboard'], ProductionOwnerSurfaces::parse(null));
         $this->assertSame([], ProductionOwnerSurfaces::parse(''));
+        foreach ([false, true, 0, 1, []] as $malformed) {
+            $this->assertSame([], ProductionOwnerSurfaces::parse($malformed), var_export($malformed, true));
+        }
         $this->assertSame(['dashboard', 'customers_read', 'x y'], ProductionOwnerSurfaces::parse(' Dashboard , customers_read,,x y '));
         config(['marketing_release.production_owner_surfaces' => ProductionOwnerSurfaces::parse('dashboard,x y,customers_read')]);
         $this->assertSame(['dashboard', 'customers_read'], app(ProductionOwnerSurfaces::class)->enabled());

@@ -56,8 +56,11 @@ final class ProductionOwnerSurfaces
     /** @return list<string> */
     public static function parse(mixed $raw): array
     {
+        if ($raw === null) {
+            return self::DEFAULT; // the variable is absent
+        }
         if (! is_string($raw)) {
-            return self::DEFAULT;
+            return []; // an explicit value that is not a list (for example false) opens nothing
         }
 
         return array_values(array_filter(array_map(
