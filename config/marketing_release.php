@@ -1,6 +1,7 @@
 <?php
 
 use App\Release\ProductionOwnerSurfaces;
+use App\Release\ProductionPilot;
 
 $configuredProfile = env('MARKETING_RELEASE_PROFILE', 'marketing_only');
 $configuredTestAppEnvironment = env('APP_ENV', 'production');
@@ -75,6 +76,10 @@ return [
     // Owner read surfaces opened on production, by name (App\Release\ProductionOwnerSurfaces). Unknown names open nothing.
     'production_owner_surfaces' => ProductionOwnerSurfaces::parse(env('PRODUCTION_OWNER_SURFACES')),
     'production_owner_db_uuid_sha256' => env('PRODUCTION_OWNER_DB_UUID_SHA256'),
+    // Controlled pilot (App\Release\ProductionPilot): customer, checkout, Stripe webhook and Connector paths for invited e-mails only,
+    // and only while Stripe is in test mode. Inert unless production_owner is eligible.
+    'production_pilot_enabled' => $productionOwnerEligible && filter_var(env('PRODUCTION_PILOT_ENABLED', false), FILTER_VALIDATE_BOOL),
+    'production_pilot_emails' => ProductionPilot::parseEmails(env('PRODUCTION_PILOT_ALLOWED_EMAILS')),
 
     // staging_active: true only when the whole staging-next identity above is proven.
     'staging_active_enabled' => $stagingActiveEligible,
