@@ -1,0 +1,51 @@
+# Helper 2.1.34: production owner runtime acceptance
+
+Source preparation only; no installation or owner activation is claimed.
+
+This versioned successor preserves installed 2.1.33. All admission 1.0.2,
+confinement 1.0.31/1.0.30, seccomp, database and background fence requirements
+remain unchanged. The installer is disabled-first; it does not enable HTTP access.
+
+The runtime probe captures `ProductionOwnerProfile::identityValid()` before its
+local connection transport override. That method requires explicit owner enable,
+the configured owner email, HTTPS production identity, secure database sessions
+and the exact production DB configuration. The runtime verifier accepts only
+marketing_only or production_owner; the latter also requires identityValid === true
+and the configured owner DB UUID digest to equal the actual observed DB UUID.
+The existing runtime verifier separately binds the actual UUID to deployment policy.
+Staging/application/debug/enforcement mismatches still refuse. No IP restriction.
+
+One exact predecessor normal release is accepted for the handover:
+
+- app `5ede15f49a5db70f3230561227ddfff5910548bd`
+- artifact `287384b52db490157880faefe411567d99d722d5d6db7b02c33ead6afdde4a2f`
+- helper 2.1.33 `dce7cd9fe88ad9ae4c757b42deda0e3d5107be64b2335189111e1bed54c17b3d`
+
+This exception binds all three identities atomically; it is not a general older
+helper fallback. The prior exact 2.1.30 bootstrap recovery exception is unchanged.
+
+## Remaining root procedure
+
+After CI and independent source review, stage the nine files named by the installer
+plus admission 1.0.2 and the existing BPF, with exact manifest hashes. Preserve the
+live helper33 and policies. The installer requires the Phase B policy disabled:
+use a bounded root-only backup, controlled temporary disabled policy and restore
+its exact bytes after install. Never move or print the credentials. Verify the
+new helper disabled first and preserve the existing filter inode.
+
+Construct enabled policy34 from the measured existing policy and the new compiled
+pins; no DB identities, paths, secrets or admission pins may be invented. While HTTP
+is marketing_only, deploy the reviewed application and prepare its owner invitation
+through the separately reviewed companion. Add the configured private owner email
+and production UUID digest; rebuild config only through the confined cache builder.
+
+Activate production_owner only after the new policy and environment pins are
+consistent. Require helper34 verify-install/preflight PASS, public marketing200,
+owner/login200, anonymous owner dashboard redirect, customer/operator/mutation
+routes404, origin404, loopback-only8443 and background fences unchanged. Transfer
+the one-time invitation privately and never claim completed user activation before
+its actual outcome. Keep passwords and activation links out of logs and receipts.
+
+On failure restore the exact saved environment/cache/policy set and verify the
+marketing-only acceptance again. Retain deployment journals and DB audit evidence.
+The tests here are source/contract tests, not a host or browser receipt.
