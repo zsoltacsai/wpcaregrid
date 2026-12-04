@@ -1,3 +1,18 @@
+## Production deployed — public marketing launch complete
+
+Exact apped4159dd is active on production through helper2.1.33. Both durable
+journals are COMPLETE;107 tables/76 migrations/6 triggers. Two real isolated
+post-migration restores matched and cleanup passed; final bootstrap restore
+and loopback acceptance passed. Public/en/ and/up return200 with valid TLS;
+root redirects301 to/en/. Origin IP and/login404. Nginx/FPM AppArmor enforce;
+BPF655656 unchanged. Workers STOPPED/autostart=false; scheduler masked/inactive;
+marketing_only/enforced and all first-launch safety switches remain in force.
+
+See [actual launch acceptance](PRODUCTION_LAUNCH_ACCEPTANCE_ed4159dd.md) and
+[non-secret receipts](release-evidence/production-launch-ed4159dd.json).
+This entry supersedes the earlier HOLD/runtime-preparation notes below; their
+history and the original recovery evidence remain preserved.
+
 ## 2.1.33 receipt correction — CI required before host install
 
 All42 checks passed on892b4351. Exact2.1.32 installed/verified on host, BPF

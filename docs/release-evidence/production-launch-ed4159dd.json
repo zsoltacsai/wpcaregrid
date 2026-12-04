@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "result": "PRODUCTION_DEPLOYED_MARKETING_ONLY",
+  "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+  "helper_version": "2.1.33",
+  "helper_artifact_sha256": "dce7cd9fe88ad9ae4c757b42deda0e3d5107be64b2335189111e1bed54c17b3d",
+  "application_artifact_sha256": "4eea9a717b8030660286e873b52c24cfe58914b5cdd9f47785e09abb5603353b",
+  "tooling_source_sha": "941ccfe17f478e29fb2ee34bcf608b08684717eb",
+  "tooling_source_checks": "42/42 PASS",
+  "deployed_at_utc": "2026-12-04T04:58:28.771985+00:00",
+  "deployment_receipt": {
+    "path": "/var/lib/wpcaregrid-deploy/production/receipts/deploy-a8924491d55ad85e968b-aa26665e184e.json",
+    "sha256": "dc15cfe7071e6abfa1382f6e26054b412a2119dfc21f8bb6ec158a63085d0393"
+  },
+  "host": {
+    "apparmor": {
+      "nginx": "wpcaregrid-nginx (enforce)",
+      "wpcaregrid-production-php8.5-fpm.service": "unconfined//&wpcaregrid-php-fpm-production (enforce)"
+    },
+    "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "approved_definers": 6,
+    "bootstrap_state": "COMPLETE",
+    "bpf_inode": 655656,
+    "current": "/var/www/wpcaregrid-production/releases/ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "database_state": "COMPLETE",
+    "definer_locked": true,
+    "definer_sessions": 0,
+    "definer_super": false,
+    "enforcement": "enforced",
+    "helper_version": "2.1.33",
+    "loopback8443_only": true,
+    "migrations": 76,
+    "postmutation_restore_verified": true,
+    "production_workers": "STOPPED_AUTOSTART_FALSE",
+    "profile": "marketing_only",
+    "real_isolated_restores_match": 2,
+    "recorded_at_ns": 1796360399077923814,
+    "recovery_cleanup_verified": true,
+    "result": "PASS",
+    "safety_switches_false": true,
+    "scheduler": "MASKED_INACTIVE",
+    "services": {
+      "mysql@wpcaregrid-production-restore.service": "active",
+      "mysql@wpcaregrid-production.service": "active",
+      "nginx": "active",
+      "wpcaregrid-production-php8.5-fpm.service": "active"
+    },
+    "tables": 107,
+    "triggers": 6
+  },
+  "route": {
+    "application_sha": "ed4159dde1106ba725d90eb6a4887c77ccbf7a2b",
+    "config_sha256": "dd5f0e81e0b09d7a3dfad4d5263c836394323e1293073e651611e772a757f376",
+    "helper_version": "2.1.33",
+    "ip_origin": 404,
+    "login_fenced": 404,
+    "nginx_dump_sha256": "8650e7c921d92f6502aca108d11ad343150ced00b2e666a59c3fa04b9861b9e7",
+    "opened_at_ns": 1796360308771985142,
+    "operation": "OWNER_AUTHORIZED_ROUTE_OPEN",
+    "other_php": 404,
+    "public_landing": 200,
+    "public_redirect": "https://wpcaregrid.com/en/",
+    "public_root": 301,
+    "public_up": 200,
+    "result": "PASS",
+    "transaction_id": "d0f3a0fcfb3296421dcc6c05d66749f5"
+  },
+  "external": {
+    "checks": {
+      "root": [
+        "301",
+        "0",
+        "https://wpcaregrid.com/en/"
+      ],
+      "landing": [
+        "200",
+        "0",
+        ""
+      ],
+      "health": [
+        "200",
+        "0",
+        ""
+      ],
+      "login": [
+        "404",
+        "0",
+        ""
+      ],
+      "ip": [
+        "404",
+        "20",
+        ""
+      ]
+    },
+    "assets": [
+      "/build/assets/app-BJXKyfj7.js",
+      "/build/assets/app-GUnrCNAc.css"
+    ],
+    "all_assets_200": true,
+    "nonloopback8443": {
+      "http": "000",
+      "curl_exit": 28
+    }
+  }
+}
