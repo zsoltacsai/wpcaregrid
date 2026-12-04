@@ -13,7 +13,7 @@ Preparation only. Production remains on the deployed `ed4159dd` marketing-only r
 | Operator and customer access | Existing independent guards and activation flows | Remain closed |
 | Connector, billing, backup operations | Separate operational acceptance needed | Remain closed |
 | Workers and scheduler | Production workers stopped, scheduler masked | Keep fenced |
-| MFA | Not implemented | Follow-up; no IP restriction by Owner decision |
+| MFA | Implemented in source (docs/STAFF_MFA.md), not deployed | Mandatory TOTP; no IP restriction by Owner decision |
 | Email delivery | Production delivery not verified | Initial invitation captured privately, no queued mail |
 
 ## Release configuration

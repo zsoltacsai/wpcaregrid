@@ -25,7 +25,7 @@ class AuthorizationMatrixTest extends TestCase
     use RefreshDatabase;
 
     /** Routes reachable without signing in (sign-in, activation, logout). */
-    private const PUBLIC = ['login', 'operator.login', 'operator.login.store', 'owner.login', 'owner.login.store', 'account.activate', 'account.activate.store', 'logout', 'operator.logout', 'owner.logout'];
+    private const PUBLIC = ['login', 'operator.login', 'operator.login.store', 'owner.login', 'owner.login.store', 'account.activate', 'account.activate.store', 'logout', 'operator.logout', 'owner.logout', 'owner.mfa.challenge', 'owner.mfa.verify', 'owner.mfa.setup', 'owner.mfa.setup.store', 'operator.mfa.challenge', 'operator.mfa.verify', 'operator.mfa.setup', 'operator.mfa.setup.store'];
 
     /** @return array<string, array{prefix: string, login: string}> */
     private static function areas(): array

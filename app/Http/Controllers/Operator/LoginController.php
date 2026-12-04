@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Operator;
 
+use App\Auth\StaffMfa;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -37,10 +38,22 @@ class LoginController extends Controller
             fn (Builder $query) => $query->where('role', User::ROLE_OPERATOR)->whereNull('operator_disabled_at')->whereNotNull('email_verified_at')->whereDoesntHave('customer'),
         ];
 
-        if (! $guard->attempt($attempt)) {
+        // With MFA required the password step signs nobody in: it only records a pending state.
+        $passwordOk = StaffMfa::required() ? $guard->once($attempt) : $guard->attempt($attempt);
+
+        if (! $passwordOk) {
             Log::notice('Operator sign-in refused.', ['ip' => $request->ip()]);
 
             throw ValidationException::withMessages(['email' => __('operator.auth.failed')]);
+        }
+
+        if (StaffMfa::required()) {
+            $user = $guard->user();
+            $guard->forgetUser();
+            $request->session()->regenerate();
+            StaffMfa::begin($request->session(), 'operator', $user);
+
+            return redirect()->route(StaffMfa::credentialFor($user) === null ? 'operator.mfa.setup' : 'operator.mfa.challenge');
         }
 
         // New session ID after login prevents session fixation.

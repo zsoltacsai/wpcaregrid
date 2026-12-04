@@ -42,6 +42,7 @@ final class MarketingOnlyReleaseGate
         '/logout',
         '/operator/logout',
         '/owner/logout',
+        '/operator/mfa', '/operator/mfa/setup', '/owner/mfa', '/owner/mfa/setup',
     ];
 
     private const PUBLIC_PATHS = [
@@ -181,7 +182,7 @@ final class MarketingOnlyReleaseGate
             return false;
         }
 
-        if (in_array($path, ['/up', '/login', '/owner/login', '/operator/login'], true)) {
+        if (in_array($path, ['/up', '/login', '/owner/login', '/operator/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/operator/mfa', '/operator/mfa/setup', '/operator/mfa/recovery-codes'], true)) {
             return true;
         }
 

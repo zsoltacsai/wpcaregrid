@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\StaffMfa;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,6 +25,15 @@ class EnsureOperator
             $request->session()->regenerateToken();
 
             return redirect()->route('operator.login')->withErrors(['email' => __('operator.auth.not_operator')]);
+        }
+
+        // Defence in depth: a session that did not pass the second step never opens the area.
+        if (StaffMfa::required() && ! StaffMfa::sessionVerified($request->session(), 'operator', $user)) {
+            Auth::guard('operator')->logout();
+            $request->session()->regenerate(true);
+            $request->session()->regenerateToken();
+
+            return redirect()->route('operator.login');
         }
 
         $response = $next($request);
