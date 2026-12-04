@@ -29,7 +29,10 @@ final class ProductionPilot
         '~^/checkout/success$~D',
         '~^/checkout/cancel/[A-Za-z0-9-]{1,64}$~D',
         '~^/account/activate/[A-Za-z0-9]{20,128}$~D',
-        '~^/account(?:/[A-Za-z0-9_./-]{1,200})?$~D',
+        '~^/account$~D',
+        '~^/account/(?:websites|websites/new|websites/options|connector/download|subscription|billing|profile|legal-documents)$~D',
+        '~^/account/websites/[A-Za-z0-9-]{1,64}(?:/backups)?$~D',
+        '~^/account/subscriptions/[A-Za-z0-9-]{1,64}$~D',
         '~^/api/v1/connector/jobs$~D',
         '~^/api/v1/connector/backups/[A-Za-z0-9-]{1,64}/objects/[A-Za-z0-9._-]{1,200}(?:/content)?$~D',
     ];
@@ -41,7 +44,10 @@ final class ProductionPilot
         '~^/checkout$~D',
         '~^/checkout/promotion-preview$~D',
         '~^/account/activate$~D',
-        '~^/account(?:/[A-Za-z0-9_./-]{1,200})?$~D',
+        '~^/account/websites$~D',
+        '~^/account/websites/[A-Za-z0-9-]{1,64}/(?:compatibility-check|pairing-code|disconnect|backups|admin-access)$~D',
+        '~^/account/websites/[A-Za-z0-9-]{1,64}/admin-access/[A-Za-z0-9-]{1,64}/revoke$~D',
+        '~^/account/legal-documents/[A-Za-z0-9-]{1,64}/accept$~D',
         '~^/stripe/webhook$~D',
         '~^/api/v1/connector/(?:pair|heartbeat|inventory|disconnect)$~D',
         '~^/api/v1/connector/jobs/[A-Za-z0-9-]{1,64}/result$~D',
@@ -51,12 +57,12 @@ final class ProductionPilot
 
     /** @var list<string> */
     private const PUT = [
-        '~^/account(?:/[A-Za-z0-9_./-]{1,200})?$~D',
+        '~^/account/profile$~D',
         '~^/api/v1/connector/backups/[A-Za-z0-9-]{1,64}/objects/[A-Za-z0-9._-]{1,200}$~D',
     ];
 
     /** @var list<string> */
-    private const DELETE = ['~^/account(?:/[A-Za-z0-9_./-]{1,200})?$~D'];
+    private const DELETE = [];
 
     public function enabled(): bool
     {

@@ -19,10 +19,25 @@ requires removing this gate's test-mode requirement in code, never a config flip
 ## What opens
 
 GET `/login`, `/checkout?product=…` (the bare `/checkout` stays 404), `/checkout/success`, `/checkout/cancel/{id}`,
-`/account/activate/{token}`, `/account/**`; POST `/login`, `/logout`, `/checkout`, `/checkout/promotion-preview`,
-`/account/activate`, `/account/**`, `/stripe/webhook`; the Connector API with its exact methods (`/api/v1/connector/…`).
-Routes keep their own guards, roles and CSRF. `/register`, the bare `/api`, `/operator`, `/staff/activate/…` and every
-other path stay 404. Method spoofing, forwarded headers, a foreign host or plain HTTP still produce 404.
+`/account/activate/{token}`, and an explicit list of customer-area pages: `/account`, `/account/websites` (+ `new`,
+`options`, `{id}`, `{id}/backups`), `/account/connector/download`, `/account/subscription`, `/account/subscriptions/{id}`,
+`/account/billing`, `/account/profile`, `/account/legal-documents`. POST: `/login`, `/logout`, `/checkout`,
+`/checkout/promotion-preview`, `/account/activate`, `/stripe/webhook`, `/account/websites` and
+`/account/websites/{id}/{compatibility-check|pairing-code|disconnect|backups|admin-access}` (+ admin-access revoke),
+`/account/legal-documents/{id}/accept`; PUT `/account/profile`; the Connector API with its exact methods.
+
+Deliberately closed: recovery offers, VAT verification (it calls the live EU VIES service), privacy requests, website
+purchase/assign, subscription changes and the payment-method portal, restore, full-admin access, backup download
+grants. Routes keep their own guards, roles and CSRF. `/register`, the bare `/api`, `/operator`, `/staff/activate/…`
+and every other path stay 404. Method spoofing, forwarded headers, a foreign host or plain HTTP still produce 404.
+
+## Invitation
+
+`EnsureInvitedPilotCustomer` is on the checkout store/preview routes and on the whole customer area. The identity it
+checks is the effective one: a signed-in customer's own login e-mail (a posted e-mail is ignored), otherwise the
+posted e-mail. Removing an address from `PRODUCTION_PILOT_ALLOWED_EMAILS` stops that customer's portal and purchases.
+It is a no-op whenever the pilot is off. The Stripe webhook is signature- and livemode-checked and creates customers
+only from checkout sessions this application started.
 
 ## Release helper
 

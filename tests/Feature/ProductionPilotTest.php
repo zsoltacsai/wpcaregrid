@@ -57,7 +57,7 @@ class ProductionPilotTest extends TestCase
         $this->probe();
         foreach ([
             ['/login', 'GET'], ['/login', 'POST'], ['/logout', 'POST'], ['/checkout?product=wordpress&plan=basic&interval=monthly', 'GET'], ['/checkout/success', 'GET'],
-            ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/websites', 'POST'], ['/account/profile', 'PUT'],
+            ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/websites', 'POST'], ['/account/profile', 'PUT'], ['/account/websites/abc-1/pairing-code', 'POST'], ['/account/subscription', 'GET'],
             ['/stripe/webhook', 'POST'], ['/api/v1/connector/pair', 'POST'], ['/api/v1/connector/heartbeat', 'POST'],
             ['/api/v1/connector/jobs', 'GET'], ['/api/v1/connector/jobs/'.'0a1b2c3d-0000-4000-8000-000000000001'.'/result', 'POST'],
             ['/api/v1/connector/backups/abc/objects/files.tar.gz', 'PUT'], ['/api/v1/connector/backups/abc/finalize', 'POST'],
@@ -79,7 +79,7 @@ class ProductionPilotTest extends TestCase
         $this->probe();
         foreach ([['/login', 'DELETE'], ['/stripe/webhook', 'PUT'], ['/api/v1/connector/heartbeat', 'GET'], ['/api/v1/connector/pair', 'PUT'],
             ['/api', 'POST'], ['/register', 'POST'], ['/operator/login', 'GET'], ['/owner/websites/x/pairing-code', 'POST'],
-            ['/account/../owner', 'GET'], ['/api/v1/connector/jobs', 'POST']] as [$path, $method]) {
+            ['/account/../owner', 'GET'], ['/account/profile/vat-verification', 'POST'], ['/account/offers', 'GET'], ['/account/offers/x/pay', 'POST'], ['/account/privacy/export', 'POST'], ['/account/websites/purchase', 'POST'], ['/account/websites/a/backups/b/restore', 'POST'], ['/account/websites/a/admin-access/full-admin', 'POST'], ['/account/billing/payment-method', 'POST'], ['/account/subscriptions/x/cancel', 'POST'], ['/account/profile', 'DELETE'], ['/api/v1/connector/jobs', 'POST']] as [$path, $method]) {
             $this->assertSame(404, $this->gate($path, $method)->getStatusCode(), $method.' '.$path);
         }
     }
@@ -129,5 +129,49 @@ class ProductionPilotTest extends TestCase
     {
         config(['marketing_release.production_owner_enabled' => false]);
         $this->assertSame(404, $this->gate('/login')->getStatusCode());
+    }
+
+    private function throughInvitation(?string $userEmail, array $input = []): int
+    {
+        $request = Request::create('https://wpcaregrid.com/checkout', 'POST', $input);
+        if ($userEmail !== null) {
+            $request->setUserResolver(fn () => (object) ['email' => $userEmail]);
+        }
+
+        try {
+            return (new \App\Http\Middleware\EnsureInvitedPilotCustomer)->handle($request, fn () => response('', 204))->getStatusCode();
+        } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+            return 404;
+        }
+    }
+
+    public function test_the_effective_identity_decides_not_the_posted_email(): void
+    {
+        $this->assertSame(204, $this->throughInvitation(null, ['email' => ' PILOT@example.com ']));
+        $this->assertSame(404, $this->throughInvitation(null, ['email' => 'stranger@example.com']));
+        $this->assertSame(404, $this->throughInvitation(null));
+        $this->assertSame(404, $this->throughInvitation(null, ['email' => ['pilot@example.com']]));
+        // A signed-in customer is judged by their own login e-mail; a decoy invited e-mail does not help.
+        $this->assertSame(204, $this->throughInvitation('pilot@example.com'));
+        $this->assertSame(404, $this->throughInvitation('stranger@example.com'));
+        $this->assertSame(404, $this->throughInvitation('stranger@example.com', ['email' => 'pilot@example.com']));
+        // Removing the invitation stops an existing customer.
+        config(['marketing_release.production_pilot_emails' => []]);
+        $this->assertSame(404, $this->throughInvitation('pilot@example.com'));
+    }
+
+    public function test_the_invitation_check_is_a_no_op_outside_the_pilot(): void
+    {
+        config(['marketing_release.production_pilot_enabled' => false]);
+        $this->assertSame(204, $this->throughInvitation('stranger@example.com'));
+    }
+
+    public function test_the_customer_area_and_checkout_routes_carry_the_invitation_middleware(): void
+    {
+        foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.websites.pairing-code'] as $name) {
+            $route = app('router')->getRoutes()->getByName($name);
+            $this->assertNotNull($route, $name);
+            $this->assertContains(\App\Http\Middleware\EnsureInvitedPilotCustomer::class, $route->gatherMiddleware(), $name);
+        }
     }
 }

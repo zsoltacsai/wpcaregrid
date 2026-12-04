@@ -27,6 +27,7 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\EnsureCurrentLegalAcceptance;
+use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\EnsurePlatformRecoveryQuarantine;
 use Illuminate\Support\Facades\Route;
 
@@ -55,8 +56,8 @@ Route::post('/currency', CurrencyController::class)->middleware('throttle:60,1')
 Route::controller(CheckoutController::class)->prefix('checkout')->name('checkout.')->middleware(EnsurePlatformRecoveryQuarantine::class)->group(function () {
     // The query string carries only the logical selection (product, plan, interval).
     Route::get('/', 'show')->name('show');
-    Route::post('/promotion-preview', 'preview')->middleware('throttle:checkout-preview')->name('promotion-preview');
-    Route::post('/', 'store')->middleware('throttle:checkout')->name('store');
+    Route::post('/promotion-preview', 'preview')->middleware(['throttle:checkout-preview', EnsureInvitedPilotCustomer::class])->name('promotion-preview');
+    Route::post('/', 'store')->middleware(['throttle:checkout', EnsureInvitedPilotCustomer::class])->name('store');
     Route::get('/success', 'success')->name('success');
     Route::get('/cancel/{intent}', 'cancel')->name('cancel');
 });
@@ -86,7 +87,7 @@ Route::get('/staff/activate/{token}', [StaffActivationController::class, 'show']
 Route::post('/staff/activate', [StaffActivationController::class, 'store'])->middleware('throttle:login')->name('staff.activate.store');
 
 // Customer area. Every model is loaded by UUID and authorised by a policy.
-Route::middleware(['auth', 'customer', EnsureCurrentLegalAcceptance::class, EnsurePlatformRecoveryQuarantine::class])->prefix('account')->name('account.')->group(function () {
+Route::middleware(['auth', 'customer', EnsureInvitedPilotCustomer::class, EnsureCurrentLegalAcceptance::class, EnsurePlatformRecoveryQuarantine::class])->prefix('account')->name('account.')->group(function () {
     Route::get('/', DashboardController::class)->name('dashboard');
 
     Route::get('/websites', [WebsiteController::class, 'index'])->name('websites.index');
