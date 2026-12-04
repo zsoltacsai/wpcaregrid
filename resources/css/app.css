@@ -14,10 +14,12 @@
 @import './m16-direction-041.css';
 @import './m16-dashboard-041.css';
 
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
+@source '../views';
+@source '../js';
 
 /* Scan committed Blade sources; generated view caches must not affect builds. */
-@source not '../../storage/framework/views';
+
 
 /*
  * WP CareGrid design tokens — source of truth: design/brand/DESIGN_TOKENS.css.
