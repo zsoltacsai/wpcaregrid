@@ -4227,7 +4227,7 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
                 if str(error) != "phase_b_maintenance_gate_preexisting":
                     raise
                 _verify_maintenance_gate_closed(profile)
-            target_before = database_fingerprint(policy, database=DATABASE, isolated=False)
+            target_before = database_fingerprint(policy, database=DATABASE, isolated=False, **({"bootstrap": True} if bootstrap else {}))
             _require(target_before["mysql_uuid_sha256"] == profile.mysql_server_uuid_sha256,
                      "phase_b_target_identity_mismatch")
         if pending is None:
@@ -4450,15 +4450,30 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
             _remove_maintenance_gate(profile, owned_early_gate)
 
 
+# A drifted or invalidated target can never become retryable by retrying: recovery is required.
+_NO_DDL_NON_RETRYABLE = re.compile(
+    r"empty_migration_database_changed|phase_b_restore_target_(?:schema|ledger|data)_mismatch")
+
+
+def _phase_b_requires_stop(phase_b, database_mutation_started: bool) -> bool:
+    """A migration-bearing journal that has not mutated the target stays resumable (as in 2.1.35);
+    only a started mutation or a no-DDL journal is handled by the stop path."""
+    if database_mutation_started:
+        return True
+    return phase_b is not None and not phase_b["transaction"].identity.migrations
+
+
 def _stop_after_database_mutation(profile: StagingProfile, *, phase_b,
                                   application_sha: str, previous_sha: str | None,
-                                  artifact_sha256: str, reason_code: str) -> DeploymentResult:
+                                  artifact_sha256: str, reason_code: str,
+                                  activated: bool = False) -> DeploymentResult:
     """Keep the release fenced after any uncertain target-database mutation."""
     try:
         _ensure_maintenance_gate_closed(profile)
     except Exception:
         return DeploymentResult("FAIL", "phase_b_fence_reassertion_failed", application_sha,
                                 previous_sha, artifact_sha256)
+    retryable_no_ddl = False
     try:
         if phase_b is not None:
             transaction = phase_b["transaction"]
@@ -4470,13 +4485,17 @@ def _stop_after_database_mutation(profile: StagingProfile, *, phase_b,
                                   and durable[0].get("database_transaction_id") == transaction.transaction_id)
             else:
                 receipt_backed = False
-            retryable_no_ddl = (not transaction.identity.migrations
-                                and state in {"FENCES_CLOSED", "MIGRATIONS_VERIFIED"})
+            retryable_no_ddl = (not transaction.identity.migrations and not activated
+                                and state in {"FENCES_CLOSED", "MIGRATIONS_VERIFIED"}
+                                and _NO_DDL_NON_RETRYABLE.fullmatch(reason_code) is None)
             if (state not in {"COMPLETE", "RECOVERY_REQUIRED"}
                     and not receipt_backed and not retryable_no_ddl):
                 transaction.mark_recovery_required(reason_code)
     except Exception:
         return DeploymentResult("FAIL", "phase_b_journal_recovery_mark_failed", application_sha,
+                                previous_sha, artifact_sha256)
+    if retryable_no_ddl:
+        return DeploymentResult("HOLD", "phase_b_retryable", application_sha,
                                 previous_sha, artifact_sha256)
     return DeploymentResult("HOLD", "phase_b_recovery_required", application_sha,
                             previous_sha, artifact_sha256)
@@ -6039,12 +6058,12 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             if activated or database_mutation_started:
                 return DeploymentResult("HOLD", "bootstrap_recovery_required", application_sha,
                     None, artifact_sha256, failure_cause=cause, recovery_details=details)
-        if database_mutation_started or phase_b is not None:
+        if _phase_b_requires_stop(phase_b, database_mutation_started):
             reason_code = str(error) if re.fullmatch(r"[a-z][a-z0-9_]{2,95}", str(error)) else "deployment_refused"
             return _stop_after_database_mutation(
                 profile, phase_b=phase_b, application_sha=application_sha,
                 previous_sha=None if bootstrap else previous_sha, artifact_sha256=artifact_sha256,
-                reason_code=reason_code,
+                reason_code=reason_code, activated=activated,
             )
         if activated and not bootstrap and previous_sha is not None:
             try:
@@ -6089,11 +6108,11 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             if activated or database_mutation_started:
                 return DeploymentResult("FAIL", "bootstrap_recovery_required", application_sha,
                     None, artifact_sha256, failure_cause="backend_internal_error", recovery_details=details)
-        if database_mutation_started or phase_b is not None:
+        if _phase_b_requires_stop(phase_b, database_mutation_started):
             return _stop_after_database_mutation(
                 profile, phase_b=phase_b, application_sha=application_sha,
                 previous_sha=None if bootstrap else previous_sha, artifact_sha256=artifact_sha256,
-                reason_code="backend_internal_error",
+                reason_code="backend_internal_error", activated=activated,
             )
         if activated and not bootstrap and previous_sha is not None:
             try:

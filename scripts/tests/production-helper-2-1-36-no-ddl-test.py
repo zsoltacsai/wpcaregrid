@@ -89,4 +89,39 @@ class NoDDL(unittest.TestCase):
     result=m.BACKEND._stop_after_database_mutation(object(),phase_b={'transaction':tx},application_sha=m.APPLICATION_SHA,previous_sha=m.PREVIOUS_SHA,artifact_sha256=m.ARTIFACT_SHA,reason_code='fingerprint_read_failed')
    tx.mark_recovery_required.assert_not_called()
    self.assertEqual(tx.state['state'],state)
+ def _stop(self,state,migrations,reason='fingerprint_read_failed',activated=False):
+  from types import SimpleNamespace
+  tx=SimpleNamespace(state={'state':state},identity=SimpleNamespace(migrations=migrations),mark_recovery_required=mock.Mock(),transaction_id='t')
+  with mock.patch.object(m.BACKEND,'_ensure_maintenance_gate_closed'):
+   result=m.BACKEND._stop_after_database_mutation(object(),phase_b={'transaction':tx},application_sha=m.APPLICATION_SHA,previous_sha=m.PREVIOUS_SHA,artifact_sha256=m.ARTIFACT_SHA,reason_code=reason,activated=activated)
+  return tx,result
+ def test_retryable_no_ddl_has_its_own_reason_and_unmarked_journal(self):
+  for state in ('FENCES_CLOSED','MIGRATIONS_VERIFIED'):
+   tx,result=self._stop(state,())
+   tx.mark_recovery_required.assert_not_called()
+   self.assertEqual(result.reason,'phase_b_retryable')
+ def test_post_activation_or_drifted_no_ddl_failure_requires_recovery(self):
+  tx,result=self._stop('MIGRATIONS_VERIFIED',(),activated=True)
+  tx.mark_recovery_required.assert_called_once()
+  self.assertEqual(result.reason,'phase_b_recovery_required')
+  for reason in ('empty_migration_database_changed','phase_b_restore_target_schema_mismatch','phase_b_restore_target_ledger_mismatch','phase_b_restore_target_data_mismatch'):
+   tx,result=self._stop('MIGRATIONS_VERIFIED',(),reason=reason)
+   tx.mark_recovery_required.assert_called_once()
+   self.assertEqual(result.reason,'phase_b_recovery_required')
+ def test_released_activated_no_ddl_requires_recovery(self):
+  tx,_=self._stop('RELEASE_ACTIVATED',())
+  tx.mark_recovery_required.assert_called_once()
+ def test_migration_bearing_failures_stay_conservative_in_the_stop_path(self):
+  for state in ('DBA_HANDOFF_REQUIRED','FENCES_CLOSED','MIGRATIONS_VERIFIED'):
+   tx,result=self._stop(state,('2026_01_01_000000_x',))
+   tx.mark_recovery_required.assert_called_once()
+ def test_pre_apply_failure_of_a_migration_bearing_journal_does_not_enter_the_stop_path(self):
+  from types import SimpleNamespace
+  with_migrations={'transaction':SimpleNamespace(identity=SimpleNamespace(migrations=('x',)))}
+  no_ddl={'transaction':SimpleNamespace(identity=SimpleNamespace(migrations=()))}
+  self.assertFalse(m.BACKEND._phase_b_requires_stop(with_migrations,False))
+  self.assertTrue(m.BACKEND._phase_b_requires_stop(with_migrations,True))
+  self.assertTrue(m.BACKEND._phase_b_requires_stop(no_ddl,False))
+  self.assertFalse(m.BACKEND._phase_b_requires_stop(None,False))
+  self.assertTrue(m.BACKEND._phase_b_requires_stop(None,True))
 if __name__=='__main__':unittest.main()
