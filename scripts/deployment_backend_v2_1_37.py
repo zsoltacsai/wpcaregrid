@@ -2396,6 +2396,14 @@ def _acceptance_table(profile: StagingProfile) -> tuple[tuple[str, int], ...]:
     return tuple((url, 302 if url == owner_url else status) for url, status in table)
 
 
+# One physical line, no control bytes (so no stray CR/NUL), and a value that is either entirely
+# unquoted without quote or backslash characters, or wholly wrapped in one pair of quotes with no
+# inner delimiter, backslash or control byte. Everything else is "ambiguous" and fails closed.
+_ENV_LINE_RE = re.compile(
+    r"[A-Za-z_][A-Za-z0-9_]*="
+    r"(?:\"[^\"\\\x00-\x1f\x7f]*\"|'[^'\\\x00-\x1f\x7f]*'|[^\"'\\\x00-\x1f\x7f]*)")
+
+
 def _owner_surface_enabled(profile: StagingProfile) -> bool:
     """True only when the protected shared env pins exactly one MARKETING_RELEASE_PROFILE=production_owner.
 
@@ -2419,7 +2427,7 @@ def _owner_surface_enabled(profile: StagingProfile) -> bool:
         line = line.removesuffix("\r")
         if not line or line.startswith("#"):
             continue
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line) is None or line.count('"') % 2 or line.count("'") % 2:
+        if _ENV_LINE_RE.fullmatch(line) is None:
             return False
         assignments.append(line)
     values = [line for line in assignments if line.partition("=")[0] == "MARKETING_RELEASE_PROFILE"]

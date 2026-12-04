@@ -99,6 +99,11 @@ class OwnerAcceptance(unittest.TestCase):
                      '\ufeffMARKETING_RELEASE_PROFILE=production_owner\n',
                      ' MARKETING_RELEASE_PROFILE=production_owner\n',
                      'MARKETING_RELEASE_PROFILE="production_owner"\n',
+                     'MARKETING_RELEASE_PROFILE=production_owner\nOTHER=x\rMARKETING_RELEASE_PROFILE=marketing_only\n',
+                     'OTHER="x\\"\nMARKETING_RELEASE_PROFILE=production_owner\n',
+                     'OTHER=a\x00b\nMARKETING_RELEASE_PROFILE=production_owner\n',
+                     'OTHER=a\x0bb\nMARKETING_RELEASE_PROFILE=production_owner\n',
+                     "OTHER=can't\nMARKETING_RELEASE_PROFILE=production_owner\n",
                      'MARKETING_RELEASE_PROFILE=production_owner\nMARKETING_RELEASE_PROFILE=production_owner\n'):
             self.write_env(text)
             self.assertFalse(B._owner_surface_enabled(self.profile), text)

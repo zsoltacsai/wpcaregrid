@@ -17,7 +17,7 @@ Every other probe (`/login`, `/operator`, `/account`, `/register`, `/checkout`, 
 `_acceptance_table(profile)` returns the fixed table; only when the protected shared `.env` (root-owned, 0640) contains exactly one
 `MARKETING_RELEASE_PROFILE=production_owner` does `/owner` expect **302 with `Location` exactly `/owner/login` (absolute or relative to the
 pinned host)**. A 200, a 404, another redirect target, a duplicate/other/unreadable value or a test profile keeps the strict marketing-only table.
-The env file must follow a canonical grammar (every non-comment line `NAME=value`, balanced quotes, no BOM/`export`/indentation, exactly one profile line without quotes); anything else keeps the strict table. Exactly one `Location` header is required. Receipts record the table that was actually applied. The live profile and owner/database identity are still verified separately
+The env file must follow a canonical grammar (every non-comment line `NAME=value`, each value either unquoted or wholly wrapped in one quote pair (no escapes, inner quotes or control bytes), no BOM/`export`/indentation, exactly one profile line without quotes); anything else keeps the strict table. Exactly one `Location` header is required. Receipts record the table that was actually applied. The live profile and owner/database identity are still verified separately
 (`_verify_marketing_environment`). Bootstrap acceptance (first installation) is unchanged.
 
 ## Build host
