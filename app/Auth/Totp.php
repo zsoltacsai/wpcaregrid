@@ -91,9 +91,9 @@ final class Totp
             if ($step < 0) {
                 continue;
             }
-            // Evaluate every candidate so timing does not reveal which step matched.
-            if (hash_equals(self::code($secret, $step), $input) && $matched === null
-                && ($lastUsedStep === null || $step > $lastUsedStep)) {
+            // Every candidate is computed; hash_equals compares in constant time. Only the step index can differ.
+            $equal = hash_equals(self::code($secret, $step), $input);
+            if ($equal && $matched === null && ($lastUsedStep === null || $step > $lastUsedStep)) {
                 $matched = $step;
             }
         }

@@ -48,7 +48,7 @@ class StaffMfaTest extends TestCase
         $response = $this->post(route("{$area}.mfa.setup.store"), ['code' => Totp::code($secret, Totp::step(time()))]);
         $response->assertRedirect(route("{$area}.mfa.recovery"));
         $page = $this->get(route("{$area}.mfa.recovery"))->assertOk()->getContent();
-        preg_match_all('~<li>([0-9a-f]{5}-[0-9a-f]{5})</li>~', $page, $codes);
+        preg_match_all('~<li>([0-9a-f]{5}(?:-[0-9a-f]{5}){3})</li>~', $page, $codes);
         $this->post(route("{$area}.logout"));
         $this->assertGuest($area);
 
@@ -81,7 +81,7 @@ class StaffMfaTest extends TestCase
         $this->assertAuthenticatedAs($owner, 'owner');
 
         $page = $this->get(route('owner.mfa.recovery'))->assertOk()->assertSee('Save your recovery codes');
-        preg_match_all('~<li>([0-9a-f]{5}-[0-9a-f]{5})</li>~', $page->getContent(), $codes);
+        preg_match_all('~<li>([0-9a-f]{5}(?:-[0-9a-f]{5}){3})</li>~', $page->getContent(), $codes);
         $this->assertCount(8, $codes[1]);
         $this->get(route('owner.mfa.recovery'))->assertRedirect(route('owner.dashboard'));
 
@@ -163,6 +163,101 @@ class StaffMfaTest extends TestCase
         $this->post(route('owner.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)]);
         $this->assertGuest('owner');
         $this->assertTrue(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_a_reset_ends_pending_and_signed_in_sessions_and_clears_the_lockout(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->enrol($owner);
+        $payload = fn (array $attributes) => base64_encode(json_encode($attributes));
+        config(['session.driver' => 'database', 'session.table' => 'sessions']);
+        DB::table('sessions')->insert([
+            ['id' => 'pending-session', 'user_id' => null, 'ip_address' => '203.0.113.1', 'user_agent' => 'x', 'payload' => $payload(['staff_mfa' => ['pending' => ['guard' => 'owner', 'user_id' => $owner->id, 'expires' => time() + 300, 'attempts' => 0]]]), 'last_activity' => time()],
+            ['id' => 'foreign-session', 'user_id' => null, 'ip_address' => '203.0.113.2', 'user_agent' => 'x', 'payload' => $payload(['staff_mfa' => ['pending' => ['guard' => 'owner', 'user_id' => $owner->id + 99]]]), 'last_activity' => time()],
+        ]);
+        for ($i = 0; $i < 10; $i++) {
+            StaffMfa::hitFailure($owner);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+
+        $this->artisan('staff:mfa-reset', ['email' => $owner->email])->assertSuccessful();
+
+        $this->assertNull(DB::table('sessions')->where('id', 'pending-session')->first());
+        $this->assertNotNull(DB::table('sessions')->where('id', 'foreign-session')->first());
+        $this->assertFalse(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_a_lockout_does_not_extend_itself_and_escalates_after_repeated_windows(): void
+    {
+        $owner = $this->owner();
+        for ($i = 0; $i < 10; $i++) {
+            StaffMfa::hitFailure($owner);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+        $this->assertSame(10, \Illuminate\Support\Facades\RateLimiter::attempts("staff-mfa:{$owner->id}"));
+        StaffMfa::hitFailure($owner);
+        $this->assertSame(10, \Illuminate\Support\Facades\RateLimiter::attempts("staff-mfa:{$owner->id}"), 'a locked login is not counted again');
+
+        // After the short window passes the daily counter still locks the login out.
+        \Illuminate\Support\Facades\RateLimiter::clear("staff-mfa:{$owner->id}");
+        $this->assertFalse(StaffMfa::lockedOut($owner));
+        for ($i = 0; $i < 10; $i++) {
+            \Illuminate\Support\Facades\RateLimiter::hit("staff-mfa-day:{$owner->id}", 86400);
+        }
+        $this->assertTrue(StaffMfa::lockedOut($owner));
+    }
+
+    public function test_the_secret_and_recovery_pages_are_never_cached_and_codes_wait_encrypted_in_the_session(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+        $this->get(route('owner.mfa.setup'))->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))]);
+        $held = session('staff_mfa.recovery_codes');
+        $this->assertIsString($held);
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{5}-[0-9a-f]{5}/', $held);
+        $this->get(route('owner.mfa.recovery'))->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function test_the_guard_of_a_pending_state_is_bound(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->enrol($owner);
+        $this->withSession(['staff_mfa.pending' => ['guard' => 'operator', 'user_id' => $owner->id, 'expires' => time() + 300, 'attempts' => 0]])
+            ->get(route('owner.mfa.challenge'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_the_real_config_file_requires_mfa_unless_explicitly_false(): void
+    {
+        $read = function (?string $value): bool {
+            $previous = [$_ENV['STAFF_MFA_REQUIRED'] ?? null, $_SERVER['STAFF_MFA_REQUIRED'] ?? null, getenv('STAFF_MFA_REQUIRED')];
+            unset($_ENV['STAFF_MFA_REQUIRED'], $_SERVER['STAFF_MFA_REQUIRED']);
+            putenv($value === null ? 'STAFF_MFA_REQUIRED' : 'STAFF_MFA_REQUIRED='.$value);
+            try {
+                if ($value !== null) {
+                    $_ENV['STAFF_MFA_REQUIRED'] = $_SERVER['STAFF_MFA_REQUIRED'] = $value;
+                }
+
+                return (require config_path('staff_mfa.php'))['required'];
+            } finally {
+                unset($_ENV['STAFF_MFA_REQUIRED'], $_SERVER['STAFF_MFA_REQUIRED']);
+                putenv($previous[2] === false ? 'STAFF_MFA_REQUIRED' : 'STAFF_MFA_REQUIRED='.$previous[2]);
+                if ($previous[0] !== null) {
+                    $_ENV['STAFF_MFA_REQUIRED'] = $previous[0];
+                }
+                if ($previous[1] !== null) {
+                    $_SERVER['STAFF_MFA_REQUIRED'] = $previous[1];
+                }
+            }
+        };
+
+        $this->assertTrue($read(null), 'unset');
+        $this->assertTrue($read(''), 'empty');
+        $this->assertTrue($read('maybe'), 'garbage');
+        $this->assertTrue($read('true'));
+        $this->assertFalse($read('false'));
     }
 
     public function test_an_expired_pending_state_is_refused(): void

@@ -21,17 +21,24 @@ final class StaffMfa
     /** Wrong second-step codes per login across all sessions and IPs: a restarted session does not reset it. */
     public static function lockedOut(User $user): bool
     {
-        return RateLimiter::tooManyAttempts("staff-mfa:{$user->id}", (int) config('staff_mfa.lockout_failures'));
+        return RateLimiter::tooManyAttempts("staff-mfa:{$user->id}", (int) config('staff_mfa.lockout_failures'))
+            || RateLimiter::tooManyAttempts("staff-mfa-day:{$user->id}", (int) config('staff_mfa.daily_failures'));
     }
 
+    /** Counts a wrong code. While locked out nothing is counted, so the lockout never extends itself. */
     public static function hitFailure(User $user): void
     {
+        if (self::lockedOut($user)) {
+            return;
+        }
         RateLimiter::hit("staff-mfa:{$user->id}", 60 * (int) config('staff_mfa.lockout_minutes'));
+        RateLimiter::hit("staff-mfa-day:{$user->id}", 86400);
     }
 
     public static function clearFailures(User $user): void
     {
         RateLimiter::clear("staff-mfa:{$user->id}");
+        RateLimiter::clear("staff-mfa-day:{$user->id}");
     }
 
     public static function required(): bool
@@ -181,7 +188,7 @@ final class StaffMfa
             }
             $codes = [];
             for ($i = 0; $i < (int) config('staff_mfa.recovery_codes'); $i++) {
-                $codes[] = self::formatRecoveryCode(bin2hex(random_bytes(5)));
+                $codes[] = self::formatRecoveryCode(bin2hex(random_bytes(10)));
             }
             StaffMfaCredential::create([
                 'user_id' => $user->id,
@@ -195,21 +202,26 @@ final class StaffMfa
         });
     }
 
+    /** Remove the credential, sign the login out everywhere (including a pending second step) and clear its lockout. */
     public static function reset(User $user): bool
     {
-        return StaffMfaCredential::query()->where('user_id', $user->id)->delete() > 0;
+        $removed = StaffMfaCredential::query()->where('user_id', $user->id)->delete() > 0;
+        app(SessionRevoker::class)->revoke($user);
+        self::clearFailures($user);
+
+        return $removed;
     }
 
     public static function normaliseRecoveryCode(string $input): ?string
     {
         $code = strtolower(str_replace(['-', ' '], '', trim($input)));
 
-        return preg_match('/^[0-9a-f]{10}$/D', $code) === 1 ? $code : null;
+        return preg_match('/^[0-9a-f]{20}$/D', $code) === 1 ? $code : null;
     }
 
     private static function formatRecoveryCode(string $hex): string
     {
-        return substr($hex, 0, 5).'-'.substr($hex, 5, 5);
+        return implode('-', str_split($hex, 5));
     }
 
     private static function hashRecoveryCode(string $normalised): string

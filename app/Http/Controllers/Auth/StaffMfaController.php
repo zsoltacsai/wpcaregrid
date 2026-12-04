@@ -8,10 +8,11 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Owner\AdminAudit;
 use App\Release\ProductionOwnerProfile;
-use Illuminate\Contracts\View\View;
+use Illuminate\Http\Response;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\Log;
  */
 class StaffMfaController extends Controller
 {
-    public function challenge(Request $request): View|RedirectResponse
+    public function challenge(Request $request): Response|RedirectResponse
     {
         [$guard, $pending, $user] = $this->context($request);
         if ($user === null) {
@@ -31,7 +32,7 @@ class StaffMfaController extends Controller
             return redirect()->route("{$guard}.mfa.setup");
         }
 
-        return view('staff-mfa.challenge', $this->view($guard));
+        return $this->page('staff-mfa.challenge', $this->view($guard));
     }
 
     public function verify(Request $request): RedirectResponse
@@ -52,13 +53,13 @@ class StaffMfaController extends Controller
             return $this->failed($request, $guard, $pending, $user, 'staff_mfa.challenge_failed');
         }
         if (! $totp) {
-            $this->audit($guard, $user, 'owner.mfa_recovery_used');
+            $this->audit($guard, $user, 'mfa_recovery_used');
         }
 
         return $this->complete($request, $guard, $user);
     }
 
-    public function setup(Request $request): View|RedirectResponse
+    public function setup(Request $request): Response|RedirectResponse
     {
         [$guard, $pending, $user] = $this->context($request);
         if ($user === null) {
@@ -69,7 +70,7 @@ class StaffMfaController extends Controller
         }
         $secret = StaffMfa::newSetupSecret($request->session());
 
-        return view('staff-mfa.setup', $this->view($guard) + [
+        return $this->page('staff-mfa.setup', $this->view($guard) + [
             'secret' => trim(chunk_split($secret, 4, ' ')),
             'uri' => Totp::uri($secret, $user->email, (string) config('staff_mfa.issuer')),
         ]);
@@ -91,23 +92,31 @@ class StaffMfaController extends Controller
         if ($codes === null) {
             return $this->failed($request, $guard, $pending, $user, 'staff_mfa.setup_failed');
         }
-        $this->audit($guard, $user, 'owner.mfa_enrolled');
-        $request->session()->put('staff_mfa.recovery_codes', $codes);
+        $this->audit($guard, $user, 'mfa_enrolled');
+        $request->session()->put('staff_mfa.recovery_codes', Crypt::encryptString(json_encode($codes, JSON_THROW_ON_ERROR)));
 
         $this->complete($request, $guard, $user, intended: false);
 
         return redirect()->route("{$guard}.mfa.recovery");
     }
 
-    public function recovery(Request $request): View|RedirectResponse
+    public function recovery(Request $request): Response|RedirectResponse
     {
         $guard = $this->guard($request);
-        $codes = $request->session()->pull('staff_mfa.recovery_codes');
+        $codes = null;
+        $sealed = $request->session()->pull('staff_mfa.recovery_codes');
+        if (is_string($sealed)) {
+            try {
+                $codes = json_decode(Crypt::decryptString($sealed), true);
+            } catch (\Throwable) {
+                $codes = null;
+            }
+        }
         if (! is_array($codes) || $codes === []) {
             return redirect()->route("{$guard}.dashboard");
         }
 
-        return view('staff-mfa.recovery', $this->view($guard) + ['codes' => $codes, 'home' => route("{$guard}.dashboard")]);
+        return $this->page('staff-mfa.recovery', $this->view($guard) + ['codes' => $codes, 'home' => route("{$guard}.dashboard")]);
     }
 
     /** @return array{0: string, 1: array|null, 2: User|null} */
@@ -166,7 +175,7 @@ class StaffMfaController extends Controller
         $request->session()->regenerate();
         StaffMfa::clearPending($request->session());
         StaffMfa::markVerified($request->session(), $guard, $user);
-        $this->audit($guard, $user, 'owner.signed_in');
+        $this->audit($guard, $user, 'signed_in');
 
         $home = route("{$guard}.dashboard");
         if (! $intended) {
@@ -177,14 +186,21 @@ class StaffMfaController extends Controller
         return redirect()->to(str_starts_with($target, $home) ? $target : $home);
     }
 
+    /** @param  'signed_in'|'mfa_enrolled'|'mfa_recovery_used'  $event */
     private function audit(string $guard, User $user, string $event): void
     {
         if ($guard === 'owner') {
-            AdminAudit::record($user, $event, 'owner', (string) $user->id);
+            AdminAudit::record($user, "owner.{$event}", 'owner', (string) $user->id);
 
             return;
         }
-        Log::info('Operator MFA event.', ['event' => $event, 'operator' => $user->id]);
+        Log::info("Operator {$event}.", ['event' => "operator.{$event}", 'operator' => $user->id, 'ip' => request()->ip()]);
+    }
+
+    /** Pages that show a secret or one-time codes are never cached. */
+    private function page(string $view, array $data): Response
+    {
+        return response()->view($view, $data)->withHeaders(['Cache-Control' => 'no-store, private']);
     }
 
     /** @return array<string, string> */

@@ -57,8 +57,13 @@ final class SessionRevoker
                     foreach ($guardKeys as $key) {
                         if (isset($attributes[$key]) && is_scalar($attributes[$key]) && (string) $attributes[$key] === (string) $user->getAuthIdentifier()) {
                             $matchingIds[] = $session->id;
-                            break;
+                            continue 2;
                         }
+                    }
+                    // A password-verified session still waiting for its second step has no guard key yet.
+                    $pendingUser = $attributes['staff_mfa']['pending']['user_id'] ?? null;
+                    if (is_scalar($pendingUser) && (string) $pendingUser === (string) $user->getAuthIdentifier()) {
+                        $matchingIds[] = $session->id;
                     }
                 }
 

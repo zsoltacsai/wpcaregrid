@@ -25,7 +25,7 @@ disabled.
 | Area | Source | Tested | Host-proven | Open / gap |
 | --- | --- | --- | --- | --- |
 | **Owner console** (`routes/owner.php`, 136 routes: dashboard, customers, websites, operators and permissions, pricing, coupons, PROBONO, recovery offers, content/CMS, legal documents, SEO, Stripe catalogue, invoice intents, privacy, platform backups/updates, monitoring, Cloudflare DNS, AI providers, integration credentials) | Yes, own guard and login | `tests/Feature/Owner` ≈ 298 methods; every route requires owner role plus a named ability | Staging-next admin QA only; **not** on production | On production only dashboard and authentication open (`production_owner`). All business mutations closed by design |
-| **Owner authentication on production** (activation, login/logout, password reset, session rotation, pinned owner e-mail) | Yes (`ProductionOwnerProfile`, `ProductionOwnerAuthenticationTest`) | 127 tests pass in the focused auth/authorisation set (owner, operator, matrix, profile) | No: the `production_owner` profile is **not deployed** (production runs `ed4159dd` marketing-only) | Successor release and confined `owner:user --link-only` provisioning (PR #504 line); real owner account not created; **MFA not implemented** |
+| **Owner authentication on production** (activation, login/logout, password reset, session rotation, pinned owner e-mail) | Yes (`ProductionOwnerProfile`, `ProductionOwnerAuthenticationTest`) | 127 tests pass in the focused auth/authorisation set (owner, operator, matrix, profile) | No: the `production_owner` profile is **not deployed** (production runs `ed4159dd` marketing-only) | Successor release and confined `owner:user --link-only` provisioning (PR #504 line); real owner account not created; **MFA implemented in source (PR #505, docs/STAFF_MFA.md), not deployed** |
 | **Operator console** (`routes/operator.php`, 33 routes: websites, activity, backups, updates, security, admin access, licenses) | Yes, own guard, per-permission routes | `tests/Feature/Operator` ≈ 79 methods; permission revocation and disable observed on the next request | Staging admin QA read pages only | Closed on production. Support coverage, escalation owner and runbook not evidenced |
 | **Customer portal** (`routes/web.php` account area, 78 route declarations incl. public pages; websites, subscription, billing snapshot, payment method portal, backups browse) | Yes | `tests/Feature/Account` ≈ 69, `Privacy` ≈ 74 | Not on production | Closed on production. Hungarian customer e-mail NOT READY (`RELEASE_CHECKLIST.md`); legal acceptances flow untested end-to-end |
 | **WordPress connector** (plugin 0.4.2, `routes/api.php` 13 routes: pairing, heartbeat, poll, results) | Yes | `tests/Feature/Connector` ≈ 57, `Compatibility` ≈ 24, plugin CI matrix PHP 8.2–8.4 × WP 6.8/7.1 × MySQL/MariaDB | Local E2E and synthetic fixture only | Pairing over HTTPS on a real host NOT READY; no consented site; `connector_api` closed on production |
@@ -48,9 +48,9 @@ Open in this order, each behind its own release surface (see work package 2):
 
 ## Findings that change the plan
 
-1. **MFA does not exist** (no TOTP/recovery-code code, config or migration). `PRODUCTION_OWNER_ACCESS_NEXT.md`
-   records it as a follow-up with no IP restriction by Owner decision. With a password-only owner login on the
-   public origin, MFA is the main remaining control for item 3.
+1. **MFA was missing; it is now implemented in source** (mandatory TOTP with recovery codes for owner and operator,
+   `docs/STAFF_MFA.md`, PR #505) but not deployed: it needs a migration-bearing release. Until it is deployed, a
+   password-only owner login on the public origin must not be opened.
 2. **The `production_owner` profile is a single fixed surface** (owner dashboard plus auth paths, hard-coded in
    `ProductionOwnerProfile::allowsRequest`). The requested "separately enableable surfaces" need a surface
    registry; today adding a surface means editing that method.
