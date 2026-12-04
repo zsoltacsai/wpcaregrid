@@ -2035,6 +2035,32 @@ def _write_receipt(profile: StagingProfile, receipt: Mapping[str, object]) -> tu
     return str(path), hashlib.sha256(raw).hexdigest()
 
 
+def _receipt_helper_identity(receipt, raw):
+    if receipt.get("helper_version") == HELPER_VERSION:
+        return True
+    # One immutable, already sealed production launch receipt. No arbitrary
+    # predecessor receipt or caller-provided digest can enter the new runtime.
+    return (receipt.get("helper_version") == "2.1.33"
+            and receipt.get("application_sha") == _RESUME_2130_APP
+            and receipt.get("artifact_sha256") == _RESUME_2130_ARTIFACT
+            and hashlib.sha256(raw).hexdigest()
+            == "dc15cfe7071e6abfa1382f6e26054b412a2119dfc21f8bb6ec158a63085d0393")
+
+
+def _receipt_database_identity_matches(current, final_migration, identity, migrations, *, state):
+    # Before sealing, the restored/migrated data must still equal rehearsal.
+    # COMPLETE is historical proof, not a prohibition on subsequent normal DML
+    # (including public HTTP sessions/cache). UUID, schema and migration ledger
+    # remain invariant; fresh deployments measure their own current baseline.
+    return (state in {"COMPLETE", "ACCEPTANCE_VERIFIED"}
+            and current.get("mysql_uuid_sha256") == identity.mysql_uuid_sha256
+            and current.get("schema_sha256") == final_migration.get("schema_sha256")
+            and current.get("ledger_sha256") == final_migration.get("ledger_sha256")
+            and (state == "COMPLETE"
+                 or current.get("data_sha256") == final_migration.get("data_sha256"))
+            and all(name in current.get("migrations", ()) for name in migrations))
+
+
 def _successful_receipt(profile: StagingProfile, application_sha: str,
                         artifact_sha256: str) -> tuple[Mapping[str, object], str] | None:
     identity = hashlib.sha256(
@@ -2051,7 +2077,7 @@ def _successful_receipt(profile: StagingProfile, application_sha: str,
                  and receipt.get("application_sha") == application_sha
                  and receipt.get("artifact_sha256") == artifact_sha256
                  and receipt.get("result") == "PASS"
-                 and receipt.get("helper_version") == HELPER_VERSION
+                 and _receipt_helper_identity(receipt, raw)
                  and receipt.get("helper_contract") == HELPER_CONTRACT,
                  "release_receipt_identity_invalid")
         return receipt, hashlib.sha256(raw).hexdigest()
@@ -2131,11 +2157,8 @@ def _reconcile_database_success_receipt(profile: StagingProfile, *, receipt: Map
                      "schema_sha256", "ledger_sha256", "data_sha256")),
                  "phase_b_receipt_evidence_mismatch")
         current = database_fingerprint(policy, database=DATABASE, isolated=False)
-        _require(current.get("mysql_uuid_sha256") == identity.mysql_uuid_sha256
-                 and current.get("schema_sha256") == final_migration.get("schema_sha256")
-                 and current.get("ledger_sha256") == final_migration.get("ledger_sha256")
-                 and current.get("data_sha256") == final_migration.get("data_sha256")
-                 and all(name in current.get("migrations", ()) for name in migrations),
+        _require(_receipt_database_identity_matches(
+                     current, final_migration, identity, migrations, state=state.get("state")),
                  "phase_b_receipt_database_state_mismatch")
         _verify_phase_b_fences(profile, policy)
         if state.get("state") == "ACCEPTANCE_VERIFIED":

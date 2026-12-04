@@ -42,6 +42,22 @@ class OwnerRuntime(unittest.TestCase):
         for field,key in [('entrypoint','entrypoint_sha256'),('backend','backend_sha256'),('transaction_module','transaction_module_sha256'),('environment_contract','environment_contract_sha256'),('controller','controller_sha256'),('root_installer','root_installer_sha256')]:
             self.assertEqual(hashlib.sha256((ROOT/m[field]).read_bytes()).hexdigest(),m[key])
 
+    def test_completed_receipt_allows_dml_but_unsealed_receipt_requires_data_equality(self):
+        from types import SimpleNamespace
+        identity=SimpleNamespace(mysql_uuid_sha256='a'*64)
+        final=dict(schema_sha256='schema',ledger_sha256='ledger',data_sha256='old-data')
+        current=dict(mysql_uuid_sha256='a'*64,schema_sha256='schema',ledger_sha256='ledger',data_sha256='new-data',migrations=['migration'])
+        self.assertTrue(B._receipt_database_identity_matches(current,final,identity,['migration'],state='COMPLETE'))
+        self.assertFalse(B._receipt_database_identity_matches(current,final,identity,['migration'],state='ACCEPTANCE_VERIFIED'))
+        for key in ['mysql_uuid_sha256','schema_sha256','ledger_sha256','migrations']:
+            foreign=dict(current);foreign[key]=[] if key=='migrations' else 'foreign'
+            self.assertFalse(B._receipt_database_identity_matches(foreign,final,identity,['migration'],state='COMPLETE'))
+
+    def test_predecessor_receipt_is_not_accepted_without_exact_raw_pin(self):
+        receipt=dict(helper_version='2.1.33',application_sha=B._RESUME_2130_APP,artifact_sha256=B._RESUME_2130_ARTIFACT)
+        self.assertFalse(B._receipt_helper_identity(receipt,b'foreign'))
+        self.assertTrue(B._receipt_helper_identity(dict(helper_version='2.1.34'),b'own-version'))
+
     def test_exact_predecessor_release_only(self):
         m=dict(application_sha='5ede15f49a5db70f3230561227ddfff5910548bd',helper_version='2.1.33',helper_sha256='dce7cd9fe88ad9ae4c757b42deda0e3d5107be64b2335189111e1bed54c17b3d')
         args=dict(application_sha=m['application_sha'],artifact_sha256='287384b52db490157880faefe411567d99d722d5d6db7b02c33ead6afdde4a2f',helper_artifact_sha256='f'*64)

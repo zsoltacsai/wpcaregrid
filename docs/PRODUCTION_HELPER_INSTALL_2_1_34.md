@@ -49,3 +49,19 @@ its actual outcome. Keep passwords and activation links out of logs and receipts
 On failure restore the exact saved environment/cache/policy set and verify the
 marketing-only acceptance again. Retain deployment journals and DB audit evidence.
 The tests here are source/contract tests, not a host or browser receipt.
+
+## Completed receipt reconciliation correction
+
+Live helper33 preflight refused `phase_b_receipt_database_state_mismatch` after
+public traffic. Read-only host inspection proved transaction COMPLETE, database
+UUID/schema/76-migration ledger unchanged, but data changed; sessions and cache
+contain runtime rows. A completed deployment receipt proves its historical state,
+not perpetual row equality after normal application use.
+
+Helper34 retains exact data equality while reconciling ACCEPTANCE_VERIFIED. For
+COMPLETE it retains backup/receipt/journal proofs and exact UUID/schema/ledger and
+migration inventory, and allows subsequent DML. It never rewrites the sealed proof.
+Normal new migrations still take and verify their own fresh current baseline.
+One exact old helper33 launch receipt is accepted by full raw SHA256
+`dc15cfe7071e6abfa1382f6e26054b412a2119dfc21f8bb6ec158a63085d0393`,
+app ed4159dd / artifact4eea9a71; no general predecessor receipt acceptance is added.

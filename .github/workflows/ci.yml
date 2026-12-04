@@ -352,6 +352,7 @@ jobs:
           python3 scripts/tests/release-review-policy-v3-1-test.py
           python3 scripts/tests/release-review-policy-v3-2-test.py
           python3 scripts/tests/production-owner-provisioning-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-1-test.py
           python3 scripts/tests/production-helper-2-1-34-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-34-installer-test.py
           python3 scripts/tests/production-helper-2-1-34-cleanup-test.py
