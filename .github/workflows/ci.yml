@@ -370,6 +370,7 @@ jobs:
           python3 scripts/tests/production-helper-2-1-36-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-36-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-36-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-36-deploy-release-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-3-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py
           python3 scripts/tests/production-deployment-profile-isolation-test.py
