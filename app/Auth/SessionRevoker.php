@@ -49,7 +49,7 @@ final class SessionRevoker
         }
 
         $activeAfter = now()->subMinutes((int) config('session.lifetime', 120))->timestamp;
-        $database->table($table)->select(['id', 'payload'])->whereNull('user_id')
+        $database->table($table)->select(['id', 'payload'])
             ->where('last_activity', '>=', $activeAfter)->chunkById(500, function ($sessions) use ($database, $table, $guardKeys, $user) {
                 $matchingIds = [];
                 foreach ($sessions as $session) {
@@ -84,7 +84,11 @@ final class SessionRevoker
 
         if (config('session.encrypt', false)) {
             try {
-                $raw = app('encrypter')->decryptString($raw);
+                // EncryptedStore writes encrypt() of the serialised payload, so read it back with decrypt().
+                $raw = app('encrypter')->decrypt($raw);
+                if (! is_string($raw)) {
+                    return [];
+                }
             } catch (DecryptException) {
                 return [];
             }
