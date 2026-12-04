@@ -51,13 +51,29 @@ final class StaffMfa
         return StaffMfaCredential::query()->where('user_id', $user->id)->whereNotNull('confirmed_at')->first();
     }
 
-    /** @return array{guard: string, user_id: int, expires: int, attempts: int}|null */
+    /**
+     * Keyed fingerprint of the stored password hash. A pending step and a verified session are bound to it,
+     * so a password change invalidates both even when a request is already in flight.
+     */
+    public static function passwordFingerprint(?string $passwordHash): string
+    {
+        return hash_hmac('sha256', (string) $passwordHash, (string) config('app.key'));
+    }
+
+    private static function currentPasswordFingerprint(int $userId): ?string
+    {
+        $hash = User::query()->whereKey($userId)->value('password');
+
+        return is_string($hash) ? self::passwordFingerprint($hash) : null;
+    }
+
+    /** @return array{guard: string, user_id: int, expires: int, attempts: int, pw: string}|null */
     public static function pending(Session $session, string $guard): ?array
     {
         $pending = $session->get('staff_mfa.pending');
         if (! is_array($pending) || ($pending['guard'] ?? null) !== $guard
             || ! is_int($pending['user_id'] ?? null) || ! is_int($pending['expires'] ?? null)
-            || ! is_int($pending['attempts'] ?? null)) {
+            || ! is_int($pending['attempts'] ?? null) || ! is_string($pending['pw'] ?? null)) {
             return null;
         }
         if ($pending['expires'] < time() || $pending['attempts'] >= (int) config('staff_mfa.max_attempts')) {
@@ -77,6 +93,7 @@ final class StaffMfa
             'user_id' => $user->id,
             'expires' => time() + 60 * (int) config('staff_mfa.pending_minutes'),
             'attempts' => 0,
+            'pw' => self::currentPasswordFingerprint($user->id) ?? '',
         ]);
     }
 
@@ -91,15 +108,38 @@ final class StaffMfa
         $session->put('staff_mfa.pending', $pending);
     }
 
-    /** Session proof that this guard session completed the second factor for this login. */
-    public static function markVerified(Session $session, string $guard, User $user): void
+    /**
+     * Session proof that this guard session completed the second factor for this login. It is bound to the
+     * credential that was verified and to the password in force when the password step passed, both read
+     * again on every request: removing the factor or changing the password ends the session even if the
+     * request that created it was already past its own checks when the reset ran.
+     */
+    public static function markVerified(Session $session, string $guard, User $user, string $epoch, string $passwordFingerprint): void
     {
-        $session->put("staff_mfa.verified.{$guard}", $user->id);
+        $session->put("staff_mfa.verified.{$guard}", [
+            'user_id' => $user->id,
+            'epoch' => $epoch,
+            'pw' => $passwordFingerprint,
+        ]);
     }
 
     public static function sessionVerified(Session $session, string $guard, ?User $user): bool
     {
-        return $user !== null && $session->get("staff_mfa.verified.{$guard}") === $user->id;
+        $proof = $session->get("staff_mfa.verified.{$guard}");
+        if ($user === null || ! is_array($proof) || ($proof['user_id'] ?? null) !== $user->id
+            || ! is_string($proof['epoch'] ?? null) || ! is_string($proof['pw'] ?? null)
+            || ! hash_equals(self::passwordFingerprint($user->getAuthPassword()), $proof['pw'])) {
+            return false;
+        }
+        $epoch = StaffMfaCredential::query()->where('user_id', $user->id)->whereNotNull('confirmed_at')->value('proof_token');
+
+        return is_string($epoch) && hash_equals($epoch, $proof['epoch']);
+    }
+
+    /** The password fingerprint now stored for this login, or null when the account is gone. */
+    public static function freshPasswordFingerprint(User $user): ?string
+    {
+        return self::currentPasswordFingerprint($user->id);
     }
 
     public static function newSetupSecret(Session $session): string
@@ -118,38 +158,38 @@ final class StaffMfa
         return $secret;
     }
 
-    /** Verify the code against the user's credential; one use per time step. */
-    public static function verifyTotp(User $user, string $input): bool
+    /** Verify the code against the user's credential; one use per time step. Returns the credential's proof token. */
+    public static function verifyTotp(User $user, string $input): ?string
     {
-        return DB::transaction(function () use ($user, $input): bool {
+        return DB::transaction(function () use ($user, $input): ?string {
             $credential = StaffMfaCredential::query()->where('user_id', $user->id)
                 ->whereNotNull('confirmed_at')->lockForUpdate()->first();
             if ($credential === null) {
-                return false;
+                return null;
             }
             $step = Totp::verify($credential->secret, $input, time(), $credential->last_used_step);
             if ($step === null) {
-                return false;
+                return null;
             }
             $credential->forceFill(['last_used_step' => $step])->save();
 
-            return true;
+            return $credential->proof_token;
         });
     }
 
-    /** Consume one unused recovery code. */
-    public static function consumeRecoveryCode(User $user, string $input): bool
+    /** Consume one unused recovery code. Returns the credential's proof token. */
+    public static function consumeRecoveryCode(User $user, string $input): ?string
     {
         $normalised = self::normaliseRecoveryCode($input);
         if ($normalised === null) {
-            return false;
+            return null;
         }
 
-        return DB::transaction(function () use ($user, $normalised): bool {
+        return DB::transaction(function () use ($user, $normalised): ?string {
             $credential = StaffMfaCredential::query()->where('user_id', $user->id)
                 ->whereNotNull('confirmed_at')->lockForUpdate()->first();
             if ($credential === null) {
-                return false;
+                return null;
             }
             $hash = self::hashRecoveryCode($normalised);
             $remaining = [];
@@ -166,14 +206,15 @@ final class StaffMfa
                 $credential->forceFill(['recovery_codes' => $remaining])->save();
             }
 
-            return $found;
+            return $found ? $credential->proof_token : null;
         });
     }
 
     /**
      * Confirm a first enrolment: the secret is stored only after the user proved they hold it.
      *
-     * @return list<string>|null the recovery codes, shown once, or null if the code is wrong
+     * @return array{codes: list<string>, epoch: string}|null the recovery codes (shown once) and the
+     *                                                        credential proof token, or null if the code is wrong
      */
     public static function enrol(User $user, string $secret, string $input): ?array
     {
@@ -190,7 +231,7 @@ final class StaffMfa
             for ($i = 0; $i < (int) config('staff_mfa.recovery_codes'); $i++) {
                 $codes[] = self::formatRecoveryCode(bin2hex(random_bytes(10)));
             }
-            StaffMfaCredential::create([
+            $credential = StaffMfaCredential::create([
                 'user_id' => $user->id,
                 'secret' => $secret,
                 'recovery_codes' => array_map(fn (string $code) => self::hashRecoveryCode(self::normaliseRecoveryCode($code)), $codes),
@@ -198,7 +239,7 @@ final class StaffMfa
                 'confirmed_at' => now(),
             ]);
 
-            return $codes;
+            return ['codes' => $codes, 'epoch' => $credential->proof_token];
         });
     }
 

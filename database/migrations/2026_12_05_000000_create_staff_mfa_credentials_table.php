@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('staff_mfa_credentials', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
+            $table->string('proof_token', 64); // random per credential; sessions are bound to it
             $table->text('secret'); // encrypted TOTP secret
             $table->text('recovery_codes'); // encrypted JSON list of keyed hashes of unused recovery codes
             $table->unsignedBigInteger('last_used_step')->nullable();

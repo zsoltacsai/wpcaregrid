@@ -389,4 +389,77 @@ class StaffMfaTest extends TestCase
         $this->passwordStep($owner);
         $this->assertAuthenticatedAs($owner, 'owner');
     }
+
+    private function signedInOwner(): User
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+        $this->passwordStep($owner);
+        $this->post(route('owner.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])
+            ->assertRedirect(route('owner.dashboard'));
+        $this->get(route('owner.dashboard'))->assertOk();
+
+        return $owner;
+    }
+
+    public function test_a_session_does_not_survive_removal_of_the_factor_even_if_it_was_not_scanned(): void
+    {
+        // An already running second-step request finishes after the reset scan: its session row exists,
+        // so the proof itself must stop working (docs/STAFF_MFA.md).
+        $owner = $this->signedInOwner();
+        StaffMfaCredential::query()->where('user_id', $owner->id)->delete();
+        Auth::forgetGuards();
+
+        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_a_session_does_not_survive_a_password_change_even_if_it_was_not_scanned(): void
+    {
+        $owner = $this->signedInOwner();
+        $owner->forceFill(['password' => 'a-different-password-456'])->save();
+        Auth::forgetGuards();
+
+        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_a_re_enrolled_credential_does_not_revive_an_old_proof(): void
+    {
+        $owner = $this->signedInOwner();
+        $proof = session()->get('staff_mfa.verified.owner');
+        StaffMfa::reset($owner);
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))]);
+        $this->post(route('owner.logout'));
+
+        $this->withSession(['staff_mfa.verified.owner' => $proof])->get(route('owner.dashboard'))
+            ->assertRedirect(route('owner.login'));
+    }
+
+    public function test_a_second_step_in_flight_when_the_password_changes_does_not_sign_in(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [$secret] = $this->enrol($owner);
+        $this->passwordStep($owner);
+        $owner->forceFill(['password' => 'a-different-password-456'])->save();
+
+        $this->post(route('owner.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])
+            ->assertRedirect(route('owner.login'));
+        $this->assertGuest('owner');
+    }
+
+    public function test_an_oversized_code_is_refused_without_keeping_it_in_the_session(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        [, $codes] = $this->enrol($owner);
+        $this->passwordStep($owner);
+        $padded = $codes[0].'-'.str_repeat('0', 30);
+
+        $this->post(route('owner.mfa.verify'), ['code' => $padded])->assertSessionHasErrors('code');
+        $this->assertNull(session()->get('_old_input'));
+        $this->assertStringNotContainsString($codes[0], json_encode(session()->all()));
+        $this->assertGuest('owner');
+    }
 }
