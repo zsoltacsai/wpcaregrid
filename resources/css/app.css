@@ -16,7 +16,8 @@
 
 @import 'tailwindcss';
 
-@source '../../storage/framework/views/*.php';
+/* Scan committed Blade sources; generated view caches must not affect builds. */
+@source not '../../storage/framework/views';
 
 /*
  * WP CareGrid design tokens — source of truth: design/brand/DESIGN_TOKENS.css.
