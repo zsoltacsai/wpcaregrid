@@ -10,6 +10,7 @@ class NoDDL(unittest.TestCase):
   h=m.HandoffHarness(self)
   with contextlib.ExitStack() as stack:
    for patch in h.patches():stack.enter_context(patch)
+   stack.enter_context(mock.patch.object(m.BACKEND,"_create_maintenance_gate",return_value=(pathlib.Path("/down"),1,"9"*64)))
    flow=m.BACKEND._prepare_phase_b_database(h.profile,pathlib.Path('/release'),previous_sha=m.PREVIOUS_SHA,application_sha=m.APPLICATION_SHA,artifact_sha256=m.ARTIFACT_SHA,migrations=[])
    tx=flow['transaction']
    try:
@@ -30,6 +31,8 @@ class NoDDL(unittest.TestCase):
      self.assertEqual(tx.state['state'],'MIGRATIONS_VERIFIED')
      tx.apply_rehearsed_migrations(expected_after={},observe=observe,apply_one=apply)
      self.assertEqual(tx.state['migration_cursor'],0)
+     with self.assertRaisesRegex(m.TRANSACTION.TransactionRefused,'empty_migration_database_changed'):
+      tx.apply_rehearsed_migrations(expected_after={},observe=lambda:{'schema_sha256':'e'*64},apply_one=apply)
     apply.assert_not_called()
    finally:tx.__exit__(None,None,None)
  def test_no_ddl_still_requires_real_restore_checkpoint(self):self.run_flow()
@@ -48,4 +51,34 @@ class NoDDL(unittest.TestCase):
   with mock.patch.object(m.BACKEND,'_ensure_maintenance_gate_closed'),mock.patch.object(m.BACKEND,'_successful_receipt',return_value=receipt):
    m.BACKEND._stop_after_database_mutation(object(),phase_b={'transaction':tx},application_sha=m.APPLICATION_SHA,previous_sha=m.PREVIOUS_SHA,artifact_sha256=m.ARTIFACT_SHA,reason_code='test_failure')
   tx.mark_recovery_required.assert_not_called()
+ def test_prejournal_failure_removes_only_new_gate(self):
+  h=m.HandoffHarness(self)
+  token=(pathlib.Path('/down'),1,'9'*64)
+  with contextlib.ExitStack() as stack:
+   for patch in h.patches():stack.enter_context(patch)
+   stack.enter_context(mock.patch.object(m.BACKEND,'_create_maintenance_gate',return_value=token))
+   remove=stack.enter_context(mock.patch.object(m.BACKEND,'_remove_maintenance_gate'))
+   real=h.database.fingerprint
+   calls=0
+   def fingerprint(*args,**kwargs):
+    nonlocal calls
+    calls+=1
+    if calls==2:raise m.BACKEND.DeployRefused('probe_refused')
+    return real(*args,**kwargs)
+   stack.enter_context(mock.patch.object(m.BACKEND,'database_fingerprint',side_effect=fingerprint))
+   with self.assertRaisesRegex(m.BACKEND.DeployRefused,'probe_refused'):
+    m.BACKEND._prepare_phase_b_database(h.profile,pathlib.Path('/release'),previous_sha=m.PREVIOUS_SHA,application_sha=m.APPLICATION_SHA,artifact_sha256=m.ARTIFACT_SHA,migrations=[])
+   remove.assert_called_once_with(h.profile,token)
+   self.assertEqual(list(h.profile.state_dir.glob('db-release-*')),[])
+ def test_preexisting_gate_is_never_removed_on_prejournal_failure(self):
+  h=m.HandoffHarness(self)
+  with contextlib.ExitStack() as stack:
+   for patch in h.patches():stack.enter_context(patch)
+   stack.enter_context(mock.patch.object(m.BACKEND,'_create_maintenance_gate',side_effect=m.BACKEND.DeployRefused('phase_b_maintenance_gate_preexisting')))
+   stack.enter_context(mock.patch.object(m.BACKEND,'_verify_maintenance_gate_closed'))
+   remove=stack.enter_context(mock.patch.object(m.BACKEND,'_remove_maintenance_gate'))
+   stack.enter_context(mock.patch.object(m.BACKEND,'create_database_backup',side_effect=m.BACKEND.DeployRefused('backup_refused')))
+   with self.assertRaisesRegex(m.BACKEND.DeployRefused,'backup_refused'):
+    m.BACKEND._prepare_phase_b_database(h.profile,pathlib.Path('/release'),previous_sha=m.PREVIOUS_SHA,application_sha=m.APPLICATION_SHA,artifact_sha256=m.ARTIFACT_SHA,migrations=[])
+   remove.assert_not_called()
 if __name__=='__main__':unittest.main()

@@ -2317,6 +2317,13 @@ class DatabaseReleaseTransaction:
         if state["state"] == "MIGRATIONS_VERIFIED":
             _require(state["migration_cursor"] == len(self.identity.migrations),
                      "migration_cursor_invalid")
+            if not self.identity.migrations:
+                expected = state["evidence"]["MIGRATIONS_VERIFIED"].get("unchanged_database", {})
+                current = observe()
+                _require(isinstance(current, Mapping) and all(
+                    _hash(expected.get(key)) and current.get(key) == expected[key]
+                    for key in ("schema_sha256", "ledger_sha256", "data_sha256")),
+                    "empty_migration_database_changed")
             return
 
         if not self.identity.migrations:

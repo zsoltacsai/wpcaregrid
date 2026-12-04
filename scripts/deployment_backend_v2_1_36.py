@@ -4206,11 +4206,9 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
         _phase2b_isolated_identity(policy)
         _phase2b_socket_identity(policy)
     transaction = None
+    owned_early_gate = None
+    pending = None
     try:
-        # Freeze HTTP writes before the no-DDL backup/restore proof. Workers and
-        # scheduler are independently fenced by the same Phase B contract.
-        if not migrations:
-            _ensure_maintenance_gate_closed(profile)
         target_before = database_fingerprint(policy, database=DATABASE, isolated=False, **({"bootstrap": True} if bootstrap else {}))
         _require(target_before["mysql_uuid_sha256"] == profile.mysql_server_uuid_sha256,
                  "phase_b_target_identity_mismatch")
@@ -4220,6 +4218,18 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
             artifact_sha256=artifact_sha256, mysql_uuid_sha256=target_before["mysql_uuid_sha256"],
             migrations=migration_names,
         )
+        if not migrations:
+            # Own only a gate created in this attempt; pre-existing recovery
+            # gates are never opened on a preparation error.
+            try:
+                owned_early_gate = _create_maintenance_gate(profile)
+            except DeployRefused as error:
+                if str(error) != "phase_b_maintenance_gate_preexisting":
+                    raise
+                _verify_maintenance_gate_closed(profile)
+            target_before = database_fingerprint(policy, database=DATABASE, isolated=False)
+            _require(target_before["mysql_uuid_sha256"] == profile.mysql_server_uuid_sha256,
+                     "phase_b_target_identity_mismatch")
         if pending is None:
             backup_path, backup_sha = create_database_backup(policy, application_sha=application_sha)
             identity = TransactionIdentity(
@@ -4433,6 +4443,11 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
         if transaction is not None:
             transaction.__exit__(None, None, None)
         raise DeployRefused("phase_b_preparation_failed") from None
+    finally:
+        # Before creating a journal no target operation has run. Restore only
+        # our exact gate token; a journal or previous transaction keeps it shut.
+        if transaction is None and pending is None and owned_early_gate is not None:
+            _remove_maintenance_gate(profile, owned_early_gate)
 
 
 def _stop_after_database_mutation(profile: StagingProfile, *, phase_b,
@@ -5923,7 +5938,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                              for name in tx.identity.migrations),
                      "phase_b_target_migration_state_invalid")
             final_expected = (phase_b["expected_after"][tx.identity.migrations[-1]]
-                              if tx.identity.migrations else phase_b["target_before"])
+                              if tx.identity.migrations else tx.state["evidence"]["MIGRATIONS_VERIFIED"]["unchanged_database"])
             _require(final_database_state["schema_sha256"] == final_expected["schema_sha256"]
                      and final_database_state["ledger_sha256"] == final_expected["ledger_sha256"]
                      and final_database_state["data_sha256"] == final_expected["data_sha256"],
