@@ -104,7 +104,7 @@ class NoDDL(unittest.TestCase):
   tx,result=self._stop('MIGRATIONS_VERIFIED',(),activated=True)
   tx.mark_recovery_required.assert_called_once()
   self.assertEqual(result.reason,'phase_b_recovery_required')
-  for reason in ('empty_migration_database_changed','phase_b_restore_target_schema_mismatch','phase_b_restore_target_ledger_mismatch','phase_b_restore_target_data_mismatch'):
+  for reason in ('empty_migration_database_changed','phase_b_restore_target_schema_mismatch','phase_b_restore_target_ledger_mismatch','phase_b_restore_target_data_mismatch','phase_b_restore_target_schema_mismatch_tables','phase_b_restore_target_schema_mismatch_foreign_keys','phase_b_restore_target_schema_mismatch_unknown_component'):
    tx,result=self._stop('MIGRATIONS_VERIFIED',(),reason=reason)
    tx.mark_recovery_required.assert_called_once()
    self.assertEqual(result.reason,'phase_b_recovery_required')

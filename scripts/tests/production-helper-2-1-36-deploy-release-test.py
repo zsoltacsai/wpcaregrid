@@ -220,5 +220,75 @@ class DeployReleaseDbaHandoff(unittest.TestCase):
         self.assertEqual(d.calls["symlink"], 0)
 
 
+class PreflightPendingRetry(unittest.TestCase):
+    """preflight offers a no-DDL retry only in the exact, verified situation."""
+
+    ACTIVE = "b" * 40
+
+    def retryable(self):
+        d = DeployHarness(self)
+        d.faults["fences"] = (2, B.DeployRefused("phase_b_fence_probe_failed"))
+        self.assertEqual(d.run().reason, "phase_b_retryable")
+        return d
+
+    def preflight(self, d, *, receipt=True, gate_ok=True):
+        h, root = d.h, d.h.root
+        calls = {"reconcile": 0, "unreceipted": 0}
+
+        def reconcile(*_a, **_k):
+            calls["reconcile"] += 1
+
+        def unreceipted(*_a, **_k):
+            calls["unreceipted"] += 1
+            return SimpleNamespace(status="PASS", reason="x")
+
+        def gate(*_a, **_k):
+            if not gate_ok:
+                raise B.DeployRefused("phase_b_maintenance_gate_invalid")
+
+        extra = [
+            mock.patch.object(B, "_release_manifest", lambda *_a, **_k: {"artifact_sha256": "c" * 64}),
+            mock.patch.object(B, "_successful_receipt",
+                              lambda *_a, **_k: ({"database_changed": False}, "e" * 64) if receipt else None),
+            mock.patch.object(B, "_reconcile_database_success_receipt", reconcile),
+            mock.patch.object(B, "_reconcile_unreceipted_active_release", unreceipted),
+            mock.patch.object(B, "_verify_maintenance_gate_closed", gate),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in d.patches() + extra:
+                stack.enter_context(patch)
+            result = B.preflight(h.profile, invoking_uid=os.getuid())
+        return result, calls
+
+    def test_a_qualifying_journal_with_a_receipt_and_a_closed_gate_offers_the_retry_without_http_acceptance(self):
+        d = self.retryable()
+        result, calls = self.preflight(d)
+        self.assertEqual(result["result"], "PASS", result)
+        self.assertEqual(result["pending_retry"]["application_sha"], m.APPLICATION_SHA)
+        self.assertEqual(result["application_sha"], self.ACTIVE)
+        self.assertEqual(calls["reconcile"], 0, "live acceptance of the active release is skipped")
+
+    def test_an_unverifiable_gate_falls_back_to_the_strict_path(self):
+        d = self.retryable()
+        result, calls = self.preflight(d, gate_ok=False)
+        self.assertEqual(result["result"], "PASS", result)
+        self.assertNotIn("pending_retry", result)
+        self.assertEqual(calls["reconcile"], 1, "the strict path re-checks the live site")
+
+    def test_without_a_durable_receipt_for_the_active_release_no_retry_is_offered(self):
+        d = self.retryable()
+        result, calls = self.preflight(d, receipt=False)
+        self.assertNotIn("pending_retry", result or {})
+        self.assertEqual(calls["unreceipted"], 1)
+
+    def test_a_journal_for_another_base_release_is_not_offered(self):
+        d = self.retryable()
+        path = next((d.h.root / "state").glob("db-release-*.json"))
+        value = json.loads(path.read_text()); value["previous_sha"] = "9" * 40
+        path.write_text(json.dumps(value)); path.chmod(0o600)
+        result, _calls = self.preflight(d)
+        self.assertNotIn("pending_retry", result)
+
+
 if __name__ == "__main__":
     unittest.main()

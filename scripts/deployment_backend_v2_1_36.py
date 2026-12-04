@@ -4452,7 +4452,7 @@ def _prepare_phase_b_database(profile: StagingProfile, release_path: Path, *,
 
 # A drifted or invalidated target can never become retryable by retrying: recovery is required.
 _NO_DDL_NON_RETRYABLE = re.compile(
-    r"empty_migration_database_changed|phase_b_restore_target_(?:schema|ledger|data)_mismatch")
+    r"empty_migration_database_changed|phase_b_restore_target_(?:schema|ledger|data)_mismatch(?:_[a-z_]+)?")
 
 
 def _phase_b_requires_stop(phase_b, database_mutation_started: bool) -> bool:
@@ -5512,7 +5512,7 @@ def _verify_php_fpm_confinement(profile: StagingProfile, *, allow_transients: bo
         raise DeployRefused(str(error)) from None
 
 
-def _pending_no_ddl_retry(profile: StagingProfile) -> Mapping[str, str] | None:
+def _pending_no_ddl_retry(profile: StagingProfile, active_sha: str | None = None) -> Mapping[str, str] | None:
     """Identify the one unfinished, retryable no-DDL journal; anything else returns None.
 
     Only a journal that is the sole unfinished one, has no migrations and sits in
@@ -5540,6 +5540,7 @@ def _pending_no_ddl_retry(profile: StagingProfile) -> Mapping[str, str] | None:
     sha, artifact = journal.get("application_sha"), journal.get("artifact_sha256")
     if (journal.get("state") not in {"FENCES_CLOSED", "MIGRATIONS_VERIFIED"}
             or journal.get("migrations") != []
+            or (active_sha is not None and journal.get("previous_sha") != active_sha)
             or not isinstance(sha, str) or APPLICATION_SHA_RE.fullmatch(sha) is None
             or not isinstance(artifact, str) or SHA256_RE.fullmatch(artifact) is None
             or not isinstance(journal.get("transaction_id"), str)
@@ -5584,7 +5585,16 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
         # acceptance of the active release cannot succeed. Only with a durable receipt for the
         # active release, a verified closed gate and exactly one such journal is the retry offered;
         # the resumed deploy re-restores the pinned backup and refuses on any target drift.
-        pending_retry = _pending_no_ddl_retry(profile) if prior_receipt is not None else None
+        pending_retry = (_pending_no_ddl_retry(profile, active_sha)
+                         if prior_receipt is not None else None)
+        if pending_retry is not None:
+            try:
+                _require(pending_retry["application_sha"] != active_sha, "retry_journal_targets_active_release")
+                _verify_maintenance_gate_closed(profile)
+            except DeployRefused:
+                # An unverifiable gate (for example reopened by the application user) must not
+                # strand the journal: take the strict path, which checks the live site.
+                pending_retry = None
         if prior_receipt is None:
             reconciled = _reconcile_unreceipted_active_release(
                 profile, application_sha=active_sha, active_path=active_path,
@@ -5596,8 +5606,6 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
                         "helper_contract": HELPER_CONTRACT}
         runtime = _verify_runtime(profile, active_path)
         if pending_retry is not None:
-            _require(pending_retry["application_sha"] != active_sha, "retry_journal_targets_active_release")
-            _verify_maintenance_gate_closed(profile)
             return {"result": "PASS", "profile": profile.name, "helper_version": HELPER_VERSION,
                 "helper_contract": HELPER_CONTRACT, "helper_artifact_sha256": profile.helper_artifact_sha256,
                 "application_sha": active_sha,

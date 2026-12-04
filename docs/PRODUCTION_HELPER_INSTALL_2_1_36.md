@@ -26,3 +26,7 @@ QA: PASS WITH FINDINGS (corrected above; the journal-aware `preflight` and `depl
 - **Info:** owner provisioning calls `_run_fixed` directly with a hash-pinned PHP snippet instead of the exact-argv allow-list; any edit to that snippet is a root-console DB mutation channel and needs explicit review.
 
 Not verified by either review: host AppArmor/seccomp behaviour, a real restore or no-DDL deploy, and live manifest values.
+
+## Re-review record (head 5e88bc89, DeepSeek V4.1 Flash, read-only)
+
+QA re-review: PASS WITH FINDINGS; findings 1-6 FIXED, 7 partly (the `preflight` branch had no test). Addressed afterwards: preflight tests (qualifying retry, unverifiable gate, missing receipt, foreign base), a gate that cannot be verified now falls back to the strict path instead of stranding the journal, the selector also requires `previous_sha == active_sha`, and `_NO_DDL_NON_RETRYABLE` accepts the component-suffixed schema-mismatch codes. Recorded, not changed: the controller retry branch calls `deploy` without `stage` (if `inbox/<sha>.tar` is gone the retry is refused with `file_unavailable`); the retry offer exists only for no-DDL journals, so a migration-bearing `DBA_HANDOFF_REQUIRED` resume still cannot be driven through `controller release` (same as 2.1.35); a no-DDL failure before `FENCES_CLOSED` leaves a journal the selector does not offer; `preflight` returns `None` after a successful unreceipted-release reconcile (unchanged from 2.1.35).
