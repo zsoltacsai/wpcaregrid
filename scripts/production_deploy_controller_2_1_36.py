@@ -47,7 +47,7 @@ TRANSFER_USER = "deploy"
 SOURCE_CHECKOUT = Path("/var/lib/wpcaregrid-deploy/production/source")
 INCOMING_DIRECTORY = Path("/var/lib/wpcaregrid-deploy/production/incoming")
 HELPER = Path("/usr/local/libexec/wpcaregrid-deploy/production/2.1.36/wpcaregrid-deploy-production-priv")
-HELPER_ARTIFACT_SHA256 = "3bd18ac57907a6fb12813638aa52e14a71e1827033d4dc3df85d1c9c3ce4ae36"
+HELPER_ARTIFACT_SHA256 = "6e3ec51e22b21dba92b4a47b49858e346e3c42d1a9e1b024aa11e86737dda230"
 HELPER_VERSION = "2.1.36"
 HELPER_CONTRACT = "wpcaregrid-deployment-profile-v2.2"
 # Exact side-by-side confinement binding, as compiled by the helper's schema-3
@@ -561,6 +561,19 @@ def release(application_sha: str, artifact_sha256: str) -> dict[str, object]:
     base_sha = readiness.get("application_sha")
     if not isinstance(base_sha, str) or not SHA_RE.fullmatch(base_sha):
         raise ControllerHold("active_release_identity_invalid")
+    retry = readiness.get("pending_retry")
+    if retry is not None:
+        # A retryable no-DDL journal exists: only that exact release may resume. The helper
+        # deploy re-restores the pinned backup and refuses on any target drift.
+        if (not isinstance(retry, dict) or retry.get("application_sha") != application_sha
+                or retry.get("artifact_sha256") != artifact_sha256):
+            return {"result": "HOLD", "reason": "retry_pending_for_other_release",
+                    "pending_application_sha": retry.get("application_sha") if isinstance(retry, dict) else None}
+        authorization = _helper("authorize", application_sha)
+        if authorization.get("result") != "PASS" or authorization.get("application_sha") != application_sha:
+            return {"result": "HOLD", "reason": "release_not_authorized",
+                    "helper_reason": authorization.get("reason"), "application_sha": application_sha}
+        return _helper("deploy", application_sha, artifact_sha256)
     if base_sha == application_sha:
         return _helper("deploy", application_sha, artifact_sha256)
     authorization = _helper("authorize", application_sha)

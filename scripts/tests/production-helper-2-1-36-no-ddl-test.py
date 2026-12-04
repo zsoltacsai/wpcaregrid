@@ -124,4 +124,69 @@ class NoDDL(unittest.TestCase):
   self.assertTrue(m.BACKEND._phase_b_requires_stop(no_ddl,False))
   self.assertFalse(m.BACKEND._phase_b_requires_stop(None,False))
   self.assertTrue(m.BACKEND._phase_b_requires_stop(None,True))
+
+ def _pending(self,h):
+  # The harness fakes root ownership for lstat only; read the bytes without the real-uid fstat check.
+  with mock.patch.object(m.BACKEND,'_read_regular_nofollow',lambda path,**k:pathlib.Path(path).read_bytes()):
+   return m.BACKEND._pending_no_ddl_retry(h.profile)
+ def _journal_flow(self):
+  h=m.HandoffHarness(self)
+  stack=contextlib.ExitStack();self.addCleanup(stack.close)
+  for patch in h.patches():stack.enter_context(patch)
+  stack.enter_context(mock.patch.object(m.BACKEND,"_create_maintenance_gate",return_value=(pathlib.Path("/down"),1,"9"*64)))
+  flow=m.BACKEND._prepare_phase_b_database(h.profile,pathlib.Path('/release'),previous_sha=m.PREVIOUS_SHA,application_sha=m.APPLICATION_SHA,artifact_sha256=m.ARTIFACT_SHA,migrations=[])
+  return h,flow
+ def test_pending_retry_is_reported_only_for_the_single_retryable_no_ddl_journal(self):
+  h,flow=self._journal_flow()
+  found=self._pending(h)
+  self.assertEqual((found['application_sha'],found['artifact_sha256'],found['state']),(m.APPLICATION_SHA,m.ARTIFACT_SHA,'FENCES_CLOSED'))
+  self.assertEqual(found['transaction_id'],flow['transaction'].transaction_id)
+ def test_pending_retry_refuses_non_retryable_ambiguous_or_foreign_journals(self):
+  import json
+  h,flow=self._journal_flow()
+  path=h.profile.state_dir/f"db-release-{flow['transaction'].transaction_id}.json"
+  original=path.read_text()
+  def put(**changes):
+   value=json.loads(original);value.update(changes);path.write_text(json.dumps(value));path.chmod(0o600)
+  for changes in ({'state':'RELEASE_ACTIVATED'},{'state':'RECOVERY_REQUIRED'},{'migrations':['x']},{'application_sha':'zz'},{'artifact_sha256':'1'}):
+   put(**changes);self.assertIsNone(self._pending(h),changes)
+  path.write_text(original);path.chmod(0o600)
+  self.assertIsNotNone(self._pending(h))
+  second=json.loads(original);second['transaction_id']='a'*32
+  other=h.profile.state_dir/f"db-release-{'a'*32}.json";other.write_text(json.dumps(second));other.chmod(0o600)
+  self.assertIsNone(self._pending(h))
+  other.unlink();other.write_text('{');other.chmod(0o600)
+  self.assertIsNone(self._pending(h))
+
+ def _controller(self):
+  p=pathlib.Path(__file__).resolve().parents[1]/'production_deploy_controller_2_1_36.py'
+  spec=importlib.util.spec_from_file_location('controller36_retry',p);c=importlib.util.module_from_spec(spec);sys.modules[spec.name]=c;spec.loader.exec_module(c);return c
+ def test_controller_resumes_only_the_exact_pending_release_through_authorize_and_deploy(self):
+  c=self._controller();active='b'*40;target='a'*40;art='c'*64
+  calls=[]
+  def helper(operation,*args):
+   calls.append((operation,)+args)
+   if operation=='preflight':return {'result':'PASS','application_sha':active,'pending_retry':{'application_sha':target,'artifact_sha256':art}}
+   if operation=='authorize':return {'result':'PASS','application_sha':args[0]}
+   if operation=='deploy':return {'result':'PASS'}
+   raise AssertionError(operation)
+  with mock.patch.object(c,'_require_root_console'),mock.patch.object(c,'_helper',helper):
+   self.assertEqual(c.release(target,art)['result'],'PASS')
+  self.assertEqual([x[0] for x in calls],['preflight','authorize','deploy'])
+  calls.clear()
+  with mock.patch.object(c,'_require_root_console'),mock.patch.object(c,'_helper',helper):
+   other=c.release('d'*40,art);wrong=c.release(target,'e'*64)
+  self.assertEqual((other['result'],other['reason']),('HOLD','retry_pending_for_other_release'))
+  self.assertEqual((wrong['result'],wrong['reason']),('HOLD','retry_pending_for_other_release'))
+  self.assertEqual([x[0] for x in calls],['preflight','preflight'])
+ def test_controller_does_not_deploy_an_unauthorized_pending_release(self):
+  c=self._controller();target='a'*40;art='c'*64;calls=[]
+  def helper(operation,*args):
+   calls.append(operation)
+   if operation=='preflight':return {'result':'PASS','application_sha':'b'*40,'pending_retry':{'application_sha':target,'artifact_sha256':art}}
+   return {'result':'HOLD','reason':'review_missing'}
+  with mock.patch.object(c,'_require_root_console'),mock.patch.object(c,'_helper',helper):
+   result=c.release(target,art)
+  self.assertEqual((result['result'],result['reason']),('HOLD','release_not_authorized'))
+  self.assertNotIn('deploy',calls)
 if __name__=='__main__':unittest.main()

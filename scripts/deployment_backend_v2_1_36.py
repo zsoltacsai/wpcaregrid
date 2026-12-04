@@ -5512,6 +5512,43 @@ def _verify_php_fpm_confinement(profile: StagingProfile, *, allow_transients: bo
         raise DeployRefused(str(error)) from None
 
 
+def _pending_no_ddl_retry(profile: StagingProfile) -> Mapping[str, str] | None:
+    """Identify the one unfinished, retryable no-DDL journal; anything else returns None.
+
+    Only a journal that is the sole unfinished one, has no migrations and sits in
+    FENCES_CLOSED/MIGRATIONS_VERIFIED qualifies. Any unreadable, foreign, ambiguous or
+    migration-bearing journal yields None so the strict preflight path fails closed.
+    """
+    try:
+        journals = sorted(profile.state_dir.glob("db-release-*.json"))
+    except OSError:
+        return None
+    unfinished = []
+    for path in journals:
+        try:
+            value = _strict_json(_read_regular_nofollow(
+                path, max_bytes=256 * 1024, expected_uid=profile.expected_owner_uid, expected_mode=0o600))
+        except (DeployRefused, ValueError, OSError):
+            return None
+        if not isinstance(value, Mapping) or path.name != f"db-release-{value.get('transaction_id')}.json":
+            return None
+        if value.get("state") != "COMPLETE":
+            unfinished.append(value)
+    if len(unfinished) != 1:
+        return None
+    journal = unfinished[0]
+    sha, artifact = journal.get("application_sha"), journal.get("artifact_sha256")
+    if (journal.get("state") not in {"FENCES_CLOSED", "MIGRATIONS_VERIFIED"}
+            or journal.get("migrations") != []
+            or not isinstance(sha, str) or APPLICATION_SHA_RE.fullmatch(sha) is None
+            or not isinstance(artifact, str) or SHA256_RE.fullmatch(artifact) is None
+            or not isinstance(journal.get("transaction_id"), str)
+            or re.fullmatch(r"[0-9a-f]{32}", journal["transaction_id"]) is None):
+        return None
+    return {"application_sha": sha, "artifact_sha256": artifact,
+            "transaction_id": journal["transaction_id"], "state": journal["state"]}
+
+
 def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, object]:
     _safe_profile(profile)
     _require(invoking_uid == profile.allowed_uid, "caller_identity_invalid")
@@ -5543,6 +5580,11 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
         _basic_auth_header(profile)
         artifact_sha = active_manifest.get("artifact_sha256")
         prior_receipt = _successful_receipt(profile, active_sha, artifact_sha)
+        # A retryable no-DDL journal keeps its own maintenance gate closed, so the live HTTP
+        # acceptance of the active release cannot succeed. Only with a durable receipt for the
+        # active release, a verified closed gate and exactly one such journal is the retry offered;
+        # the resumed deploy re-restores the pinned backup and refuses on any target drift.
+        pending_retry = _pending_no_ddl_retry(profile) if prior_receipt is not None else None
         if prior_receipt is None:
             reconciled = _reconcile_unreceipted_active_release(
                 profile, application_sha=active_sha, active_path=active_path,
@@ -5553,6 +5595,14 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
                         "application_sha": active_sha, "helper_version": HELPER_VERSION,
                         "helper_contract": HELPER_CONTRACT}
         runtime = _verify_runtime(profile, active_path)
+        if pending_retry is not None:
+            _require(pending_retry["application_sha"] != active_sha, "retry_journal_targets_active_release")
+            _verify_maintenance_gate_closed(profile)
+            return {"result": "PASS", "profile": profile.name, "helper_version": HELPER_VERSION,
+                "helper_contract": HELPER_CONTRACT, "helper_artifact_sha256": profile.helper_artifact_sha256,
+                "application_sha": active_sha,
+                "artifact_sha256": active_manifest.get("artifact_sha256"),
+                "runtime": runtime, "pending_retry": pending_retry}
         if prior_receipt is not None:
             _reconcile_database_success_receipt(
                 profile, receipt=prior_receipt[0], receipt_sha256=prior_receipt[1],
