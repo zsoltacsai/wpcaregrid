@@ -18,7 +18,7 @@
   `/owner/customers` and `/login` 404, origin-by-IP 404, 8443 loopback only, scheduler inactive, worker/scheduler fence markers present.
   Rollback set: `/root/wpcg-owner-activation-backup` (marketing-only env + config cache before the pins) and `…-backup2`
   (marketing-only with pins). Restore = copy back and re-run the bootstrap builder (or redeploy).
-- **Owner invitation:** created with companion 1.0.2 `--link-only` and stored root-only at
+- **Owner invitation (consumed 2026-12-04, file shredded):** created with companion 1.0.2 `--link-only` and stored root-only at
   `/root/wpcaregrid-owner-invitations/e905ce681c5382a831e02edcba0bf023b5b49de6.invitation`. **Not activated yet**: the Owner opens
   that link, sets the password, enrols the authenticator (first enrolment is password-only by contract) and stores the recovery codes.
   No email was sent (mail is log-only).
@@ -39,6 +39,15 @@
   in 3108 inputs), PASS on the 2.1.38 delta. See `docs/PRODUCTION_HELPER_INSTALL_2_1_37.md` / `_2_1_38.md`.
 - **Build host (AVX):** a root-owned `/usr/local/bin/node` wrapper (`deploy/build-host/`) runs node under qemu-user only on CPUs without AVX2.
   Measured as the deploy user: `npm ci` 22 s, `npm run build` 9 s, output identical to the committed `public/build`. The wrapper stays installed.
+- **Release `61ee57f5` through helper 2.1.38 (2026-12-04): PASS** (first real `package` + `release` run of 2.1.38; code-only, no migration,
+  no-DDL Phase B path). Contains PR #513 (timing floor in the staff password step, lockout on first enrolment: the two Low AppSec
+  findings are closed), the 2.1.37/2.1.38 helper sources and docs. Artifact `53863b24…`, receipt `deploy-305ef3ab….json`
+  (sha `6c94d09d…`), V3 reviews (Codex AppSec + integration QA) on PR #513 head `1b9606e7` recorded on #174, signed offline evidence
+  (30 min window). `package` built the frontend through the no-AVX2 node wrapper without a temporary shim. After the release: `preflight`
+  PASS with `production_owner` active, marketing 200, `/owner/login` 200, anonymous `/owner` 302, `/login`, `/operator`, `/api`,
+  `/stripe/webhook` 404, origin by IP 404, PHP-FPM and nginx active. The Owner has activated the account and logged in with MFA.
+- **Open:** PR #500 composite VM reconciliation; real backup storage, transactional email, pilot onboarding, remediation rehearsal
+  (roadmap items 4-7). 2.1.36 stays source-only, 2.1.37 installed with a disabled policy, 2.1.35 enabled but superseded.
 - Still closed by design: owner mutations, customer/operator/connector/billing routes, workers, scheduler, restore/remediation.
 
 ## Update — 2026-12-01 (helper 2.1.20 integration onto merged strict Gate 2 source)
