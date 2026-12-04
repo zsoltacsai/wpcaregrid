@@ -1,3 +1,26 @@
+## Current host — all76 migrations, six triggers; post-mutation recovery gate
+
+Helper2.1.31 f71f5c4 all42 CI PASS; installed/verified, admission host PASS,
+BPF655656 unchanged. Both actual DBA checkpoints passed; root0400 receipt
+consumed, temporary SUPER revoked, durable definer locked, appgrants unchanged.
+The confined resume completed all76 target migrations and cleaned rehearsal.
+Final dump safety check refused the history trigger's forward reference to
+transition_v2_requests: mysqldump interleaves tables and their triggers. Both
+actual journals now correctly remain RECOVERY_REQUIRED at cursor76. No route
+opening, journal reset, fixture rollback or launch PASS occurred.
+
+Source successor2.1.32 inventories masked CREATE TABLE declarations from the
+same gzip descriptor before the unchanged SQL safety scan. Both passes bound
+line sizes; inventory max256. Forward local AS aliases now work while all
+cross-schema/forbidden statement checks remain active. The actual full76 dump
+passes the source32 guard (read-only diagnostic, not a helper receipt):
+root /root/wpcg-launch-2131/full76-diagnostic.sql.gz, SHA256
+badb0f08017a952f1f7e59d84dfb1826f2571ab8c5b3e908ae0f592380ae296b.
+Target unchanged during diagnostic, ledger76/triggers6. Source32 is NOT
+installed. Next gates:32 CI, verified post-migration recovery procedure with
+real isolated full-dump restore/fingerprint proof, then normal publication.
+Do not reset or manually relabel the recovery journals.
+
 ## Current host checkpoint — 72 migrations; helper 2.1.31 prepared
 
 This entry supersedes the older runtime notes below. Helper 2.1.30 is
