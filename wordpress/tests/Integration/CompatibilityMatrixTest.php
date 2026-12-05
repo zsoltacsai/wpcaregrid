@@ -24,7 +24,7 @@ final class CompatibilityMatrixTest extends TestCase
         $expectedBranches = [
             'sqlite' => ['sqlite'],
             'mysql' => ['5.7', '8.0', '8.4'],
-            'mariadb' => ['10.11'],
+            'mariadb' => ['10.11', '11.4'],
         ];
         $this->assertContains($expectedDatabaseBranch, $expectedBranches[$expectedDatabase]);
         $this->assertSame($expectedPhp, PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION);

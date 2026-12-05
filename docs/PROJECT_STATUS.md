@@ -1,3 +1,19 @@
+## MariaDB 11.4 certified as a tested Connector branch (2026-12-05)
+
+- Branch `claude/mariadb-11-4-tested-branch`, based on `b0275eac4878a178d2c4aa1797afbae425a4208d`.
+- Added `mariadb:11.4` (`mariadb114`) across the PHP 8.2-8.5 / WordPress 6.8 and 7.1 Connector matrix with
+  engine/branch assertions; the image uses `mariadb-admin` for its health check. Existing protected check
+  names and the MariaDB 10.11 fixtures are unchanged; the new `mariadb114` contexts are additive and not yet
+  required by the `Authoritative primary release controls` ruleset.
+- Evidence: all eight `mariadb114` lanes passed the full Connector suite (240 tests, service
+  `11.4.14-MariaDB-ubu2404`) including BackupTest, RestoreTest, CompatibilityMatrixTest and
+  RecoveryPackageReconstructionLabTest. No local Docker run (socket denied); CI is the evidence.
+- `config/compatibility.php` now allows MariaDB `10.11` and `11.4`; 10.6, 11.8 and 12.x stay `UNKNOWN`.
+  Reason: the pilot site kenderfono.hu runs MariaDB 11.4.12, so database backup was refused
+  (`DB_VERSION_UNKNOWN`) until this branch was certified.
+- No migrations or environment configuration changes. Takes effect on production with the next release; the
+  customer must then re-run the compatibility check.
+
 ## Production runtime shell/ACL correction (2026-12-05, source only)
 
 - Branch `claude/runtime-profile-shell-acl`, based on `60438fed`. Runtime-only AppArmor change permits exact
