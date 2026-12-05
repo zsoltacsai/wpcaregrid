@@ -34,7 +34,7 @@ final class HealthChecker
     }
 
     /** @return array{status: string, findings: array, checked_at: string} */
-    public function run(): array
+    public function run(bool $include_site_health_items = false): array
     {
         $findings = [];
 
@@ -44,6 +44,10 @@ final class HealthChecker
             } catch (\Throwable $e) {
                 $findings[] = new Finding('check_error', Finding::UNKNOWN, get_class($check), 'The check could not run.');
             }
+        }
+
+        if ($include_site_health_items) {
+            $findings = array_merge($findings, (new Checks\SiteHealthItems)->run());
         }
 
         $report = [

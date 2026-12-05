@@ -5,7 +5,10 @@ namespace WPCareGrid\Connector\Health\Checks;
 use WPCareGrid\Connector\Health\Check;
 use WPCareGrid\Connector\Health\Finding;
 
-/** WordPress's own Site Health summary, when WordPress has calculated one. */
+/**
+ * Informational cached counts only: the transient has no categories and cannot
+ * establish severity. Individual direct tests carry actionable severity.
+ */
 final class SiteHealthStatusCheck implements Check
 {
     public function run(): Finding
@@ -20,6 +23,6 @@ final class SiteHealthStatusCheck implements Check
         $recommended = (int) ($result['recommended'] ?? 0);
         $summary = "{$critical} critical, {$recommended} recommended";
 
-        return new Finding('site_health', $critical > 0 ? Finding::WARNING : Finding::PASS, 'WordPress Site Health', $summary);
+        return new Finding('site_health', Finding::PASS, 'WordPress Site Health', $summary);
     }
 }

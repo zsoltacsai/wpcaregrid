@@ -1,3 +1,34 @@
+## Connector 0.4.9 — individual Site Health items (2026-12-05)
+
+- Branch `claude/connector-site-health-items`, base `b0275eac`; implementation
+  through `cfbb5d9d`. PR #528 targets `claude/ecstatic-wozniak-oemyuf`; not merged.
+- Fixed allowlisted direct core tests plus bounded page-cache check run only in
+  SITE_HEALTH jobs. Core admin APIs are bootstrapped as in WordPress's scheduled
+  check. Heartbeats reuse the saved report; restore's existing check stays light.
+- Performance/other critical items are warning at most; only Security critical
+  items receive fail/critical. Unclassified cached counts are informational/pass.
+  Escaped customer/operator findings already support the IDs and bounded text;
+  customer severity explanation is EN/HU. See `CONNECTOR_SITE_HEALTH.md` for the
+  privacy policy and the in-process deadline caveat.
+- Version/header/fixtures/docs bumped to 0.4.9; constant derives from release.json.
+  No migrations, commercial rule changes, new remote surface or configuration.
+- Passing validation: server unit suite **143 tests / 950 assertions**;
+  connector/monitoring/platform suites **184 tests / 1,045 assertions** (one MySQL
+  concurrency skip); real WordPress focused health/job suite **7 tests / 103
+  assertions**. Full-repository Pint, changed-file Pint, PHP lint, Composer
+  validation/audits, npm production build, release-version gate/regression script
+  and tracked secret-path policy tests pass.
+- Broad server run (`--stop-on-defect`) reached **1,707 tests / 28,969 assertions**,
+  then stopped at existing SecurityVisibilityAndPermissionsTest: Wordfence index
+  publisher identity is unsupported on this host. **23 service/privilege skips**.
+  No production permission rules were weakened. Package tests require committed
+  source and immutable local development ZIPs must be rebuilt after source edits.
+- Broad WordPress run reached **53 tests / 390 assertions**, then stopped at
+  CompatibilityMatrixTest: this host is PHP 8.6, outside declared PHP 8.2–8.5 CI
+  lanes; two database-dependent tests skipped. Initial /tmp SQLite runs also hit
+  disk I/O errors; focused reruns used disk-backed TMPDIR. No deployed/browser E2E.
+- Next: supported CI matrix, independent PR review and normal release acceptance.
+
 ## Production pilot privacy page (2026-12-05)
 
 - Branch `claude/pilot-privacy-page`, based on `origin/claude/ecstatic-wozniak-oemyuf` at

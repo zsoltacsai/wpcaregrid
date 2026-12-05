@@ -25,6 +25,6 @@ final class SiteHealthHandler implements JobHandler
 
     public function handle(array $payload): JobResult
     {
-        return JobResult::success('HEALTH_CHECKED', ['health' => $this->health->run()]);
+        return JobResult::success('HEALTH_CHECKED', ['health' => $this->health->run(true)]);
     }
 }
