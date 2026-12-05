@@ -1,3 +1,19 @@
+## Connector 0.4.9 — individual Site Health items (2026-12-05)
+
+- Branch `claude/connector-site-health-items`, base `b0275eac`. Fixed allowlisted
+  direct core tests plus bounded page-cache check run only in SITE_HEALTH jobs.
+  Item titles and category/status messages persist and render through existing
+  escaped customer/operator findings. Customer severity explanation is EN/HU.
+- Performance/other critical items are warning at most; only Security critical
+  items receive fail/critical. Unclassified cached counts are informational.
+  See `CONNECTOR_SITE_HEALTH.md` for limits and the in-process deadline caveat.
+- Version/header/fixtures/docs bumped to 0.4.9; constant derives from release.json.
+  No migrations, commercial rule changes, new remote surface or configuration.
+- Validation in progress: Pint, PHP lint, Composer validation/audits, npm build,
+  WordPress integration and server PHPUnit. Package tests require committed source;
+  they will be rerun after implementation commit. No deployed/browser E2E.
+- Next: finish validation, independent review and normal release acceptance.
+
 ## Production runtime shell/ACL correction (2026-12-05, source only)
 
 - Branch `claude/runtime-profile-shell-acl`, based on `60438fed`. Runtime-only AppArmor change permits exact

@@ -86,6 +86,7 @@
                     <x-ui.status-badge :tone="$website->health_status->tone()">{{ $website->health_status->label() }}</x-ui.status-badge>
                     <span class="font-mono text-xs text-muted">{{ __('connector.account.checked_at', ['time' => app(\App\Support\DisplayDateTime::class)->format($website->health_checked_at)]) }}</span>
                 </div>
+                <p class="mt-4 text-xs text-muted">{{ __('connector.account.health_items_note') }}</p>
                 <ul class="mt-4 divide-y divide-line text-sm">
                     @foreach ($website->health_findings ?? [] as $finding)
                         @php $tone = ['pass' => 'positive', 'warning' => 'warning', 'fail' => 'danger', 'unknown' => 'neutral'][$finding['status']]; @endphp
