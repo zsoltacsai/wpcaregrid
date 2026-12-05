@@ -11,7 +11,7 @@
 #
 # Same trust position as the production FPM profile (it also reads .env and has inet): AppArmor cannot
 # restrict a TCP destination, so what this profile bounds is the FILESYSTEM and the EXECUTABLES:
-#   * run php8.5, mysqldump and mysql only (inherit this profile; no shell, no python, no curl);
+#   * run php8.5, mysqldump, mysql, sh/dash and setfacl only (inherit this profile; no bash/python/curl);
 #   * the release tree and shared vendor and .env are read-only; only storage and /tmp are writable;
 #   * every other environment, deploy state, credentials, the control plane and every other socket denied.
 # Anything not listed is denied. Source artifact: not loaded by the repository.
@@ -24,6 +24,14 @@ profile wpcaregrid-php-cli-production-runtime flags=(attach_disconnected) {
   #include <abstractions/wpcaregrid-php-fpm-common>
 
   /usr/bin/php8.5 mrix,
+  # Laravel Schedule::command uses /bin/sh -c; Debian/Ubuntu sh resolves to dash (including usrmerge).
+  /bin/sh rix,
+  /usr/bin/sh rix,
+  /bin/dash rix,
+  /usr/bin/dash rix,
+  # WordfenceIndexAccess publishes generation/manifest/HTTP-sidecar read ACLs in storage.
+  # Libraries and user lookup are covered by the existing library rules and nameservice abstraction.
+  /usr/bin/setfacl rix,
   # Platform database backup (dump) and isolated verification import (client). Each inherits this profile.
   /usr/bin/mysqldump mrix,
   /usr/bin/mysql mrix,
@@ -71,7 +79,7 @@ profile wpcaregrid-php-cli-production-runtime flags=(attach_disconnected) {
   audit deny /run/systemd/journal/{,**} rwklm,
   audit deny /dev/log rwklm,
   audit deny userns,
-  audit deny /{usr/,}{bin,sbin}/{dash,bash,sh,perl*,curl,wget,nc,ncat,socat,env,id,php,php8.[0-46-9],php-fpm*} x,
+  audit deny /{usr/,}{bin,sbin}/{bash,perl*,curl,wget,nc,ncat,socat,env,id,php,php8.[0-46-9],php-fpm*} x,
   audit deny /usr/bin/python3{,.[0-9]*} x,
   audit deny /var/www/wpcaregrid-production/{,**} x,
   audit deny /var/www/wpcaregrid-production/releases/*/{app,config,routes,database,resources,vendor,bootstrap}/{,**} w,

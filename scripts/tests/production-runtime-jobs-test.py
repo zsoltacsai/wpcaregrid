@@ -19,18 +19,28 @@ def rules(kind):
 
 
 class Profile(unittest.TestCase):
-    def test_only_php_and_mysql_client_tools_may_execute(self):
-        allowed = [l for l in PROFILE.splitlines() if re.match(r"\s*/\S+ .*[ix]+,", l) and "deny" not in l]
-        paths = sorted(l.split()[0] for l in allowed)
-        self.assertEqual(paths, ["/usr/bin/mysql", "/usr/bin/mysqldump", "/usr/bin/php8.5"])
-        for line in allowed:
-            self.assertIn("rix", line.split()[1], line)  # children inherit this profile, never run unconfined
+    def test_only_exact_runtime_executables_may_execute_and_all_inherit(self):
+        allowed = [l.strip() for l in PROFILE.splitlines()
+                   if re.match(r"\s*/\S+ [a-z]*x,", l)]
+        self.assertEqual(sorted(allowed), sorted([
+            "/usr/bin/php8.5 mrix,", "/usr/bin/mysql mrix,", "/usr/bin/mysqldump mrix,",
+            "/bin/sh rix,", "/usr/bin/sh rix,", "/bin/dash rix,", "/usr/bin/dash rix,",
+            "/usr/bin/setfacl rix,",
+        ]))  # exact permissions: no ux/px/cx transition or wildcard executable grants
 
-    def test_every_shell_interpreter_and_other_environment_stays_denied(self):
-        for needle in ("sh,", "bash", "python3", "curl", "/var/www/wpcaregrid-staging-new", "/etc/wpcaregrid-deploy",
-                       "/var/lib/wpcaregrid-deploy/*/state", "/run/mysqld"):
-            self.assertTrue(any("deny" in l and needle in l for l in PROFILE.splitlines()) or needle == "/etc/wpcaregrid-deploy",
-                            needle)
+    def test_other_shells_tools_interpreters_and_environments_stay_denied(self):
+        self.assertIn(
+            "audit deny /{usr/,}{bin,sbin}/{bash,perl*,curl,wget,nc,ncat,socat,env,id,php,php8.[0-46-9],php-fpm*} x,",
+            PROFILE,
+        )
+        self.assertIn("audit deny /usr/bin/python3{,.[0-9]*} x,", PROFILE)
+        executable_denies = rules("audit deny /{usr/,}{bin,sbin}/")
+        self.assertEqual(len(executable_denies), 1)
+        denied_names = executable_denies[0].split("{bin,sbin}/{", 1)[1].split("}", 1)[0].split(",")
+        self.assertNotIn("sh", denied_names)
+        self.assertNotIn("dash", denied_names)
+        for needle in ("/var/www/wpcaregrid-staging-new", "/var/lib/wpcaregrid-deploy/*/state", "/run/mysqld"):
+            self.assertTrue(any("deny" in l and needle in l for l in PROFILE.splitlines()), needle)
         self.assertIn("abstractions/wpcaregrid-php-fpm-common", PROFILE)  # carries the /etc/wpcaregrid-deploy and /home denies
 
     def test_the_release_tree_env_and_vendor_are_read_only_and_only_storage_and_tmp_write(self):

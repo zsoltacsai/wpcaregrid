@@ -1,3 +1,15 @@
+## Production runtime shell/ACL correction (2026-12-05, source only)
+
+- Branch `claude/runtime-profile-shell-acl`, based on `60438fed`. Runtime-only AppArmor change permits exact
+  sh/dash paths for Laravel scheduled command dispatch and `/usr/bin/setfacl` for Wordfence generation,
+  manifest and HTTP-sidecar ACL publication; every new executable uses `rix` to inherit confinement.
+- Bash and the existing denied tools/interpreters remain denied. Storage and `/tmp` remain the only writable
+  application paths; deploy CLI and pinned confinement package are untouched. No migrations or env changes.
+- Validation: runtime artifact tests **10 PASS** (including Bash syntax); Python syntax and `git diff --check`
+  PASS. `apparmor_parser` is unavailable locally, so AppArmor syntax was not checked. Operator acceptance must
+  prove a harmless due command actually executed and verify Wordfence 200/304 publication under confinement;
+  journal `DONE` is insufficient. See `PRODUCTION_RUNTIME_JOBS.md`. No deployment or live E2E performed.
+
 ## Pilot release QA corrections (2026-12-05, source only)
 
 - Branch: `claude/pilot-release-fixes`, based on `e63440bd` (implementation commit follows that base).
