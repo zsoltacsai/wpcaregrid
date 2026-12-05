@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Monitoring;
 
+use App\Monitoring\PublicAddressLookup;
 use App\Monitoring\PublicOrigin;
 use App\Monitoring\SafeRedirect;
 use GuzzleHttp\Psr7\Uri;
@@ -42,5 +43,28 @@ final class PublicOriginTest extends TestCase
     {
         $this->expectException(\DomainException::class);
         SafeRedirect::resolve(new Uri('https://example.com/'), 'https://[::1]/', 'example.com');
+    }
+
+    public function test_the_www_and_apex_twins_of_the_registered_host_are_followed_but_no_other_host(): void
+    {
+        $lookup = new class implements PublicAddressLookup
+        {
+            public function addresses(string $host): array
+            {
+                return ['93.184.216.34'];
+            }
+        };
+        [$target] = SafeRedirect::resolve(new Uri('https://example.com/hu/'), 'https://www.example.com/hu/', 'example.com', $lookup);
+        $this->assertSame('www.example.com', $target->getHost());
+        [$target] = SafeRedirect::resolve(new Uri('https://www.example.com/'), 'https://example.com/', 'www.example.com', $lookup);
+        $this->assertSame('example.com', $target->getHost());
+        foreach (['https://evil-example.com/', 'https://www.example.com.evil.net/', 'https://sub.example.com/', 'https://www.other.com/'] as $location) {
+            try {
+                SafeRedirect::resolve(new Uri('https://example.com/'), $location, 'example.com', $lookup);
+                $this->fail($location.' must be refused');
+            } catch (\DomainException $e) {
+                $this->assertSame('monitoring.redirect_refused', $e->getMessage());
+            }
+        }
     }
 }
