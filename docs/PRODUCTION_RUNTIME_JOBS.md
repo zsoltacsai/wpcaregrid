@@ -11,12 +11,50 @@ part of a helper release: it is installed by root and observed by the helper onl
 |---|---|---|
 | Scheduler | `wpcaregrid-production-scheduler.timer` / `.service` (`/usr/lib/systemd/system`) | one `schedule:run` per minute as `www-data`, `AppArmorProfile=wpcaregrid-php-cli-production-runtime`, honours the `scheduler-paused` marker |
 | Workers | Supervisor `wpcaregrid-production-default`, `wpcaregrid-production-backups` | `autostart=false`; started by `wpcaregrid-production-jobs open` and at boot by `wpcaregrid-production-workers.service` unless `workers-disabled` exists |
-| Profile | `/etc/apparmor.d/wpcaregrid-php-cli-production-runtime` | enforce. php8.5, mysqldump, mysql (children inherit the profile), TCP/HTTPS, write only to `shared/storage` and `/tmp`; no shell, python, curl, other environments, deploy state or credentials |
+| Profile | `/etc/apparmor.d/wpcaregrid-php-cli-production-runtime` | enforce. php8.5, mysqldump, mysql, sh/dash and setfacl (children inherit the profile), TCP/HTTPS, write only to `shared/storage` and `/tmp`; no bash, python, curl, other environments, deploy state or credentials |
 | Fence tool | `/usr/local/sbin/wpcaregrid-production-jobs close\|open\|status` | root only |
 
 The deploy, build and phase2b CLI profiles are unchanged: the deploy profile still has no TCP and no `mysqldump`.
 The runtime profile has the same trust position as the production FPM profile (both read `.env` and have inet);
 AppArmor cannot restrict a TCP destination, so it bounds the filesystem and the executables.
+
+## Scheduler shell and Wordfence ACL execution
+
+Laravel dispatches every `Schedule::command` through Symfony's `/bin/sh -c`, including the PHP command
+and output redirection to `/dev/null`. The runtime profile therefore permits exactly `/bin/sh`, `/usr/bin/sh`,
+`/bin/dash` and `/usr/bin/dash` with `rix` (read and inherit execution). On Debian/Ubuntu, `readlink -f /bin/sh`
+must resolve to dash, normally `/usr/bin/dash` on usrmerged hosts. This development Arch host resolves it to
+bash; bash remains explicitly denied, so it is not a substitute target for this check.
+
+`WordfenceIndexAccess` uses a fixed Symfony Process argument array with `/usr/bin/setfacl` (also `rix`):
+`-b -- <file>` then `-m u:www-data:r--,g::---,m::r--,o::--- -- <file>` for the staged manifest and
+`<index-path>.http.json` sidecar; `-Rb -- <tree>`, `-Rk -- <tree>`, then
+`-RP -m u:www-data:r-X,g::---,m::r-X,o::--- -- <tree>` for a staged generation. Ownership/type checks
+reject unsafe entries. These paths live alongside the configured index, by default under
+`storage/app/private/security/`. Existing storage writes, shared-library reads (including libacl), and the
+nameservice abstraction for resolving `www-data` cover these operations; no extra write paths or capabilities
+are granted.
+
+All children retain the same profile: sh/dash and setfacl gain no additional network, file-write or executable
+permissions. Bash, Perl, Python, curl, wget, nc/ncat/socat, env, id and other PHP binaries remain denied.
+Residual risk: a permitted shell can compose the already permitted operations and use builtins; scheduled
+command strings are fixed application code and must never contain untrusted command fragments. This is
+not an argument allowlist enforced by AppArmor. The deploy CLI and pinned confinement package stay unchanged.
+
+Operator acceptance after installing the revised standalone profile (with job fences controlled as above):
+
+1. Check `readlink -f /bin/sh` resolves to dash; syntax-check with `apparmor_parser -Q -K` before the normal
+   operator-managed profile reload. Restart workers so every child uses the revised profile.
+2. Run an isolated, harmless **due scheduled command** under the runtime profile, as `www-data` in the current
+   release, with the scheduler service's systemd restrictions. In a process-local Laravel test harness, replace
+   the event list with only `Schedule::command('inspire')->everyMinute()->appendOutputTo(<unique storage file>)`
+   and invoke `schedule:run`. Do not edit deployed routes or run the real job list for this probe. Confirm the
+   unique output file contains the quote from that child command, then remove it. Direct `artisan inspire`,
+   the in-process scheduler heartbeat, and a journal `DONE` line do not prove shell-based dispatch executed.
+3. Under the same boundary, verify a controlled Wordfence 200 publication and subsequent conditional 304
+   sidecar update, inspect the resulting read ACLs and freshness, and check for AppArmor denials. Respect the
+   provider cooldown and normal sync guards; do not force repeated upstream requests. Record actual child
+   execution/publication evidence before declaring runtime acceptance.
 
 ## Releases: close the fences first
 
