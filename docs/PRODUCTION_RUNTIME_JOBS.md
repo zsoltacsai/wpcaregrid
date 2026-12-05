@@ -60,8 +60,15 @@ Manual `.env` change: edit the shared `.env` (one-line grammar the helper valida
 then as root run `artisan config:cache` under `wpcaregrid-php-cli-production-build` as `www-data`, restore
 `root:www-data 0640` on `config.php` and `root:root 0755` on `bootstrap/cache`. The next release does this itself.
 
+## Customer-site backup storage (BACKUP_STORAGE)
+
+Configured 2026-12-05: bucket `wpcaregrid-customer-backups` (Hetzner fsn1), prefix `backups`, path-style, same
+project-wide keys as the platform bucket. Hetzner rejects SSE-S3 (`AES256`) with `InvalidArgument` but accepts SSE-C,
+so `BACKUP_S3_ENCRYPTION_MODE=sse-c` with a 32-byte key (64 hex characters) in `BACKUP_S3_SSE_C_KEY`. **That key
+must be escrowed off the host like the platform key: without it customer backups cannot be read or restored.**
+No customer-site backup has run yet (no site is paired); `system:check` shows the storage as configured.
+
 ## Not covered
 
-- Customer-site backups (`BACKUP_STORAGE` is still empty), transactional email (`MAIL_MAILER=log`) and the live
-  restore path stay off (`BACKUP_RESTORE_ENABLED=false`, `SECURITY_REMEDIATION_ENABLED=false`).
+- The live restore path stays off (`BACKUP_RESTORE_ENABLED=false`, `SECURITY_REMEDIATION_ENABLED=false`).
 - The two legacy Supervisor programs `wpcaregrid-default` and `wpcaregrid-backups` (FATAL) are outside this scope.
