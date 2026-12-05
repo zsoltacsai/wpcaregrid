@@ -81,8 +81,12 @@ final class SiteHealthItems
                 } finally {
                     restore_error_handler();
                     // Unwind only buffers a core test opened and failed to close.
+                    // Stop at the first buffer that cannot be removed instead of looping forever.
                     while (ob_get_level() > $ob_level) {
-                        ob_end_clean();
+                        $before = ob_get_level();
+                        if (! @ob_end_clean() || ob_get_level() >= $before) {
+                            break;
+                        }
                     }
                 }
             }
