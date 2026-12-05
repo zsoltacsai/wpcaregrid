@@ -27,3 +27,26 @@ To add a PHP, WordPress, MySQL or MariaDB branch, extend the GitHub Actions matr
 ## Evidence freshness for queued operations
 
 A mutating operation (backup, update, restore, security change, admin session) needs compatibility evidence no older than `COMPATIBILITY_OPERATION_TTL_SECONDS` (default 300 s) when it is **requested**. The connector polls every few minutes, so a backup or update that was admitted on fresh evidence may reach delivery after that window. For backups and updates only, delivery accepts evidence that was fresh when the job was requested: the allowed age is the operation window plus the time the job waited, capped by `COMPATIBILITY_DELIVERY_GRACE_SECONDS` (default 900 s). Restore, security changes and admin sessions keep the strict window at delivery. The snapshot must still match the current connector and every capability check must still pass; a newer failing snapshot replaces the older evidence.
+
+## Server read-only refresh and Site Health history (2026-12-06)
+
+Customer and Operator compatibility refresh queue GET_INVENTORY and, when supported
+and allowed by the existing service rules, SITE_HEALTH. Both are read-only and do
+not require fresh mutating-operation evidence. Per-website locking prevents a
+second queued/delivered SITE_HEALTH while one is pending or executing (execution
+remains delivered until its final result). An existing inventory request does not
+prevent the missing health request. Initial pairing already requests both; no
+extra periodic check or poll was introduced. Connectors lacking health capability
+can still refresh inventory. This is server-only and requires no Connector upgrade
+or reinstall; individual items require the already implemented 0.4.9 SITE_HEALTH
+behavior.
+
+All report sources share HealthIngest. An item-less report updates the aggregate
+status and ordinary findings but retains the last `site_health.*` item set. A new
+item-bearing report replaces that set. Stored items carry their own report's
+checked_at and are displayed “as of” that time, even when the aggregate is newer.
+The aggregate health_checked_at uses the supplied report checked_at, falling back
+to receipt time when missing. Item measurement times are unknown when checked_at
+was absent or items predate this change; the UI explicitly says so. Retained
+historical items do not override the latest aggregate status. No schema migration,
+compatibility policy promotion or Connector source change is involved.

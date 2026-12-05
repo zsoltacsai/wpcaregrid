@@ -28,7 +28,11 @@ final class SiteHealthItemsTest extends TestCase
         ];
         app(HealthIngest::class)->store($website, ['status' => 'attention', 'findings' => $findings]);
         // MySQL JSON columns normalise object key order, so compare by content.
-        $this->assertEquals($findings, $website->refresh()->health_findings);
+        $this->assertEquals($findings, array_map(function ($finding) {
+            unset($finding['checked_at']);
+
+            return $finding;
+        }, $website->refresh()->health_findings));
         foreach (['en', 'hu'] as $locale) {
             $website->customer->user->forceFill(['locale' => $locale])->save();
             $this->actingAs($website->customer->user)->get(route('account.websites.show', $website))

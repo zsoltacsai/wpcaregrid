@@ -7,7 +7,6 @@ use App\Checkout\ExistingCustomerCurrencyLock;
 use App\Connector\ConnectorError;
 use App\Connector\DisconnectWebsite;
 use App\Connector\JobQueue;
-use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Http\Controllers\Controller;
 use App\Models\Website;
@@ -164,17 +163,13 @@ class WebsiteController extends Controller
     {
         $this->authorize('view', $website);
 
-        if ($website->jobs()->where('type', JobType::GetInventory)->whereIn('status', ['queued', 'delivered'])->exists()) {
-            return redirect()->route('account.websites.show', $website)->with('status', __('compatibility.check_pending'));
-        }
-
         try {
-            $jobs->queue($website, JobType::GetInventory, requestedBy: 'customer:'.$request->user()->id);
+            $queued = $jobs->refreshCompatibility($website, 'customer:'.$request->user()->id);
         } catch (ConnectorError) {
             return redirect()->route('account.websites.show', $website)->with('compatibility_error', __('compatibility.check_unavailable'));
         }
 
-        return redirect()->route('account.websites.show', $website)->with('status', __('compatibility.check_requested'));
+        return redirect()->route('account.websites.show', $website)->with('status', __($queued ? 'compatibility.check_requested' : 'compatibility.check_pending'));
     }
 
     /**

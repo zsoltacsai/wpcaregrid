@@ -1,3 +1,34 @@
+## Server-side Site Health item refresh (2026-12-06)
+
+- Branch `t3/site-health-item-refresh`, based on `ba24b1c7` from
+  `origin/claude/ecstatic-wozniak-oemyuf`. Candidate only; no merge or deployment.
+- Customer and Operator compatibility refresh now request GET_INVENTORY plus one
+  SITE_HEALTH, including when inventory is already pending. A website row lock
+  serializes requests with pairing/polling; queued/delivered jobs are reused.
+  Running Connector work remains delivered until a terminal result. Existing
+  subscription, Connector capability and recovery-mode rules remain in force;
+  neither read-only job needs fresh mutating-operation compatibility evidence.
+- Pairing already queues both automatically; no new scheduler or polling load.
+- Shared HealthIngest preserves the previous `site_health.*` items when heartbeat,
+  inventory-result or other reports omit them. A report containing items replaces
+  the complete prior item set. Report status/other findings remain the latest
+  report's values; retained items are historical details, not a recalculated status.
+- Each item stores its report's `checked_at` in the existing findings JSON and the
+  customer/Operator views label its measurement time separately from the aggregate
+  report time. Missing report times and pre-change item rows show time unavailable;
+  no legacy measurement time is invented. Aggregate health_checked_at now uses the
+  supplied report checked_at (receipt time only when absent).
+- EN/HU strings and Feature coverage include tenant denial, duplicate queued/running
+  work, inactive subscription, absent compatibility evidence, SITE_HEALTH result →
+  item-less heartbeat → GET_INVENTORY result, original item timestamps, replacement
+  item sets and legacy unknown timestamps.
+- Validation: Connector API/jobs/pairing/customer access/Site Health + compatibility
+  subset passed **106 tests / 532 assertions**; strengthened result-ingestion and
+  missing-evidence delivery tests then passed **5 tests / 37 assertions**. Pint and
+  diff whitespace checks pass. No migrations,
+  Connector plugin edits/version bump/reinstall, configuration or production access.
+  Browser/real WordPress E2E and deployed delivery remain untested in this change.
+
 ## Connector 0.4.9 — individual Site Health items (2026-12-05)
 
 - Branch `claude/connector-site-health-items`, base `b0275eac`; implementation

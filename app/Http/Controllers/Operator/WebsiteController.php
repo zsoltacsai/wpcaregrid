@@ -102,17 +102,13 @@ class WebsiteController extends Controller
 
     public function requestCompatibilityCheck(Request $request, Website $website, JobQueue $jobs): RedirectResponse
     {
-        if ($website->jobs()->where('type', JobType::GetInventory)->whereIn('status', ['queued', 'delivered'])->exists()) {
-            return redirect()->route('operator.websites.show', $website)->with('status', __('compatibility.check_pending'));
-        }
-
         try {
-            $jobs->queue($website, JobType::GetInventory, requestedBy: 'operator:'.$request->user()->id);
+            $queued = $jobs->refreshCompatibility($website, 'operator:'.$request->user()->id);
         } catch (ConnectorError) {
             return redirect()->route('operator.websites.show', $website)->with('compatibility_error', __('compatibility.check_unavailable'));
         }
 
-        return redirect()->route('operator.websites.show', $website)->with('status', __('compatibility.check_requested'));
+        return redirect()->route('operator.websites.show', $website)->with('status', __($queued ? 'compatibility.check_requested' : 'compatibility.check_pending'));
     }
 
     /** Re-pair: a new one-time pairing code, shown once. The current connector keeps working until it is used. */

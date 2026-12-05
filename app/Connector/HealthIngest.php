@@ -4,6 +4,8 @@ namespace App\Connector;
 
 use App\Models\Website;
 use App\Websites\WebsiteStatus;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -33,15 +35,40 @@ final class HealthIngest
         $data = Validator::make($health, self::rules())->validate();
         $status = HealthStatus::from($data['status']);
 
-        $website->update([
-            'health_status' => $status,
-            'health_findings' => $data['findings'],
-            'health_checked_at' => now(),
-            'status' => match ($status) {
-                HealthStatus::Critical => WebsiteStatus::Critical,
-                HealthStatus::Attention => WebsiteStatus::Attention,
-                HealthStatus::Healthy, HealthStatus::Unknown => WebsiteStatus::Connected,
-            },
-        ]);
+        DB::transaction(function () use ($website, $data, $status) {
+            $current = Website::query()->whereKey($website->id)->lockForUpdate()->firstOrFail();
+            $checkedAt = isset($data['checked_at']) ? Carbon::parse($data['checked_at']) : now();
+            $findings = $data['findings'];
+            $hasItems = false;
+            foreach ($findings as &$finding) {
+                if (str_starts_with($finding['id'], 'site_health.')) {
+                    $hasItems = true;
+                    // Always derive item time from the report, never a client item field.
+                    $finding['checked_at'] = isset($data['checked_at']) ? $checkedAt->toIso8601String() : null;
+                }
+            }
+            unset($finding);
+            if (! $hasItems) {
+                foreach ($current->health_findings ?? [] as $finding) {
+                    if (str_starts_with($finding['id'], 'site_health.')) {
+                        // Legacy rows lack a measured time; do not invent one.
+                        $finding['checked_at'] ??= null;
+                        $findings[] = $finding;
+                    }
+                }
+            }
+
+            $current->update([
+                'health_status' => $status,
+                'health_findings' => $findings,
+                'health_checked_at' => $checkedAt,
+                'status' => match ($status) {
+                    HealthStatus::Critical => WebsiteStatus::Critical,
+                    HealthStatus::Attention => WebsiteStatus::Attention,
+                    HealthStatus::Healthy, HealthStatus::Unknown => WebsiteStatus::Connected,
+                },
+            ]);
+            $website->setRawAttributes($current->getAttributes(), true);
+        });
     }
 }

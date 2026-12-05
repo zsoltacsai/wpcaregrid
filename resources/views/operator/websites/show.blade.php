@@ -87,6 +87,9 @@
                         <li class="flex items-start justify-between gap-3 rounded-sm border border-line px-3 py-2">
                             <span class="min-w-0">
                                 <span class="block text-primary">{{ $finding['label'] ?? $finding['id'] }}</span>
+                                @if (str_starts_with($finding['id'], 'site_health.'))
+                                    <span class="block text-xs text-muted">{{ isset($finding['checked_at']) ? __('connector.account.health_item_as_of', ['time' => app(\App\Support\DisplayDateTime::class)->format(\Illuminate\Support\Carbon::parse($finding['checked_at']))]) : __('connector.account.health_item_time_unknown') }}</span>
+                                @endif
                                 @if (! empty($finding['message']))<span class="block text-xs text-muted">{{ $finding['message'] }}</span>@endif
                             </span>
                             <x-ui.status-badge :tone="$tone">{{ __('connector.finding_statuses.'.$finding['status']) }}</x-ui.status-badge>
