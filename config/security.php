@@ -39,6 +39,8 @@ return [
     |              URL (and key, if the feed needs one) is configured
     */
     'vulnerabilities' => [
+        'rate_limit_cooldown_hours' => env('SECURITY_VULNERABILITY_RATE_LIMIT_COOLDOWN_HOURS', 12),
+        'min_request_interval_hours' => env('SECURITY_VULNERABILITY_MIN_REQUEST_INTERVAL_HOURS', 6),
         'source' => env('SECURITY_VULNERABILITY_SOURCE', 'none'),
         'feed_path' => env('SECURITY_VULNERABILITY_FEED_PATH', storage_path('app/private/security/vulnerabilities.json')),
         'feed_url' => env('SECURITY_VULNERABILITY_FEED_URL'),
