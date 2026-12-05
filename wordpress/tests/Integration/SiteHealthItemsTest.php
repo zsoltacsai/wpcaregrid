@@ -70,6 +70,11 @@ final class SiteHealthItemsTest extends TestCase
             $this->assertMatchesRegularExpression('/^[a-z0-9_.-]{1,64}$/', $item->id);
             $this->assertMatchesRegularExpression('/^(Security|Performance|Other): (good|recommended|critical|unknown)$/', $item->message);
         }
+        foreach ($this->http->requests as $request) {
+            $this->assertLessThanOrEqual(1.0, $request['args']['timeout']);
+            $this->assertSame(0, $request['args']['redirection']);
+            $this->assertSame(1048576, $request['args']['limit_response_size']);
+        }
         $http_count = count($this->http->requests);
         $this->plugin()->heartbeat()->payload();
         $this->assertCount($http_count, $this->http->requests);
