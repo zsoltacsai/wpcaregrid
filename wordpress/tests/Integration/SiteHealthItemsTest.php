@@ -107,14 +107,14 @@ final class SiteHealthItemsTest extends TestCase
     public function test_test_exception_is_unknown_without_leaking_and_next_test_runs(): void
     {
         $tests = static fn () => ['direct' => [
-            'autoloaded_options' => ['test' => 'autoloaded_options'],
+            'wordpress_version' => ['test' => 'wordpress_version'],
             'php_default_timezone' => ['test' => 'php_default_timezone'],
         ]];
         $throw = static function () {
             throw new \RuntimeException('private-secret /var/www');
         };
         add_filter('site_status_tests', $tests);
-        add_filter('site_status_autoloaded_options_size_limit', $throw);
+        add_filter('pre_site_transient_update_core', $throw);
         try {
             $items = (new SiteHealthItems)->run();
             $this->assertCount(2, $items);
@@ -123,7 +123,7 @@ final class SiteHealthItemsTest extends TestCase
             $this->assertSame('site_health.php_default_timezone', $items[1]->id);
         } finally {
             remove_filter('site_status_tests', $tests);
-            remove_filter('site_status_autoloaded_options_size_limit', $throw);
+            remove_filter('pre_site_transient_update_core', $throw);
         }
     }
 }
