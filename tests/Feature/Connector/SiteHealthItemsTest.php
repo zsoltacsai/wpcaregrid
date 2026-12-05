@@ -27,7 +27,8 @@ final class SiteHealthItemsTest extends TestCase
             ['id' => 'site_health.autoloaded_options', 'status' => 'warning', 'label' => 'Autoloaded options could affect performance', 'message' => 'Performance: critical'],
         ];
         app(HealthIngest::class)->store($website, ['status' => 'attention', 'findings' => $findings]);
-        $this->assertSame($findings, $website->refresh()->health_findings);
+        // MySQL JSON columns normalise object key order, so compare by content.
+        $this->assertEquals($findings, $website->refresh()->health_findings);
         foreach (['en', 'hu'] as $locale) {
             $website->customer->user->forceFill(['locale' => $locale])->save();
             $this->actingAs($website->customer->user)->get(route('account.websites.show', $website))
