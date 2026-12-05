@@ -1,3 +1,7 @@
+## Helper 2.1.39 — source preparation (2026-12-05)
+
+Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor identity; companion provisioning 1.0.6. Source/tests/docs only; no host installation or deployment. See PRODUCTION_HELPER_INSTALL_2_1_39.md.
+
 # WP CareGrid — Project Status
 
 ## Production scheduler, workers and platform backup are live (2026-12-05, production)
