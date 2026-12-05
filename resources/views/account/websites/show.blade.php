@@ -29,6 +29,10 @@
             </dl>
 
             @if ($connector)
+                <div class="mt-6 border-t border-line pt-6">
+                    <x-ui.button :href="route('account.connector.download')" variant="secondary" icon="arrow-down">{{ __('connector.account.download') }}</x-ui.button>
+                    <p class="mt-2 text-xs text-muted">{{ __('connector.account.download_connected_note') }}</p>
+                </div>
                 <div x-data="{ confirming: false }" class="mt-6 border-t border-line pt-6">
                     <x-ui.button variant="secondary" x-show="!confirming" x-on:click="confirming = true">{{ __('connector.account.disconnect') }}</x-ui.button>
                     <form method="POST" action="{{ route('account.websites.disconnect', $website) }}" x-show="confirming" x-cloak class="flex flex-col gap-3">

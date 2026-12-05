@@ -29,6 +29,34 @@
   disk I/O errors; focused reruns used disk-backed TMPDIR. No deployed/browser E2E.
 - Next: supported CI matrix, independent PR review and normal release acceptance.
 
+## Production pilot privacy page (2026-12-05)
+
+- Branch `claude/pilot-privacy-page`, based on `origin/claude/ecstatic-wozniak-oemyuf` at
+  `1437f01f`; implementation HEAD is the commit containing this entry.
+- Newly allowed: exact GET/HEAD `/account/privacy`, anchored with `/D`, under all existing
+  production identity/invitation/authentication checks. No privacy identifier route is opened.
+- Pilot page is read-only: tenant-scoped history, legal documents and existing profile editor.
+  Concrete en/hu notes replace export/rectification forms and timing promises; existing artifacts
+  cannot produce download/renew controls or signed URLs in pilot HTML.
+- Export request, rectification request, link renewal and signed download remain 404 in the pilot.
+  Existing Owner read/auth configuration is unchanged; Owner privacy and Operator operations stay closed.
+  Rectification can self-complete through the canonical profile flow outside the pilot; no staff
+  requirement is invented for that flow.
+- Export application E2E: HTTP password confirmation → queued `GeneratePrivacyExport` handler →
+  encrypted private artifact → authenticated signed ZIP download; checks renewal, invalid/expired signatures,
+  tenant denial and secret exclusions. Queue/storage are fakes, handler/ZIP/encryption/controllers are real.
+- Validation: Pint PASS; production pilot + all Privacy + production owner profile + release gate +
+  customer localization suites: **159 passed, 1 skipped (160 tests), 8,929 assertions**.
+  MySQL concurrency test is skipped without its explicitly named local MySQL test database.
+- No migrations, environment changes or production access. `SECURITY_REMEDIATION_ENABLED=false`
+  and M12 destructive/synthetic flags remain off. Production export readiness is unverified.
+- Before any future export opening verify RET-05/RET-06 database policies, stable application encryption/signing
+  key, private shared local storage and confinement permissions, ZipArchive, default queue consumer/cache locks,
+  canonical HTTPS URL/clocks and expiry scheduler. See [production pilot dependency analysis](PRODUCTION_PILOT.md#privacy-page-2026-12-05).
+  No new configuration is needed for the page-only opening beyond existing M12 tables and pilot prerequisites.
+- Pending: deploy this reviewed change; production worker/storage validation and a separate decision to open
+  export operations remain future work. No merge or deployment performed.
+
 ## MariaDB 11.4 certified as a tested Connector branch (2026-12-05)
 
 - Branch `claude/mariadb-11-4-tested-branch`, based on `b0275eac4878a178d2c4aa1797afbae425a4208d`.

@@ -109,7 +109,7 @@ class ProductionPilotTest extends TestCase
         $this->probe();
         foreach ([
             ['/login', 'GET'], ['/login', 'POST'], ['/logout', 'POST'], ['/checkout?product=wordpress&plan=basic&interval=monthly', 'GET'], ['/checkout/success', 'GET'],
-            ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/websites', 'POST'], ['/account/websites/assign', 'POST'], ['/account/websites/abc-1/admin-access/full-admin', 'GET'], ['/account/websites/abc-1/admin-access/full-admin', 'POST'], ['/account/profile', 'PUT'], ['/account/websites/abc-1/pairing-code', 'POST'], ['/account/subscription', 'GET'],
+            ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/privacy', 'GET'], ['/account/privacy', 'HEAD'], ['/account/legal-documents', 'GET'], ['/account/websites', 'POST'], ['/account/websites/assign', 'POST'], ['/account/websites/abc-1/admin-access/full-admin', 'GET'], ['/account/websites/abc-1/admin-access/full-admin', 'POST'], ['/account/profile', 'PUT'], ['/account/websites/abc-1/pairing-code', 'POST'], ['/account/subscription', 'GET'],
             ['/stripe/webhook', 'POST'], ['/api/v1/connector/pair', 'POST'], ['/api/v1/connector/heartbeat', 'POST'],
             ['/api/v1/connector/jobs', 'GET'], ['/api/v1/connector/jobs/'.'0a1b2c3d-0000-4000-8000-000000000001'.'/result', 'POST'],
             ['/api/v1/connector/backups/abc/objects/files.tar.gz', 'PUT'], ['/api/v1/connector/backups/abc/finalize', 'POST'],
@@ -131,7 +131,13 @@ class ProductionPilotTest extends TestCase
         $this->probe();
         foreach ([['/login', 'DELETE'], ['/stripe/webhook', 'PUT'], ['/api/v1/connector/heartbeat', 'GET'], ['/api/v1/connector/pair', 'PUT'],
             ['/api', 'POST'], ['/register', 'POST'], ['/operator/login', 'GET'], ['/owner/websites/x/pairing-code', 'POST'],
-            ['/account/../owner', 'GET'], ['/account/profile/vat-verification', 'POST'], ['/account/offers', 'GET'], ['/account/offers/x/pay', 'POST'], ['/account/privacy/export', 'POST'], ['/account/websites/purchase', 'POST'], ['/account/websites/a/backups/b/restore', 'POST'], ['/account/billing/payment-method', 'POST'], ['/account/subscriptions/x/cancel', 'POST'], ['/account/profile', 'DELETE'], ['/api/v1/connector/jobs', 'POST']] as [$path, $method]) {
+            ['/account/../owner', 'GET'], ['/account/profile/vat-verification', 'POST'], ['/account/offers', 'GET'], ['/account/offers/x/pay', 'POST'], ['/account/privacy/export', 'POST'], ['/account/privacy/rectification', 'POST'],
+            ['/account/privacy', 'POST'], ['/account/privacy', 'PUT'], ['/account/privacy', 'PATCH'], ['/account/privacy', 'DELETE'],
+            ['/account/privacy/export', 'GET'], ['/account/privacy/rectification', 'GET'],
+            ['/account/privacy/extra', 'GET'], ['/account/privacy/', 'GET'],
+            ['/account/privacy/exports/0a1b2c3d-0000-4000-8000-000000000001/link', 'POST'],
+            ['/account/privacy/exports/0a1b2c3d-0000-4000-8000-000000000001/download?expires=9999999999&signature=synthetic', 'GET'],
+            ['/owner/privacy-requests', 'GET'], ['/operator/privacy', 'GET'], ['/account/websites/purchase', 'POST'], ['/account/websites/a/backups/b/restore', 'POST'], ['/account/billing/payment-method', 'POST'], ['/account/subscriptions/x/cancel', 'POST'], ['/account/profile', 'DELETE'], ['/api/v1/connector/jobs', 'POST']] as [$path, $method]) {
             $this->assertSame(404, $this->gate($path, $method)->getStatusCode(), $method.' '.$path);
         }
     }
@@ -172,6 +178,7 @@ class ProductionPilotTest extends TestCase
             $original = config($key);
             config([$key => $value]);
             $this->assertSame(404, $this->gate('/login')->getStatusCode(), $key);
+            $this->assertSame(404, $this->gate('/account/privacy')->getStatusCode(), $key);
             $this->assertSame(404, $this->gate('/stripe/webhook', 'POST')->getStatusCode(), $key);
             config([$key => $original]);
         }
@@ -233,7 +240,7 @@ class ProductionPilotTest extends TestCase
 
     public function test_the_customer_area_and_checkout_routes_carry_the_invitation_middleware(): void
     {
-        foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.websites.pairing-code', 'account.activate.store'] as $name) {
+        foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.privacy.index', 'account.websites.pairing-code', 'account.activate.store'] as $name) {
             $route = app('router')->getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
             $this->assertContains(EnsureInvitedPilotCustomer::class, $route->gatherMiddleware(), $name);

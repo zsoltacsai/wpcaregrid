@@ -259,6 +259,10 @@ return [
     ],
 
     'privacy' => [
+        'pilot_lead' => 'Tekintse meg kérelmei előzményeit, jogi dokumentumait és jelenlegi profiladatait.',
+        'pilot_notice' => 'Az adatexport igénylése és letöltése ebben a próbaüzemben nem érhető el. Ezen az oldalon a rögzített kérelmek előzményei és a jogi dokumentumok hivatkozása látható.',
+        'pilot_correction' => 'A profiloldalon módosíthatja jelenlegi kapcsolattartási és számlázási adatait. Ez nem indít hivatalos helyesbítési kérelmet, és nem módosítja a korábbi számlákat. A munkatársi felülvizsgálatot igénylő kérelmek ezen a próbaüzemi ügyfélportálon nem intézhetők.',
+        'pilot_profile_link' => 'Profil szerkesztése',
         'title' => 'Adatvédelem és adathozzáférés',
         'lead' => 'Kérjen korlátozott fiókadat-exportot, vagy javítsa a jelenlegi profiladatait.',
         'scope_notice' => 'Az export a fiókadatok részleges összefoglalója, nem teljes jogi tájékoztatás. A fiók- és profiladatokat, weboldalakat, előfizetéseket, ügyfél számára látható számlázási összefoglalót és adatvédelmi kérelmeket tartalmazza. Az adóazonosítók, mentési metaadatok és tartalmak, könyvelési képek, biztonsági és belső adatok felülvizsgálatig kimaradnak.',

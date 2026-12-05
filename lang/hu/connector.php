@@ -70,6 +70,7 @@ return [
             'Nyissa meg a Beállítások → WP CareGrid oldalt, és adja meg az alábbi párosítókódot.',
         ],
         'download' => 'Bővítmény letöltése',
+        'download_connected_note' => 'Telepítse újra vagy frissítse a bővítményt a weboldalán a leválasztás nélkül.',
         'generate_code' => 'Párosítókód létrehozása',
         'new_code' => 'Új kód létrehozása',
         'code_label' => 'Párosítókód',
