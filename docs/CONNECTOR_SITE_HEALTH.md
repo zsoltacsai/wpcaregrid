@@ -4,7 +4,7 @@ The SITE_HEALTH job runs a fixed allowlist of core direct tests from
 `WP_Site_Health::get_instance()->get_tests()['direct']`. Filter-added tests and
 replacement callables are ignored. `skip_cron` tests are skipped. The sole async
 exception is core's page-cache method (production environments only), which
-performs three bounded homepage requests. No new endpoint or remote job type exists.
+runs first and performs three bounded homepage requests. No new endpoint or remote job type exists.
 Heartbeat sends the last saved report; restore's existing post-check does not run
 these extra tests.
 

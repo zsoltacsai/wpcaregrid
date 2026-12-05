@@ -51,7 +51,7 @@ final class SiteHealthItems
             if (isset($tests['async']['page_cache']) && empty($tests['async']['page_cache']['skip_cron'])) {
                 $direct['page_cache'] ??= ['test' => 'page_cache'];
             }
-            foreach (array_merge(self::TESTS, ['page_cache']) as $key) {
+            foreach (array_merge(['page_cache'], self::TESTS) as $key) {
                 if (hrtime(true) >= $deadline || count($findings) >= self::MAX_ITEMS) {
                     break;
                 }
