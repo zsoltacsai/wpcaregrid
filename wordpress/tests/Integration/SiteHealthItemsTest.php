@@ -126,4 +126,30 @@ final class SiteHealthItemsTest extends TestCase
             remove_filter('pre_site_transient_update_core', $throw);
         }
     }
+
+    public function test_output_buffers_opened_by_an_interrupted_test_are_unwound(): void
+    {
+        $tests = static fn () => ['direct' => [
+            'wordpress_version' => ['test' => 'wordpress_version'],
+        ]];
+        $leak = static function () {
+            ob_start();
+            throw new \RuntimeException('interrupted');
+        };
+        add_filter('site_status_tests', $tests);
+        add_filter('pre_site_transient_update_core', $leak);
+        $level = ob_get_level();
+        try {
+            $items = (new SiteHealthItems)->run();
+            $this->assertCount(1, $items);
+            $this->assertSame(Finding::UNKNOWN, $items[0]->status);
+            $this->assertSame($level, ob_get_level());
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+            remove_filter('site_status_tests', $tests);
+            remove_filter('pre_site_transient_update_core', $leak);
+        }
+    }
 }

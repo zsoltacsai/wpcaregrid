@@ -11,12 +11,14 @@ final class SiteHealthItems
 
     public const MAX_ITEMS = 25;
 
+    // update_temp_backup_writable is deliberately excluded: core may open a remote (FTP/SSH)
+    // filesystem connection and an output buffer for it, which this runner cannot bound or unwind.
     private const TESTS = [
         'wordpress_version', 'plugin_version', 'theme_version', 'php_version',
         'php_extensions', 'php_default_timezone', 'php_sessions', 'sql_server',
         'ssl_support', 'scheduled_events', 'http_requests', 'rest_availability',
         'debug_enabled', 'file_uploads', 'plugin_theme_auto_updates',
-        'update_temp_backup_writable', 'available_updates_disk_space',
+        'available_updates_disk_space',
         'autoloaded_options', 'insecure_registration', 'search_engine_visibility',
         'opcode_cache', 'persistent_object_cache',
     ];
@@ -63,6 +65,7 @@ final class SiteHealthItems
                     || ! method_exists($health, 'get_test_'.$method_key)) {
                     continue;
                 }
+                $ob_level = ob_get_level();
                 set_error_handler(static function (): never {
                     throw new \RuntimeException('Site Health test could not complete.');
                 }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE);
@@ -77,6 +80,10 @@ final class SiteHealthItems
                     $findings[] = self::unavailable($key);
                 } finally {
                     restore_error_handler();
+                    // Unwind only buffers a core test opened and failed to close.
+                    while (ob_get_level() > $ob_level) {
+                        ob_end_clean();
+                    }
                 }
             }
         } catch (\Throwable) {
