@@ -83,8 +83,15 @@ final class SiteHealthItems
                     // Unwind only buffers a core test opened and failed to close.
                     // Stop at the first buffer that cannot be removed instead of looping forever.
                     while (ob_get_level() > $ob_level) {
+                        $status = ob_get_status();
+                        // Never call ob_end_clean() on a non-removable buffer: it raises a notice
+                        // that a site's own error handler could turn into an exception.
+                        if (! is_array($status) || ! (((int) ($status['flags'] ?? 0)) & PHP_OUTPUT_HANDLER_REMOVABLE)) {
+                            break;
+                        }
                         $before = ob_get_level();
-                        if (! @ob_end_clean() || ob_get_level() >= $before) {
+                        ob_end_clean();
+                        if (ob_get_level() >= $before) {
                             break;
                         }
                     }
