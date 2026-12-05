@@ -70,6 +70,7 @@ return [
             'Go to Settings → WP CareGrid and enter the pairing code below.',
         ],
         'download' => 'Download plugin',
+        'download_connected_note' => 'Reinstall or update the plugin on your website without disconnecting it.',
         'generate_code' => 'Generate pairing code',
         'new_code' => 'Generate a new code',
         'code_label' => 'Pairing code',
