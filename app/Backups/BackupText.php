@@ -2,6 +2,7 @@
 
 namespace App\Backups;
 
+use App\Compatibility\OperationRefusalText;
 use Illuminate\Support\Number;
 
 /** Customer-facing wording for codes: never raw internals or stack traces. */
@@ -14,7 +15,7 @@ final class BackupText
 
     public static function refusal(?string $code): string
     {
-        return self::lookup('backups.refusals.', $code);
+        return OperationRefusalText::message($code) ?? self::lookup('backups.refusals.', $code);
     }
 
     public static function size(?int $bytes): string

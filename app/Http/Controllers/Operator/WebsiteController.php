@@ -8,10 +8,10 @@ use App\AdminAccess\AdminAccessService;
 use App\Backups\BackupPolicy;
 use App\Backups\RestoreService;
 use App\Compatibility\CapabilityReadiness;
+use App\Compatibility\RequestCompatibilityCheck;
 use App\Connector\ConnectorError;
 use App\Connector\DisconnectWebsite;
 use App\Connector\HealthStatus;
-use App\Connector\JobQueue;
 use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Connector\ReadinessProjection;
@@ -100,10 +100,10 @@ class WebsiteController extends Controller
         ]);
     }
 
-    public function requestCompatibilityCheck(Request $request, Website $website, JobQueue $jobs): RedirectResponse
+    public function requestCompatibilityCheck(Request $request, Website $website, RequestCompatibilityCheck $checks): RedirectResponse
     {
         try {
-            $queued = $jobs->refreshCompatibility($website, 'operator:'.$request->user()->id);
+            $queued = $checks->request($website, 'operator:'.$request->user()->id);
         } catch (ConnectorError) {
             return redirect()->route('operator.websites.show', $website)->with('compatibility_error', __('compatibility.check_unavailable'));
         }

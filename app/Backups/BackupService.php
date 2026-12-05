@@ -2,10 +2,12 @@
 
 namespace App\Backups;
 
+use App\Compatibility\CapabilityReadiness;
 use App\Compatibility\CapabilitySnapshotStore;
 use App\Connector\ConnectorError;
 use App\Connector\JobQueue;
 use App\Connector\JobStatus;
+use App\Connector\JobType;
 use App\Models\Backup;
 use App\Models\Connector;
 use App\Models\Website;
@@ -34,6 +36,16 @@ class BackupService
      * @throws BackupRefused
      */
     public function request(Website $website, BackupReason $reason, string $actor, ?BackupType $type = null, array $attributes = []): Backup
+    {
+        // Serialize the active-backup check and creation with delivery and other manual requests.
+        return DB::transaction(function () use ($website, $reason, $actor, $type, $attributes) {
+            $website = Website::query()->whereKey($website->id)->lockForUpdate()->firstOrFail();
+
+            return $this->requestLocked($website, $reason, $actor, $type, $attributes);
+        }, 3);
+    }
+
+    private function requestLocked(Website $website, BackupReason $reason, string $actor, ?BackupType $type, array $attributes): Backup
     {
         if ($website->syntheticFixture?->purpose === 'm14-security') {
             throw new BackupRefused('M14_FIXTURE_BACKUP_DISABLED');
@@ -92,13 +104,15 @@ class BackupService
             $reason === BackupReason::Manual && ! $decision->manualAllowed => 'MANUAL_NOT_ALLOWED',
             $reason === BackupReason::Manual && $this->inProgress($website) => 'BACKUP_IN_PROGRESS',
             $reason === BackupReason::Manual && $this->withinCooldown($website) => 'TOO_SOON',
-            default => null,
+            default => app(CapabilityReadiness::class)->refusal($website, $type->jobType()),
         };
     }
 
     public function inProgress(Website $website): bool
     {
-        return $website->backups()->whereIn('status', array_map(fn ($s) => $s->value, array_filter(BackupStatus::cases(), fn ($s) => $s->inProgress())))->exists();
+        return $website->jobs()->whereIn('type', [JobType::BackupFiles, JobType::BackupDatabase, JobType::BackupFull])
+            ->whereIn('status', [JobStatus::Queued, JobStatus::Delivered])->exists()
+            || $website->backups()->whereIn('status', array_map(fn ($s) => $s->value, array_filter(BackupStatus::cases(), fn ($s) => $s->inProgress())))->exists();
     }
 
     private function withinCooldown(Website $website): bool

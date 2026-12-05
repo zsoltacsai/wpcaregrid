@@ -2,6 +2,8 @@
 
 namespace App\Operator;
 
+use App\Compatibility\OperationRefusalText;
+
 /**
  * Operator wording for refusal codes from the services (backups, restores,
  * updates, admin access). Each code belongs to a kind, so the console says
@@ -16,7 +18,7 @@ final class Refusal
         'offline' => ['NOT_CONNECTED', 'CONNECTOR_OFFLINE'],
         'outdated' => ['CAPABILITY_MISSING', 'CONNECTOR_OUTDATED', 'SAFETY_BACKUP_UNAVAILABLE'],
         'backup' => ['BACKUP_REQUIRED_FAILED', 'BACKUP_NOT_RESTORABLE', 'BACKUP_NOT_FOUND', 'RESTORE_TYPE_MISMATCH', 'RESTORE_ISOLATION_UNAVAILABLE', 'STORAGE_NOT_CONFIGURED'],
-        'busy' => ['SCAN_IN_PROGRESS', 'REMEDIATION_IN_PROGRESS', 'BACKUP_IN_PROGRESS', 'RESTORE_IN_PROGRESS', 'UPDATE_IN_PROGRESS', 'TOO_SOON', 'ALREADY_SCHEDULED', 'TOO_MANY_REQUESTS'],
+        'busy' => ['COMPATIBILITY_CHECK_PENDING', 'SCAN_IN_PROGRESS', 'REMEDIATION_IN_PROGRESS', 'BACKUP_IN_PROGRESS', 'RESTORE_IN_PROGRESS', 'UPDATE_IN_PROGRESS', 'TOO_SOON', 'ALREADY_SCHEDULED', 'TOO_MANY_REQUESTS'],
         'input' => ['CONFIRMATION_MISMATCH', 'CONFIRMATION_REQUIRED', 'NO_UPDATE_AVAILABLE', 'NO_INVENTORY', 'INVALID_UPDATE'],
     ];
 
@@ -33,6 +35,10 @@ final class Refusal
 
     public static function message(string $code): string
     {
+        if ($message = OperationRefusalText::message($code)) {
+            return $message;
+        }
+
         $key = 'operator.refusals.'.$code;
 
         return __($key) !== $key ? __($key) : __('operator.refusals.default');

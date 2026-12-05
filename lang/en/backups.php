@@ -67,6 +67,7 @@ return [
     ],
 
     'refusals' => [
+        'JOB_NOT_ALLOWED' => 'The server safety rules refused this request. Check the connection, service status and site capability checks before trying again.',
         'STORAGE_NOT_CONFIGURED' => 'Backups are temporarily unavailable. Please try again later.',
         'SUBSCRIPTION_INACTIVE' => 'Backups need an active subscription.',
         'NO_BACKUP_PLAN' => 'Your plan does not include backups.',
@@ -74,7 +75,7 @@ return [
         'NOT_CONNECTED' => 'The website must be connected and reporting in.',
         'CAPABILITY_MISSING' => 'Update the WP CareGrid Connector on your website to use this feature.',
         'MANUAL_NOT_ALLOWED' => 'Your plan does not include on-demand backups.',
-        'BACKUP_IN_PROGRESS' => 'A backup is already in progress.',
+        'BACKUP_IN_PROGRESS' => 'A backup is already queued or running.',
         'TOO_SOON' => 'A backup was started recently. Please wait before starting another.',
         'RESTORE_NOT_AVAILABLE' => 'Restoring from the dashboard is not available yet. Contact us and we will restore it for you.',
         'RESTORE_ISOLATION_UNAVAILABLE' => 'This website does not currently report a reviewed restore-isolation provider. Restores are unavailable; existing backups remain available.',

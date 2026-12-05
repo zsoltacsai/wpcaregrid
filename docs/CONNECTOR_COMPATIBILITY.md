@@ -50,3 +50,11 @@ to receipt time when missing. Item measurement times are unknown when checked_at
 was absent or items predate this change; the UI explicitly says so. Retained
 historical items do not override the latest aggregate status. No schema migration,
 compatibility policy promotion or Connector source change is involved.
+
+## Manual backup and update preflight
+
+A customer pressing **Backup now** with missing, mismatched or stale evidence automatically requests `GET_INVENTORY` and, when supported, `SITE_HEALTH`. Update requests use the same preflight. The response explicitly says the check is queued or running and asks the user to retry after it completes: **no backup/update is auto-chained**. This avoids persisting a delayed operation intent or authorizing a later operation from an old click. A completed check does not imply the operation is supported; fresh UNKNOWN/BLOCK results get specific messages and remain refused. English and Hungarian messages explain missing/stale evidence, blocked/unknown capabilities, check queue failures and generic server policy refusal without exposing exception text.
+
+Automatic preflight and the customer/Operator compatibility-check buttons share RequestCompatibilityCheck → JobQueue::refreshCompatibility, using one website row lock and reusing existing queued/delivered inventory and health jobs independently. Pending inventory does not suppress missing health work. Manual backups hold the same website lock through the active-backup check and job creation. An unfinished backup record or a queued/delivered backup job (including jobs without a backup link) prevents a second manual backup. Delivered is the job's active execution state; backup records additionally track running/uploading/verifying. All queries remain website-scoped, and customer authorization runs before any refresh is requested.
+
+The 300-second request window and bounded delivery grace above are unchanged. `JobQueue` still enforces admission and delivery readiness independently. This change adds no Connector code, cron nudge, migration, production operation or new configuration.

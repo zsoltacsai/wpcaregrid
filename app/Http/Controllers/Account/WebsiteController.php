@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Account;
 
 use App\Backups\BackupPolicy;
 use App\Checkout\ExistingCustomerCurrencyLock;
+use App\Compatibility\RequestCompatibilityCheck;
 use App\Connector\ConnectorError;
 use App\Connector\DisconnectWebsite;
-use App\Connector\JobQueue;
 use App\Connector\PairingCodes;
 use App\Http\Controllers\Controller;
 use App\Models\Website;
@@ -159,12 +159,12 @@ class WebsiteController extends Controller
         ]);
     }
 
-    public function requestCompatibilityCheck(Request $request, Website $website, JobQueue $jobs): RedirectResponse
+    public function requestCompatibilityCheck(Request $request, Website $website, RequestCompatibilityCheck $checks): RedirectResponse
     {
         $this->authorize('view', $website);
 
         try {
-            $queued = $jobs->refreshCompatibility($website, 'customer:'.$request->user()->id);
+            $queued = $checks->request($website, 'customer:'.$request->user()->id);
         } catch (ConnectorError) {
             return redirect()->route('account.websites.show', $website)->with('compatibility_error', __('compatibility.check_unavailable'));
         }
