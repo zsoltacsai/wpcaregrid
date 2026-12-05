@@ -23,6 +23,10 @@ return [
 
     'heartbeat_interval' => (int) env('CONNECTOR_HEARTBEAT_INTERVAL', 900),
 
+    'cron_nudge_enabled' => (bool) env('CONNECTOR_CRON_NUDGE_ENABLED', true),
+    'cron_nudge_min_interval' => max(60, (int) env('CONNECTOR_CRON_NUDGE_MIN_INTERVAL', 60)),
+    'delivery_notice_minutes' => max(1, (int) env('CONNECTOR_DELIVERY_NOTICE_MINUTES', 10)),
+
     'poll_interval' => (int) env('CONNECTOR_POLL_INTERVAL', 300),
 
     // No contact for longer than this: "stale". Much longer: "disconnected".

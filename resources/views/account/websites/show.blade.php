@@ -6,6 +6,10 @@
 
     <x-account.onboarding-steps :states="$website->onboardingStates()" />
 
+    @if ($deliveryDelayed)
+        <p role="status" class="mt-6 border border-line bg-surface p-4 text-sm text-muted">{{ __('connector.delivery_delayed') }}</p>
+    @endif
+
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
         {{-- Connection --}}
         <x-account.panel :title="__('connector.account.connection')" heading-id="connection-title">

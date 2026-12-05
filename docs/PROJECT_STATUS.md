@@ -1,3 +1,10 @@
+## Server-side Connector cron nudge — 2026-12-05
+
+- Branch `t3/cron-nudge-queued-jobs`, based on authoritative primary `c3d3650e`. Adds a unique after-commit database-queue wake for queued Connector work, per-site 60-second minimum attempt interval, existing public-origin/DNS pinning, HTTPS/443 only, no redirects/proxy/secrets, short timeout and bounded response. Dispatch/HTTP/log failures cannot fail job creation.
+- Customer website page adds a tenant-scoped en/hu note after 10 minutes of never-delivered queued work, explaining visitor-triggered WordPress cron as a possible cause and suggesting a verified system cron / `DISABLE_WP_CRON` setup.
+- Config: `CONNECTOR_CRON_NUDGE_ENABLED` (true), `CONNECTOR_CRON_NUDGE_MIN_INTERVAL` (60, minimum 60), `CONNECTOR_DELIVERY_NOTICE_MINUTES` (10). Requires the existing database queue consumer and shared atomic cache locks. No migrations, Connector changes/version bump, production access, deployment or merge. PR #528 is untouched.
+- Local PHP 8.6 validation: 21 new feature tests / 71 assertions; Connector jobs/account + compatibility 75 tests / 311 assertions; public-origin/monitoring 20 tests / 41 assertions; all passed. Pint and diff checks passed. The wake uses an empty `doing_wp_cron` value: WordPress treats a nonempty timestamp as a pre-existing lock token, which would not wake cron. Live WordPress/worker/browser E2E is not run; nudges do not guarantee delivery. Details: [Connector polling policy](CONNECTOR_COMPATIBILITY.md#low-traffic-sites-and-cron-wake-nudges).
+
 ## Production pilot privacy page (2026-12-05)
 
 - Branch `claude/pilot-privacy-page`, based on `origin/claude/ecstatic-wozniak-oemyuf` at
