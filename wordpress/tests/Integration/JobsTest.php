@@ -64,7 +64,9 @@ final class JobsTest extends TestCase
         $health = $result['data']['health'];
         $this->assertContains($health['status'], ['healthy', 'attention'], 'A working site is never critical or unknown.');
         $this->assertSame([], array_filter($health['findings'], fn ($finding) => $finding['status'] === 'fail'));
+        $this->assertLessThanOrEqual(50, count($health['findings']));
         $ids = array_column($health['findings'], 'id');
+        $this->assertContains('site_health.page_cache', $ids);
         foreach (['homepage', 'rest_api', 'active_theme', 'plugin_loading', 'site_health', 'php_version', 'debug_display'] as $id) {
             $this->assertContains($id, $ids);
         }
