@@ -59,7 +59,8 @@ final class ProductionOwnerProfile
                 return false;
             }
         }
-        if ($request->method() !== strtoupper($request->getRealMethod())) {
+        if ($request->method() !== strtoupper($request->getRealMethod())
+            && ! app(ProductionPilot::class)->allowsProfileFormOverride($request)) {
             return false;
         }
         $path = $request->getPathInfo();

@@ -105,6 +105,15 @@ final class ProductionPilot
         return $problems;
     }
 
+    /** The sole browser form override; route middleware still checks the invited identity and CSRF. */
+    public function allowsProfileFormOverride(Request $request): bool
+    {
+        return $this->enabled()
+            && $request->getPathInfo() === '/account/profile'
+            && $request->getRealMethod() === 'POST'
+            && $request->method() === 'PUT';
+    }
+
     /** The caller has already proven identity, host, headers and the database. */
     public function allowsRequest(Request $request): bool
     {

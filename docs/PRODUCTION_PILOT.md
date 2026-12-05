@@ -29,7 +29,12 @@ GET `/login`, `/checkout?product=…` (the bare `/checkout` stays 404), `/checko
 Deliberately closed: recovery offers, VAT verification (it calls the live EU VIES service), privacy requests, website
 purchase/assign, subscription changes and the payment-method portal, restore, full-admin access, backup download
 grants. Routes keep their own guards, roles and CSRF. `/register`, the bare `/api`, `/operator`, `/staff/activate/…`
-and every other path stay 404. Method spoofing, forwarded headers, a foreign host or plain HTTP still produce 404.
+and every other path stay 404. Forwarded headers, a foreign host or plain HTTP still produce 404. Method overrides remain rejected globally,
+with one exact pilot-only exception: the shipped profile form sends real POST with `_method=PUT` to exactly
+`/account/profile`. This exception requires all pilot prerequisites; the route still checks authentication,
+customer identity, invitation membership and CSRF before updating. POST → PATCH/DELETE, other paths (including
+Connector uploads), and the same override with the pilot disabled remain 404. The other pilot-allowlisted
+customer forms use real POST; no other PUT/PATCH/DELETE form override needs an exception.
 
 ## Invitation
 
