@@ -144,6 +144,19 @@ class ProductionPilotTest extends TestCase
         $this->assertSame(404, $this->gate('/checkout', 'POST', ['email' => ['pilot@example.com']])->getStatusCode());
     }
 
+    public function test_the_pricing_page_links_each_plan_to_checkout_only_while_the_pilot_is_enabled(): void
+    {
+        $this->withoutMiddleware(MarketingOnlyReleaseGate::class);
+        config(['database.default' => 'sqlite', 'session.driver' => 'array']);
+        $enabled = $this->get('/en/pricing')->assertOk()->getContent();
+        $this->assertStringContainsString('data-marketing-plan', $enabled);
+        $this->assertStringContainsString('/checkout?product=wordpress', $enabled);
+
+        config(['marketing_release.production_pilot_enabled' => false]);
+        $disabled = $this->get('/en/pricing')->assertOk()->getContent();
+        $this->assertStringNotContainsString('/checkout?product=', $disabled);
+    }
+
     public function test_every_precondition_closes_the_whole_pilot_surface(): void
     {
         $this->probe();
