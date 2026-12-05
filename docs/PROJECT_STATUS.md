@@ -5,6 +5,12 @@
 - Config: `CONNECTOR_CRON_NUDGE_ENABLED` (true), `CONNECTOR_CRON_NUDGE_MIN_INTERVAL` (60, minimum 60), `CONNECTOR_DELIVERY_NOTICE_MINUTES` (10). Requires the existing database queue consumer and shared atomic cache locks. No migrations, Connector changes/version bump, production access, deployment or merge. PR #528 is untouched.
 - Local PHP 8.6 validation: 21 new feature tests / 71 assertions; Connector jobs/account + compatibility 75 tests / 311 assertions; public-origin/monitoring 20 tests / 41 assertions; all passed. Pint and diff checks passed. The wake uses an empty `doing_wp_cron` value: WordPress treats a nonempty timestamp as a pre-existing lock token, which would not wake cron. Live WordPress/worker/browser E2E is not run; nudges do not guarantee delivery. Details: [Connector polling policy](CONNECTOR_COMPATIBILITY.md#low-traffic-sites-and-cron-wake-nudges).
 
+## Cron nudge CI queue-baseline correction — 2026-12-05
+
+- Reproduced all three reported CI failures locally on SQLite: `BackupSecurityTest` foreign-website matrix, `GfsRetentionTest` shadow-only evaluation, and `ProductionHardeningTest` abandoned-transfer handover. Every failure was `Queue::assertNothingPushed()` counting `NudgeWebsiteCron` dispatched during authorized fixture pairing, before the operation under test; no clock, transfer or tenant behavior defect was reproduced.
+- The three tests now explicitly assert that setup queued only the expected unique cron wakes, then begin a fresh queue recording before the tested actions. All original tenant/database, no-queue, retention and transfer-handover assertions remain. Runtime behavior is unchanged. The compatibility doc explicitly covers pairing's initial-job wakes.
+- Targeted local PHP 8.6 / SQLite run: 3 passed / 44 assertions. Full backup + hardening suites and original 116-test regression set: 289 passed, 10 skipped (299 total), 2,206 assertions; skips cover unavailable local external storage/MySQL concurrency services. Pint and diff checks passed. Docker socket access is denied and `sudo -n docker` requires a password, so a local MySQL run was unavailable; CI MySQL must validate the pushed head. No production access, deployment or merge.
+
 ## Production pilot privacy page (2026-12-05)
 
 - Branch `claude/pilot-privacy-page`, based on `origin/claude/ecstatic-wozniak-oemyuf` at

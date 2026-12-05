@@ -10,6 +10,7 @@ use App\Connector\DisconnectWebsite;
 use App\Connector\HealthStatus;
 use App\Console\Commands\SystemCheck;
 use App\Http\Middleware\SecurityHeaders;
+use App\Jobs\NudgeWebsiteCron;
 use App\Jobs\TransferBackup;
 use App\Models\Connector;
 use App\Models\Website;
@@ -213,6 +214,11 @@ class ProductionHardeningTest extends TestCase
         $site = $this->backupReadySite();
         $backup = app(BackupService::class)->request($site['website'], BackupReason::Manual, 'test');
         $backup->forceFill(['status' => BackupStatus::Verifying, 'uploaded_at' => now()])->save();
+
+        // Pairing/setup legitimately queued cron wakes. Record only subsequent action effects.
+        Queue::assertPushed(NudgeWebsiteCron::class, 1);
+        $this->assertCount(1, Queue::pushedJobs(), 'Setup queued only the expected cron nudges.');
+        Queue::fake();
 
         // Still within the timeout: a worker may be on it, nothing happens.
         $this->artisan('backup:monitor')->assertSuccessful();
