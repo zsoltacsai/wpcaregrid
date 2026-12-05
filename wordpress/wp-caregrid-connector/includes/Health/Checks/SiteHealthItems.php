@@ -42,6 +42,8 @@ final class SiteHealthItems
         $previous_suppress_errors = $wpdb->suppress_errors(true);
         add_filter('http_request_args', $bound_http, PHP_INT_MAX);
         try {
+            // Match core's cron bootstrap: direct tests use admin-only APIs.
+            require_once ABSPATH.'wp-admin/includes/admin.php';
             require_once ABSPATH.'wp-admin/includes/class-wp-site-health.php';
             $health = \WP_Site_Health::get_instance();
             $tests = $health->get_tests();
