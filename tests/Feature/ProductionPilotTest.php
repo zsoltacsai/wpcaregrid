@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 class ProductionPilotTest extends TestCase
@@ -116,7 +118,7 @@ class ProductionPilotTest extends TestCase
     public function test_the_gate_identity_checks_still_apply_to_the_pilot(): void
     {
         $this->probe();
-        foreach ([['HTTP_HOST' => 'staging-next.wpcaregrid.com'], ['HTTP_X_FORWARDED_FOR' => '203.0.113.10'], ['HTTP_FORWARDED' => 'host=wpcaregrid.com']]  as $i => $server) {
+        foreach ([['HTTP_HOST' => 'staging-next.wpcaregrid.com'], ['HTTP_X_FORWARDED_FOR' => '203.0.113.10'], ['HTTP_FORWARDED' => 'host=wpcaregrid.com']] as $i => $server) {
             $this->assertSame(404, $this->gate('/stripe/webhook', 'POST', [], $server)->getStatusCode(), 'case '.$i);
         }
         $insecure = Request::create('http://wpcaregrid.com/stripe/webhook', 'POST', server: ['HTTP_HOST' => 'wpcaregrid.com']);
@@ -139,8 +141,8 @@ class ProductionPilotTest extends TestCase
         }
 
         try {
-            return (new \App\Http\Middleware\EnsureInvitedPilotCustomer)->handle($request, fn () => response('', 204))->getStatusCode();
-        } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+            return (new EnsureInvitedPilotCustomer)->handle($request, fn () => response('', 204))->getStatusCode();
+        } catch (NotFoundHttpException) {
             return 404;
         }
     }
@@ -171,7 +173,7 @@ class ProductionPilotTest extends TestCase
         foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.websites.pairing-code', 'account.activate.store'] as $name) {
             $route = app('router')->getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
-            $this->assertContains(\App\Http\Middleware\EnsureInvitedPilotCustomer::class, $route->gatherMiddleware(), $name);
+            $this->assertContains(EnsureInvitedPilotCustomer::class, $route->gatherMiddleware(), $name);
         }
     }
 }
