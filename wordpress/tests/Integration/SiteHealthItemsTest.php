@@ -108,7 +108,7 @@ final class SiteHealthItemsTest extends TestCase
     {
         $tests = static fn () => ['direct' => [
             'autoloaded_options' => ['test' => 'autoloaded_options'],
-            'insecure_registration' => ['test' => 'insecure_registration'],
+            'php_default_timezone' => ['test' => 'php_default_timezone'],
         ]];
         $throw = static function () {
             throw new \RuntimeException('private-secret /var/www');
@@ -120,7 +120,7 @@ final class SiteHealthItemsTest extends TestCase
             $this->assertCount(2, $items);
             $this->assertSame(Finding::UNKNOWN, $items[0]->status);
             $this->assertSame('Other: unknown', $items[0]->message);
-            $this->assertSame('site_health.insecure_registration', $items[1]->id);
+            $this->assertSame('site_health.php_default_timezone', $items[1]->id);
         } finally {
             remove_filter('site_status_tests', $tests);
             remove_filter('site_status_autoloaded_options_size_limit', $throw);
