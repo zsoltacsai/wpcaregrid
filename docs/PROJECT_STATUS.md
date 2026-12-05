@@ -1,13 +1,106 @@
+## Production runtime shell/ACL correction (2026-12-05, source only)
+
+- Branch `claude/runtime-profile-shell-acl`, based on `60438fed`. Runtime-only AppArmor change permits exact
+  sh/dash paths for Laravel scheduled command dispatch and `/usr/bin/setfacl` for Wordfence generation,
+  manifest and HTTP-sidecar ACL publication; every new executable uses `rix` to inherit confinement.
+- Bash and the existing denied tools/interpreters remain denied. Storage and `/tmp` remain the only writable
+  application paths; deploy CLI and pinned confinement package are untouched. No migrations or env changes.
+- Validation: runtime artifact tests **10 PASS** (including Bash syntax); Python syntax and `git diff --check`
+  PASS. `apparmor_parser` is unavailable locally, so AppArmor syntax was not checked. Operator acceptance must
+  prove a harmless due command actually executed and verify Wordfence 200/304 publication under confinement;
+  journal `DONE` is insufficient. See `PRODUCTION_RUNTIME_JOBS.md`. No deployment or live E2E performed.
+
+## Pilot release QA corrections (2026-12-05, source only)
+
+- Branch: `claude/pilot-release-fixes`, based on `e63440bd` (implementation commit follows that base).
+- Fixed the shipped profile form through an exact pilot-only POST → PUT exception on `/account/profile`;
+  all other method overrides still fail closed. Invitation middleware remains on the routed update path.
+  Audited the pilot customer forms: the profile is the only method-override form.
+- Successful Wordfence 304 checks now extend freshness only for the validated active generation. Validators
+  are generation-bound; unsuccessful attempts do not advance freshness. The new index-adjacent HTTP sidecar
+  is bounded, validated and atomically published with the manifest's PHP-FPM read ACL.
+- Validation: pilot/production-owner suites **22 tests / 210 assertions**; Wordfence integration and
+  vulnerability/posture suites **60 tests / 662 assertions**; Pint passes on all six changed PHP files.
+  This Arch host lacks `www-data`: security tests used a temporary, process-local NSS alias to UID 65534
+  (`nobody`) via LD_PRELOAD, including child `setfacl`/`getfacl` processes. Real filesystem ACL operations ran;
+  no system users or production permission code were changed. Native Debian/Ubuntu CI remains authoritative
+  for the actual `www-data` account. The routed profile regression isolates controller dispatch with a mocked
+  update action and no session/CSRF/database setup; no browser, live payment or deployed-host E2E was performed.
+- Migrations: none. No environment changes or deployment performed. Existing fenced release/config-cache
+  procedure applies. First upgraded feed sync is a full validated download because the previous sidecar has
+  no generation binding; rate-limit cooldown remains in cache (see PRODUCTION_RUNTIME_JOBS.md).
+- Next: independent PR review and production release acceptance before opening the controlled pilot.
+
+## Helper 2.1.39 — source preparation (2026-12-05)
+
+Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor identity; companion provisioning 1.0.6. Source/tests/docs only; no host installation or deployment. See PRODUCTION_HELPER_INSTALL_2_1_39.md.
+
 # WP CareGrid — Project Status
 
-## First-launch readiness: MFA and owner surfaces (2026-12-05)
+## Transactional email is live (2026-12-05, production)
 
-- PR #505 (draft): mandatory TOTP MFA for owner/operator sign-in (`docs/STAFF_MFA.md`), independently reviewed
-  (no Critical/High; Medium/Low findings fixed on the branch). Needs a migration-bearing release (new table).
-- PR #506 (draft, stacked on #505): per-surface registry `PRODUCTION_OWNER_SURFACES` for the production owner profile.
-- Production remains on `ed4159dd` (marketing only); nothing from these PRs is deployed. Next: merge #504, #505, #506,
-  migration-bearing release through the helper (DBA hand-off), then create the owner account.
-- Test note: Security and Backups feature suites fail locally on a full `/tmp` (disk quota), also on an untouched tree.
+Resend over SMTP, domain verified, test mail delivered through the app. See `docs/TRANSACTIONAL_EMAIL.md`. Next on the roadmap: controlled pilot onboarding.
+
+## Production scheduler, workers and platform backup are live (2026-12-05, production)
+
+- New confined runtime profile `wpcaregrid-php-cli-production-runtime` (outside the pinned confinement package),
+  real scheduler units and two Supervisor workers; `wpcaregrid-production-jobs close|open` closes/opens the
+  helper's job fence. Helper 2.1.38 `preflight` PASS with the fence closed and these installed.
+- Platform database backup to Hetzner Object Storage (`wpcaregrid-platform-db`, fsn1): encrypted, uploaded and
+  verified by an isolated import; the scheduled slot path produced a verified backup too. Details and the
+  release procedure: `docs/PRODUCTION_RUNTIME_JOBS.md`; artifacts: `deploy/production-runtime/`.
+- Pending for the Owner: keep an off-host copy of the backup encryption key (`k1`).
+- Still open: customer-site backup storage, transactional email, pilot onboarding, remediation rehearsal.
+
+## First-launch readiness: owner access with MFA is live (2026-12-04, production)
+
+- **Deployed:** production runs `e905ce681c5382a831e02edcba0bf023b5b49de6` (PR #509 merge; contains #504 helper source, #505 MFA,
+  #506 surface registry). Helper was 2.1.35 at activation, now 2.1.38 (helper 2.1.36 is source only and not installed: this release is
+  migration-bearing, 2.1.36 only adds the no-DDL path). Release receipt `deploy-fef9df19…` PASS; one additive migration
+  (`staff_mfa_credentials`, `staff_mfa_generations`) applied through the normal Phase B transaction (backup, isolated
+  rehearsal), no DBA hand-off needed (no trigger migration).
+- **Reviews:** independent Codex gpt-6.1-sol AppSec + integration QA on PR #509 head `043c5455` (both PASS), recorded as
+  `WPCG_RELEASE_REVIEW_V3` + artifact comments on issue #174 (base `afbac3a7`). Earlier rounds found and fixed: reset race with an
+  in-flight second step, stale password proof installing a credential, rehash overwrite in the password step (now
+  `StaffMfa::passwordStep()`, no rehash), recovery code flashed as old input. Two AppSec **Lows remain open**: the password step
+  no longer has the 200 ms timing floor of `SessionGuard::once()` (use `validate()`), and first enrolment ignores the per-login lockout.
+- **Owner profile:** `.env` now has `MARKETING_RELEASE_PROFILE=production_owner`, `PRODUCTION_OWNER_ACCESS_ENABLED=true`,
+  `PRODUCTION_OWNER_EMAIL`, `PRODUCTION_OWNER_DB_UUID_SHA256`; surfaces default (dashboard only). Config cache rebuilt through the
+  pinned helper's own bootstrap builder. Measured live: marketing 200, `/owner/login` 200, `/staff/activate` 200, `/owner` anonymous 302,
+  `/owner/customers` and `/login` 404, origin-by-IP 404, 8443 loopback only, scheduler inactive, worker/scheduler fence markers present.
+  Rollback set: `/root/wpcg-owner-activation-backup` (marketing-only env + config cache before the pins) and `…-backup2`
+  (marketing-only with pins). Restore = copy back and re-run the bootstrap builder (or redeploy).
+- **Owner invitation (consumed 2026-12-04, file shredded):** created with companion 1.0.2 `--link-only` and stored root-only at
+  `/root/wpcaregrid-owner-invitations/e905ce681c5382a831e02edcba0bf023b5b49de6.invitation`. **Not activated yet**: the Owner opens
+  that link, sets the password, enrols the authenticator (first enrolment is password-only by contract) and stores the recovery codes.
+  No email was sent (mail is log-only).
+- **Known conflict to resolve before the next release:** helper 2.1.35 `preflight` now returns `HOLD phase_b_receipt_acceptance_reverification_failed`
+  while `production_owner` is active, because its fixed HTTP acceptance table expects marketing-only statuses. The site is healthy;
+  the next deployment must either revert to `marketing_only` first or use a helper successor with a production_owner-aware acceptance table.
+- **Host facts learned:** the VPS CPU (QEMU model, no AVX) cannot run rolldown (Vite 8): `package` failed with SIGILL. A temporary
+  `/usr/local/bin/node` wrapper running node under `qemu-x86_64 -cpu max` (package `qemu-user` installed) produced a build identical
+  to the committed `public/build`; the wrapper was removed afterwards, so every future `package` needs the same temporary wrapper
+  (or a CPU model with AVX). The deploy source checkout `/var/lib/wpcaregrid-deploy/production/source` was created (deploy, 0700).
+  Release evidence for the helper is a signed offline bundle (Owner key under `~/.local/state/wpcaregrid/offline-release-authority`,
+  30 minute window, published to `/etc/wpcaregrid-deploy/release-evidence.json`); the collector used 2.1.35's own admission functions.
+  Root console sessions on this host must be real logind sessions (`systemd-run --pty -p PAMName=login -p User=root …`), plain `su -` is refused.
+- **Helper 2.1.38 (2026-12-04):** installed and enabled (2.1.35 enabled, 2.1.36 never installed, 2.1.37 installed disabled). Its
+  `preflight` returns PASS under `production_owner`, resolving the 2.1.35 HOLD above (owner-aware `/owner` acceptance: 302 to
+  `/owner/login` only while the canonical shared `.env` pins exactly `MARKETING_RELEASE_PROFILE=production_owner`, plus the exact 2.1.35
+  release predecessor). Independent Codex reviews: four rounds on 2.1.37 (env grammar differential-tested against phpdotenv, 0 disagreements
+  in 3108 inputs), PASS on the 2.1.38 delta. See `docs/PRODUCTION_HELPER_INSTALL_2_1_37.md` / `_2_1_38.md`.
+- **Build host (AVX):** a root-owned `/usr/local/bin/node` wrapper (`deploy/build-host/`) runs node under qemu-user only on CPUs without AVX2.
+  Measured as the deploy user: `npm ci` 22 s, `npm run build` 9 s, output identical to the committed `public/build`. The wrapper stays installed.
+- **Release `61ee57f5` through helper 2.1.38 (2026-12-04): PASS** (first real `package` + `release` run of 2.1.38; code-only, no migration,
+  no-DDL Phase B path). Contains PR #513 (timing floor in the staff password step, lockout on first enrolment: the two Low AppSec
+  findings are closed), the 2.1.37/2.1.38 helper sources and docs. Artifact `53863b24…`, receipt `deploy-305ef3ab….json`
+  (sha `6c94d09d…`), V3 reviews (Codex AppSec + integration QA) on PR #513 head `1b9606e7` recorded on #174, signed offline evidence
+  (30 min window). `package` built the frontend through the no-AVX2 node wrapper without a temporary shim. After the release: `preflight`
+  PASS with `production_owner` active, marketing 200, `/owner/login` 200, anonymous `/owner` 302, `/login`, `/operator`, `/api`,
+  `/stripe/webhook` 404, origin by IP 404, PHP-FPM and nginx active. The Owner has activated the account and logged in with MFA.
+- **Open:** PR #500 composite VM reconciliation; real backup storage, transactional email, pilot onboarding, remediation rehearsal
+  (roadmap items 4-7). 2.1.36 stays source-only, 2.1.37 installed with a disabled policy, 2.1.35 enabled but superseded.
+- Still closed by design: owner mutations, customer/operator/connector/billing routes, workers, scheduler, restore/remediation.
 
 ## Update — 2026-12-01 (helper 2.1.20 integration onto merged strict Gate 2 source)
 

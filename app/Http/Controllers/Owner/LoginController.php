@@ -46,7 +46,7 @@ class LoginController extends Controller
         }
 
         // With MFA required the password step signs nobody in: it only records a pending state.
-        $passwordOk = StaffMfa::required() ? $guard->once($attempt) : $guard->attempt($attempt);
+        $passwordOk = StaffMfa::required() ? StaffMfa::passwordStep($guard, $attempt) : $guard->attempt($attempt);
 
         if (! $passwordOk) {
             Log::notice('Owner sign-in refused.', ['ip' => $request->ip()]);
@@ -55,10 +55,11 @@ class LoginController extends Controller
         }
 
         if (StaffMfa::required()) {
-            $user = $guard->user();
-            $guard->forgetUser();
+            $user = StaffMfa::checkedUser();
             $request->session()->regenerate();
-            StaffMfa::begin($request->session(), 'owner', $user);
+            if (! StaffMfa::begin($request->session(), 'owner', $user)) {
+                throw ValidationException::withMessages(['email' => __('owner.auth.failed')]);
+            }
 
             return redirect()->route(StaffMfa::credentialFor($user) === null ? 'owner.mfa.setup' : 'owner.mfa.challenge');
         }

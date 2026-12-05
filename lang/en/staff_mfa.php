@@ -9,6 +9,7 @@ return [
     'cancel' => 'Back to sign-in',
     'challenge_failed' => 'That code is not valid.',
     'setup_failed' => 'That code does not match the key. Check the key in your app and try again.',
+    'session_ended' => 'This sign-in is no longer valid. Sign in again.',
     'too_many' => 'Too many incorrect codes. Sign in again.',
     'setup_title' => 'Set up your authenticator',
     'setup_lead' => 'This account needs a second step before it can be used. Add the key below to an authenticator app (time-based, 6 digits), then enter the code the app shows.',

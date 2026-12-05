@@ -53,6 +53,7 @@ class WordfenceV3IntegrationTest extends TestCase
         $this->feedPath = $this->directory.'/feed.json';
         $this->indexPath = WordfenceFeed::indexPathFor($this->feedPath);
         config([
+            'security.vulnerabilities.min_request_interval_hours' => 0,
             'security.vulnerabilities.source' => 'wordfence',
             'security.vulnerabilities.feed_path' => $this->feedPath,
             'security.vulnerabilities.feed_url' => $this->endpoint,
@@ -697,6 +698,120 @@ class WordfenceV3IntegrationTest extends TestCase
         $this->assertSame($knownGood, file_get_contents($this->indexPath));
     }
 
+    public function test_conditional_check_retains_generation_and_force_bypasses_interval(): void
+    {
+        config(['security.vulnerabilities.min_request_interval_hours' => 6]);
+        Http::fakeSequence()
+            ->push($this->fixtureJson(), 200, ['Content-Type' => 'application/json', 'ETag' => '"feed-v1"', 'Last-Modified' => 'Wed, 01 Jan 2025 00:00:00 GMT'])
+            ->push('', 304);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $generation = file_get_contents($this->indexPath);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $this->assertStringContainsString('minimum request interval', Artisan::output());
+        Http::assertSentCount(1);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync', ['--force' => true]));
+        Http::assertSent(fn ($request) => $request->hasHeader('If-None-Match', '"feed-v1"')
+            && $request->hasHeader('If-Modified-Since', 'Wed, 01 Jan 2025 00:00:00 GMT'));
+        $this->assertSame($generation, file_get_contents($this->indexPath));
+        $metadata = json_decode(file_get_contents(WordfenceFeed::httpMetadataPathFor($this->indexPath)), true);
+        $this->assertArrayHasKey('last_checked_at', $metadata);
+    }
+
+    public function test_daily_304_revalidation_keeps_an_unchanged_generation_fresh_beyond_72_hours(): void
+    {
+        config(['security.vulnerabilities.max_age_hours' => 72]);
+        Http::fakeSequence()->push($this->fixtureJson(), 200, ['Content-Type' => 'application/json', 'ETag' => '"feed-v1"'])
+            ->push('', 304)->push('', 304)->push('', 304)->push('', 304);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $manifest = file_get_contents($this->indexPath);
+        for ($day = 1; $day <= 4; $day++) {
+            $this->travel(24)->hours();
+            $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+            $this->assertTrue(WordfenceFeed::fromConfig()->available());
+            $this->assertSame($manifest, file_get_contents($this->indexPath));
+        }
+        Http::assertSentCount(5);
+    }
+
+    public function test_a_stale_valid_generation_can_recover_through_304_revalidation(): void
+    {
+        config(['security.vulnerabilities.max_age_hours' => 72]);
+        Http::fakeSequence()->push($this->fixtureJson(), 200, ['Content-Type' => 'application/json', 'ETag' => '"feed-v1"'])
+            ->push('', 304);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $this->travel(73)->hours();
+        $this->assertFalse(WordfenceFeed::fromConfig()->available());
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $this->assertTrue(WordfenceFeed::fromConfig()->available());
+    }
+
+    public function test_missing_and_failed_revalidations_do_not_extend_freshness(): void
+    {
+        config(['security.vulnerabilities.max_age_hours' => 72]);
+        Http::fakeSequence()->push($this->fixtureJson(), 200, ['Content-Type' => 'application/json', 'ETag' => '"feed-v1"'])
+            ->push('', 500);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $checked = WordfenceFeed::readHttpMetadata($this->indexPath)['last_checked_at'];
+        $this->travel(73)->hours();
+        $this->assertFalse(WordfenceFeed::fromConfig()->available());
+        $this->assertSame('VULNERABILITY_FEED_STALE', WordfenceFeed::fromConfig()->unavailableReason());
+        $this->assertSame(1, Artisan::call('security:vulnerabilities:sync'));
+        $this->assertSame($checked, WordfenceFeed::readHttpMetadata($this->indexPath)['last_checked_at']);
+        $this->assertFalse(WordfenceFeed::fromConfig()->available());
+    }
+
+    public function test_tampered_or_mismatched_http_metadata_cannot_extend_freshness(): void
+    {
+        config(['security.vulnerabilities.max_age_hours' => 72]);
+        Http::fakeSequence()->push($this->fixtureJson(), 200, ['Content-Type' => 'application/json', 'ETag' => '"feed-v1"']);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $metadata = WordfenceFeed::readHttpMetadata($this->indexPath);
+        $this->travel(73)->hours();
+        $fresh = [...$metadata, 'last_checked_at' => now()->getTimestamp(), 'last_attempt_at' => now()->getTimestamp()];
+        foreach ([
+            [...$fresh, 'generation' => str_repeat('a', 32)],
+            [...$fresh, 'last_checked_at' => now()->addHour()->getTimestamp()],
+            [...$fresh, 'last_attempt_at' => now()->addHour()->getTimestamp()],
+            [...$fresh, 'last_checked_at' => 'invalid'],
+            [...$fresh, 'validators' => ['Unexpected' => 'value']],
+            [...$fresh, 'validators' => 'invalid'],
+            [...$fresh, 'validators' => null],
+        ] as $invalid) {
+            File::replace(WordfenceFeed::httpMetadataPathFor($this->indexPath), json_encode($invalid));
+            $this->assertFalse(WordfenceFeed::fromConfig()->available());
+            $this->assertSame('VULNERABILITY_FEED_STALE', WordfenceFeed::fromConfig()->unavailableReason());
+        }
+        File::replace(WordfenceFeed::httpMetadataPathFor($this->indexPath), '{broken');
+        $this->assertFalse(WordfenceFeed::fromConfig()->available());
+    }
+
+    public function test_validators_for_another_generation_cannot_accept_a_304(): void
+    {
+        Http::fakeSequence()->push($this->fixtureJson(), 200, ['Content-Type' => 'application/json', 'ETag' => '"feed-v1"'])
+            ->push('', 304);
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        $metadata = WordfenceFeed::readHttpMetadata($this->indexPath);
+        $metadata['generation'] = str_repeat('a', 32);
+        File::replace(WordfenceFeed::httpMetadataPathFor($this->indexPath), json_encode($metadata));
+        $this->travel(73)->hours();
+        $this->assertSame(1, Artisan::call('security:vulnerabilities:sync'));
+        Http::assertSent(fn ($request) => ! $request->hasHeader('If-None-Match'));
+        $this->assertFalse(WordfenceFeed::fromConfig()->available());
+    }
+
+    public function test_failed_attempt_counts_and_long_retry_after_survives_force(): void
+    {
+        config(['security.vulnerabilities.min_request_interval_hours' => 6]);
+        Http::fakeSequence()->push('', 500)->push('', 429, ['Retry-After' => '172800']);
+        $this->assertSame(1, Artisan::call('security:vulnerabilities:sync'));
+        $this->assertSame(0, Artisan::call('security:vulnerabilities:sync'));
+        Http::assertSentCount(1);
+        $this->assertSame(1, Artisan::call('security:vulnerabilities:sync', ['--force' => true]));
+        $this->assertGreaterThanOrEqual(now()->getTimestamp() + 172799, Cache::get('security:vulnerabilities:wordfence:cooldown_until'));
+        $this->assertSame(1, Artisan::call('security:vulnerabilities:sync', ['--force' => true]));
+        Http::assertSentCount(2);
+    }
+
     public function test_rate_limit_persists_a_manual_sync_cooldown_and_logs_only_a_safe_classification(): void
     {
         $this->assertSame(0, $this->importJson($this->fixtureJson()));
@@ -710,7 +825,7 @@ class WordfenceV3IntegrationTest extends TestCase
 
         $this->assertSame(1, Artisan::call('security:vulnerabilities:sync'));
         $cooldownUntil = Cache::get('security:vulnerabilities:wordfence:cooldown_until');
-        $this->assertGreaterThanOrEqual(now()->getTimestamp() + 1799, $cooldownUntil);
+        $this->assertGreaterThanOrEqual(now()->getTimestamp() + 43199, $cooldownUntil);
         $this->assertSame($knownGood, file_get_contents($this->indexPath));
         $this->assertStringNotContainsString('synthetic-api-key', Artisan::output());
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $message === 'Wordfence vulnerability feed synchronization failed.'

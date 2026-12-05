@@ -43,3 +43,27 @@ The `production_owner` profile (`ProductionOwnerProfile::identityValid`) refuses
 - Owner Admin, Operator Console texts stay English.
 - Deployment: the table needs a migration, so the release carrying it is a migration-bearing release
   (DBA hand-off in the production helper), not a no-DDL upgrade.
+
+## Session proof binding (AppSec review of `afbac3a7`)
+
+The session proof `staff_mfa.verified.<guard>` is not just a user id. It holds the id, the credential's random
+`proof_token` (column on `staff_mfa_credentials`, read in the verifying transaction) and a keyed fingerprint of the
+password hash that the password step saw. `EnsureOwner`/`EnsureOperator` re-read both on every request: removing or
+re-creating the credential, or changing the password, ends the session even when a second-step request was already
+in flight and wrote its session after the reset scan. Completion also re-reads the account and refuses when the
+password changed since the password step. Validation failures on the code fields never flash the submitted code
+(manual check, no `$request->validate()`).
+
+The proof and the pending state also carry the login's **MFA generation** (`staff_mfa_generations`, created by the same
+migration; survives credential deletion). `StaffMfa::reset()` rotates it under the login's `users` row lock; enrolment
+re-checks password fingerprint and generation under the same lock before inserting a credential, so a request that was
+already in flight when a reset or password change committed installs nothing and signs nobody in. The pending
+fingerprint is taken from the user snapshot the password was verified against (`begin()` refuses if the stored hash
+has changed since).
+
+## Addendum: timing floor and enrolment lockout
+
+The password step of both staff guards now uses `SessionGuard::validate()` (with `getLastAttempted()`), so it keeps the guard's timebox
+(an unknown login and a wrong password cost the same minimum time) and still never rehashes the stored password. First enrolment honours
+the per-login lockout like the challenge: while a login is locked out, a setup submission is refused (and not counted again), so the
+password alone cannot be used to keep guessing enrolment codes.

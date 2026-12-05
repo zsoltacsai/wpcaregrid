@@ -63,7 +63,8 @@
         @endforeach
     </div>
 
-    @if (config('marketing_release.profile', 'marketing_only') === 'invitation_beta')
+    @if (config('marketing_release.profile', 'marketing_only') === 'invitation_beta'
+        || (config('marketing_release.profile') === 'production_owner' && app(\App\Release\ProductionPilot::class)->enabled()))
         <x-ui.button
             :href="$checkoutUrl($defaultInterval)"
             x-bind:href="interval === 'annual' ? '{{ $checkoutUrl(BillingInterval::Annual) }}' : '{{ $checkoutUrl(BillingInterval::Monthly) }}'"

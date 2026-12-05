@@ -195,3 +195,18 @@ Needs the scheduler (`security:monitor`, `security:schedule`, `security:vulnerab
 - The database checks are conservative text indicators on options and published posts; they do not parse serialized data.
 - New administrators are compared with the previous complete scan; the first scan only records the baseline.
 - Scans on very large sites take several parts; a site that never reports back ends as `SCAN_TIMEOUT`.
+
+
+### Feed request safeguards
+The daily 04:10 schedule makes one attempt and never retries a failed run that day.
+Remote attempts, including failures, are separated by at least
+`SECURITY_VULNERABILITY_MIN_REQUEST_INTERVAL_HOURS` (default 6).
+Rate limits persist in the existing shared cache for
+`SECURITY_VULNERABILITY_RATE_LIMIT_COOLDOWN_HOURS` (default 12), or longer
+when Retry-After requests it. Keep the cache persistent across command processes.
+Successful feed validators and attempt/check times are stored in the private
+feed-adjacent `.http.json` metadata. Conditional 304 checks retain the active generation.
+Servers without validators receive normal downloads.
+Use `php artisan security:vulnerabilities:sync --force` only as a last-resort
+manual interval override. It still respects cooldown; bypassing that requires
+the explicit additional `--ignore-cooldown` option. Local file imports are exempt.

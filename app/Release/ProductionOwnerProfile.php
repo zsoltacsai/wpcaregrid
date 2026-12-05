@@ -59,7 +59,8 @@ final class ProductionOwnerProfile
                 return false;
             }
         }
-        if ($request->method() !== strtoupper($request->getRealMethod())) {
+        if ($request->method() !== strtoupper($request->getRealMethod())
+            && ! app(ProductionPilot::class)->allowsProfileFormOverride($request)) {
             return false;
         }
         $path = $request->getPathInfo();
@@ -68,7 +69,7 @@ final class ProductionOwnerProfile
                 || app(ProductionOwnerSurfaces::class)->allowsRead($path));
         $auth = $request->method() === 'POST'
             && in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'], true);
-        if (! $read && ! $auth) {
+        if (! $read && ! $auth && ! app(ProductionPilot::class)->allowsRequest($request)) {
             return false;
         }
         try {
