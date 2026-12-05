@@ -57,6 +57,13 @@
 - Pending: deploy this reviewed change; production worker/storage validation and a separate decision to open
   export operations remain future work. No merge or deployment performed.
 
+## Update — 2026-12-05 (Manual backup/update preflight and duplicate-submit protection)
+
+- Branch `t3/backup-preflight-ux`, based on primary `c3d3650e84c9f71831b737c689b59ec812a5c390` (includes #531). Customer Backup now requests with missing/stale/mismatched evidence queue a compatibility inventory check automatically; update requests use the same check service. The UI explicitly asks the user to retry after it completes. **No automatic backup/update chaining**: no persistent delayed intent or implicit execution after the check. Fresh UNKNOWN/BLOCK capability outcomes remain refused with specific English/Hungarian messages.
+- The compatibility button and automatic refresh share a website row lock and coalesce queued/delivered inventory jobs. Manual backup eligibility/active-work checks and creation execute under the website lock; queued/delivered backup jobs block repeats even without a backup link, alongside unfinished backup records. Both customer and operator manual backup requests use this protection. Tenant authorization precedes customer refresh side effects.
+- Server `CapabilityReadiness`, the 300-second request TTL and #531's bounded backup/update delivery grace remain enforced. No `JobQueue` or Connector plugin edits, migration, configuration, deployment or production access. This branch is independent of the concurrent cron-nudge change.
+- Validation on local PHP 8.6: backup/compatibility/operator-action/operator-authorization regression run — 237 tests, 227 passed, 10 skipped, 2,240 assertions, zero failures. Final preflight/operator-action rerun after the missing-inventory update adjustment — 28 passed, 287 assertions, zero failures. `vendor/bin/pint --dirty` and `git diff --check` passed. Browser/real WordPress E2E and real MySQL concurrent-click execution were not run locally; exact-head CI remains required. Test fixtures use isolated SQLite and temporary local storage.
+
 ## MariaDB 11.4 certified as a tested Connector branch (2026-12-05)
 
 - Branch `claude/mariadb-11-4-tested-branch`, based on `b0275eac4878a178d2c4aa1797afbae425a4208d`.

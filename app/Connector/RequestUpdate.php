@@ -2,6 +2,8 @@
 
 namespace App\Connector;
 
+use App\Compatibility\CapabilityReadiness;
+use App\Compatibility\RequestCompatibilityCheck;
 use App\Models\Website;
 use App\Models\WebsiteJob;
 use Illuminate\Validation\ValidationException;
@@ -41,14 +43,32 @@ final class RequestUpdate
             $connector === null => 'NOT_CONNECTED',
             ! $website->allowsServiceOperations() => 'SUBSCRIPTION_INACTIVE',
             ! $connector->can(Capability::Updates) => 'CONNECTOR_OUTDATED',
-            $inventory === null => 'NO_INVENTORY',
-            ! $available => 'NO_UPDATE_AVAILABLE',
             $this->inFlight($website, $type, $payload) => 'UPDATE_IN_PROGRESS',
             default => null,
         };
 
         if ($refusal) {
             throw new UpdateRefused($refusal);
+        }
+
+        $readiness = $inventory === null
+            ? 'COMPATIBILITY_UNKNOWN_OR_STALE'
+            : app(CapabilityReadiness::class)->refusal($website, $type, $payload);
+        if ($readiness === 'COMPATIBILITY_UNKNOWN_OR_STALE') {
+            try {
+                app(RequestCompatibilityCheck::class)->request($website, $actor);
+            } catch (ConnectorError) {
+                throw new UpdateRefused('COMPATIBILITY_CHECK_UNAVAILABLE');
+            }
+
+            throw new UpdateRefused('COMPATIBILITY_CHECK_PENDING');
+        }
+        if ($readiness !== null) {
+            throw new UpdateRefused($readiness);
+        }
+
+        if (! $available) {
+            throw new UpdateRefused('NO_UPDATE_AVAILABLE');
         }
 
         try {
