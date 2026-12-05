@@ -39,7 +39,7 @@ final class CapabilityReadiness
         }
 
         $evidenceTtl = $this->requiresRecentPreflight($type)
-            ? (int) config('compatibility.operation_ttl_seconds') + $this->deliveryGrace($requestedAt)
+            ? (int) config('compatibility.operation_ttl_seconds') + $this->deliveryGrace($type, $requestedAt)
             : null;
         if (! $snapshot || ! $snapshot->isFresh($evidenceTtl) || ! $snapshot->matchesCurrent($website, $website->activeConnector)) {
             return 'COMPATIBILITY_UNKNOWN_OR_STALE';
@@ -113,9 +113,12 @@ final class CapabilityReadiness
     }
 
     /** Seconds the job has waited since it was requested, capped; never negative. */
-    private function deliveryGrace(?\DateTimeInterface $requestedAt): int
+    private function deliveryGrace(JobType $type, ?\DateTimeInterface $requestedAt): int
     {
-        if ($requestedAt === null) {
+        // Only backups and updates, which are admitted on fresh evidence and then wait for the
+        // connector's next poll. Restore, security changes and admin sessions keep the strict window.
+        $eligible = [JobType::BackupFiles, JobType::BackupDatabase, JobType::BackupFull, JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore];
+        if ($requestedAt === null || ! in_array($type, $eligible, true)) {
             return 0;
         }
         $waited = max(0, now()->getTimestamp() - $requestedAt->getTimestamp());
