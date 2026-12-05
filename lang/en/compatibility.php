@@ -35,4 +35,8 @@ return [
     'policy_version' => 'Policy / evaluator', 'layout' => 'Detected layout', 'disk_free' => 'Available temporary storage',
     'request_check' => 'Run site compatibility check', 'check_requested' => 'A site check has been queued.',
     'check_pending' => 'A site check is already waiting for the Connector.', 'check_unavailable' => 'The check could not be queued. Confirm the Connector is connected and the service is active.',
+    'operation_check_pending' => 'A compatibility check is queued or running. No backup or update has been queued. Wait for the check to complete, then press Backup now or request the update again.',
+    'operation_check_required' => 'Current compatibility evidence is missing or out of date. Run a compatibility check before trying this action again.',
+    'operation_unknown' => 'Compatibility for this operation could not be confirmed. Review the site capability checks before trying again.',
+    'operation_blocked' => 'The site capability checks do not allow this operation. Review the reported issues before trying again.',
 ];
