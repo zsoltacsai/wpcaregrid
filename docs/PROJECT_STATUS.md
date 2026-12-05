@@ -1,3 +1,24 @@
+## Pilot release QA corrections (2026-12-05, source only)
+
+- Branch: `claude/pilot-release-fixes`, based on `e63440bd` (implementation commit follows that base).
+- Fixed the shipped profile form through an exact pilot-only POST → PUT exception on `/account/profile`;
+  all other method overrides still fail closed. Invitation middleware remains on the routed update path.
+  Audited the pilot customer forms: the profile is the only method-override form.
+- Successful Wordfence 304 checks now extend freshness only for the validated active generation. Validators
+  are generation-bound; unsuccessful attempts do not advance freshness. The new index-adjacent HTTP sidecar
+  is bounded, validated and atomically published with the manifest's PHP-FPM read ACL.
+- Validation: pilot/production-owner suites **22 tests / 210 assertions**; Wordfence integration and
+  vulnerability/posture suites **60 tests / 662 assertions**; Pint passes on all six changed PHP files.
+  This Arch host lacks `www-data`: security tests used a temporary, process-local NSS alias to UID 65534
+  (`nobody`) via LD_PRELOAD, including child `setfacl`/`getfacl` processes. Real filesystem ACL operations ran;
+  no system users or production permission code were changed. Native Debian/Ubuntu CI remains authoritative
+  for the actual `www-data` account. The routed profile regression isolates controller dispatch with a mocked
+  update action and no session/CSRF/database setup; no browser, live payment or deployed-host E2E was performed.
+- Migrations: none. No environment changes or deployment performed. Existing fenced release/config-cache
+  procedure applies. First upgraded feed sync is a full validated download because the previous sidecar has
+  no generation binding; rate-limit cooldown remains in cache (see PRODUCTION_RUNTIME_JOBS.md).
+- Next: independent PR review and production release acceptance before opening the controlled pilot.
+
 ## Helper 2.1.39 — source preparation (2026-12-05)
 
 Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor identity; companion provisioning 1.0.6. Source/tests/docs only; no host installation or deployment. See PRODUCTION_HELPER_INSTALL_2_1_39.md.

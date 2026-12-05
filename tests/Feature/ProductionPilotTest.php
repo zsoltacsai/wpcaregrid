@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Account\ProfileController;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use Illuminate\Contracts\Routing\ResponseFactory;
@@ -52,6 +53,55 @@ class ProductionPilotTest extends TestCase
         ], $server));
 
         return (new MarketingOnlyReleaseGate(false))->handle($request, fn () => response('', 204));
+    }
+
+    /** Dispatch the shipped route through the enforced gate and its invitation middleware. */
+    private function submitProfileForm(string $email): Response
+    {
+        $route = app('router')->getRoutes()->getByName('account.profile.update');
+        // No session/CSRF/database setup: retain the real route, controller dispatch and invitation check.
+        $action = $route->getAction();
+        $action['middleware'] = [EnsureInvitedPilotCustomer::class];
+        $route->setAction($action);
+        Request::enableHttpMethodParameterOverride();
+        $request = Request::create('https://wpcaregrid.com/account/profile', 'POST', [
+            '_method' => 'PUT', 'locale' => 'hu', 'first_name' => 'Pilot', 'last_name' => 'Customer',
+            'customer_type' => 'individual', 'country_code' => 'HU',
+        ]);
+        app()->instance('request', $request);
+        $request->setUserResolver(fn () => (object) ['email' => $email]);
+
+        return (new MarketingOnlyReleaseGate(false))->handle($request, fn ($request) => app('router')->dispatch($request));
+    }
+
+    public function test_the_browser_profile_form_reaches_the_real_update_route(): void
+    {
+        $this->probe();
+        $controller = Mockery::mock(ProfileController::class)->makePartial();
+        $controller->shouldReceive('update')->once()->withArgs(fn (Request $request, ...$dependencies) => $request->getRealMethod() === 'POST' && $request->method() === 'PUT' && $request->input('locale') === 'hu'
+        )->andReturn(redirect('/account/profile'));
+        app()->instance(ProfileController::class, $controller);
+        $response = $this->submitProfileForm('pilot@example.com');
+        $this->assertSame(302, $response->getStatusCode(), $response->getContent());
+    }
+
+    public function test_the_browser_profile_form_rejects_an_uninvited_identity(): void
+    {
+        $this->probe();
+        $this->assertSame(404, $this->submitProfileForm('stranger@example.com')->getStatusCode());
+    }
+
+    public function test_every_other_method_override_stays_closed(): void
+    {
+        $this->probe();
+        Request::enableHttpMethodParameterOverride();
+        foreach ([['/login', 'PUT'], ['/owner/login', 'PUT'], ['/account/websites', 'DELETE'],
+            ['/api/v1/connector/backups/abc/objects/files', 'PUT'], ['/account/profile/extra', 'PUT'],
+            ['/account/profile', 'PATCH'], ['/account/profile', 'DELETE']] as [$path, $method]) {
+            $this->assertSame(404, $this->gate($path, 'POST', ['_method' => $method])->getStatusCode());
+        }
+        config(['marketing_release.production_pilot_enabled' => false]);
+        $this->assertSame(404, $this->gate('/account/profile', 'POST', ['_method' => 'PUT'])->getStatusCode());
     }
 
     public function test_the_pilot_paths_are_open_with_their_exact_methods(): void

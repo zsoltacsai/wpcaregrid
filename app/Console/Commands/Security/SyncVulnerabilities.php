@@ -6,6 +6,7 @@ use App\Security\Vulnerabilities\AtomicIndexPublisher;
 use App\Security\Vulnerabilities\WordfenceFeed;
 use App\Security\Vulnerabilities\WordfenceFeedAddressResolver;
 use App\Security\Vulnerabilities\WordfenceFeedProfiler;
+use App\Security\Vulnerabilities\WordfenceIndexAccess;
 use App\Security\Vulnerabilities\WordfenceSyncFailure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -84,16 +85,18 @@ class SyncVulnerabilities extends Command
                 return self::FAILURE;
             }
 
-            $metadataPath = $feedPath.'.http.json';
-            $metadata = is_file($metadataPath) ? json_decode(File::get($metadataPath), true) : [];
-            $metadata = is_array($metadata) ? $metadata : [];
+            $indexPath = WordfenceFeed::indexPathFor($feedPath);
+            $metadataPath = WordfenceFeed::httpMetadataPathFor($indexPath);
+            $metadata = WordfenceFeed::readHttpMetadata($indexPath);
             $interval = max(0, (int) config('security.vulnerabilities.min_request_interval_hours', 6)) * 3600;
             if (! $this->option('force') && (int) ($metadata['last_attempt_at'] ?? 0) + $interval > now()->getTimestamp()) {
                 $this->components->info('Wordfence synchronization skipped: minimum request interval is active.');
 
                 return self::SUCCESS;
             }
-            $this->validators = is_file(WordfenceFeed::indexPathFor($feedPath)) ? ($metadata['validators'] ?? []) : [];
+            $generation = (new WordfenceFeed($indexPath))->generationIdentity();
+            $this->validators = $generation !== null && ($metadata['generation'] ?? null) === $generation
+                ? ($metadata['validators'] ?? []) : [];
 
             $feedDirectory = dirname($feedPath);
             try {
@@ -121,11 +124,14 @@ class SyncVulnerabilities extends Command
             }, $addresses);
 
             $metadata['last_attempt_at'] = now()->getTimestamp();
-            File::replace($metadataPath, json_encode($metadata, JSON_THROW_ON_ERROR), 0600);
+            $this->publishHttpMetadata($metadataPath, $metadata);
             $download = $this->stageWordfenceFeed($url, $key, $resolve, $feedDirectory, $limit);
             if ($download === '') {
-                $metadata['last_checked_at'] = now()->toIso8601String();
-                File::replace($metadataPath, json_encode($metadata, JSON_THROW_ON_ERROR), 0600);
+                if ($generation === null || (new WordfenceFeed($indexPath))->generationIdentity() !== $generation) {
+                    throw new WordfenceSyncFailure('stale_generation', 'The revalidated generation is no longer active.');
+                }
+                $metadata['last_checked_at'] = now()->getTimestamp();
+                $this->publishHttpMetadata($metadataPath, $metadata);
                 $this->components->info('Wordfence feed is unchanged (304); active generation retained.');
 
                 return self::SUCCESS;
@@ -153,9 +159,10 @@ class SyncVulnerabilities extends Command
                 File::delete($download);
             }
 
+            $metadata['generation'] = (new WordfenceFeed($indexPath))->generationIdentity();
             $metadata['validators'] = $this->responseValidators;
-            $metadata['last_checked_at'] = now()->toIso8601String();
-            File::replace($metadataPath, json_encode($metadata, JSON_THROW_ON_ERROR), 0600);
+            $metadata['last_checked_at'] = now()->getTimestamp();
+            $this->publishHttpMetadata($metadataPath, $metadata);
             $this->components->info("Wordfence v3 vulnerability index rebuilt: {$count} affected-software entries.");
 
             return self::SUCCESS;
@@ -171,6 +178,24 @@ class SyncVulnerabilities extends Command
             return self::FAILURE;
         } finally {
             $lock->release();
+        }
+    }
+
+    /** Publish the sidecar with the same PHP-FPM read ACL and atomicity as the active manifest. */
+    private function publishHttpMetadata(string $path, array $metadata): void
+    {
+        $temporary = tempnam(dirname($path), 'wpcg-http-');
+        if ($temporary === false) {
+            throw new WordfenceSyncFailure('index_publication_failure', 'HTTP metadata could not be staged.');
+        }
+        try {
+            $json = json_encode($metadata, JSON_THROW_ON_ERROR);
+            if (file_put_contents($temporary, $json, LOCK_EX) !== strlen($json)) {
+                throw new WordfenceSyncFailure('index_publication_failure', 'HTTP metadata could not be written.');
+            }
+            (new AtomicIndexPublisher(app(WordfenceIndexAccess::class)))->publish($temporary, $path);
+        } finally {
+            File::delete($temporary);
         }
     }
 

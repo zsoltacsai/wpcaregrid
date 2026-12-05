@@ -72,3 +72,17 @@ No customer-site backup has run yet (no site is paired); `system:check` shows th
 
 - The live restore path stays off (`BACKUP_RESTORE_ENABLED=false`, `SECURITY_REMEDIATION_ENABLED=false`).
 - The two legacy Supervisor programs `wpcaregrid-default` and `wpcaregrid-backups` (FATAL) are outside this scope.
+
+## Conditional Wordfence feed freshness
+
+A successful 200 import binds its HTTP validators to the validated active generation. A successful conditional
+304 advances freshness for that same generation without replacing the manifest or index files. Availability uses
+the newer of the manifest creation time and the valid successful-check timestamp; failures and skipped attempts
+do not advance it. Malformed, future-dated, symlinked, oversized or generation-mismatched metadata cannot extend
+freshness. A stale but structurally valid active index can be revalidated and become available again.
+
+The sidecar now lives at `<index-path>.http.json` (for example `feed.index.json.http.json`), is published atomically,
+and receives the same minimal PHP-FPM read ACL as the manifest. Previous `<feed-path>.http.json` metadata lacks a
+generation binding and is ignored: the first sync after upgrade downloads and validates a full feed, then stores
+bound validators. The persistent rate-limit cooldown remains in cache; the old sidecar's interval is not migrated.
+No API key or raw feed content is stored in this metadata. No schema or environment changes are required.
