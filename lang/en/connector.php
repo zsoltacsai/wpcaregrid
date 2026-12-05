@@ -85,6 +85,7 @@ return [
         'cancel' => 'Cancel',
         'disconnected' => 'The website has been disconnected. The connector can no longer access WP CareGrid.',
         'health' => 'Health',
+        'health_items_note' => 'Individual WordPress Site Health checks are shown below when available. Performance issues need attention; only critical security items can make these checks critical.',
         'health_none' => 'No health report yet.',
         'checked_at' => 'Checked :time',
         'inventory' => 'Inventory',
