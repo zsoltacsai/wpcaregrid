@@ -61,6 +61,9 @@ final class SiteHealthItems
                     || ! method_exists($health, 'get_test_'.$method_key)) {
                     continue;
                 }
+                set_error_handler(static function (): never {
+                    throw new \RuntimeException('Site Health test could not complete.');
+                }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE);
                 try {
                     $result = $health->{'get_test_'.$method_key}();
                     if (hrtime(true) >= $deadline) {
@@ -70,6 +73,8 @@ final class SiteHealthItems
                     $findings[] = self::finding($key, $result);
                 } catch (\Throwable) {
                     $findings[] = self::unavailable($key);
+                } finally {
+                    restore_error_handler();
                 }
             }
         } catch (\Throwable) {
