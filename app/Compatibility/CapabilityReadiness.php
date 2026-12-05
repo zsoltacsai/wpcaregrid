@@ -9,7 +9,13 @@ use App\Models\Website;
 /** Enforces the capability layer independently from authorization and workflow checks. */
 final class CapabilityReadiness
 {
-    public function refusal(Website $website, JobType $type, array $payload = []): ?string
+    /**
+     * @param  \DateTimeInterface|null  $requestedAt  When a queued job was requested. At delivery the evidence
+     *                                                must have been fresh when the operation was requested, so the
+     *                                                connector's polling delay (bounded by the grace window) does not
+     *                                                cancel an operation that was admitted on fresh evidence.
+     */
+    public function refusal(Website $website, JobType $type, array $payload = [], ?\DateTimeInterface $requestedAt = null): ?string
     {
         $required = match ($type) {
             JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore => [Capability::UpdateReady],
@@ -33,7 +39,7 @@ final class CapabilityReadiness
         }
 
         $evidenceTtl = $this->requiresRecentPreflight($type)
-            ? (int) config('compatibility.operation_ttl_seconds')
+            ? (int) config('compatibility.operation_ttl_seconds') + $this->deliveryGrace($requestedAt)
             : null;
         if (! $snapshot || ! $snapshot->isFresh($evidenceTtl) || ! $snapshot->matchesCurrent($website, $website->activeConnector)) {
             return 'COMPATIBILITY_UNKNOWN_OR_STALE';
@@ -104,6 +110,17 @@ final class CapabilityReadiness
         }
 
         return 'COMPATIBILITY_'.($key ?? Capability::RestoreReady->value).'_'.$status->value;
+    }
+
+    /** Seconds the job has waited since it was requested, capped; never negative. */
+    private function deliveryGrace(?\DateTimeInterface $requestedAt): int
+    {
+        if ($requestedAt === null) {
+            return 0;
+        }
+        $waited = max(0, now()->getTimestamp() - $requestedAt->getTimestamp());
+
+        return min($waited, (int) config('compatibility.delivery_grace_seconds'));
     }
 
     private function requiresRecentPreflight(JobType $type): bool

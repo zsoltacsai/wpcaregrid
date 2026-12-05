@@ -86,6 +86,28 @@ final class CapabilityReadinessTest extends TestCase
         $this->assertContains('FACT_MISSING', $results[Capability::RestoreReady->value]['reasons']);
     }
 
+    public function test_delivery_accepts_evidence_that_was_fresh_when_the_job_was_requested_within_a_bounded_grace(): void
+    {
+        $site = $this->pairedWebsite();
+        $website = $site['website'];
+        $connector = $website->activeConnector;
+        $connector->update(['capabilities' => array_merge($connector->capabilities, ['backup_files', 'backup_database', 'backup_full'])]);
+        $facts = $this->inventoryPayload()['compatibility'];
+        $this->refreshCapabilityEvidence($website, $facts);
+        $readiness = app(CapabilityReadiness::class);
+        $ttl = (int) config('compatibility.operation_ttl_seconds');
+
+        // Evidence one minute past the operation window.
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds($ttl + 60)]);
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $readiness->refusal($website->fresh(), JobType::BackupFull), 'Requesting an operation still needs fresh evidence.');
+        $this->assertNull($readiness->refusal($website->fresh(), JobType::BackupFull, [], now()->subSeconds(120)), 'A job requested while the evidence was fresh may be delivered after the connector\'s next poll.');
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $readiness->refusal($website->fresh(), JobType::BackupFull, [], now()->subSeconds(10)), 'A job requested after the evidence went stale is not rescued.');
+
+        // The grace is bounded.
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds($ttl + (int) config('compatibility.delivery_grace_seconds') + 60)]);
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $readiness->refusal($website->fresh(), JobType::BackupFull, [], now()->subDays(1)));
+    }
+
     public function test_multisite_blocks_filesystem_mutations_but_keeps_connection_diagnostics(): void
     {
         $site = $this->pairedWebsite();

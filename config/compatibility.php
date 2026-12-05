@@ -5,6 +5,9 @@ return [
     'evaluator_version' => '2',
     'dynamic_ttl_seconds' => (int) env('COMPATIBILITY_DYNAMIC_TTL_SECONDS', 1800),
     // High-impact mutations require a recently completed inventory/preflight.
+    // Extra evidence age tolerated at delivery for a job that waited for the connector's next poll.
+    // Bounded; the evidence must still match the current connector, and a newer failing snapshot replaces it.
+    'delivery_grace_seconds' => (int) env('COMPATIBILITY_DELIVERY_GRACE_SECONDS', 900),
     'operation_ttl_seconds' => (int) env('COMPATIBILITY_OPERATION_TTL_SECONDS', 300),
     'disk_reserve_bytes' => (int) env('COMPATIBILITY_DISK_RESERVE_BYTES', 52428800),
     'minimum_read_connector' => env('COMPATIBILITY_MINIMUM_READ_CONNECTOR', '0.4.5'),
