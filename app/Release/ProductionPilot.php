@@ -44,7 +44,7 @@ final class ProductionPilot
         '~^/checkout$~D',
         '~^/checkout/promotion-preview$~D',
         '~^/account/activate$~D',
-        '~^/account/websites$~D',
+        '~^/account/websites(?:/assign)?$~D',
         '~^/account/websites/[A-Za-z0-9-]{1,64}/(?:compatibility-check|pairing-code|disconnect|backups|admin-access)$~D',
         '~^/account/websites/[A-Za-z0-9-]{1,64}/admin-access/[A-Za-z0-9-]{1,64}/revoke$~D',
         '~^/account/legal-documents/[A-Za-z0-9-]{1,64}/accept$~D',
