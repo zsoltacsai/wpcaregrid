@@ -247,6 +247,10 @@ return [
     ],
 
     'privacy' => [
+        'pilot_lead' => 'View your request history, legal documents and current profile details.',
+        'pilot_notice' => 'Data export requests and downloads are not available in this pilot. This page shows your recorded request history and links to your legal documents.',
+        'pilot_correction' => 'You can edit your current contact and billing details on your profile. This does not open a formal correction request or change historical invoices. Requests needing staff review cannot be processed through this pilot portal.',
+        'pilot_profile_link' => 'Edit profile',
         'title' => 'Privacy and data access',
         'lead' => 'Request a limited account-data export or correct your current profile details.',
         'scope_notice' => 'The export is a partial account summary, not a complete legal disclosure. It includes account/profile details, websites, subscriptions, customer-visible billing summary and privacy requests. Tax identifiers, backup metadata/content, accounting snapshots, security and internal records are excluded pending review.',

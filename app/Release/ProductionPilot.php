@@ -30,6 +30,7 @@ final class ProductionPilot
         '~^/checkout/cancel/[A-Za-z0-9-]{1,64}$~D',
         '~^/account/activate/[A-Za-z0-9]{20,128}$~D',
         '~^/account$~D',
+        '~^/account/privacy$~D',
         '~^/account/(?:websites|websites/new|websites/options|connector/download|subscription|billing|profile|legal-documents)$~D',
         '~^/account/websites/[A-Za-z0-9-]{1,64}(?:/backups)?$~D',
         '~^/account/websites/[A-Za-z0-9-]{1,64}/admin-access/full-admin$~D',

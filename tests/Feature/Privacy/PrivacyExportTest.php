@@ -63,6 +63,97 @@ class PrivacyExportTest extends TestCase
         });
     }
 
+    public function test_http_export_request_runs_the_job_and_downloads_only_for_its_customer(): void
+    {
+        $customer = Customer::factory()->withUser()->create(['tax_identifier_encrypted' => 'PRIVATE-TAX-SENTINEL']);
+        $foreign = Customer::factory()->withUser()->create();
+        $this->actingAs($customer->user)
+            ->post(route('account.privacy.export.request'), ['current_password' => 'password-123456'])
+            ->assertRedirect(route('account.privacy.index'));
+        $artifact = PrivacyExportArtifact::query()->sole();
+        Queue::assertPushed(GeneratePrivacyExport::class, fn ($job) => $job->artifactUuid === $artifact->uuid);
+        $job = Queue::pushed(GeneratePrivacyExport::class)->first();
+        $job->handle(app(PrivacyExportService::class));
+        $artifact->refresh();
+        $this->assertSame(PrivacyExportStatus::Available, $artifact->status);
+
+        $url = app(PrivacyExportService::class)->downloadUrl($artifact);
+        $this->assertNotNull($url);
+        $encrypted = Storage::disk('local')->get($artifact->expectedStoragePath());
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/zip');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertSame(Crypt::decryptString($encrypted), $response->getContent());
+
+        $path = tempnam(sys_get_temp_dir(), 'privacy-http-');
+        try {
+            file_put_contents($path, $response->getContent());
+            $zip = new ZipArchive;
+            $this->assertTrue($zip->open($path) === true);
+            for ($index = 0; $index < $zip->numFiles; $index++) {
+                $bytes = $zip->getFromIndex($index);
+                foreach (['PRIVATE-TAX-SENTINEL', 'password-123456', $customer->user->getAuthPassword(), $foreign->email, (string) config('app.key')] as $secret) {
+                    $this->assertNotEmpty($secret);
+                    $this->assertStringNotContainsString($secret, $bytes);
+                }
+            }
+            $zip->close();
+        } finally {
+            @unlink($path);
+        }
+        $this->get(route('account.privacy.exports.download', $artifact))->assertForbidden();
+        $this->get($url.'&tampered=1')->assertForbidden();
+        $this->actingAs($foreign->user)->get($url)->assertNotFound();
+        $this->assertSame(1, $artifact->fresh()->download_count);
+
+        $this->actingAs($customer->user)->post(route('account.privacy.exports.link', $artifact), [
+            'current_password' => 'password-123456',
+        ])->assertRedirect(route('account.privacy.index'));
+        $this->travel(25)->hours();
+        $this->get($url)->assertForbidden();
+    }
+
+    public function test_missing_export_policy_prevents_request_and_dispatch(): void
+    {
+        $customer = Customer::factory()->withUser()->create();
+        DB::table('privacy_retention_policies')->where('policy_key', 'RET-05')->update(['enabled' => false]);
+        $this->actingAs($customer->user)->post(route('account.privacy.export.request'), [
+            'current_password' => 'password-123456',
+        ])->assertSessionHasErrors('privacy');
+        $this->assertDatabaseCount('privacy_requests', 0);
+        $this->assertDatabaseCount('privacy_export_artifacts', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_pilot_page_is_read_only_in_both_languages_even_with_an_available_artifact(): void
+    {
+        $customer = Customer::factory()->withUser()->create();
+        $service = app(PrivacyExportService::class);
+        $artifact = $service->request($customer, $customer->user, 'password-123456');
+        (new GeneratePrivacyExport($artifact->uuid))->handle($service);
+        config([
+            'marketing_release.profile' => 'production_owner',
+            'marketing_release.production_pilot_enabled' => true,
+            'marketing_release.production_pilot_emails' => [$customer->email],
+            'services.stripe.secret' => 'sk_test_synthetic',
+            'services.stripe.mode' => 'test',
+            'services.stripe.allow_live_mode' => false,
+            'services.stripe.webhook_secret' => 'whsec_synthetic',
+        ]);
+        foreach (['en', 'hu'] as $locale) {
+            $customer->user->forceFill(['locale' => $locale])->save();
+            $page = $this->actingAs($customer->user->fresh())->get(route('account.privacy.index'))->assertOk();
+            $page->assertSee(__('account.privacy.pilot_notice', [], $locale));
+            $page->assertSee(route('account.profile'), false);
+            $page->assertSee(route('account.legal-documents.index'), false);
+            $page->assertDontSee('action="'.route('account.privacy.export.request').'"', false);
+            $page->assertDontSee('action="'.route('account.privacy.rectification.request').'"', false);
+            $page->assertDontSee(route('account.privacy.exports.link', $artifact), false);
+            $page->assertDontSee('/download', false);
+            $page->assertDontSee('signature=', false);
+            $page->assertDontSee(__('account.privacy.safety_notice', [], $locale));
+        }
+    }
+
     public function test_customer_export_is_encrypted_partial_reusable_and_audited_per_download(): void
     {
         $customer = Customer::factory()->withUser()->create([
