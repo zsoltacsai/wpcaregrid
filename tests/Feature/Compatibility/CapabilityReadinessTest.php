@@ -334,6 +334,24 @@ final class CapabilityReadinessTest extends TestCase
         }
     }
 
+    public function test_mariadb_10_11_and_11_4_branches_pass_but_neighbouring_branches_stay_unknown(): void
+    {
+        $site = $this->pairedWebsite();
+        $website = $site['website'];
+        $connector = $website->activeConnector;
+        $connector->update(['capabilities' => array_merge($connector->capabilities, ['backup_database'])]);
+        $facts = $this->inventoryPayload()['compatibility'];
+
+        foreach (['10.11.14-MariaDB' => 'PASS', '11.4.12-MariaDB-ubu2204-log' => 'PASS', '11.8.2-MariaDB' => 'UNKNOWN', '10.6.20-MariaDB' => 'UNKNOWN', '12.0.1-MariaDB' => 'UNKNOWN'] as $version => $expected) {
+            $facts['database']['engine'] = 'mariadb';
+            $facts['database']['version'] = $version;
+            $this->refreshCapabilityEvidence($website, $facts);
+            $results = app(CapabilityEvaluator::class)->evaluate($website->fresh(), $connector->fresh(), $facts);
+
+            $this->assertSame($expected, $results[Capability::BackupReady->value]['scopes']['database']['status'], $version);
+        }
+    }
+
     public function test_php_81_is_explicitly_end_of_life_and_never_passes_capability_gates(): void
     {
         $site = $this->pairedWebsite();

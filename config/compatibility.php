@@ -20,7 +20,7 @@ return [
     // floor is 5.5.5. Backup/restore still require an exact tested branch.
     'declared_minimum_mysql' => '5.5.5',
     'tested_mysql_branches' => ['5.7', '8.0', '8.4'],
-    'tested_mariadb_branches' => ['10.11'],
+    'tested_mariadb_branches' => ['10.11', '11.4'],
     // Empty until a concrete host provider and its compatibility evidence are reviewed.
     'restore_isolation_provider_ids' => array_values(array_unique(array_filter(
         array_map('trim', explode(',', (string) env('COMPATIBILITY_RESTORE_ISOLATION_PROVIDER_IDS', ''))),
