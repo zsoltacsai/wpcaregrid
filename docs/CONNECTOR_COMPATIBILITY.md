@@ -23,3 +23,7 @@ PHP 8.1 is an optional legacy-recognition branch only. It is end-of-life upstrea
 ## Extending the matrix
 
 To add a PHP, WordPress, MySQL or MariaDB branch, extend the GitHub Actions matrix and its exact-runtime assertions, run the full Connector integration suite for the relevant combinations, inspect each job result, then update the matching tested branch in `config/compatibility.php` only after those fixtures pass. Unsupported or unavailable fixture combinations remain untested; no production capability may be inferred for them. The Laravel SaaS server database matrix is separate and is not evidence for customer-hosted Connector databases.
+
+## Evidence freshness for queued operations
+
+A mutating operation (backup, update, restore, security change, admin session) needs compatibility evidence no older than `COMPATIBILITY_OPERATION_TTL_SECONDS` (default 300 s) when it is **requested**. The connector polls every few minutes, so a backup or update that was admitted on fresh evidence may reach delivery after that window. For backups and updates only, delivery accepts evidence that was fresh when the job was requested: the allowed age is the operation window plus the time the job waited, capped by `COMPATIBILITY_DELIVERY_GRACE_SECONDS` (default 900 s). Restore, security changes and admin sessions keep the strict window at delivery. The snapshot must still match the current connector and every capability check must still pass; a newer failing snapshot replaces the older evidence.

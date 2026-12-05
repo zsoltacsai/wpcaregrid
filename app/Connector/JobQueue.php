@@ -235,7 +235,7 @@ final class JobQueue
                 default => null,
             };
 
-            return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload);
+            return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload, $job?->created_at);
         }
 
         $refusal = match (true) {
@@ -256,6 +256,6 @@ final class JobQueue
             default => null,
         };
 
-        return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload);
+        return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload, $job?->created_at);
     }
 }
