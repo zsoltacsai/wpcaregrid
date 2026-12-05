@@ -109,7 +109,7 @@ class ProductionPilotTest extends TestCase
         $this->probe();
         foreach ([
             ['/login', 'GET'], ['/login', 'POST'], ['/logout', 'POST'], ['/checkout?product=wordpress&plan=basic&interval=monthly', 'GET'], ['/checkout/success', 'GET'],
-            ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/websites', 'POST'], ['/account/websites/assign', 'POST'], ['/account/profile', 'PUT'], ['/account/websites/abc-1/pairing-code', 'POST'], ['/account/subscription', 'GET'],
+            ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/websites', 'POST'], ['/account/websites/assign', 'POST'], ['/account/websites/abc-1/admin-access/full-admin', 'GET'], ['/account/websites/abc-1/admin-access/full-admin', 'POST'], ['/account/profile', 'PUT'], ['/account/websites/abc-1/pairing-code', 'POST'], ['/account/subscription', 'GET'],
             ['/stripe/webhook', 'POST'], ['/api/v1/connector/pair', 'POST'], ['/api/v1/connector/heartbeat', 'POST'],
             ['/api/v1/connector/jobs', 'GET'], ['/api/v1/connector/jobs/'.'0a1b2c3d-0000-4000-8000-000000000001'.'/result', 'POST'],
             ['/api/v1/connector/backups/abc/objects/files.tar.gz', 'PUT'], ['/api/v1/connector/backups/abc/finalize', 'POST'],
@@ -131,7 +131,7 @@ class ProductionPilotTest extends TestCase
         $this->probe();
         foreach ([['/login', 'DELETE'], ['/stripe/webhook', 'PUT'], ['/api/v1/connector/heartbeat', 'GET'], ['/api/v1/connector/pair', 'PUT'],
             ['/api', 'POST'], ['/register', 'POST'], ['/operator/login', 'GET'], ['/owner/websites/x/pairing-code', 'POST'],
-            ['/account/../owner', 'GET'], ['/account/profile/vat-verification', 'POST'], ['/account/offers', 'GET'], ['/account/offers/x/pay', 'POST'], ['/account/privacy/export', 'POST'], ['/account/websites/purchase', 'POST'], ['/account/websites/a/backups/b/restore', 'POST'], ['/account/websites/a/admin-access/full-admin', 'POST'], ['/account/billing/payment-method', 'POST'], ['/account/subscriptions/x/cancel', 'POST'], ['/account/profile', 'DELETE'], ['/api/v1/connector/jobs', 'POST']] as [$path, $method]) {
+            ['/account/../owner', 'GET'], ['/account/profile/vat-verification', 'POST'], ['/account/offers', 'GET'], ['/account/offers/x/pay', 'POST'], ['/account/privacy/export', 'POST'], ['/account/websites/purchase', 'POST'], ['/account/websites/a/backups/b/restore', 'POST'], ['/account/billing/payment-method', 'POST'], ['/account/subscriptions/x/cancel', 'POST'], ['/account/profile', 'DELETE'], ['/api/v1/connector/jobs', 'POST']] as [$path, $method]) {
             $this->assertSame(404, $this->gate($path, $method)->getStatusCode(), $method.' '.$path);
         }
     }
