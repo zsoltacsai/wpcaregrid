@@ -121,7 +121,7 @@ return [
         'protected' => 'Mentéssel védve',
         'restore_requested' => 'A visszaállítás kérése megtörtént. Először a jelenlegi oldal biztonsági mentése fut le; a visszaállítás csak az ellenőrzése után indul.',
         'restore_disabled' => 'A visszaállítás az irányítópultról még nem érhető el. Lépjen kapcsolatba velünk, és visszaállítunk Önnek egy mentést.',
-        'restore_isolation_unavailable' => 'A visszaállítás ennél a weboldalnál még nem érhető el. A meglévő mentések megmaradnak, és letölthetők. Ha a weboldal visszaállítására van szükség, vegye fel a kapcsolatot az ügyfélszolgálattal.',
+        'restore_isolation_unavailable' => 'A visszaállítás ennél a weboldalnál még nem érhető el. A meglévő mentések megmaradnak. Ha a weboldal visszaállítására van szükség, vegye fel a kapcsolatot az ügyfélszolgálattal.',
     ],
 
     'download' => [

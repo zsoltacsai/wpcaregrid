@@ -121,7 +121,7 @@ return [
         'protected' => 'Protected by backup',
         'restore_requested' => 'Restore requested. A safety backup of the current site runs first; the restore starts only once it is verified.',
         'restore_disabled' => 'Restoring from the dashboard is not available yet. Contact us and we will restore a backup for you.',
-        'restore_isolation_unavailable' => 'Restore is not available for this website yet. Your existing backups are kept and can be downloaded. To have the site restored, contact support.',
+        'restore_isolation_unavailable' => 'Restore is not available for this website yet. Your existing backups are kept. To have the site restored, contact support.',
     ],
 
     'download' => [
