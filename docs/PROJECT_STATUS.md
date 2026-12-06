@@ -1,3 +1,9 @@
+## Connector Apache continuations and unreadable coverage — 2026-12-06
+
+- PR #537 AppSec follow-up: join Apache backslash LF/CRLF continuations before directive parsing, retaining only two pending bytes across chunks and the existing token/scope/8-MiB bounds. Handle continued AddHandler, AddType, SetHandler and file-selector directives; unfinished continuations at EOF explicitly report HTACCESS_INSPECTION_INCOMPLETE.
+- Public FileInspector now propagates initial .htaccess open failures and later read failures into the same medium/low incomplete finding. Added deterministic failing-stream tests, a mode-0000 permission test (skipped only if the identity/filesystem can still read it), and a full-scan assertion that a later handler file is reached. Added continuation and CR/LF boundaries at 8 KiB and 512 KiB. Validation: real WordPress 7.1.5 / SQLite scanner 33 passed (538 assertions), including mode-0000 and deterministic open/read failures, continued scanning, and the 128-MiB subprocess with its <32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed. Failed hashes are omitted from evidence.
+- Primary remains cb495a60; no merge needed. Connector/rules stay 0.4.10 / 2026.12.1. No migrations, production access, deployment or merge.
+
 ## Connector .htaccess memory bound — 2026-12-06
 
 - PR #537 AppSec follow-up: replace whole-line token arrays with an 8-KiB stream tokenizer holding one bounded token and at most 128 file-selector scopes. The existing 8-MiB content inspection limit is unchanged. Oversized files increment skipped/too_large coverage and produce HTACCESS_INSPECTION_INCOMPLETE (medium / low); oversized tokens, excessive nesting and read failures also report incomplete coverage. No mutation-gate, severity-confirmation or release-version relaxation.

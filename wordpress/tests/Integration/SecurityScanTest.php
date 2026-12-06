@@ -10,6 +10,7 @@ use WPCareGrid\Connector\Security\Malware\FileInspector;
 use WPCareGrid\Connector\Security\Malware\HtaccessInspector;
 use WPCareGrid\Connector\Security\Malware\RuleSet;
 use WPCareGrid\Connector\Security\Scan\ScanState;
+use WPCareGrid\Connector\Tests\Support\FailingReadStream;
 use WPCareGrid\Connector\Tests\Support\FakeWordPressOrg;
 use WPCareGrid\Connector\Tests\Support\TestCase;
 
@@ -458,6 +459,101 @@ HTACCESS;
             $this->assertNotContains('HTACCESS_PHP_HANDLER', $finding->evidence['rules']);
             $this->assertSame(PREG_NO_ERROR, preg_last_error());
         }
+    }
+
+    public function test_apache_continuations_keep_handler_and_scope_detection(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/htaccess-continuations';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $join = "\\\n";
+        $crlf = "\\\r\n";
+        $cases = [
+            'AddHandler application/x-httpd-php '.$join.'.jpg',
+            'AddHandler '.$join.'application/x-httpd-php .jpg',
+            'AddType application/x-httpd-php '.$crlf.'".png"',
+            'AddType application/x-httpd-'.$join.'php .gif',
+            '<FilesMatch "\\.jpg$">'."\nSetHandler ".$join."application/x-httpd-php\n</FilesMatch>",
+            '<Files '.$join.'"photo.jpg">'."\nSetHandler application/x-httpd-php\n</Files>",
+            // Quoted tokens can also cross a continued physical line.
+            'AddHandler "application/x-httpd-'.$crlf.'php" ".jpg"',
+        ];
+        // Put backslash/LF and backslash/CR/LF across 8 KiB and 512 KiB boundaries.
+        foreach ([8190, 8191, 8192, 524286, 524287, 524288] as $boundary) {
+            $prefix = 'AddHandler application/x-httpd-php ';
+            $padding = '#'.str_repeat('A', $boundary - strlen($prefix) - 2)."\n";
+            $cases[] = $padding.$prefix.$join.'.jpg';
+            $cases[] = $padding.$prefix.$crlf.'.jpg';
+        }
+        foreach ($cases as $index => $content) {
+            $path = $root.'/'.$index;
+            file_put_contents($path, $content);
+            $finding = (new FileInspector)->inspect('.htaccess', $path, null);
+            $this->assertSame('HTACCESS_PHP_HANDLER', $finding?->code, (string) $index);
+            $this->assertSame('high', $finding->severity);
+            $this->assertSame('medium', $finding->confidence);
+            $this->assertNotContains('HTACCESS_INSPECTION_INCOMPLETE', $finding->evidence['rules']);
+        }
+        foreach (['AddHandler application/x-httpd-php '.$join, 'AddHandler application/x-httpd-php '.'\\'] as $index => $content) {
+            $path = $root.'/eof-'.$index;
+            file_put_contents($path, $content);
+            $finding = (new FileInspector)->inspect('.htaccess', $path, null);
+            $this->assertContains('HTACCESS_INSPECTION_INCOMPLETE', $finding->evidence['rules']);
+        }
+        $path = $root.'/comment';
+        file_put_contents($path, '# Comment '.$join.'AddHandler application/x-httpd-php .jpg');
+        $this->assertNull((new FileInspector)->inspect('.htaccess', $path, null), 'Continuation does not turn a comment into a directive.');
+    }
+
+    public function test_an_unreadable_htaccess_reports_incomplete_and_the_scan_continues(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/unreadable-htaccess';
+        wp_mkdir_p($root.'/a');
+        wp_mkdir_p($root.'/z');
+        $this->cleanup_later($root);
+        $path = $root.'/a/.htaccess';
+        file_put_contents($path, "# harmless constant\n");
+        file_put_contents($root.'/z/.htaccess', "AddHandler application/x-httpd-php .jpg\n");
+        chmod($path, 0000);
+        clearstatcache(true, $path);
+        try {
+            if (is_readable($path)) {
+                $this->markTestSkipped('This identity/filesystem can read mode-0000 files; the stream read-failure test still exercises incomplete reporting.');
+            }
+            $finding = (new FileInspector)->inspect('.htaccess', $path, null);
+            $this->assertSame('HTACCESS_INSPECTION_INCOMPLETE', $finding?->code);
+            $this->assertSame('medium', $finding->severity);
+            $this->assertSame('low', $finding->confidence);
+            $this->assertArrayNotHasKey('sha256', $finding->evidence);
+            $security = $this->scan('malware');
+            $this->assertTrue($security['complete']);
+            $unreadable = $this->finding($security, null, 'wp-content/uploads/unreadable-htaccess/a/.htaccess');
+            $this->assertContains('HTACCESS_INSPECTION_INCOMPLETE', $unreadable['evidence']['rules']);
+            $later = $this->finding($security, null, 'wp-content/uploads/unreadable-htaccess/z/.htaccess');
+            $this->assertContains('HTACCESS_PHP_HANDLER', $later['evidence']['rules']);
+        } finally {
+            chmod($path, 0600);
+        }
+    }
+
+    public function test_htaccess_open_and_read_failures_are_reported_by_the_public_inspector(): void
+    {
+        $scheme = 'caregrid-failed-read';
+        $this->assertTrue(stream_wrapper_register($scheme, FailingReadStream::class));
+        try {
+            foreach (['open', 'read'] as $failure) {
+                $finding = (new FileInspector)->inspect('.htaccess', $scheme.'://fixture/'.$failure, null);
+                $this->assertSame('HTACCESS_INSPECTION_INCOMPLETE', $finding?->code, $failure);
+                $this->assertSame('medium', $finding->severity);
+                $this->assertSame('low', $finding->confidence);
+            }
+        } finally {
+            stream_wrapper_unregister($scheme);
+        }
+        $path = WP_CONTENT_DIR.'/uploads/after-read-failure.htaccess';
+        $this->cleanup_later($path);
+        file_put_contents($path, 'AddHandler application/x-httpd-php .jpg');
+        $this->assertSame('HTACCESS_PHP_HANDLER', (new FileInspector)->inspect('.htaccess', $path, null)->code);
     }
 
     public function test_htaccess_memory_is_bounded_and_limits_are_reported(): void
