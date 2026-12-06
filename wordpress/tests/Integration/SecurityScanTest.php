@@ -556,6 +556,117 @@ HTACCESS;
         $this->assertSame('HTACCESS_PHP_HANDLER', (new FileInspector)->inspect('.htaccess', $path, null)->code);
     }
 
+    public function test_inaccessible_directory_entries_and_subtrees_are_visible_and_scan_continues(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/directory-coverage';
+        foreach (['a/nested', 'b', 'z'] as $name) {
+            wp_mkdir_p($root.'/'.$name);
+        }
+        $this->cleanup_later($root);
+        file_put_contents($root.'/a/.htaccess', "# harmless constant\n");
+        file_put_contents($root.'/b/.htaccess', "# harmless constant\n");
+        file_put_contents($root.'/z/.htaccess', "AddHandler application/x-httpd-php .jpg\n");
+        chmod($root.'/a', 0444);
+        chmod($root.'/b', 0000);
+        clearstatcache();
+        try {
+            $this->assertContains('.htaccess', scandir($root.'/a'));
+            $this->assertFalse(@lstat($root.'/a/.htaccess'), 'Required non-root search-permission semantics do not apply; run this test as an unprivileged user.');
+            $this->assertFalse(@scandir($root.'/b'), 'Required non-root directory-read semantics do not apply.');
+            $security = $this->scan('malware');
+            $this->assertTrue($security['complete']);
+            $this->assertGreaterThanOrEqual(3, $security['coverage']['malware']['skipped']);
+            foreach (['a/.htaccess', 'a/nested', 'b'] as $name) {
+                $finding = $this->finding($security, null, 'wp-content/uploads/directory-coverage/'.$name);
+                $this->assertSame('FILESYSTEM_INSPECTION_INCOMPLETE', $finding['code']);
+                $this->assertSame('medium', $finding['severity']);
+                $this->assertSame('low', $finding['confidence']);
+                $this->assertStringNotContainsString(ABSPATH, wp_json_encode($finding));
+                $this->assertStringNotContainsString(WP_CONTENT_DIR, wp_json_encode($finding));
+            }
+            $later = $this->finding($security, null, 'wp-content/uploads/directory-coverage/z/.htaccess');
+            $this->assertContains('HTACCESS_PHP_HANDLER', $later['evidence']['rules']);
+            // Failures participate in the cursor; resumed parts must not lose or recount them.
+            add_filter('wp_caregrid_security_check_limit', fn () => 800);
+            $uuid = wp_generate_uuid4();
+            $errors = [];
+            $parts = 0;
+            do {
+                $part = $this->run_part(['scan_uuid' => $uuid, 'scan_type' => 'malware', 'part' => ++$parts, 'time_budget' => 600])->data['security'];
+                foreach ($part['findings'] as $finding) {
+                    if ($finding['code'] === 'FILESYSTEM_INSPECTION_INCOMPLETE') {
+                        $errors[] = $finding['path'];
+                    }
+                }
+            } while (! $part['complete'] && $parts < 50);
+            $this->assertTrue($part['complete']);
+            $this->assertGreaterThan(1, $parts);
+            $this->assertCount(3, $errors);
+            $this->assertSame($security['coverage']['malware']['skipped'], $part['coverage']['malware']['skipped']);
+            $this->assertSame($security['coverage']['malware']['files_scanned'], $part['coverage']['malware']['files_scanned']);
+        } finally {
+            chmod($root.'/a', 0700);
+            chmod($root.'/b', 0700);
+        }
+    }
+
+    public function test_root_directory_entry_stat_failures_are_reported_by_the_walker(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/root-walker-probe';
+        foreach (['wp-admin', 'wp-includes', 'wp-content'] as $name) {
+            wp_mkdir_p($root.'/'.$name);
+        }
+        file_put_contents($root.'/.htaccess', "# harmless constant\n");
+        $this->cleanup_later($root);
+        chmod($root, 0444);
+        clearstatcache();
+        try {
+            $process = proc_open([PHP_BINARY, dirname(__DIR__).'/Support/walker-root-permission-probe.php', $root], [
+                0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+            ], $pipes);
+            $this->assertIsResource($process);
+            $output = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $this->assertSame(0, proc_close($process), $errors);
+            $this->assertSame('', $errors);
+            $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertTrue($report['entry_stat_failed'], 'Run as non-root with POSIX search permissions; this test must not silently skip.');
+            $this->assertContains(['.htaccess', null], $report['events']);
+            $this->assertGreaterThan(0, $report['skipped']['unreadable']);
+            $this->assertStringNotContainsString($root, $output);
+        } finally {
+            chmod($root, 0700);
+        }
+    }
+
+    public function test_inspector_metadata_and_file_read_failures_are_explicit_coverage_gaps(): void
+    {
+        $scheme = 'caregrid-inspection-failure';
+        $this->assertTrue(stream_wrapper_register($scheme, FailingReadStream::class));
+        try {
+            foreach (['wp-content/uploads/photo.jpg', 'wp-content/plugins/example/code.php'] as $relative) {
+                foreach (['open', 'read'] as $failure) {
+                    $inspector = new FileInspector;
+                    $finding = $inspector->inspect($relative, $scheme.'://fixture/'.$failure, null);
+                    $this->assertSame('FILESYSTEM_INSPECTION_INCOMPLETE', $finding?->code);
+                    $this->assertSame('medium', $finding->severity);
+                    $this->assertSame('low', $finding->confidence);
+                    $this->assertSame(1, $inspector->unreadable);
+                }
+            }
+        } finally {
+            stream_wrapper_unregister($scheme);
+        }
+        $inspector = new FileInspector;
+        $finding = $inspector->inspect('wp-content/uploads/missing.php', WP_CONTENT_DIR.'/uploads/nonexistent-inspection-target', null);
+        $this->assertContains('FILESYSTEM_INSPECTION_INCOMPLETE', $finding->evidence['rules']);
+        $this->assertContains('UPLOADS_EXECUTABLE_FILE', $finding->evidence['rules'], 'Metadata failure must not discard an existing location indicator.');
+        $this->assertSame(1, $inspector->unreadable);
+        $this->assertArrayNotHasKey('sha256', $finding->evidence);
+    }
+
     public function test_htaccess_memory_is_bounded_and_limits_are_reported(): void
     {
         $root = WP_CONTENT_DIR.'/uploads/htaccess-memory';

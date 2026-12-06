@@ -1,3 +1,9 @@
+## Connector inaccessible-directory coverage — 2026-12-06
+
+- PR #537 AppSec follow-up: FileWalker explicitly checks lstat results for root and nested entries and emits resumable failure events for metadata, listing and resolution failures. Listable-but-unsearchable directories no longer silently lose entries. The handler reports FILESYSTEM_INSPECTION_INCOMPLETE (medium / low) using relative paths only and skipped accounting; it continues scanning later accessible files. Cursor replay does not recount processed failure events.
+- Inspector metadata and open/read failures also report incomplete coverage and count skipped paths; .htaccess retains its specific code. Added non-root POSIX 0444/0000 regressions, a root-entry subprocess probe, multipart count/finding assertions, deterministic inspector failures and a later-handler continuation assertion. Permission tests fail loudly if the required permission semantics do not apply. Validation: real WordPress 7.1.5 / SQLite scanner 36 passed (593 assertions); final directory/metadata/multipart/memory subset 4 passed (80 assertions), including retained location indicators and the 128-MiB subprocess with its <32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed.
+- Primary remains cb495a60; no merge needed. Connector/rules stay 0.4.10 / 2026.12.1. No migrations, production access, deployment or merge.
+
 ## Connector Apache continuations and unreadable coverage — 2026-12-06
 
 - PR #537 AppSec follow-up: join Apache backslash LF/CRLF continuations before directive parsing, retaining only two pending bytes across chunks and the existing token/scope/8-MiB bounds. Handle continued AddHandler, AddType, SetHandler and file-selector directives; unfinished continuations at EOF explicitly report HTACCESS_INSPECTION_INCOMPLETE.
