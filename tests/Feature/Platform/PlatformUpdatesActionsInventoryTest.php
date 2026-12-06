@@ -39,7 +39,7 @@ class PlatformUpdatesActionsInventoryTest extends TestCase
         mkdir($this->dir.'/wordpress/wp-caregrid-connector', 0777, true);
         file_put_contents($this->dir.'/composer.lock', json_encode(['packages' => [['name' => 'acme/fine', 'version' => '2.0.0']], 'packages-dev' => []]));
         file_put_contents($this->dir.'/package-lock.json', json_encode(['packages' => ['' => ['name' => 'root']]]));
-        file_put_contents($this->dir.'/wordpress/wp-caregrid-connector/wp-caregrid-connector.php', "<?php\n/**\n * Version:           0.4.9\n */\n");
+        file_put_contents($this->dir.'/wordpress/wp-caregrid-connector/wp-caregrid-connector.php', "<?php\n/**\n * Version:           0.4.10\n */\n");
         file_put_contents($this->dir.'/os-release', "NAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\n");
         $this->writeLock($this->validLock());
         app()->instance(ComponentInventory::class, new ComponentInventory($this->dir, $this->dir.'/os-release'));

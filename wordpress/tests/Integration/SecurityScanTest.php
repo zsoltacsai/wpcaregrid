@@ -6,8 +6,11 @@ use WPCareGrid\Connector\Jobs\Handlers\SecurityScanHandler;
 use WPCareGrid\Connector\Jobs\InvalidPayload;
 use WPCareGrid\Connector\Jobs\JobRegistry;
 use WPCareGrid\Connector\Jobs\JobResult;
+use WPCareGrid\Connector\Security\Malware\FileInspector;
+use WPCareGrid\Connector\Security\Malware\HtaccessInspector;
 use WPCareGrid\Connector\Security\Malware\RuleSet;
 use WPCareGrid\Connector\Security\Scan\ScanState;
+use WPCareGrid\Connector\Tests\Support\FailingReadStream;
 use WPCareGrid\Connector\Tests\Support\FakeWordPressOrg;
 use WPCareGrid\Connector\Tests\Support\TestCase;
 
@@ -213,6 +216,514 @@ final class SecurityScanTest extends TestCase
         $this->assertContains('HTACCESS_PHP_HANDLER', $at('.htaccess')['evidence']['rules']);
         $this->assertNull($at('real.jpg'));
         $this->assertSame('uploads', $at('cache.php')['component']);
+    }
+
+    public function test_wordfence_code_execution_protection_is_not_a_php_handler(): void
+    {
+        $wordfence = <<<'HTACCESS'
+<FilesMatch "\.(?i:php)$">
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
+
+# BEGIN Wordfence code execution protection
+<IfModule mod_php5.c>
+php_flag engine 0
+</IfModule>
+<IfModule mod_php7.c>
+php_flag engine 0
+</IfModule>
+<IfModule mod_php.c>
+php_flag engine 0
+</IfModule>
+
+AddHandler cgi-script .php .phtml .php3 .pl .py .jsp .asp .htm .shtml .sh .cgi
+Options -ExecCGI
+# END Wordfence code execution protection
+HTACCESS;
+        $path = WP_CONTENT_DIR.'/uploads/.htaccess';
+        $this->cleanup_later($path);
+        file_put_contents($path, $wordfence);
+        $finding = $this->finding($this->scan('malware'), null, 'wp-content/uploads/.htaccess');
+        $this->assertSame('UPLOADS_HTACCESS', $finding['code']);
+        $this->assertSame('low', $finding['severity']);
+        $this->assertNotContains('HTACCESS_PHP_HANDLER', $finding['evidence']['rules']);
+    }
+
+    public function test_php_handler_arguments_and_filesmatch_scope(): void
+    {
+        $positive = [
+            'AddHandler application/x-httpd-php .jpg',
+            'AddType application/x-httpd-php .jpg .png',
+            'AddHandler php-script .gif',
+            'AddHandler application/x-httpd-php ".jpg"',
+            'AddType application/x-httpd-php ".png"',
+            'AddType "application/x-httpd-php" .php ".gif" .txt',
+            "AddHandler php-script '.gif' .php",
+            'AddHandler x-httpd-php7 .jpg',
+            'AddType application/x-httpd-php82 .txt',
+            'AddHandler php8.2-fcgi .ico',
+            '  addhandler "application/x-httpd-php" .php .JPEG',
+            "<FilesMatch \"\\.jpg$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.(?:jpg|png)$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.(php|jpe?g|png)$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.png$\">\nSetHandler \"proxy:unix:/run/php/php8.2-fpm.sock|fcgi://localhost/\"\n</FilesMatch>",
+        ];
+        $negative = [
+            "AddHandler cgi-script .php .phtml .jpg .htm\nOptions -ExecCGI",
+            'AddType text/plain .php .jpg .htm',
+            'AddHandler default-handler .php .jpg',
+            '# AddHandler application/x-httpd-php .jpg',
+            'AddHandler application/x-httpd-php .php # .jpg',
+            'AddHandler application/x-httpd-php .jpg-backup',
+            "AddHandler\napplication/x-httpd-php .jpg",
+            'AddHandler application/x-httpd-php .php',
+            "<FilesMatch \"\\.php$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.jpg$\">\nRequire all denied\n</FilesMatch>\nSetHandler application/x-httpd-php",
+        ];
+        $root = WP_CONTENT_DIR.'/uploads/handler-regressions';
+        $this->cleanup_later($root);
+        foreach (array_merge($positive, $negative) as $index => $content) {
+            wp_mkdir_p($root.'/'.$index);
+            file_put_contents($root.'/'.$index.'/.htaccess', $content."\n");
+        }
+        $security = $this->scan('malware');
+        foreach (array_merge($positive, $negative) as $index => $content) {
+            $finding = $this->finding($security, null, 'wp-content/uploads/handler-regressions/'.$index.'/.htaccess');
+            $this->assertSame($index < count($positive), in_array('HTACCESS_PHP_HANDLER', $finding['evidence']['rules'], true), $content);
+            if ($index < count($positive)) {
+                $this->assertSame('high', $finding['severity']);
+                $this->assertSame('medium', $finding['confidence']);
+                $this->assertSame('suspicious_file', $finding['type']);
+            }
+        }
+    }
+
+    public function test_image_php_tags_outside_verified_jpeg_entropy_keep_full_severity(): void
+    {
+        $jpeg = "\xFF\xD8\xFF\xE0";
+        $echo = '<?=$x;?>';
+        $fixtures = [
+            'noise.jpg' => [$jpeg.str_repeat("\x80\x91\x00", 12000).'<?='."\x81\x00\xFF\xD9", true],
+            'bare.jpg' => [$jpeg.'<?'."\x80\xFF\xD9", false],
+            'boundary.jpg' => [$jpeg.'<?phpX'."\xFF\xD9", false],
+            'comment.jpg' => [$jpeg."\xFF\xFE".pack('n', strlen($echo) + 2).$echo."\xFF\xD9", true],
+            'app.jpg' => [$jpeg."\xFF\xE1".pack('n', strlen($echo) + 2).$echo."\xFF\xD9", true],
+            'appended.jpg' => [$jpeg."\xFF\xD9".$echo, true],
+            'long.jpg' => [$jpeg."<?php\necho 1; ?>", true],
+            'appended.png' => ["\x89PNG\r\n\x1a\n".pack('N', 0).'IEND'."\xAE\x42\x60\x82".'<?php echo 1; ?>', true],
+            'appended.gif' => ['GIF89a'."\x3B".'<?php echo 1; ?>', true],
+        ];
+        $root = WP_CONTENT_DIR.'/uploads/image-regressions';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        foreach ($fixtures as $name => [$content]) {
+            file_put_contents($root.'/'.$name, $content);
+        }
+        $security = $this->scan('malware');
+        foreach ($fixtures as $name => [, $expected]) {
+            $finding = $this->finding($security, null, 'wp-content/uploads/image-regressions/'.$name);
+            $this->assertSame($expected, in_array('IMAGE_CONTAINS_PHP', $finding['evidence']['rules'] ?? [], true), $name);
+            if ($expected) {
+                $this->assertSame('high', $finding['severity']);
+                $this->assertSame('medium', $finding['confidence']);
+                $this->assertSame('suspicious_file', $finding['type']);
+            }
+        }
+    }
+
+    public function test_a_decodable_jpeg_with_short_tag_bytes_in_entropy_is_low_confidence(): void
+    {
+        $fixture = dirname(__DIR__).'/Fixtures/security/valid-entropy-noise.jpg';
+        $image = file_get_contents($fixture);
+        $this->assertSame("\xFF\xD8", substr($image, 0, 2));
+        $sos = strpos($image, "\xFF\xDA");
+        $this->assertNotFalse($sos);
+        $scan_start = $sos + 2 + unpack('n', substr($image, $sos + 2, 2))[1];
+        $this->assertSame(751, strpos($image, '<?='));
+        $this->assertGreaterThan($scan_start, strpos($image, '<?='));
+        $this->assertSame(1, substr_count($image, '<?='));
+        $this->assertSame("\xFF\xD9", substr($image, -2));
+        $this->assertSame([128, 128, IMAGETYPE_JPEG], array_slice(getimagesize($fixture), 0, 3));
+        if (function_exists('imagecreatefromstring')) {
+            $decoded = imagecreatefromstring($image);
+            $this->assertNotFalse($decoded);
+            $this->assertSame(128, imagesx($decoded));
+            $this->assertSame(128, imagesy($decoded));
+        }
+        $path = WP_CONTENT_DIR.'/uploads/entropy-noise.jpg';
+        $this->cleanup_later($path);
+        copy($fixture, $path);
+        $finding = $this->finding($this->scan('malware'), null, 'wp-content/uploads/entropy-noise.jpg');
+        $this->assertSame('IMAGE_PHP_TAG_IN_IMAGE_DATA', $finding['code']);
+        $this->assertSame('low', $finding['severity']);
+        $this->assertSame('low', $finding['confidence']);
+        $this->assertNotContains('IMAGE_CONTAINS_PHP', $finding['evidence']['rules']);
+    }
+
+    public function test_short_echo_syntax_never_hides_payloads_outside_jpeg_entropy(): void
+    {
+        $jpeg = file_get_contents(dirname(__DIR__).'/Fixtures/security/valid-entropy-noise.jpg');
+        $payloads = [
+            '<?=/**/123;?>',
+            '<?=+123;?>',
+            '<?=[123][0];?>',
+            '<?=123'.str_repeat(' ', 256).';?>',
+            "<?=123/*\0*/;?>",
+            '<?=strlen("é");?>',
+            '<?=123;',
+            '<?PHP/*comment*/echo 123;',
+        ];
+        $root = WP_CONTENT_DIR.'/uploads/echo-regressions';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $inspector = new FileInspector;
+        foreach ($payloads as $index => $payload) {
+            // Insert into real COM/APP1 segments and append after EOI; all stay high.
+            foreach (["\xFF\xFE", "\xFF\xE1", 'append'] as $location) {
+                $content = $location === 'append' ? $jpeg.$payload
+                    : substr($jpeg, 0, 2).$location.pack('n', strlen($payload) + 2).$payload.substr($jpeg, 2);
+                $path = $root.'/'.$index.'-'.bin2hex($location).'.jpg';
+                file_put_contents($path, $content);
+                $finding = $inspector->inspect('wp-content/uploads/'.basename($path), $path, null)->to_array();
+                $this->assertContains('IMAGE_CONTAINS_PHP', $finding['evidence']['rules']);
+                $this->assertSame('high', $finding['severity']);
+                $this->assertSame('medium', $finding['confidence']);
+                $this->assertSame('suspicious_file', $finding['type']);
+            }
+        }
+    }
+
+    public function test_jpeg_entropy_classification_never_exempts_long_tags_or_metadata(): void
+    {
+        $jpeg = file_get_contents(dirname(__DIR__).'/Fixtures/security/valid-entropy-noise.jpg');
+        $root = WP_CONTENT_DIR.'/uploads/jpeg-context';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $variants = [
+            // Same structurally identified scan range, different tag forms.
+            'bare' => [substr_replace($jpeg, '<?x', 751, 3), 'IMAGE_PHP_TAG_IN_IMAGE_DATA', 'low'],
+            'long' => [substr_replace($jpeg, '<?php', 751, 5), 'IMAGE_CONTAINS_PHP', 'high'],
+            // SOS-looking bytes inside metadata never grant an entropy exemption.
+            'metadata' => [substr($jpeg, 0, 2)."\xFF\xE1".pack('n', 18)."\xFF\xDA\x00\x08".'<?='.str_repeat('x', 9).substr($jpeg, 2), 'IMAGE_CONTAINS_PHP', 'high'],
+        ];
+        foreach ($variants as $name => [$content, $code, $severity]) {
+            $path = $root.'/'.$name.'.jpg';
+            file_put_contents($path, $content);
+            $finding = (new FileInspector)->inspect('wp-content/uploads/'.$name.'.jpg', $path, null);
+            $this->assertSame($severity, $finding->severity);
+            $this->assertContains($code, $finding->evidence['rules']);
+        }
+    }
+
+    public function test_htaccess_scope_survives_padding_and_chunk_boundaries(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/htaccess-scope';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $open = '<FilesMatch "\\.jpg$">';
+        $handler = 'SetHandler application/x-httpd-php';
+        $positive = [
+            $open."\n#".str_repeat('A', 4200)."\n".$handler."\n</FilesMatch>",
+            '#'.str_repeat('A', 524280)."\n".$open."\n".$handler."\n</FilesMatch>",
+            $open."\n#".str_repeat('A', 524288)."\n".$handler."\n</FilesMatch>",
+            '<Files "photo.jpg">'."\n".$handler."\n</Files>",
+        ];
+        $negative = [
+            $open."\n#".str_repeat('A', 524288)."\n</FilesMatch>\n".$handler,
+            '# '.$open."\n".$handler,
+            '<FilesMatch "\\.php$">'."\n# ".$open."\n".$handler."\n</FilesMatch>",
+        ];
+        foreach (array_merge($positive, $negative) as $index => $content) {
+            $path = $root.'/'.$index;
+            file_put_contents($path, $content."\n");
+            $lines = HtaccessInspector::php_handler_lines($path);
+            $this->assertSame($index < count($positive), $lines !== [], (string) $index);
+            $finding = (new FileInspector)->inspect('wp-content/uploads/'.$index.'/.htaccess', $path, null);
+            $this->assertSame($index < count($positive), in_array('HTACCESS_PHP_HANDLER', $finding->evidence['rules'], true));
+            $this->assertSame($index < count($positive) ? 'high' : 'low', $finding->severity);
+            if ($lines !== []) {
+                $this->assertSame($handler, explode("\n", $content)[$lines[0] - 1]);
+            }
+        }
+        foreach ([1000, 10000, 100000, 500000] as $padding) {
+            $path = $root.'/smoke';
+            file_put_contents($path, '#'.str_repeat('A', $padding)."\nAddHandler cgi-script .php .jpg\n");
+            $this->assertSame([], HtaccessInspector::php_handler_lines($path));
+            $finding = (new FileInspector)->inspect('wp-content/uploads/smoke/.htaccess', $path, null);
+            $this->assertNotContains('HTACCESS_PHP_HANDLER', $finding->evidence['rules']);
+            $this->assertSame(PREG_NO_ERROR, preg_last_error());
+        }
+    }
+
+    public function test_apache_continuations_keep_handler_and_scope_detection(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/htaccess-continuations';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $join = "\\\n";
+        $crlf = "\\\r\n";
+        $cases = [
+            'AddHandler application/x-httpd-php '.$join.'.jpg',
+            'AddHandler '.$join.'application/x-httpd-php .jpg',
+            'AddType application/x-httpd-php '.$crlf.'".png"',
+            'AddType application/x-httpd-'.$join.'php .gif',
+            '<FilesMatch "\\.jpg$">'."\nSetHandler ".$join."application/x-httpd-php\n</FilesMatch>",
+            '<Files '.$join.'"photo.jpg">'."\nSetHandler application/x-httpd-php\n</Files>",
+            // Quoted tokens can also cross a continued physical line.
+            'AddHandler "application/x-httpd-'.$crlf.'php" ".jpg"',
+        ];
+        // Put backslash/LF and backslash/CR/LF across 8 KiB and 512 KiB boundaries.
+        foreach ([8190, 8191, 8192, 524286, 524287, 524288] as $boundary) {
+            $prefix = 'AddHandler application/x-httpd-php ';
+            $padding = '#'.str_repeat('A', $boundary - strlen($prefix) - 2)."\n";
+            $cases[] = $padding.$prefix.$join.'.jpg';
+            $cases[] = $padding.$prefix.$crlf.'.jpg';
+        }
+        foreach ($cases as $index => $content) {
+            $path = $root.'/'.$index;
+            file_put_contents($path, $content);
+            $finding = (new FileInspector)->inspect('.htaccess', $path, null);
+            $this->assertSame('HTACCESS_PHP_HANDLER', $finding?->code, (string) $index);
+            $this->assertSame('high', $finding->severity);
+            $this->assertSame('medium', $finding->confidence);
+            $this->assertNotContains('HTACCESS_INSPECTION_INCOMPLETE', $finding->evidence['rules']);
+        }
+        foreach (['AddHandler application/x-httpd-php '.$join, 'AddHandler application/x-httpd-php '.'\\'] as $index => $content) {
+            $path = $root.'/eof-'.$index;
+            file_put_contents($path, $content);
+            $finding = (new FileInspector)->inspect('.htaccess', $path, null);
+            $this->assertContains('HTACCESS_INSPECTION_INCOMPLETE', $finding->evidence['rules']);
+        }
+        $path = $root.'/comment';
+        file_put_contents($path, '# Comment '.$join.'AddHandler application/x-httpd-php .jpg');
+        $this->assertNull((new FileInspector)->inspect('.htaccess', $path, null), 'Continuation does not turn a comment into a directive.');
+    }
+
+    public function test_an_unreadable_htaccess_reports_incomplete_and_the_scan_continues(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/unreadable-htaccess';
+        wp_mkdir_p($root.'/a');
+        wp_mkdir_p($root.'/z');
+        $this->cleanup_later($root);
+        $path = $root.'/a/.htaccess';
+        file_put_contents($path, "# harmless constant\n");
+        file_put_contents($root.'/z/.htaccess', "AddHandler application/x-httpd-php .jpg\n");
+        chmod($path, 0000);
+        clearstatcache(true, $path);
+        try {
+            if (is_readable($path)) {
+                $this->markTestSkipped('This identity/filesystem can read mode-0000 files; the stream read-failure test still exercises incomplete reporting.');
+            }
+            $finding = (new FileInspector)->inspect('.htaccess', $path, null);
+            $this->assertSame('HTACCESS_INSPECTION_INCOMPLETE', $finding?->code);
+            $this->assertSame('medium', $finding->severity);
+            $this->assertSame('low', $finding->confidence);
+            $this->assertArrayNotHasKey('sha256', $finding->evidence);
+            $security = $this->scan('malware');
+            $this->assertTrue($security['complete']);
+            $unreadable = $this->finding($security, null, 'wp-content/uploads/unreadable-htaccess/a/.htaccess');
+            $this->assertContains('HTACCESS_INSPECTION_INCOMPLETE', $unreadable['evidence']['rules']);
+            $later = $this->finding($security, null, 'wp-content/uploads/unreadable-htaccess/z/.htaccess');
+            $this->assertContains('HTACCESS_PHP_HANDLER', $later['evidence']['rules']);
+        } finally {
+            chmod($path, 0600);
+        }
+    }
+
+    public function test_htaccess_open_and_read_failures_are_reported_by_the_public_inspector(): void
+    {
+        $scheme = 'caregrid-failed-read';
+        $this->assertTrue(stream_wrapper_register($scheme, FailingReadStream::class));
+        try {
+            foreach (['open', 'read'] as $failure) {
+                $finding = (new FileInspector)->inspect('.htaccess', $scheme.'://fixture/'.$failure, null);
+                $this->assertSame('HTACCESS_INSPECTION_INCOMPLETE', $finding?->code, $failure);
+                $this->assertSame('medium', $finding->severity);
+                $this->assertSame('low', $finding->confidence);
+            }
+        } finally {
+            stream_wrapper_unregister($scheme);
+        }
+        $path = WP_CONTENT_DIR.'/uploads/after-read-failure.htaccess';
+        $this->cleanup_later($path);
+        file_put_contents($path, 'AddHandler application/x-httpd-php .jpg');
+        $this->assertSame('HTACCESS_PHP_HANDLER', (new FileInspector)->inspect('.htaccess', $path, null)->code);
+    }
+
+    public function test_inaccessible_directory_entries_and_subtrees_are_visible_and_scan_continues(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/directory-coverage';
+        foreach (['a/nested', 'b', 'z'] as $name) {
+            wp_mkdir_p($root.'/'.$name);
+        }
+        $this->cleanup_later($root);
+        file_put_contents($root.'/a/.htaccess', "# harmless constant\n");
+        file_put_contents($root.'/b/.htaccess', "# harmless constant\n");
+        file_put_contents($root.'/z/.htaccess', "AddHandler application/x-httpd-php .jpg\n");
+        chmod($root.'/a', 0444);
+        chmod($root.'/b', 0000);
+        clearstatcache();
+        try {
+            $this->assertContains('.htaccess', scandir($root.'/a'));
+            $this->assertFalse(@lstat($root.'/a/.htaccess'), 'Required non-root search-permission semantics do not apply; run this test as an unprivileged user.');
+            $this->assertFalse(@scandir($root.'/b'), 'Required non-root directory-read semantics do not apply.');
+            $security = $this->scan('malware');
+            $this->assertTrue($security['complete']);
+            $this->assertGreaterThanOrEqual(3, $security['coverage']['malware']['skipped']);
+            foreach (['a/.htaccess', 'a/nested', 'b'] as $name) {
+                $finding = $this->finding($security, null, 'wp-content/uploads/directory-coverage/'.$name);
+                $this->assertSame('FILESYSTEM_INSPECTION_INCOMPLETE', $finding['code']);
+                $this->assertSame('medium', $finding['severity']);
+                $this->assertSame('low', $finding['confidence']);
+                $this->assertStringNotContainsString(ABSPATH, wp_json_encode($finding));
+                $this->assertStringNotContainsString(WP_CONTENT_DIR, wp_json_encode($finding));
+            }
+            $later = $this->finding($security, null, 'wp-content/uploads/directory-coverage/z/.htaccess');
+            $this->assertContains('HTACCESS_PHP_HANDLER', $later['evidence']['rules']);
+            // Failures participate in the cursor; resumed parts must not lose or recount them.
+            add_filter('wp_caregrid_security_check_limit', fn () => 800);
+            $uuid = wp_generate_uuid4();
+            $errors = [];
+            $parts = 0;
+            do {
+                $part = $this->run_part(['scan_uuid' => $uuid, 'scan_type' => 'malware', 'part' => ++$parts, 'time_budget' => 600])->data['security'];
+                foreach ($part['findings'] as $finding) {
+                    if ($finding['code'] === 'FILESYSTEM_INSPECTION_INCOMPLETE') {
+                        $errors[] = $finding['path'];
+                    }
+                }
+            } while (! $part['complete'] && $parts < 50);
+            $this->assertTrue($part['complete']);
+            $this->assertGreaterThan(1, $parts);
+            $this->assertCount(3, $errors);
+            $this->assertSame($security['coverage']['malware']['skipped'], $part['coverage']['malware']['skipped']);
+            $this->assertSame($security['coverage']['malware']['files_scanned'], $part['coverage']['malware']['files_scanned']);
+        } finally {
+            chmod($root.'/a', 0700);
+            chmod($root.'/b', 0700);
+        }
+    }
+
+    public function test_root_directory_entry_stat_failures_are_reported_by_the_walker(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/root-walker-probe';
+        foreach (['wp-admin', 'wp-includes', 'wp-content'] as $name) {
+            wp_mkdir_p($root.'/'.$name);
+        }
+        file_put_contents($root.'/.htaccess', "# harmless constant\n");
+        $this->cleanup_later($root);
+        chmod($root, 0444);
+        clearstatcache();
+        try {
+            $process = proc_open([PHP_BINARY, dirname(__DIR__).'/Support/walker-root-permission-probe.php', $root], [
+                0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+            ], $pipes);
+            $this->assertIsResource($process);
+            $output = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $this->assertSame(0, proc_close($process), $errors);
+            $this->assertSame('', $errors);
+            $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertTrue($report['entry_stat_failed'], 'Run as non-root with POSIX search permissions; this test must not silently skip.');
+            $this->assertContains(['.htaccess', null], $report['events']);
+            $this->assertGreaterThan(0, $report['skipped']['unreadable']);
+            $this->assertStringNotContainsString($root, $output);
+        } finally {
+            chmod($root, 0700);
+        }
+    }
+
+    public function test_inspector_metadata_and_file_read_failures_are_explicit_coverage_gaps(): void
+    {
+        $scheme = 'caregrid-inspection-failure';
+        $this->assertTrue(stream_wrapper_register($scheme, FailingReadStream::class));
+        try {
+            foreach (['wp-content/uploads/photo.jpg', 'wp-content/plugins/example/code.php'] as $relative) {
+                foreach (['open', 'read'] as $failure) {
+                    $inspector = new FileInspector;
+                    $finding = $inspector->inspect($relative, $scheme.'://fixture/'.$failure, null);
+                    $this->assertSame('FILESYSTEM_INSPECTION_INCOMPLETE', $finding?->code);
+                    $this->assertSame('medium', $finding->severity);
+                    $this->assertSame('low', $finding->confidence);
+                    $this->assertSame(1, $inspector->unreadable);
+                }
+            }
+        } finally {
+            stream_wrapper_unregister($scheme);
+        }
+        $inspector = new FileInspector;
+        $finding = $inspector->inspect('wp-content/uploads/missing.php', WP_CONTENT_DIR.'/uploads/nonexistent-inspection-target', null);
+        $this->assertContains('FILESYSTEM_INSPECTION_INCOMPLETE', $finding->evidence['rules']);
+        $this->assertContains('UPLOADS_EXECUTABLE_FILE', $finding->evidence['rules'], 'Metadata failure must not discard an existing location indicator.');
+        $this->assertSame(1, $inspector->unreadable);
+        $this->assertArrayNotHasKey('sha256', $finding->evidence);
+    }
+
+    public function test_htaccess_memory_is_bounded_and_limits_are_reported(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/htaccess-memory';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $paths = [];
+        // Generate without building multi-megabyte strings in the parent test process.
+        $write = static function (string $path, string $prefix, string $repeat, int $size, string $suffix): void {
+            $stream = fopen($path, 'wb');
+            fwrite($stream, $prefix);
+            $remaining = $size - strlen($prefix) - strlen($suffix);
+            while ($remaining > 0) {
+                $part = substr($repeat, 0, min(strlen($repeat), $remaining));
+                fwrite($stream, $part);
+                $remaining -= strlen($part);
+            }
+            fwrite($stream, $suffix);
+            fclose($stream);
+        };
+        $paths[] = $root.'/many-arguments';
+        $write($paths[0], 'AddHandler application/x-httpd-php ', str_repeat('x ', 4096), FileInspector::MAX_CONTENT_SIZE, ' .jpg');
+        $paths[] = $root.'/padded-scope';
+        $write($paths[1], "<FilesMatch \"\\.jpg$\">\n#", str_repeat('A', 8192), FileInspector::MAX_CONTENT_SIZE, "\nSetHandler application/x-httpd-php\n</FilesMatch>\n");
+        $paths[] = $root.'/oversized';
+        $write($paths[2], '#', str_repeat('A', 8192), FileInspector::MAX_CONTENT_SIZE + 1, "\n");
+        $paths[] = $root.'/huge-token';
+        $write($paths[3], 'UnknownDirective ', str_repeat('A', 8192), FileInspector::MAX_CONTENT_SIZE, "\n");
+        $paths[] = $root.'/deep-scopes';
+        file_put_contents($paths[4], str_repeat("<FilesMatch \"\\.jpg$\">\n", 200)."SetHandler application/x-httpd-php\n".str_repeat("</FilesMatch>\n", 200));
+
+        $process = proc_open([PHP_BINARY, '-d', 'memory_limit=128M', dirname(__DIR__).'/Support/htaccess-memory-probe.php', ...$paths], [
+            0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+        ], $pipes);
+        $this->assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $this->assertSame(0, proc_close($process), $errors);
+        $this->assertSame('', $errors);
+        $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('128M', $report['limit']);
+        $this->assertLessThan(32 * 1024 * 1024, $report['peak_delta'], 'Incremental parser allocations must stay bounded.');
+        foreach ([0, 1] as $index) {
+            $this->assertContains('HTACCESS_PHP_HANDLER', $report['results'][$index]['rules']);
+            $this->assertNotContains('HTACCESS_INSPECTION_INCOMPLETE', $report['results'][$index]['rules']);
+            $this->assertSame('high', $report['results'][$index]['severity']);
+            $this->assertSame('medium', $report['results'][$index]['confidence']);
+            $this->assertSame(0, $report['results'][$index]['too_large']);
+        }
+        foreach ([2, 3, 4] as $index) {
+            $this->assertContains('HTACCESS_INSPECTION_INCOMPLETE', $report['results'][$index]['rules']);
+            $this->assertNotSame('confirmed', $report['results'][$index]['confidence']);
+        }
+        $this->assertSame(1, $report['results'][2]['too_large']);
+        $this->assertSame('medium', $report['results'][2]['severity']);
+        $this->assertSame('low', $report['results'][2]['confidence']);
     }
 
     public function test_legitimate_code_with_suspicious_looking_constructs_is_not_flagged(): void
