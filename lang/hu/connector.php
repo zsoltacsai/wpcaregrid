@@ -2,6 +2,8 @@
 
 return [
 
+    'delivery_delayed' => 'A webhely még nem vett át néhány várakozó feladatot a WP CareGridtől. Ez gyakran azt jelenti, hogy a látogatók által indított WordPress cron még nem futott le. Kérje tárhelyszolgáltatóját, hogy állítson be valódi rendszeres cron futtatást a wp-cron.php fájlhoz, majd annak működése után a DISABLE_WP_CRON beállítást.',
+
     'presence' => [
         'never_connected' => 'Nincs csatlakoztatva',
         'connected' => 'Csatlakoztatva',

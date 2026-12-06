@@ -7,6 +7,7 @@ use App\Checkout\ExistingCustomerCurrencyLock;
 use App\Compatibility\RequestCompatibilityCheck;
 use App\Connector\ConnectorError;
 use App\Connector\DisconnectWebsite;
+use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Http\Controllers\Controller;
 use App\Models\Website;
@@ -148,6 +149,9 @@ class WebsiteController extends Controller
             'connector' => $website->activeConnector,
             'inventory' => $website->inventory,
             'capabilitySnapshot' => $website->capabilitySnapshot,
+            'deliveryDelayed' => $website->jobs()->where('status', 'queued')->whereNull('delivered_at')
+                ->where('type', '!=', JobType::CreateAdminSession)
+                ->where('created_at', '<', now()->subMinutes(config('connector.delivery_notice_minutes')))->exists(),
             'jobs' => $website->jobs()->with('backup')->latest('id')->limit(10)->get(),
             'canPair' => request()->user()->can('pair', $website),
             'latestBackup' => $website->backups()->latest('id')->first(),

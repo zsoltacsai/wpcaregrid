@@ -2,6 +2,8 @@
 
 return [
 
+    'delivery_delayed' => 'This website has not yet collected some queued work from WP CareGrid. This often means WordPress cron, which is triggered by visitors, has not run. Ask your hosting provider to configure a real system cron for wp-cron.php and DISABLE_WP_CRON after the system cron is working.',
+
     'presence' => [
         'never_connected' => 'Not connected',
         'connected' => 'Connected',

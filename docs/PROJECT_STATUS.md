@@ -1,3 +1,28 @@
+## Cron nudge integration with backup preflight and health refresh — 2026-12-06
+
+- Merged primary `5e16fc06` (#532/#534) normally into `t3/cron-nudge-queued-jobs`; retained both sides of the compatibility-policy and project-status documentation conflicts. Preserved preflight/website-row serialization, health refresh and historical-item stale labels. Restored the account controller's JobType import, which main no longer needed but the stalled-work query still uses.
+- The JobQueue wrapper still covers inventory and SITE_HEALTH jobs produced by refreshCompatibility. New integration cases exercise both missing jobs and already-pending inventory, assert no nudge before commit, exactly one pending nudge for the pair, reuse on repeated refresh, and one HTTP attempt within the per-site throttle window.
+- EN/HU notice now scopes itself to some uncollected queued work, without implying the site has sent no recent reports. A new customer-page regression renders it alongside pending-check feedback, historical health items and explicit stale labels in both languages. Existing preflight text still requires an explicit retry and never promises a queued backup/update.
+- Local PHP 8.6 / SQLite validation: full prior regression set plus all Account tests, ManualBackupPreflightTest, compatibility refresh, health report bounds/staleness and Operator actions: 410 passed, 10 external-service/MySQL concurrency skips (420 total), 3,223 assertions. Focused integration run: 44 passed / 337 assertions. The first expanded run hit an unrelated /tmp stream quota; a disk-backed TMPDIR rerun passed without test/runtime changes for that issue. Pint and diff checks passed. No Connector source/version change relative to main, migration, production access, deployment or PR merge.
+
+## Cron nudge integration with Site Health main — 2026-12-05
+
+- Merged authoritative primary `ba24b1c7` (#528, Connector Site Health items) into `t3/cron-nudge-queued-jobs` with a normal Git merge. The only conflict was overlapping project-status entries; both were retained. Customer page and EN/HU translations preserve the new Site Health explanation and the queued-work stall notice. Connector source/version matches main exactly; no additional Connector edit or version bump was made by this integration.
+- Local PHP 8.6 / SQLite: the prior full backup + hardening + 116-test regression set, with the two merged Site Health feature tests added, passed: 291 passed, 10 skipped (301 total), 2,224 assertions. Pint and diff checks passed. The same external-service/MySQL concurrency limitations remain. No production access, deployment or PR merge.
+
+## Server-side Connector cron nudge — 2026-12-05
+
+- Branch `t3/cron-nudge-queued-jobs`, based on authoritative primary `c3d3650e`. Adds a unique after-commit database-queue wake for queued Connector work, per-site 60-second minimum attempt interval, existing public-origin/DNS pinning, HTTPS/443 only, no redirects/proxy/secrets, short timeout and bounded response. Dispatch/HTTP/log failures cannot fail job creation.
+- Customer website page adds a tenant-scoped en/hu note after 10 minutes of never-delivered queued work, explaining visitor-triggered WordPress cron as a possible cause and suggesting a verified system cron / `DISABLE_WP_CRON` setup.
+- Config: `CONNECTOR_CRON_NUDGE_ENABLED` (true), `CONNECTOR_CRON_NUDGE_MIN_INTERVAL` (60, minimum 60), `CONNECTOR_DELIVERY_NOTICE_MINUTES` (10). Requires the existing database queue consumer and shared atomic cache locks. No migrations, Connector changes/version bump, production access, deployment or merge. PR #528 is untouched.
+- Local PHP 8.6 validation: 21 new feature tests / 71 assertions; Connector jobs/account + compatibility 75 tests / 311 assertions; public-origin/monitoring 20 tests / 41 assertions; all passed. Pint and diff checks passed. The wake uses an empty `doing_wp_cron` value: WordPress treats a nonempty timestamp as a pre-existing lock token, which would not wake cron. Live WordPress/worker/browser E2E is not run; nudges do not guarantee delivery. Details: [Connector polling policy](CONNECTOR_COMPATIBILITY.md#low-traffic-sites-and-cron-wake-nudges).
+
+## Cron nudge CI queue-baseline correction — 2026-12-05
+
+- Reproduced all three reported CI failures locally on SQLite: `BackupSecurityTest` foreign-website matrix, `GfsRetentionTest` shadow-only evaluation, and `ProductionHardeningTest` abandoned-transfer handover. Every failure was `Queue::assertNothingPushed()` counting `NudgeWebsiteCron` dispatched during authorized fixture pairing, before the operation under test; no clock, transfer or tenant behavior defect was reproduced.
+- The three tests now explicitly assert that setup queued only the expected unique cron wakes, then begin a fresh queue recording before the tested actions. All original tenant/database, no-queue, retention and transfer-handover assertions remain. Runtime behavior is unchanged. The compatibility doc explicitly covers pairing's initial-job wakes.
+- Targeted local PHP 8.6 / SQLite run: 3 passed / 44 assertions. Full backup + hardening suites and original 116-test regression set: 289 passed, 10 skipped (299 total), 2,206 assertions; skips cover unavailable local external storage/MySQL concurrency services. Pint and diff checks passed. Docker socket access is denied and `sudo -n docker` requires a password, so a local MySQL run was unavailable; CI MySQL must validate the pushed head. No production access, deployment or merge.
+
 ## Explicit historical Site Health stale labels (2026-12-06)
 
 - Addressed QA review of #534 head `594f44b1`: customer and Operator item timestamps

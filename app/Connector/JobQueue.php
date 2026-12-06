@@ -33,6 +33,16 @@ final class JobQueue
      */
     public function queue(Website $website, JobType $type, array $payload = [], string $requestedBy = 'system', array $links = []): WebsiteJob
     {
+        $job = $this->createJob($website, $type, $payload, $requestedBy, $links);
+        if ($job->status === JobStatus::Queued) {
+            app(CronNudge::class)->schedule($website->id);
+        }
+
+        return $job;
+    }
+
+    private function createJob(Website $website, JobType $type, array $payload, string $requestedBy, array $links): WebsiteJob
+    {
         $payload = $type->validatePayload($payload);
 
         if (config('platform.recovery_mode') && ! $type->isSafeDuringPlatformRecovery()) {
