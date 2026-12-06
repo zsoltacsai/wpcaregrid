@@ -1,3 +1,7 @@
+## Customer restore-unavailable wording (2026-12-06)
+
+The customer-facing texts for `RESTORE_ISOLATION_UNAVAILABLE` / `backups.account.restore_isolation_unavailable` (en, hu) no longer expose the internal "reviewed host-isolation provider" wording: they say restore is not available for this website yet, that existing backups are kept and can be downloaded, and to contact support. Operator and compatibility texts stay technical. Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved.
+
 ## Cron nudge integration with backup preflight and health refresh — 2026-12-06
 
 - Merged primary `5e16fc06` (#532/#534) normally into `t3/cron-nudge-queued-jobs`; retained both sides of the compatibility-policy and project-status documentation conflicts. Preserved preflight/website-row serialization, health refresh and historical-item stale labels. Restored the account controller's JobType import, which main no longer needed but the stalled-work query still uses.
