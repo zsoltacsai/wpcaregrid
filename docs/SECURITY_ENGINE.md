@@ -210,3 +210,7 @@ Servers without validators receive normal downloads.
 Use `php artisan security:vulnerabilities:sync --force` only as a last-resort
 manual interval override. It still respects cooldown; bypassing that requires
 the explicit additional `--ignore-cooldown` option. Local file imports are exempt.
+
+### Connector 0.4.10 / rules 2026.12.1
+
+The bundled malware heuristics exclude Wordfence CGI execution-protection extension lists from `HTACCESS_PHP_HANDLER` and lone short echo bytes in compressed images from `IMAGE_CONTAINS_PHP`. Actual PHP handler mappings (including image FilesMatch / SetHandler), long PHP tags and bounded printable short echo payloads remain suspicious indicators. Both rules retain high severity / medium confidence; scans never auto-confirm malware. Scope and regressions: [Malware scanning](MALWARE_SCANNING.md#connector-0410-false-positive-corrections-rules-2026121). The canonical release file drives the plugin constant and `config/connector.php` latest version.

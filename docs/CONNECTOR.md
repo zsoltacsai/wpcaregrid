@@ -200,7 +200,7 @@ php artisan connector:package                           # builds or verifies the
 php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin":"akismet/akismet.php"}'
 ```
 
-`wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.9`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.
+`wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.10`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.
 
 Customers download the private ZIP from their authenticated account. The exact configured M8 synthetic fixture also has a private Owner-only package download. For that fixture, the supported update path is WordPress Admin → Plugins → Add New Plugin → Upload Plugin, using the downloaded versioned ZIP. WordPress replaces plugin files while retaining the Connector's database options; no pairing reset or direct server file copy is used. Verify the response's `X-Connector-Version` and `X-Connector-Package-SHA256` headers against the release report before upload.
 
@@ -231,6 +231,10 @@ then upload the ZIP (Plugins → Add New → Upload Plugin), activate, and pair 
 
 Not in this version, and not advertised: request signing with a per-connector key pair (`public_key`), self-update of the connector, automated disaster recovery. Backups and restores are in [BACKUP_ENGINE.md](BACKUP_ENGINE.md), admin access in [ADMIN_ACCESS.md](ADMIN_ACCESS.md), security scanning and remediation (connector 0.4.0) in [SECURITY_ENGINE.md](SECURITY_ENGINE.md). A new capability is only advertised once its jobs exist on both sides and are covered by tests.
 
+
+### 0.4.10 — malware heuristic false-positive corrections
+
+Rules version 2026.12.1 requires actual PHP handler/type arguments, excludes Wordfence CGI execution protection, and detects image-scoped SetHandler. Image scanning requires code-like short echo payloads rather than lone compressed-data bytes. Regression coverage and limits: [Malware scanning](MALWARE_SCANNING.md#connector-0410-false-positive-corrections-rules-2026121). Severity/confidence remain separate; no automatic malware confirmation.
 
 ### 0.4.9 — individual Site Health findings
 

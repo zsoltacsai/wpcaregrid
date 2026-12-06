@@ -215,6 +215,121 @@ final class SecurityScanTest extends TestCase
         $this->assertSame('uploads', $at('cache.php')['component']);
     }
 
+    public function test_wordfence_code_execution_protection_is_not_a_php_handler(): void
+    {
+        $wordfence = <<<'HTACCESS'
+<FilesMatch "\.(?i:php)$">
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
+
+# BEGIN Wordfence code execution protection
+<IfModule mod_php5.c>
+php_flag engine 0
+</IfModule>
+<IfModule mod_php7.c>
+php_flag engine 0
+</IfModule>
+<IfModule mod_php.c>
+php_flag engine 0
+</IfModule>
+
+AddHandler cgi-script .php .phtml .php3 .pl .py .jsp .asp .htm .shtml .sh .cgi
+Options -ExecCGI
+# END Wordfence code execution protection
+HTACCESS;
+        $path = WP_CONTENT_DIR.'/uploads/.htaccess';
+        $this->cleanup_later($path);
+        file_put_contents($path, $wordfence);
+        $finding = $this->finding($this->scan('malware'), null, 'wp-content/uploads/.htaccess');
+        $this->assertSame('UPLOADS_HTACCESS', $finding['code']);
+        $this->assertSame('low', $finding['severity']);
+        $this->assertNotContains('HTACCESS_PHP_HANDLER', $finding['evidence']['rules']);
+    }
+
+    public function test_php_handler_arguments_and_filesmatch_scope(): void
+    {
+        $positive = [
+            'AddHandler application/x-httpd-php .jpg',
+            'AddType application/x-httpd-php .jpg .png',
+            'AddHandler php-script .gif',
+            'AddHandler x-httpd-php7 .jpg',
+            'AddType application/x-httpd-php82 .txt',
+            'AddHandler php8.2-fcgi .ico',
+            '  addhandler "application/x-httpd-php" .php .JPEG',
+            "<FilesMatch \"\\.jpg$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.(?:jpg|png)$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.(php|jpe?g|png)$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.png$\">\nSetHandler \"proxy:unix:/run/php/php8.2-fpm.sock|fcgi://localhost/\"\n</FilesMatch>",
+        ];
+        $negative = [
+            "AddHandler cgi-script .php .phtml .jpg .htm\nOptions -ExecCGI",
+            'AddType text/plain .php .jpg .htm',
+            'AddHandler default-handler .php .jpg',
+            '# AddHandler application/x-httpd-php .jpg',
+            'AddHandler application/x-httpd-php .php # .jpg',
+            'AddHandler application/x-httpd-php .jpg-backup',
+            "AddHandler\napplication/x-httpd-php .jpg",
+            'AddHandler application/x-httpd-php .php',
+            "<FilesMatch \"\\.php$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+            "<FilesMatch \"\\.jpg$\">\nRequire all denied\n</FilesMatch>\nSetHandler application/x-httpd-php",
+        ];
+        $root = WP_CONTENT_DIR.'/uploads/handler-regressions';
+        $this->cleanup_later($root);
+        foreach (array_merge($positive, $negative) as $index => $content) {
+            wp_mkdir_p($root.'/'.$index);
+            file_put_contents($root.'/'.$index.'/.htaccess', $content."\n");
+        }
+        $security = $this->scan('malware');
+        foreach (array_merge($positive, $negative) as $index => $content) {
+            $finding = $this->finding($security, null, 'wp-content/uploads/handler-regressions/'.$index.'/.htaccess');
+            $this->assertSame($index < count($positive), in_array('HTACCESS_PHP_HANDLER', $finding['evidence']['rules'], true), $content);
+            if ($index < count($positive)) {
+                $this->assertSame('high', $finding['severity']);
+                $this->assertSame('medium', $finding['confidence']);
+                $this->assertSame('suspicious_file', $finding['type']);
+            }
+        }
+    }
+
+    public function test_image_php_tags_require_code_rather_than_compressed_byte_noise(): void
+    {
+        $jpeg = "\xFF\xD8\xFF\xE0";
+        $echo = '<?=$x;?>';
+        $fixtures = [
+            'noise.jpg' => [$jpeg.str_repeat("\x80\x91\x00", 12000).'<?='."\x81\x00\xFF\xD9", false],
+            'bare.jpg' => [$jpeg.'<?'."\x80\xFF\xD9", false],
+            'boundary.jpg' => [$jpeg.'<?phpX'."\xFF\xD9", false],
+            'comment.jpg' => [$jpeg."\xFF\xFE".pack('n', strlen($echo) + 2).$echo."\xFF\xD9", true],
+            'app.jpg' => [$jpeg."\xFF\xE1".pack('n', strlen($echo) + 2).$echo."\xFF\xD9", true],
+            'appended.jpg' => [$jpeg."\xFF\xD9".$echo, true],
+            'long.jpg' => [$jpeg."<?php\necho 1; ?>", true],
+            'appended.png' => ["\x89PNG\r\n\x1a\n".pack('N', 0).'IEND'."\xAE\x42\x60\x82".'<?php echo 1; ?>', true],
+            'appended.gif' => ['GIF89a'."\x3B".'<?php echo 1; ?>', true],
+        ];
+        $root = WP_CONTENT_DIR.'/uploads/image-regressions';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        foreach ($fixtures as $name => [$content]) {
+            file_put_contents($root.'/'.$name, $content);
+        }
+        $security = $this->scan('malware');
+        foreach ($fixtures as $name => [, $expected]) {
+            $finding = $this->finding($security, null, 'wp-content/uploads/image-regressions/'.$name);
+            $this->assertSame($expected, in_array('IMAGE_CONTAINS_PHP', $finding['evidence']['rules'] ?? [], true), $name);
+            if ($expected) {
+                $this->assertSame('high', $finding['severity']);
+                $this->assertSame('medium', $finding['confidence']);
+                $this->assertSame('suspicious_file', $finding['type']);
+            }
+        }
+    }
+
     public function test_legitimate_code_with_suspicious_looking_constructs_is_not_flagged(): void
     {
         $this->fixture_plugin('legit-framework', [
