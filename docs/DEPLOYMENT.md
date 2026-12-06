@@ -129,6 +129,20 @@ server {
 }
 ```
 
+#### Upload limit for backup chunks
+
+The Connector uploads backups in raw chunk `PUT`s of up to `backup.upload.max_chunk_size` (8 MiB, `config/backup.php`). nginx checks `client_max_body_size` against the location that matches the **original** request URI, before `try_files` hands it to `/index.php`, so the directive must be at **server** level (or inherited from `http`); a value inside `location = /index.php` or `location ~ \.php$` has no effect for `/api/v1/connector/…`, and no location may lower it again. The nginx default is 1m, which answers `413` and fails every backup.
+
+- **Minimum:** chunk size + 1 MiB headroom = **9m**. **Recommended for new hosts:** **16m** (as in the block above). Production currently runs `9m` (set by hand on 2026-12-06, see PROJECT_STATUS.md); it meets the minimum and is not changed by this document.
+- **Check every host** after creating or changing the vhost, and before the first customer backup on a new host:
+
+  ```bash
+  sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit -                 # host = APP_URL host
+  sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit - --host=staging.wpcaregrid.com
+  ```
+
+  It reads only the dump, prints server names, config file names and sizes (no other configuration value), and ends with `NGINX_UPLOAD_LIMIT=PASS` (exit 0) or `NGINX_UPLOAD_LIMIT=FAIL` (exit 1). It fails when no HTTPS server block exists for the host, when any HTTPS block of the host is below the minimum (including the 1m default), or when a location lowers it. The minimum is derived from `backup.upload.max_chunk_size`, so raising the chunk size raises the check. `tests/Feature/Deployment/NginxUploadLimitTest.php` runs the same check on the server block above.
+
 ### HTTP security
 
 `App\Http\Middleware\SecurityHeaders` adds to every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` (`DENY` on the admin access hand-over page), `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` where a token is involved), `Permissions-Policy`, `Cross-Origin-Opener-Policy`. With `APP_URL=https://…`:
@@ -501,7 +515,7 @@ The staging runtime remains PHP 8.4 until a separate, approved PHP 8.5 cutover i
 
 1. Packages installed; `php -v` 8.4, `mysql --version` 8.4, `node -v` 22; `composer check-platform-reqs --no-dev`.
 2. First installation done; `.env` per the table; caches built; ACLs set.
-3. nginx + certificate; `https://staging.wpcaregrid.com/up` answers 200; `http://` redirects; `X-Robots-Tag` present.
+3. nginx + certificate; `https://staging.wpcaregrid.com/up` answers 200; `http://` redirects; `X-Robots-Tag` present; `sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit -` ends with `NGINX_UPLOAD_LIMIT=PASS` (see [Upload limit for backup chunks](#upload-limit-for-backup-chunks)).
 4. Supervisor running both workers (`supervisorctl status`); cron as `www-data`.
 5. `php artisan system:check` exits 0: every part OK (scheduler after its first minute).
 6. `php artisan pricing:verify-stripe`: ok for all 48.
