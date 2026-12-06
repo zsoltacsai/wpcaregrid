@@ -10,6 +10,14 @@ final class ConnectorUpdateRelease
     public function eligible(Connector $connector): bool
     {
         $min = config('connector.update.min_version');
+        $website = $connector->website;
+        // Delivery is the server-side lease/execution state, including work not yet
+        // durably recorded by a poller that crashed after receiving the response.
+        if (! $website || $website->jobs()->where('status', JobStatus::Delivered)->exists()
+            || $website->backups()->whereIn('status', ['queued', 'running', 'uploading', 'uploaded', 'verifying'])->exists()
+            || $website->restores()->whereIn('status', ['awaiting_safety_backup', 'queued', 'restoring', 'recovery_queued', 'recovering', 'recovery_failed', 'manual_recovery_required'])->exists()) {
+            return false;
+        }
 
         return config('connector.update.enabled') === true
             && config('connector.update.rollout') === 'all'
@@ -36,8 +44,14 @@ final class ConnectorUpdateRelease
             return null;
         }
 
+        $header = (string) @file_get_contents(config('connector.plugin_source').'/wp-caregrid-connector.php');
+        if (! preg_match('/^\s*\*\s*Requires PHP:\s*([0-9.]+)\s*$/m', $header, $php)
+            || ! preg_match('/^\s*\*\s*Requires at least:\s*([0-9.]+)\s*$/m', $header, $wp)) {
+            return null;
+        }
+
         return ['version' => $package['version'], 'sha256' => $package['package_sha256'],
             'signature' => $package['signature'], 'download_url' => $url,
-            'requires_php' => '8.1', 'requires_wp' => '6.4', 'auto_update_eligible' => true];
+            'requires_php' => $php[1], 'requires_wp' => $wp[1], 'auto_update_eligible' => true];
     }
 }

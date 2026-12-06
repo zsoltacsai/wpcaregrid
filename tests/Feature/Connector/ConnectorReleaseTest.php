@@ -57,6 +57,18 @@ final class ConnectorReleaseTest extends TestCase
         return $this->withHeaders($this->connectorHeaders($site))->getJson('https://localhost/api/v1/connector/release');
     }
 
+    public function test_offline_sign_command_checks_public_pin_and_refuses_production(): void
+    {
+        $keyPath = dirname($this->package['path']).'/test-key';
+        file_put_contents($keyPath, base64_encode($this->secret)); // Ephemeral test fixture only.
+        chmod($keyPath, 0600);
+        unlink($this->package['path'].'.signature');
+        $this->artisan('connector:sign', ['private-key' => $keyPath])->assertSuccessful();
+        $this->assertNotEmpty(app(ConnectorPackageArtifact::class)->verify()['signature']);
+        config(['app.env' => 'production']);
+        $this->artisan('connector:sign', ['private-key' => $keyPath])->assertFailed();
+    }
+
     public function test_metadata_requires_auth_and_matching_tenant_and_is_tenant_neutral(): void
     {
         $this->getJson('https://localhost/api/v1/connector/release')->assertUnauthorized();
@@ -131,6 +143,15 @@ final class ConnectorReleaseTest extends TestCase
         $this->metadata($site)->assertJsonPath('release.version', '0.4.10');
         file_put_contents($this->package['path'], 'tampered');
         $this->metadata($site)->assertJsonPath('release', null);
+    }
+
+    public function test_server_delivery_lease_also_blocks_release_offer_and_download(): void
+    {
+        $site = $this->site();
+        $url = $this->metadata($site)->json('release.download_url');
+        $site['website']->jobs()->firstOrFail()->update(['status' => 'delivered']);
+        $this->metadata($site)->assertJsonPath('release', null);
+        $this->get($url)->assertForbidden();
     }
 
     public function test_metadata_is_rate_limited_per_connector(): void
