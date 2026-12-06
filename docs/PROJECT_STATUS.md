@@ -1,6 +1,81 @@
-## Customer restore-unavailable wording (2026-12-06)
+# Connector update download hardening — 2026-12-06
 
-The customer-facing texts for `RESTORE_ISOLATION_UNAVAILABLE` / `backups.account.restore_isolation_unavailable` (en, hu) no longer expose the internal "reviewed host-isolation provider" wording: they say restore is not available for this website yet, that existing backups are kept and can be downloaded, and to contact support. Operator and compatibility texts stay technical. Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved.
+PR #538 review follow-up, still the single unpublished Connector **0.4.10** with
+rules **2026.12.1**; no other branch merged. Package downloads use a fixed,
+exclusively created filename in a random 0700 private directory through the WP
+streaming HTTP API, ignoring Content-Disposition/response filenames. The final
+file is made read-only and its exact signed byte size is checked before hashing;
+core unpacks that same path. HTTP size cap plus independent disk-size checks,
+bounded ZIP entry/expanded-size/path/link/CRC inspection, and cleanup on errors,
+exceptions and shutdown run before installation. ZipArchive is now required for
+automatic updates. Offline signatures additionally bind decimal `size_bytes`;
+server metadata, signing and verification share that format, and unsigned/oversized
+artifacts are not offered. No real private key generated. Existing prepublication
+exact-tree consolidation pin is updated only to this reviewed source. See
+[CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for precise limits and the new signature
+payload. Validation: server package/signing/release/API/staging suites **45 passed /
+1341 assertions**; real WordPress scanner/updater suite **22 passed / 429 assertions**;
+rebuilt final-ZIP bootstrap/updater suite **14 passed / 100 assertions**. Package
+build, exact-tree version gate and positive/negative version-gate regressions, Pint
+and diff checks pass. Local PHP 8.6.0 / WordPress 7.1.5 / SQLite; MySQL CI remains
+required. No production access, additional merge, force-push or review request.
+Final head is recorded in the PR and completion report.
+
+# Combined Connector 0.4.10 — 2026-12-06
+
+PR #538 merges primary `bc7c396d` (scanner PR #537) normally. **0.4.10 is
+one unpublished release/package containing both the scanner corrections (bundled
+rules 2026.12.1, bounded Apache/JPEG inspection and incomplete-filesystem coverage)
+and the signed WordPress updater.** Both milestone histories below are preserved.
+Previous connectors require one manual bootstrap; automatic offers remain disabled
+until the Owner provisions public pins and an offline signature. Existing mutation
+and compatibility gates remain. Release validation has an exact-base/exact-source-tree
+consolidation record for this combined, unpublished package; later source changes
+at the same version are still refused. Packaging must use the final merged source,
+never a ZIP from either pre-merge branch.
+
+Combined-source validation: server package/signing/release/API/staging suites
+**44 passed / 1335 assertions**, including the MySQL JSON-order heartbeat regression;
+real WordPress scanner/updater regressions **15 passed / 364 assertions**, including
+the combined plugin self-scan; rebuilt ZIP bootstrap/updater tests **7 passed / 35
+assertions**. The ZIP contains Connector 0.4.10, rules 2026.12.1, the signed updater
+and both new scanner inspectors. Package build, exact-tree release gate, release-gate
+positive/negative regressions, Pint and diff checks pass. Local runtime remains PHP
+8.6.0 / WordPress 7.1.5 / SQLite; exact-head MySQL/runtime CI is pending. No production
+access, release signing with real keys, deployment or merge into primary occurred.
+
+# Signed Connector updates — 2026-12-06 (source only, 0.4.10)
+
+MySQL audit follow-up: heartbeat compares update-status objects after sorting both
+key sets, preserving strict value comparison. MySQL JSON member reordering no
+longer creates duplicate `connector.update_reported` events. The regression
+explicitly reverses stored members on SQLite too: before the fix it reproduced
+three events instead of two; after the fix repeated status produces no event,
+changed result does, and an invalid result is rejected without another event.
+ConnectorReleaseTest: **9 passed / 55 assertions**; ConnectorApiTest: **11 passed /
+97 assertions**. Pint and diff checks pass.
+The real MySQL run remains CI's responsibility; no local MySQL pass is claimed.
+
+
+CI follow-up to PR #538: the deployment rehearsal's historical 77/78 migration
+counts are replaced by a baseline checked against every migration file in the
+active release. Failure-injection assertions now compare the complete ordered
+migration/batch ledger, and the crash boundary expects exactly one added migration.
+The staging closed-route inventory explicitly includes both Connector release GET
+routes; the existing connector group remains closed by default. Local validation:
+StagingActiveProfileTest **18 passed / 1037 assertions**, helper consistency **8
+passed**, Python compile and diff checks pass. The DB-transaction suite's 17 tests
+require the disposable root container and were skipped locally; Docker socket
+access is denied, so the real MySQL deployment rehearsal must run in CI. The base
+branch remained `cb495a60`; no merge was necessary and Connector stays **0.4.10**.
+
+
+- Branch: `t3/connector-auto-updates`, based on `origin/claude/ecstatic-wozniak-oemyuf` at `cb495a60`.
+- Standard WordPress release channel, authenticated metadata, pairing-bound five-minute HTTPS signed ZIP capabilities; no remote execution job. Offline Ed25519 signing, public pins, fail-closed automatic offer/installation checks, direct-filesystem/job/backup/restore gates, admin opt-out and EN/HU customer/Operator result reporting.
+- One migration: nullable `connectors.update_status` JSON. No production access/configuration performed. Existing outdated connector mutation restrictions remain.
+- Defaults: kill switch OFF, rollout disabled, empty public pins. Owner must provision/escrow an offline key, commit its public pin and sign the exact built artifact before enabling updates; previous connectors need one manual bootstrap. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md).
+- Implementation head: `c6d48c32f5127c927df579c12c67c4c9fdc8b7f9`; PR [#538](https://github.com/zsoltacsai/wpcaregrid/pull/538). Local Connector server feature suite: **129 passed / 822 assertions**. WordPress focused admin/heartbeat/updater/manual-bootstrap suite: **28 passed / 180 assertions**; post-fix updater/credential-exposure/heartbeat regression: **19 passed / 268 assertions**; rebuilt final ZIP with bootstrap/updater tests: **7 passed / 35 assertions**. Packaging, release-integrity and Pint pass. Local runtime is PHP 8.6.0 / WordPress 7.1.5 / SQLite, outside the declared PHP CI matrix. The broad initial WordPress run includes a CI-lane contract failure and two subsequently corrected checks (heartbeat schema and init-hook restriction); its final result is recorded in the PR. Exact-head PHP/WP/database CI remains required; no compatibility branch is promoted here. No browser E2E or MySQL restore qualification was claimed.
+
 ## Connector inaccessible-directory coverage — 2026-12-06
 
 - PR #537 AppSec follow-up: FileWalker explicitly checks lstat results for root and nested entries and emits resumable failure events for metadata, listing and resolution failures. Listable-but-unsearchable directories no longer silently lose entries. The handler reports FILESYSTEM_INSPECTION_INCOMPLETE (medium / low) using relative paths only and skipped accounting; it continues scanning later accessible files. Cursor replay does not recount processed failure events.
@@ -1136,3 +1211,20 @@ At this status update PR #132 is OPEN and unmerged. Its prior head's 7/7 run doe
 ## GO-20.1 npm advisory exception — 2026-11-17
 
 PR (draft, not merged): replaces the bare `npm audit --audit-level=high` Quality step (GitHub and GitLab fallback) with `scripts/npm_audit_gate.py`. Scope: only GHSA-fc5q-39xc-vjpf (picomatch ReDoS, source 1247710, `<=4.0.7`, no patched version; six high entries all propagating from it, all dev-only build tooling). Owner GO-20.1, **expires 2026-12-01**. The gate fails closed on malformed output, any other or critical advisory, a production path, expiry, or a published stable picomatch newer than 4.0.7. Policy: `config/security/npm-audit-exceptions.json`; details and removal procedure: `docs/SECURITY_EXCEPTIONS.md`. Test: `scripts/tests/npm-audit-gate-test.py` (65 tests, no network). AppSec review hardening (F1-F8): audit always runs with `--include=dev/optional/peer` and fails if 0 dev deps were scanned; policy `known_stable_versions` and real-fix detection auto-invalidate; effective severity cross-check; hard `MAX_EXPIRY`; offline flags refused in CI; GitLab fallback mirrors the GitHub step (report, sha256, gate status); log output neutralised. The raw audit report is printed in the CI log, not uploaded as an artifact, because `ci-supply-chain-policy-test.py` forbids `upload-artifact` in `ci.yml`. Second AppSec review (R1-R7) fixes: GitLab quality job no longer uses a bare `exit` (single shared shell would skip Gitleaks; single-shell simulation test added); lockfile scope check fails with "audit scope incomplete" when no advisory is reported although a vulnerable picomatch is locked (real npm 11 reports dev=95 even with dev omitted); `allow_abbrev=False` and CI refusal decided on parsed values incl. `--root`; `known_stable_versions` pinned in tests; severity follows string `via` chains; GitHub log wraps the raw report in `::stop-commands::` markers; real `fixAvailable` values documented (laravel-vite-plugin 0.2.4, vite 6.2.7). `fixAvailable` is now consulted only for the advisory-owning entry (npm 10 reports fdir `true`); verified with real npm 10.9.10 and 11.20.0. Test: 65 tests. Pending: Owner review/merge; renewal or removal before 2026-12-01. **CLOSED 2026-11-18:** GHSA-fc5q-39xc-vjpf was withdrawn upstream (GitHub advisory database, 2026-11-18: "withdrawn because it is a security issue"; CVE-2026-112366). `npm audit` then reported zero vulnerabilities for the unchanged lockfile, and the gate's scope canary failed closed ("audit scope incomplete") because it expected the lockfile's vulnerable picomatch to stay visible. Per the exception's documented removal procedure, the gate machinery (`config/security/npm-audit-exceptions.json`, `scripts/npm_audit_gate.py`, `scripts/tests/npm-audit-gate-test.py`) was removed and the plain `npm audit --audit-level=high` step was restored in `.github/workflows/ci.yml` and `.gitlab-ci.yml` (GO-20.35 round 5). No threshold was lowered; no dependency change was needed. Register: docs/SECURITY_EXCEPTIONS.md.
+
+
+## Production pilot: first verified customer backups and release state (2026-12-06, production)
+
+- **Live release:** `cb495a60d0d277de5f8e166225b1f6eb27914c1d` (PRs #527 MariaDB 11.4, #529 connector download, #530 privacy page GET, #531 delivery evidence grace, #528 Connector 0.4.9, #532 backup preflight UX, #534 Site Health refresh, #533 cron nudge). Connector 0.4.9 ZIP installed on production (built from `ba24b1c7`).
+- **First verified customer backups:** pilot site backups 12, 13, 14 and 15 reached `verified` (database + files, 4 MiB chunks). Backup 11 failed `UPLOAD_REJECTED`.
+- **Root cause of the first failure (production infrastructure, not in the repo):** nginx answered `413` to connector chunk PUTs because `client_max_body_size` defaulted to 1 MiB. Fixed on the production vhost `/etc/nginx/sites-available/wpcaregrid-production` by setting `client_max_body_size 9m;` at **server level** of the public server block (the first attempt inside `location = /index.php` had no effect because the size is evaluated on the original request before the internal redirect). The limit must stay above `backup.upload.max_chunk_size` (8 MiB). `docs/DEPLOYMENT.md` already documents a body-size limit for backup chunks; the production vhost had missed it. Any new production host must carry it at server level.
+- **WP-Cron dependency:** the Connector polls through WP-Cron, which only runs on visits. Since #533 the server nudges the website's `/wp-cron.php` (empty `doing_wp_cron` value; a timestamp value does not wake WordPress) when a job is queued. Measured on the pilot: compatibility check completed in about 5 s instead of 5-9 min. Needs the database queue worker and atomic cache locks (both present: `QUEUE_CONNECTION=database`, `CACHE_STORE=database`). A real system cron remains the better setup for customer sites; onboarding guidance still to be written.
+- **Release flow facts:** the first helper `deploy` after `stage` consistently returns HOLD `file_mode_invalid`; repeating the same deploy op is accepted. `collect39.py` needs free `/tmp` (tmpfs quota). The Connector ZIP is not part of releases: build from a clean checkout of the release SHA with `php artisan connector:package`, install as root (www-data, 0640, dir 0750), verify with `ConnectorPackageArtifact::verify()`; repeat after every Connector version bump.
+- **Customer-facing limits still true:** restore stays unavailable (no reviewed host-isolation provider reported); the customer text for it should be simplified (open item). Owner and operator consoles remain closed in production until the end of the pilot tests (needs a separate security review and an owner decision). Privacy export/rectification routes stay closed until the production export prerequisites are verified.
+- **Open items:** persist the nginx setting in deployment automation; onboarding note for a system cron / `DISABLE_WP_CRON`; simplify the restore-unavailable wording; initial security scan and one manual Wordfence sync after cooldown; legacy supervisor programs `wpcaregrid-backups` / `wpcaregrid-default` are FATAL (out of scope, the `wpcaregrid-production-*` ones run).
+- **Update (later 2026-12-06):** live release is now `b7b918ef87cf3c2aaa6e6824450ebb0d60064b91` (#537 scanner rule fixes + #538 signed automatic Connector updates, Connector 0.4.10 ZIP installed on production). Pilot site needs one manual 0.4.10 reinstall; automatic updates stay off until the Owner provisions an offline Ed25519 key (docs/CONNECTOR_UPDATES.md). Reviews for #538 were done with DeepSeek V4.1 Flash while the Codex usage limit was active.
+
+
+## Customer restore-unavailable wording (2026-12-06)
+
+The customer-facing texts for `RESTORE_ISOLATION_UNAVAILABLE` / `backups.account.restore_isolation_unavailable` (en, hu) no longer expose the internal "reviewed host-isolation provider" wording: they say restore is not available for this website yet, that existing backups are kept and can be downloaded, and to contact support. Operator and compatibility texts stay technical. Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved.

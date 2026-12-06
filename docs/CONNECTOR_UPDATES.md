@@ -1,0 +1,193 @@
+# Signed Connector updates (0.4.10)
+
+Connector 0.4.10 is one package combining the standard WordPress plugin update
+channel with the scanner corrections and bundled rules **2026.12.1** from PR #537.
+Build/sign the final merged source; ZIPs built from either branch alone are stale. Sites
+already running a previous version need **one manual bootstrap installation** of
+0.4.10; old PHP code cannot acquire updater hooks retrospectively. Existing pairing
+options and credentials survive replacement. Subsequent signed releases can use
+WordPress automatic updates without reinstalling by hand. Outdated connectors
+remain blocked from server mutating jobs under the existing policy; release checks
+and heartbeat do not require mutating-job compatibility evidence.
+
+## Channel and trust boundary
+
+The existing Update URI is https://wpcaregrid.com/connector. The
+`update_plugins_wpcaregrid.com` filter requests `/api/v1/connector/release` with the
+existing client, bearer header and website header. Metadata checks are limited to
+six/minute per authenticated connector. There is no update execution job, remote
+PHP or new inbound WordPress endpoint. Release metadata contains only version,
+minimum PHP/WP, exact ZIP `size_bytes`, SHA-256, detached signature, explicit auto-update eligibility and
+download URL; no tenant inventory or private storage paths.
+
+The updater streams through WordPress HTTP using a five-minute Laravel signed
+**capability URL** containing
+connector/website UUIDs, version and ZIP hash, never a bearer credential. Possession
+of the URL authorizes only this package for this pairing until expiry. Treat it as
+sensitive ephemeral access: exclude query strings from reverse-proxy/access logs
+for `/api/v1/connector/release/` and never paste these URLs into support logs.
+The endpoint rechecks HTTPS, signature/expiry, pairing status/website binding,
+rollout and package integrity on each request. URLs stop working on revocation,
+kill-switch disablement or artifact changes. The server streams the existing private ZIP,
+not a public storage object. A URL issued to one pairing cannot be rewritten for
+another; sharing an unexpired capability URL still permits that exact release to
+be downloaded. Release content is tenant-neutral; the capability URLs necessarily
+differ per pairing. There is no new unauthenticated metadata surface.
+
+`ConnectorPackageArtifact::verify()` requires a trusted signature by default,
+plus the existing full content/source/manifest checks. Packaging and existing
+manual customer/Owner bootstrap downloads explicitly use structural verification
+without requiring a signature. This preserves manual recovery/bootstrap when no
+key has yet been provisioned; automatic endpoints never take that exception.
+
+The plugin pins public keys in distributable `update-keys.json`. Neither server
+configuration nor response metadata can change its trust roots. Before handing
+the streamed ZIP to core, `upgrader_pre_download` checks the SHA-256 and Ed25519
+detached signature over these UTF-8 bytes (LF separators, **no trailing LF**):
+
+```
+wpcaregrid-connector
+<version>
+<lowercase ZIP sha256>
+<decimal ZIP size_bytes>
+```
+
+The pre-install hook requires that verified download and a still-owned poll lease.
+The Connector creates an exclusive fixed `package.zip` in a random 0700 subdirectory
+of its private temporary root, using the WordPress HTTP API with streaming to that
+exact filename. It never uses `download_url`, never reads Content-Disposition to
+choose a filename, and ignores any response-supplied filename. No response can
+rename/move the destination over another temporary file. The signed declaration
+must be an integer from 1 through **8 MiB**, and the request sets
+`limit_response_size = size_bytes + 1` (one oversize-detection byte), no redirects,
+TLS verification, identity transfer encoding and no automatic decompression. HTTP
+errors/exceptions, invalid Content-Length, size/hash/signature/archive failures and
+shutdown clean the owned file and directory. This is a fixed-destination download
+through WordPress HTTP; WordPress core still owns extraction/install/rollback.
+
+The final disk size must equal the signed declaration before any hash or archive
+inspection. The final file is made read-only (0400), verified in place and that
+identical private path is returned to the core upgrader: no renamed/copied alternate
+file is substituted after hashing. Archive checks reject more than **1024 entries**,
+more than **32 MiB** total expanded bytes or **8 MiB** per entry, unsafe/root-escaping
+paths, duplicate/case-colliding names, links/special files, encrypted/unsupported
+compression and invalid stream lengths/CRCs. Actual expanded content is read in
+bounded 64-KiB chunks to validate declared sizes before core extraction. Private
+directory ownership prevents other local users replacing this path; compromise of
+the WordPress PHP identity/runtime is outside the pinned-key threat boundary.
+
+Core deletes the same verified ZIP during unpacking, so pre-install uses the
+request-local verification flag rather than rehashing a now-deleted file. Other earlier download
+filters cannot bypass verification. Downloads use HTTPS, TLS verification, no
+redirects, and only the configured API origin/release path. Sodium and ZipArchive are required;
+there is no vendored sodium_compat fallback. Missing sodium/keys/signature refuses
+automatic installation. This protects against modified storage/network packages
+and unsigned releases even if metadata is changed. Compromise of the offline
+signing key or customer WordPress administrator/runtime remains outside this
+boundary. A compromised server can withhold updates; pinned keys do not provide
+availability. WordPress core owns extraction, installation and filesystem handling.
+
+## Safety and reports
+
+Automatic updates default ON locally. Site administrators can disable them in
+Settings → WP CareGrid → Automatic Connector updates (capability + nonce checked).
+The preference survives disconnect/re-pair; existing paired sites receive the ON
+default on their first 0.4.10 load. Core's global update policy can still prevent an
+update. Only direct filesystem sites qualify; FTP/SSH credential methods are
+reported as FILESYSTEM_NOT_DIRECT, without requesting/storing credentials.
+
+The plugin refuses updates while poll/job, backup/upload or restore/recovery state
+exists or maintenance markers remain. It acquires the same atomic poll lease used
+by jobs across download/install, rechecks before install, and releases at completion
+or shutdown. A malformed/stale unresolved marker conservatively defers updates.
+WordPress's own maintenance marker created after our verified download is allowed
+at pre-install; restore markers and job states are still checked. Lease refresh
+occurs before install (900-second existing TTL); exceptionally slow installations
+that outlive the lease need operator investigation. No core rollback mechanism is
+disabled: WordPress retains/restores its normal temporary plugin backup where
+supported. This is not a permanent version archive or guaranteed recovery system.
+
+Heartbeat carries current version, preference and bounded last result/attempt UUID/
+target version. STARTED is sent before download. Failures are reported by the next
+heartbeat. The next plugin load running the new code confirms INSTALLED and schedules a
+heartbeat; this proves the version reported, not functional correctness. A crash
+leaving STARTED is marked FAILED after the lease is gone unless the target version
+is running. Server audit records changed attempt reports with codes/versions/UUIDs
+only. The existing customer and Operator website pages show the last report;
+opted-out outdated sites explicitly say automatic updates are off (EN/HU).
+
+## Owner key custody and first enablement
+
+**No real signing key is supplied. `update-keys.json` ships with an empty list.**
+Tests generate ephemeral keypairs only in memory. An unsigned build is permitted
+for bootstrap, but no automatic update is offered without a trusted signature.
+Do not enable the kill switch until the following Owner steps are complete.
+
+1. On an offline Owner release workstation, outside this repository, generate a
+   secret file with `php scripts/connector/keygen.php /secure/offline/connector.key`.
+   The helper creates a new file exclusively with mode 0600 and prints only its
+   base64 public key. Escrow the secret in the Owner's encrypted offline vault with
+   a separate recovery copy and test recovery. Never send it to SaaS production,
+   CI, issue trackers, chat or Git. Do not generate keys on production.
+2. Put the **public** base64 key into `wordpress/wp-caregrid-connector/update-keys.json`:
+   `{"keys":["<base64 Ed25519 public key>"]}`. Commit and review this public pin
+   before building. Server config reads the same file. Pin changes require a new
+   Connector release once 0.4.10 is published. With the current empty placeholder,
+   a real enabled rollout cannot work. For a first production bootstrap, publish a
+   reviewed release with the real public pin and install that version manually.
+3. Set the canonical version in `release.json` and the plugin header together;
+   server config/constants derive it. Merge the current base branch normally and
+   keep the release-integrity script green. Commit **all** distributable source.
+   The one combined unpublished 0.4.10 release has a reviewed base/tree pin in
+   `scripts/connector-release-consolidations.json`; any prepublication source change
+   (including public pins) requires review and an updated exact-tree record. Once
+   0.4.10 is published, bump the version instead; never repin to replace a published
+   same-version artifact.
+4. On that exact clean offline checkout (dependencies prepared beforehand), run
+   `php artisan connector:package` in a local/nonproduction environment. It builds
+   `storage/app/private/connector/wp-caregrid-connector-<version>.zip` and
+   `.zip.manifest.json`. Never rebuild/change those bytes after signing.
+5. Still offline, run
+   `php artisan connector:sign /secure/offline/connector.key`.
+   It verifies the package, signs it, atomically writes `.zip.signature` (base64
+   detached signature over version, SHA-256 and exact ZIP size), and verifies against the public pin. It refuses staging/
+   production environments. The private key file path is a CLI argument only;
+   do not include key bytes in environment variables or command arguments.
+6. Transfer **only** ZIP, `.zip.manifest.json` and `.zip.signature` through the
+   approved release process into `shared/storage/app/private/connector/` on
+   production, matching the deployed source revision/tree. Keep directory 0750,
+   files 0640 and existing web-reader ACL; never use public storage. Deploy the
+   same public pin/source as the signed artifact. Existing source revision and
+   content checks refuse stale or mismatched ZIPs. This document does not authorize
+   production access or bypass deployment admission.
+7. Refresh server config cache. Initially keep `CONNECTOR_UPDATE_ENABLED=false`.
+   Rehearse on an isolated paired WordPress fixture with sodium/direct filesystem,
+   including failure and version-confirmation paths. Then Owner may set
+   `CONNECTOR_UPDATE_ENABLED=true`, `CONNECTOR_UPDATE_ROLLOUT=all` and optionally
+   `CONNECTOR_UPDATE_MIN_VERSION=0.4.10` (minimum **installed** version).
+   Only `all` is an enabled rollout policy; `disabled`, missing or unknown policy
+   values refuse. No percentage/cohort policy is inferred. Disable the kill switch
+   and refresh config cache to stop new offers/downloads. Already verified downloads
+   in a WordPress install request may finish; the switch cannot undo installation.
+8. Confirm new-version heartbeat and inspect the site separately. Retain the prior
+   approved artifact for operator recovery. Never downgrade via automatic metadata.
+
+Rotation: first sign a release with the old key that pins both old and new public
+keys, and wait for sites to install it. Sign a subsequent release with the new key.
+Only remove the old pin in a later signed release after affected sites have moved.
+Sites missing the dual-pin release may need manual recovery. A compromised-key
+incident requires Owner-led review and possibly manual bootstrap; do not silently
+trust a key sent by the server.
+
+## Validation
+
+Feature tests cover authenticated/tenant-neutral metadata, pairing binding,
+expiry/revocation, HTTPS-only URL generation, kill switch/minimum/unknown rollout,
+rate limit, unsigned/untrusted manifests and ZIP tampering, heartbeat/audit bounds.
+WordPress integration tests exercise pinned signature/hash, filesystem refusal,
+job/lease/backup/maintenance guards, opt-out, downgrade and next-request handshake.
+Additional download regressions cover hostile Content-Disposition, transport and
+disk size limits, signed-size mismatch, partial-file cleanup, archive entry/expanded
+size limits, ZIP slip and symlink refusal, and core reading the exact verified path.
+The real WordPress package-upgrade test remains the manual bootstrap/replacement
+path; exact PHP/WP/database qualification remains the CI matrix's responsibility.

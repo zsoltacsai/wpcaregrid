@@ -39,6 +39,8 @@ final class Settings
         'poll_interval' => 300,
         'capabilities' => [],
         'latest_version' => null,
+        'automatic_updates' => true,
+        'connector_update' => null,
         'synthetic_site' => false,
         'controlled_execution' => false,
     ];
@@ -78,7 +80,7 @@ final class Settings
     /** Reset the connection, keeping the installation ID and the local job history. */
     public static function reset(string $status): void
     {
-        update_option(self::OPTION, array_merge(self::DEFAULTS, ['status' => $status]), false);
+        update_option(self::OPTION, array_merge(self::DEFAULTS, ['status' => $status, 'automatic_updates' => self::get('automatic_updates')]), false);
     }
 
     public static function delete_all(): void

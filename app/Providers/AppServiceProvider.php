@@ -211,6 +211,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(20)->by($request->ip()),
         ]);
 
+        RateLimiter::for('connector-release', fn (Request $request) => Limit::perMinute(6)->by($request->attributes->get('connector')?->uuid ?? $request->ip()));
+
         // Authenticated connector traffic: per connector (runs after connector.auth).
         RateLimiter::for('connector-api', fn (Request $request) => Limit::perMinute(30)->by(
             'connector:'.($request->attributes->get('connector')?->id ?? $request->ip()),

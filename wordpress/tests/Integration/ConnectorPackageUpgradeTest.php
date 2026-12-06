@@ -56,7 +56,8 @@ final class ConnectorPackageUpgradeTest extends TestCase
             'destination' => WP_PLUGIN_DIR,
             'clear_destination' => true,
             'clear_working' => true,
-            'hook_extra' => ['plugin' => 'wp-caregrid-connector/wp-caregrid-connector.php'],
+            // Manual bootstrap installation, before this updater has been installed.
+            'hook_extra' => [],
         ]);
 
         $this->assertFalse(is_wp_error($result), method_exists($skin, 'get_errors') ? wp_json_encode($skin->get_errors()) : 'WordPress plugin update failed.');

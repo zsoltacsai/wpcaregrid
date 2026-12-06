@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'automatic_updates' => 'Automatikus Connector-frissítések',
+    'automatic_updates_off' => 'Frissítés érhető el; az automatikus frissítések ki vannak kapcsolva. A WordPress → Beállítások → WP CareGrid oldalon engedélyezhetők.',
+    'update_result' => 'A Connector-frissítés legutóbbi jelentése: :result',
+    'update_results' => [
+        'STARTED' => 'A frissítés elindult; a megerősítés még várat magára.', 'INSTALLED' => 'A telepítés után az új verzió jelentkezett.',
+        'FAILED' => 'A frissítés nem fejeződött be. Ellenőrizze a WordPress-oldalt.', 'INTEGRITY_FAILED' => 'A csomag ellenőrzése sikertelen; a telepítést elutasítottuk.',
+        'FILESYSTEM_NOT_DIRECT' => 'Az oldal fájlrendszer-kezelési módjával az automatikus frissítés nem végezhető el.', 'BUSY' => 'A frissítés az oldalon folyó munka vagy karbantartási zárolás miatt várakozik.',
+        'OPTED_OUT' => 'Az automatikus frissítések ki vannak kapcsolva.', 'UNAVAILABLE' => 'Az automatikus frissítés ezen az oldalon jelenleg nem érhető el.',
+    ],
 
     'delivery_delayed' => 'A webhely még nem vett át néhány várakozó feladatot a WP CareGridtől. Ez gyakran azt jelenti, hogy a látogatók által indított WordPress cron még nem futott le. Kérje tárhelyszolgáltatóját, hogy állítson be valódi rendszeres cron futtatást a wp-cron.php fájlhoz, majd annak működése után a DISABLE_WP_CRON beállítást.',
 

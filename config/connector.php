@@ -13,6 +13,13 @@
 $release = json_decode((string) @file_get_contents(base_path('wordpress/wp-caregrid-connector/release.json')), true);
 
 return [
+    'update' => [
+        'enabled' => (bool) env('CONNECTOR_UPDATE_ENABLED', false),
+        'min_version' => env('CONNECTOR_UPDATE_MIN_VERSION'),
+        // Only the explicit all/disabled policies are supported. Unknown values refuse.
+        'rollout' => env('CONNECTOR_UPDATE_ROLLOUT', 'disabled'),
+        'public_keys' => json_decode((string) @file_get_contents(base_path('wordpress/wp-caregrid-connector/update-keys.json')), true)['keys'] ?? [],
+    ],
 
     // Canonical release metadata lives with the distributable plugin source.
     'latest_version' => is_array($release) && is_string($release['version'] ?? null) ? $release['version'] : '0.0.0',
