@@ -2,7 +2,7 @@
 
 return [
 
-    'delivery_delayed' => 'This website has not contacted WP CareGrid to collect its queued work yet. This usually means WordPress cron, which is triggered by visitors, has not run. Ask your hosting provider to configure a real system cron for wp-cron.php and DISABLE_WP_CRON after the system cron is working.',
+    'delivery_delayed' => 'This website has not yet collected some queued work from WP CareGrid. This often means WordPress cron, which is triggered by visitors, has not run. Ask your hosting provider to configure a real system cron for wp-cron.php and DISABLE_WP_CRON after the system cron is working.',
 
     'presence' => [
         'never_connected' => 'Not connected',
@@ -85,6 +85,9 @@ return [
         'cancel' => 'Cancel',
         'disconnected' => 'The website has been disconnected. The connector can no longer access WP CareGrid.',
         'health' => 'Health',
+        'health_item_time_unknown' => 'Item check time unavailable; run a compatibility check to refresh it.',
+        'health_item_stale' => 'Older result — may be out of date. Refresh with the compatibility check.',
+        'health_item_as_of' => 'Item measured as of :time; the report above may be newer.',
         'health_items_note' => 'Individual WordPress Site Health checks are shown below when available. Performance issues need attention; only critical security items can make these checks critical.',
         'health_none' => 'No health report yet.',
         'checked_at' => 'Checked :time',

@@ -87,6 +87,9 @@
                         <li class="flex items-start justify-between gap-3 rounded-sm border border-line px-3 py-2">
                             <span class="min-w-0">
                                 <span class="block text-primary">{{ $finding['label'] ?? $finding['id'] }}</span>
+                                @if (str_starts_with($finding['id'], 'site_health.'))
+                                    <x-connector.health-item-time :finding="$finding" />
+                                @endif
                                 @if (! empty($finding['message']))<span class="block text-xs text-muted">{{ $finding['message'] }}</span>@endif
                             </span>
                             <x-ui.status-badge :tone="$tone">{{ __('connector.finding_statuses.'.$finding['status']) }}</x-ui.status-badge>

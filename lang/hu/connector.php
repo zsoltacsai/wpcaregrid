@@ -2,7 +2,7 @@
 
 return [
 
-    'delivery_delayed' => 'A webhely még nem jelentkezett a WP CareGridnél a várakozó feladatokért. Ez általában azt jelenti, hogy a látogatók által indított WordPress cron még nem futott le. Kérje tárhelyszolgáltatóját, hogy állítson be valódi rendszeres cron futtatást a wp-cron.php fájlhoz, majd annak működése után a DISABLE_WP_CRON beállítást.',
+    'delivery_delayed' => 'A webhely még nem vett át néhány várakozó feladatot a WP CareGridtől. Ez gyakran azt jelenti, hogy a látogatók által indított WordPress cron még nem futott le. Kérje tárhelyszolgáltatóját, hogy állítson be valódi rendszeres cron futtatást a wp-cron.php fájlhoz, majd annak működése után a DISABLE_WP_CRON beállítást.',
 
     'presence' => [
         'never_connected' => 'Nincs csatlakoztatva',
@@ -85,6 +85,9 @@ return [
         'cancel' => 'Mégse',
         'disconnected' => 'A weboldal le lett választva. A connector már nem fér hozzá a WP CareGridhez.',
         'health' => 'Állapot',
+        'health_item_time_unknown' => 'Az elem ellenőrzési időpontja nem ismert; frissítse egy kompatibilitás-ellenőrzéssel.',
+        'health_item_stale' => 'Korábbi eredmény – elavult lehet. Frissítse a kompatibilitás-ellenőrzéssel.',
+        'health_item_as_of' => 'Az elem mérésének időpontja: :time; a fenti jelentés újabb lehet.',
         'health_items_note' => 'Az egyes WordPress Webhelyegészség-ellenőrzések alább láthatók, ha elérhetők. A teljesítményproblémák figyelmet igényelnek; ezek közül csak a kritikus biztonsági elemek okozhatnak kritikus állapotot.',
         'health_none' => 'Még nincs állapotjelentés.',
         'checked_at' => 'Ellenőrizve: :time',

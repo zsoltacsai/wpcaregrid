@@ -67,6 +67,7 @@ return [
     ],
 
     'refusals' => [
+        'JOB_NOT_ALLOWED' => 'A szerver biztonsági szabályai elutasították a kérést. Újabb próbálkozás előtt ellenőrizd a kapcsolatot, a szolgáltatás állapotát és a webhely képességellenőrzéseit.',
         'STORAGE_NOT_CONFIGURED' => 'A mentések átmenetileg nem érhetők el. Kérjük, próbálja újra később.',
         'SUBSCRIPTION_INACTIVE' => 'A mentésekhez aktív előfizetés szükséges.',
         'NO_BACKUP_PLAN' => 'A csomagja nem tartalmaz mentést.',
@@ -74,7 +75,7 @@ return [
         'NOT_CONNECTED' => 'A weboldalnak csatlakoztatva kell lennie, és jelentenie kell.',
         'CAPABILITY_MISSING' => 'A funkció használatához frissítse a WP CareGrid Connector bővítményt a weboldalán.',
         'MANUAL_NOT_ALLOWED' => 'A csomagja nem tartalmaz igény szerinti mentést.',
-        'BACKUP_IN_PROGRESS' => 'Már folyamatban van egy mentés.',
+        'BACKUP_IN_PROGRESS' => 'Egy mentés már várakozik vagy folyamatban van.',
         'TOO_SOON' => 'Nemrég indult egy mentés. Kérjük, várjon, mielőtt újat indít.',
         'RESTORE_NOT_AVAILABLE' => 'A visszaállítás az irányítópultról még nem érhető el. Lépjen kapcsolatba velünk, és visszaállítjuk Önnek.',
         'RESTORE_ISOLATION_UNAVAILABLE' => 'A webhely jelenleg nem jelez ellenőrzött visszaállítási izolációs szolgáltatót. A visszaállítás nem érhető el; a meglévő mentések továbbra is használhatók.',

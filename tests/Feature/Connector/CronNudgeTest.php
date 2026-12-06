@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Connector;
 
+use App\Connector\HealthIngest;
 use App\Connector\JobQueue;
 use App\Connector\JobType;
 use App\Jobs\NudgeWebsiteCron;
@@ -63,6 +64,60 @@ class CronNudgeTest extends TestCase
         Queue::assertPushed(NudgeWebsiteCron::class, 1);
         Queue::assertPushed(NudgeWebsiteCron::class, fn ($job) => $job->websiteId === $site->id && $job->connection === 'database');
         Http::assertNothingSent();
+    }
+
+    #[DataProvider('refreshStates')]
+    public function test_compatibility_refresh_health_work_shares_one_after_commit_nudge(bool $inventoryPending): void
+    {
+        $site = $this->site();
+        $site->jobs()->delete();
+        Queue::fake();
+        Http::fake(['*' => Http::response('', 200)]);
+        DB::beginTransaction();
+        if ($inventoryPending) {
+            app(JobQueue::class)->queue($site, JobType::GetInventory);
+        }
+        $this->assertTrue(app(JobQueue::class)->refreshCompatibility($site, 'test'));
+        $this->assertFalse(app(JobQueue::class)->refreshCompatibility($site, 'test'));
+        Queue::assertNothingPushed();
+        DB::commit();
+        $this->assertSame(1, $site->jobs()->where('type', JobType::SiteHealth)->count());
+        $this->assertSame(1, $site->jobs()->where('type', JobType::GetInventory)->count());
+        Queue::assertPushed(NudgeWebsiteCron::class, 1);
+        $nudge = new NudgeWebsiteCron($site->id);
+        $nudge->handle($this->lookup());
+        $nudge->handle($this->lookup());
+        Http::assertSentCount(1);
+    }
+
+    public static function refreshStates(): array
+    {
+        return ['both missing' => [false], 'inventory already pending' => [true]];
+    }
+
+    public function test_stalled_work_note_coexists_with_refresh_feedback_and_historical_health_in_both_languages(): void
+    {
+        $site = $this->site();
+        $site->jobs()->update(['created_at' => now()->subMinutes(11)]);
+        app(HealthIngest::class)->store($site, [
+            'status' => 'attention', 'checked_at' => now()->subHours(2)->toIso8601String(),
+            'findings' => [['id' => 'site_health.cache', 'status' => 'warning', 'label' => 'Historical cache item']],
+        ]);
+        app(HealthIngest::class)->store($site, [
+            'status' => 'healthy', 'checked_at' => now()->toIso8601String(), 'findings' => [],
+        ]);
+        foreach (['en', 'hu'] as $locale) {
+            $site->customer->user->forceFill(['locale' => $locale])->save();
+            $this->actingAs($site->customer->user->fresh());
+            $this->post(route('account.websites.compatibility-check', $site))
+                ->assertSessionHas('status', __('compatibility.check_pending', [], $locale));
+            $this->get(route('account.websites.show', $site))->assertOk()
+                ->assertSee(__('compatibility.check_pending', [], $locale))
+                ->assertSee(__('connector.delivery_delayed', [], $locale))
+                ->assertSee(__('connector.account.health_item_stale', [], $locale))
+                ->assertSee(__('connector.account.health_items_note', [], $locale))
+                ->assertSee('Historical cache item');
+        }
     }
 
     public function test_rollback_and_disabled_flag_do_not_dispatch(): void
