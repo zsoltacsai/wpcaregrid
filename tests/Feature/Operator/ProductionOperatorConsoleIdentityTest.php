@@ -4,6 +4,7 @@ namespace Tests\Feature\Operator;
 
 use App\Auth\Totp;
 use App\Connector\HealthStatus;
+use App\Http\Controllers\Auth\StaffActivationController;
 use App\Models\Backup;
 use App\Models\Customer;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Owner\SystemStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Timebox;
 use Tests\Concerns\ActsAsOwner;
 use Tests\Concerns\OperatesConsole;
 use Tests\TestCase;
@@ -44,6 +46,8 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
             'marketing_release.production_operator_surfaces' => 'websites_read,backups_read,security_read,security_scan,backup_run',
             'security.remediation.enabled' => false, 'admin_access.operator_full_admin' => false, 'backup.restore.enabled' => false,
             'staff_mfa.required' => true,
+            'marketing_release.production_operator_website_ids' => '123e4567-e89b-42d3-a456-0000000000aa',
+            'marketing_release.production_operator_session_epoch' => '0',
         ]);
     }
 
@@ -66,8 +70,22 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
     }
 
     /** Password step, authenticator enrolment and the first code: the operator ends signed in with the MFA proof. */
+    /** @var array<int, list<string>> unused recovery codes per enrolled operator (later sign-ins use them) */
+    private array $recoveryCodes = [];
+
     private function signIn(User $user): void
     {
+        if (isset($this->recoveryCodes[$user->id])) {
+            // Enrolled already: sign out whatever session is there, then password step and a recovery code.
+            $this->post(route('operator.logout'));
+            Auth::forgetGuards();
+            $this->passwordStep($user);
+            $this->post(route('operator.mfa.verify'), ['code' => array_shift($this->recoveryCodes[$user->id])])
+                ->assertRedirect(route('operator.dashboard'));
+            $this->assertAuthenticatedAs($user, 'operator');
+
+            return;
+        }
         $this->passwordStep($user);
         $page = $this->get(route('operator.mfa.setup'))->assertOk()->getContent();
         $this->assertSame(1, preg_match('~data-testid="mfa-secret">([A-Z2-7 ]+)<~', $page, $match));
@@ -75,6 +93,10 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
         $this->post(route('operator.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))])
             ->assertRedirect(route('operator.mfa.recovery'));
         $this->assertAuthenticatedAs($user, 'operator');
+        $codes = $this->get(route('operator.mfa.recovery'))->assertOk()->getContent();
+        preg_match_all('~<li>([0-9a-f]{5}(?:-[0-9a-f]{5}){3})</li>~', $codes, $found);
+        $this->assertNotEmpty($found[1]);
+        $this->recoveryCodes[$user->id] = $found[1];
     }
 
     public function test_a_pinned_operator_signs_in_with_mfa_and_reads_the_console(): void
@@ -153,23 +175,6 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
         $this->get(route('operator.dashboard'))->assertRedirect(route('operator.login'));
     }
 
-    public function test_closing_the_console_ends_existing_sessions(): void
-    {
-        foreach (['marketing_release.production_operator_console_enabled' => false, 'admin_access.operator_full_admin' => true,
-            'marketing_release.production_operator_emails' => ''] as $key => $value) {
-            $operator = $this->pinnedOperator(email: 'ops-'.str_replace('.', '-', $key).'@example.com');
-            config(['marketing_release.production_operator_emails' => $operator->email]);
-            $this->signIn($operator);
-            $this->get(route('operator.dashboard'))->assertOk();
-
-            config([$key => $value]);
-            Auth::forgetGuards();
-            $this->get(route('operator.dashboard'))->assertRedirect(route('operator.login'));
-            $this->assertGuest('operator');
-            config([$key => $key === 'marketing_release.production_operator_console_enabled' ? true : ($key === 'admin_access.operator_full_admin' ? false : self::PINNED)]);
-        }
-    }
-
     public function test_a_session_without_the_second_step_never_opens_the_console(): void
     {
         $operator = $this->pinnedOperator();
@@ -193,6 +198,30 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
 
         // An unknown website is a 404 from the route binding, whatever the permissions.
         $this->get(route('operator.websites.show', '123e4567-e89b-42d3-a456-000000000001'))->assertNotFound();
+    }
+
+    public function test_the_action_controllers_refuse_websites_that_are_not_listed(): void
+    {
+        $website = $this->consoleSite()['website'];
+        $operator = $this->pinnedOperator([Permission::WebsitesView, Permission::BackupsView, Permission::BackupsRun, Permission::SecurityView, Permission::SecurityScan]);
+        $this->signIn($operator);
+
+        // The release gate is the first barrier; behind it the controllers check the list again (404, nothing queued).
+        $this->post(route('operator.websites.backups.store', $website))->assertNotFound();
+        $this->post(route('operator.websites.security.scans.store', $website), ['type' => 'integrity'])->assertNotFound();
+        $this->assertSame(0, Backup::count());
+
+        // A closed action surface is refused the same way, even for a listed website. Changing the list is a new
+        // console configuration, so each change needs a fresh sign-in.
+        config(['marketing_release.production_operator_website_ids' => strtoupper($website->uuid), 'marketing_release.production_operator_surfaces' => 'websites_read,security_scan']);
+        $this->signIn($operator);
+        $this->post(route('operator.websites.backups.store', $website))->assertNotFound();
+        $this->assertSame(0, Backup::count());
+
+        config(['marketing_release.production_operator_surfaces' => 'websites_read,backup_run']);
+        $this->signIn($operator);
+        $this->post(route('operator.websites.backups.store', $website))->assertRedirect();
+        $this->assertSame(1, Backup::count());
     }
 
     public function test_staff_and_customer_areas_stay_separate(): void
@@ -237,6 +266,56 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
         $this->assertTrue($invited->refresh()->hasVerifiedEmail());
     }
 
+    /**
+     * POST /staff/activate must not reveal who is pinned: every refusal (unknown address, staff but not pinned, pinned
+     * with a wrong token, console closed) answers the same way and waits for the same floor, longer than the broker's
+     * own 200 ms timebox. Only a successful activation may return early.
+     */
+    public function test_activation_refusals_have_one_shape_and_one_time_floor(): void
+    {
+        $calls = [];
+        $this->app->bind(Timebox::class, function () use (&$calls) {
+            return new class($calls) extends Timebox
+            {
+                public function __construct(private array &$calls) {}
+
+                public function call(callable $callback, int $microseconds)
+                {
+                    $result = $callback($this);
+                    $this->calls[] = ['us' => $microseconds, 'early' => $this->earlyReturn];
+
+                    return $result;
+                }
+            };
+        });
+        User::factory()->operator([Permission::WebsitesView])->unverified()->create(['email' => self::PINNED]);
+        User::factory()->operator([Permission::WebsitesView])->unverified()->create(['email' => 'stranger@example.com']);
+        $attempt = fn (string $email, string $token = 'not-a-real-token') => $this->from('/staff/activate')->post('/staff/activate', [
+            'token' => $token, 'email' => $email, 'password' => 'New-operator-password-123', 'password_confirmation' => 'New-operator-password-123',
+        ]);
+
+        $shapes = [];
+        foreach (['nobody@example.com', 'stranger@example.com', self::PINNED, 'closed'] as $case) {
+            if ($case === 'closed') {
+                config(['marketing_release.production_operator_console_enabled' => false]);
+            }
+            $calls = [];
+            $response = $attempt($case === 'closed' ? self::PINNED : $case);
+            $response->assertRedirect('/staff/activate')->assertSessionHasErrors(['email' => __('owner.invitation.invalid')]);
+            $this->assertSame(['email'], array_keys(session('errors')->getBag('default')->toArray()), $case);
+            $shapes[] = [$response->getStatusCode(), $response->headers->get('Location'), $response->getContent()];
+            $this->assertSame([['us' => StaffActivationController::REFUSAL_FLOOR_MICROSECONDS, 'early' => false]], $calls, $case);
+        }
+        $this->assertCount(1, array_unique(array_map('serialize', $shapes)), 'every refusal looks the same');
+        $this->assertGreaterThan(200_000, StaffActivationController::REFUSAL_FLOOR_MICROSECONDS, 'longer than the broker timebox');
+
+        config(['marketing_release.production_operator_console_enabled' => true]);
+        $calls = [];
+        $invited = User::where('email', self::PINNED)->sole();
+        $attempt(self::PINNED, Password::broker('staff_invitations')->createToken($invited))->assertRedirect(route('operator.login'));
+        $this->assertSame([['us' => StaffActivationController::REFUSAL_FLOOR_MICROSECONDS, 'early' => true]], $calls);
+    }
+
     public function test_the_owner_sign_in_is_unchanged_by_the_console(): void
     {
         config(['staff_mfa.required' => false]);
@@ -261,6 +340,12 @@ class ProductionOperatorConsoleIdentityTest extends TestCase
         $this->assertSame(HealthStatus::Healthy, $open->status);
         $this->assertStringContainsString('auth, websites_read, backups_read, security_read, security_scan, backup_run', $open->summary);
         $this->assertContains('1', $open->details);
+
+        config(['marketing_release.production_operator_website_ids' => '']);
+        $scope = $this->statusCheck();
+        $this->assertSame(HealthStatus::Attention, $scope->status);
+        $this->assertStringContainsString('operator_website_ids_missing', $scope->summary);
+        config(['marketing_release.production_operator_website_ids' => '123e4567-e89b-42d3-a456-0000000000aa']);
 
         config(['security.remediation.enabled' => true, 'marketing_release.production_operator_surfaces' => 'websites_read,restore']);
         $closed = $this->statusCheck();

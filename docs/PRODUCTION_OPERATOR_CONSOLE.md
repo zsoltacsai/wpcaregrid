@@ -28,13 +28,23 @@ configuration load, exactly like the pilot.
 
 ## Switches
 
-All three are read from the shared `.env` and take effect only after the configuration cache is rebuilt.
+All are read from the shared `.env` and take effect only after the configuration cache is rebuilt.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PRODUCTION_OPERATOR_CONSOLE_ENABLED` | `false` | Strict boolean (`App\Support\StrictBool`): only `true`, `1`, `on`, `yes` enable it. The release helper 2.1.40 only recognises the exact value `true`; use that. |
 | `PRODUCTION_OPERATOR_SURFACES` | empty | Lowercase surface names joined by single commas, no blanks, no empty items, no repeats. Empty: sign-in pages only. |
 | `PRODUCTION_OPERATOR_EMAILS` | empty | The operators allowed to use the console, comma separated. Never committed; kept only in the host's `.env`. |
+| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites `security_scan` and `backup_run` act on (the pilot site). Empty or malformed: those two surfaces stay closed, the rest of the console is unaffected. |
+| `PRODUCTION_OPERATOR_SESSION_EPOCH` | `0` | A non-negative integer (`0`, `1`, `2`, …; no sign, blank or leading zero). Increase it to invalidate every operator session (see Sessions). |
+
+**`.env` syntax.** Write every value unquoted and without blanks, for example
+`PRODUCTION_OPERATOR_SURFACES=websites_read,backups_read`, and the empty value as `PRODUCTION_OPERATOR_SURFACES=`.
+An unquoted blank (`websites_read, backups_read`) is a Dotenv syntax error: the application cannot boot and every
+request answers 500, not the 404 a malformed list gives. A quoted list reaches the application (a blank inside it
+closes the console), but release helper 2.1.40 reads only unquoted canonical values and HOLDs. The console switch must
+be the literal `true` for the same reason; the application also accepts `1`, `on` and `yes`, the helper does not (this
+stays so; the mismatch can only HOLD a release, never widen anything).
 
 The console opens only when **all** of these hold. Otherwise the **whole** console is closed (every operator path,
 sign-in included, answers 404). It is never narrowed to a guessed subset.
@@ -49,14 +59,19 @@ sign-in included, answers 404). It is never narrowed to a guessed subset.
 | Every e-mail item valid (one empty or invalid item invalidates the list) | `operator_emails_invalid` |
 | Surface list canonical | `operator_surfaces_malformed` |
 | Every surface name known | `operator_surface_unknown` |
+| Session epoch a canonical non-negative integer | `operator_session_epoch_invalid` |
 
-The three safety switches come from `App\Release\ProductionSafetySwitches` (compared with `=== false`). Owner →
-System and `php artisan system:check` show a row **Operator console (production)**:
+The three safety switches come from `App\Release\ProductionSafetySwitches` (compared with `=== false`).
+`php artisan system:check` (and `--json`) shows a row **Operator console (production)**. On production this command
+is the way to read it: Owner → System (`/owner/system`) is not an owner surface of the `production_owner` profile and
+answers 404 there.
 
 - not requested: OK, "Closed (default)";
 - requested but closed: WARNING with the codes above (and `production_owner_not_eligible` when the profile is not
   eligible);
-- open: OK, with the open surfaces and the **number** of pinned e-mails.
+- open: OK, with the open surfaces, the **number** of pinned e-mails and the **number** of listed websites;
+- open, but `security_scan` or `backup_run` named without a valid website list: WARNING with
+  `operator_website_ids_missing` or `operator_website_ids_invalid` (those two surfaces stay closed).
 
 No e-mail or other value is ever shown.
 
@@ -77,8 +92,13 @@ in the never-open list.
 | | GET | `/operator/activity` | `audit.view` |
 | `backups_read` | GET | `/operator/backups` | `backups.view` |
 | `security_read` | GET | `/operator/security`, `/operator/websites/{uuid}/security`, `/operator/websites/{uuid}/security/incidents/{uuid}` | `security.view` |
-| `security_scan` | POST | `/operator/websites/{uuid}/security/scans` (start a scan) | `security.scan` |
-| `backup_run` | POST | `/operator/websites/{uuid}/backups` (request a backup) | `backups.run` |
+| `security_scan` | POST | `/operator/websites/{uuid}/security/scans` (start a scan), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `security.scan` |
+| `backup_run` | POST | `/operator/websites/{uuid}/backups` (request a backup), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.run` |
+
+The website scope of the two action surfaces is checked twice: by the gate on the path (case-insensitive, like the
+route binding; any other website is the same empty 404 as a closed path) and again in `Operator\BackupController::store`
+and `Operator\SecurityFindingController::scan` on the bound website (404, nothing queued). Read pages of other
+websites stay open; operators are cross-tenant staff by design.
 
 Staff activation (`GET`/`POST /staff/activate`) is already part of the owner profile's sign-in paths and is shared.
 
@@ -99,8 +119,32 @@ Only the pinned e-mails can use the console, in four places, mirroring the owner
 | Activation of an invitation | `StaffActivationController::store` | the pinned owner, or a pinned operator while the console is open (`allowsInvitedOperator()`); a refusal consumes no token |
 
 `allowsUser()` requires an active operator (verified, not disabled), no customer account and a pinned e-mail (case
-and surrounding blanks are ignored). **Removing an e-mail from the list ends that operator's session on the next
-request** after the configuration cache is rebuilt. So do switching the console off and any precondition failing.
+and surrounding blanks are ignored). While the console is open, removing an e-mail ends that operator's session on
+their next request after the configuration cache is rebuilt.
+
+Activation does not reveal who is pinned: every refusal (unknown address, staff but not pinned, wrong token, closed
+console) gives the same response after the same minimum time (`StaffActivationController::REFUSAL_FLOOR_MICROSECONDS`,
+300 ms, longer than the invitation broker's own 200 ms timebox). Only a successful activation returns early, and it
+is visibly different anyway. Residual risk, accepted: a slow database or bcrypt beyond the floor can still be
+measured, and the route keeps its `login` throttle (5 per minute per e-mail and IP, 20 per minute per IP).
+
+## Sessions
+
+The release gate runs before the session starts. **Closing the console, or any precondition failing, blocks every
+operator request (404) but signs nobody out**: no code that could end a session runs for a request the gate refuses.
+Two bindings make such a session useless afterwards:
+
+- **Absolute lifetime.** A production operator session ends `ProductionOperatorConsole::SESSION_MAX_MINUTES` (60)
+  minutes after sign-in, whatever the activity. It is a code constant, not configuration.
+- **Configuration epoch.** At sign-in the session is stamped with an HMAC (keyed with `APP_KEY`; the session never
+  holds the list itself) of the console switch, the pinned e-mails, the surfaces, the website list and
+  `PRODUCTION_OPERATOR_SESSION_EPOCH`. Any change to one of them, or an epoch bump, invalidates every older operator
+  session at its next request.
+
+`EnsureOperator` checks both on every console request and signs the operator out when either fails. A session without
+a stamp is refused. Consequence: reopening the console with an **unchanged** configuration within 60 minutes of a
+sign-in lets that session continue. Removing an e-mail while the console is closed and restoring it before reopening
+also yields the same epoch. To make sure nobody continues, bump the epoch.
 
 Unchanged from PR #541: `operator:user` refuses everything except `--disable` on production, and `OperatorAccounts`
 refuses the sensitive permissions (`backups.restore`, `security.remediate`, `admin_access.full`) on production. Owner
@@ -158,14 +202,17 @@ Each step needs its own Owner GO, recorded in the decision ledger in `PROJECT_ST
 1. Close the jobs fence.
 2. Back up `.env` and `bootstrap/cache/config.php`.
 3. Set `PRODUCTION_OPERATOR_CONSOLE_ENABLED=true`, `PRODUCTION_OPERATOR_EMAILS=<1–2 people>` and
-   `PRODUCTION_OPERATOR_SURFACES=websites_read,backups_read,security_read`.
+   `PRODUCTION_OPERATOR_SURFACES=websites_read,backups_read,security_read` (unquoted, no blanks).
 4. Rebuild the configuration cache as `www-data` under the build profile.
 5. Reopen the fence.
-6. Check Owner → System: the operator console row is OK and lists the surfaces.
+6. Run `php artisan system:check --json` as the application user: the `operator_console` row is `OK` and lists the
+   surfaces. (Owner → System is a 404 on this profile.)
 7. Run the curl matrix and helper `preflight`.
 
-**P2 (actions, pilot site only):** add `security_scan`, observe, then add `backup_run`. Each is its own change and
-cache rebuild.
+**P2 (actions, pilot site only):** set `PRODUCTION_OPERATOR_WEBSITE_IDS=<pilot website UUID>`, then add
+`security_scan`, observe, then add `backup_run`. Each is its own change and cache rebuild. The website list is
+enforced: any other website answers 404 to both actions. Each change ends the signed-in operator sessions (new
+epoch), so operators sign in again afterwards.
 
 **Curl matrix (P1):**
 
@@ -176,17 +223,27 @@ cache rebuild.
 | `GET /operator/websites/<uuid>/backups/<uuid>/restore` | 404 | 404 |
 | `POST /operator/websites/<uuid>/security/findings/<uuid>/remediations` | 404 | 404 |
 | `POST /operator/websites/<uuid>/security/scans` (P1, no session) | 404 | 404 |
+| `POST /operator/websites/<other uuid>/backups` (P2, not in the website list) | 404 | 404 |
 | `GET /owner`, `GET /login`, `GET /` | unchanged | unchanged |
 
-**Rollback:**
+**Rollback (stop access):**
 
-1. Set `PRODUCTION_OPERATOR_CONSOLE_ENABLED=false`, or remove a surface name or an e-mail.
-2. Rebuild the configuration cache.
+1. Set `PRODUCTION_OPERATOR_CONSOLE_ENABLED=false` (or remove a surface name or an e-mail).
+2. Rebuild the configuration cache. From then on every operator path answers 404.
 3. Verify the 404s with the curl matrix.
 
-Signed-in operators are signed out on their next request. A code redeploy is needed only if the default-off path
-itself is wrong. To remove one person at once without touching the list, `operator:user <email> --disable` still
-works on production and ends their sessions.
+This **stops access immediately but logs nobody out** (see Sessions): the session rows stay until they expire. They
+cannot be used while the console is closed, and after reopening a session is accepted only if the configuration
+(epoch) is unchanged and it is less than 60 minutes old.
+
+**Revoke sessions (real revocation):**
+
+- everyone: increase `PRODUCTION_OPERATOR_SESSION_EPOCH` by one and rebuild the configuration cache, in the same
+  change as the rollback or later. Every older operator session is refused at its next request, also after a reopen.
+- one person: `operator:user <email> --disable`. It works on production and deletes that operator's sessions at once
+  (`SessionRevoker`); re-enabling later needs an Owner decision.
+
+A code redeploy is needed only if the default-off path itself is wrong.
 
 ## Known limitations
 

@@ -89,6 +89,10 @@ return [
     'production_operator_console_enabled' => $productionOwnerEligible && StrictBool::env('PRODUCTION_OPERATOR_CONSOLE_ENABLED'),
     'production_operator_surfaces' => env('PRODUCTION_OPERATOR_SURFACES'),
     'production_operator_emails' => env('PRODUCTION_OPERATOR_EMAILS'),
+    // The only websites security_scan and backup_run may act on (UUIDs); empty or malformed keeps both closed.
+    'production_operator_website_ids' => env('PRODUCTION_OPERATOR_WEBSITE_IDS'),
+    // Bumping it (strict non-negative integer) invalidates every production operator session at its next use.
+    'production_operator_session_epoch' => env('PRODUCTION_OPERATOR_SESSION_EPOCH', '0'),
 
     // staging_active: true only when the whole staging-next identity above is proven.
     'staging_active_enabled' => $stagingActiveEligible,

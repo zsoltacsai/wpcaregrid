@@ -14,8 +14,11 @@ use Symfony\Component\HttpFoundation\Response;
  * customer account: operator and customer identities are never mixed.
  * Runs after auth:operator. Permissions are checked per route (can:operator.*).
  * On the production_owner profile the login must also be pinned in PRODUCTION_OPERATOR_EMAILS while the
- * console is open (ProductionOperatorConsole::allowsUser): an e-mail removed from the list, or a closed console,
- * ends the session on the next request.
+ * console is open (ProductionOperatorConsole::allowsUser), and the session must carry a sign-in stamp that is
+ * younger than the absolute lifetime and from the current console configuration (sessionValid). A request that
+ * reaches this middleware with a removed e-mail, an old configuration or an expired stamp ends the session.
+ * While the console is closed the release gate answers 404 before the session starts, so nothing runs here: closing
+ * blocks, it does not sign anyone out; the lifetime and the configuration epoch make the old session useless later.
  */
 class EnsureOperator
 {
@@ -40,6 +43,17 @@ class EnsureOperator
             $request->session()->regenerateToken();
 
             return redirect()->route('operator.login');
+        }
+
+        // Production: hard absolute lifetime and the console configuration the session was signed in under.
+        if (config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->sessionValid($request->session())) {
+            Auth::guard('operator')->logout();
+            $request->session()->forget(ProductionOperatorConsole::SESSION_KEY);
+            $request->session()->regenerate(true);
+            $request->session()->regenerateToken();
+
+            return redirect()->route('operator.login')->withErrors(['email' => __('operator.auth.session_expired')]);
         }
 
         $response = $next($request);

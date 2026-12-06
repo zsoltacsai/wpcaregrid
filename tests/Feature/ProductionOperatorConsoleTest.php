@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Release\ProductionOperatorConsole;
+use Dotenv\Dotenv;
+use Dotenv\Exception\InvalidFileException;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
@@ -73,6 +75,10 @@ class ProductionOperatorConsoleTest extends TestCase
 
     private const ALL_SURFACES = 'websites_read,backups_read,security_read,security_scan,backup_run';
 
+    private const LISTED_WEBSITE = '123e4567-e89b-42d3-a456-000000000001';
+
+    private const OTHER_WEBSITE = '123e4567-e89b-42d3-a456-0000000000ff';
+
     private const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
     protected function setUp(): void
@@ -90,6 +96,9 @@ class ProductionOperatorConsoleTest extends TestCase
             'marketing_release.production_operator_console_enabled' => true,
             'marketing_release.production_operator_emails' => 'ops@example.com',
             'marketing_release.production_operator_surfaces' => self::ALL_SURFACES,
+            // The website of every concrete action path below (its first route parameter).
+            'marketing_release.production_operator_website_ids' => self::LISTED_WEBSITE,
+            'marketing_release.production_operator_session_epoch' => '0',
             'security.remediation.enabled' => false, 'admin_access.operator_full_admin' => false, 'backup.restore.enabled' => false,
             'app.env' => 'production', 'app.deployment_environment' => 'production',
             'app.url' => 'https://wpcaregrid.com', 'app.debug' => false,
@@ -221,6 +230,66 @@ class ProductionOperatorConsoleTest extends TestCase
         $this->assertFalse($config['production_operator_console_enabled']);
         $this->assertNull($config['production_operator_surfaces']);
         $this->assertNull($config['production_operator_emails']);
+        $this->assertNull($config['production_operator_website_ids']);
+        $this->assertSame('0', $config['production_operator_session_epoch']);
+    }
+
+    public function test_the_action_surfaces_act_only_on_the_listed_websites(): void
+    {
+        $this->probe();
+        $scan = fn (string $id): string => '/operator/websites/'.$id.'/security/scans';
+        $backup = fn (string $id): string => '/operator/websites/'.$id.'/backups';
+        $console = app(ProductionOperatorConsole::class);
+
+        foreach ([self::LISTED_WEBSITE, strtoupper(self::LISTED_WEBSITE)] as $id) {
+            $this->assertSame(204, $this->gate($scan($id), 'POST')->getStatusCode(), $id);
+            $this->assertSame(204, $this->gate($backup($id), 'POST')->getStatusCode(), $id);
+        }
+        $this->assertSame(404, $this->gate($scan(self::OTHER_WEBSITE), 'POST')->getStatusCode());
+        $this->assertSame(404, $this->gate($backup(self::OTHER_WEBSITE), 'POST')->getStatusCode());
+        // Read pages of other websites stay open: the list scopes actions only.
+        $this->assertSame(204, $this->gate('/operator/websites/'.self::OTHER_WEBSITE)->getStatusCode());
+        $this->assertSame([], $console->actionScopeProblems());
+
+        // Two listed websites, written with blanks and capitals.
+        config(['marketing_release.production_operator_website_ids' => ' '.strtoupper(self::OTHER_WEBSITE).' , '.self::LISTED_WEBSITE]);
+        $this->assertSame(204, $this->gate($scan(self::OTHER_WEBSITE), 'POST')->getStatusCode());
+
+        config(['marketing_release.production_operator_website_ids' => null]);
+        $this->assertSame(['operator_website_ids_missing'], $console->actionScopeProblems());
+        $this->assertSame(404, $this->gate($scan(self::LISTED_WEBSITE), 'POST')->getStatusCode());
+        foreach (['' => 'operator_website_ids_missing', self::LISTED_WEBSITE.',' => 'operator_website_ids_invalid',
+            self::LISTED_WEBSITE.',not-a-uuid' => 'operator_website_ids_invalid', '123e4567' => 'operator_website_ids_invalid'] as $value => $code) {
+            config(['marketing_release.production_operator_website_ids' => $value]);
+            $this->assertSame([$code], $console->actionScopeProblems(), var_export($value, true));
+            $this->assertSame(404, $this->gate($scan(self::LISTED_WEBSITE), 'POST')->getStatusCode(), var_export($value, true));
+            $this->assertSame(404, $this->gate($backup(self::LISTED_WEBSITE), 'POST')->getStatusCode(), var_export($value, true));
+            // The rest of the console stays open.
+            $this->assertSame(204, $this->gate('/operator')->getStatusCode());
+            $this->assertSame(204, $this->gate('/operator/login', 'POST')->getStatusCode());
+        }
+        foreach ([true, ['x']] as $value) {
+            config(['marketing_release.production_operator_website_ids' => $value]);
+            $this->assertSame(['operator_website_ids_invalid'], $console->actionScopeProblems());
+            $this->assertSame(404, $this->gate($scan(self::LISTED_WEBSITE), 'POST')->getStatusCode());
+        }
+
+        // Without an action surface named, the list is not needed.
+        config(['marketing_release.production_operator_website_ids' => '', 'marketing_release.production_operator_surfaces' => 'websites_read']);
+        $this->assertSame([], $console->actionScopeProblems());
+    }
+
+    /** A blank in an unquoted .env value is a Dotenv syntax error (500 at boot), not a closed console: the docs say so. */
+    public function test_the_documented_env_spelling_parses_and_a_blank_does_not(): void
+    {
+        $this->assertSame(['PRODUCTION_OPERATOR_SURFACES' => ''], Dotenv::parse("PRODUCTION_OPERATOR_SURFACES=\n"));
+        $this->assertSame(['PRODUCTION_OPERATOR_SURFACES' => 'websites_read,backups_read'], Dotenv::parse("PRODUCTION_OPERATOR_SURFACES=websites_read,backups_read\n"));
+        $this->assertSame([], ProductionOperatorConsole::parseSurfaces(Dotenv::parse("PRODUCTION_OPERATOR_SURFACES=\"\"\n")['PRODUCTION_OPERATOR_SURFACES']));
+        // A quoted list with a blank reaches the application and closes the console.
+        $quoted = Dotenv::parse("PRODUCTION_OPERATOR_SURFACES=\"websites_read, backups_read\"\n")['PRODUCTION_OPERATOR_SURFACES'];
+        $this->assertNull(ProductionOperatorConsole::parseSurfaces($quoted));
+        $this->expectException(InvalidFileException::class);
+        Dotenv::parse("PRODUCTION_OPERATOR_SURFACES=websites_read, backups_read\n");
     }
 
     public function test_without_surfaces_only_the_sign_in_pages_open(): void
@@ -297,6 +366,7 @@ class ProductionOperatorConsoleTest extends TestCase
                 'websites_read,websites_read', ',websites_read', 'websites_read,', '"websites_read"', 'websites_read backups_read',
                 'activity_read', 'backups_run', '*', 'all', true, ['websites_read'],
             ],
+            'marketing_release.production_operator_session_epoch' => [null, '', ' 1', '1 ', '-1', '01', '1.0', 'x', '12345678901', true, -1],
         ] as $key => $values) {
             foreach ($values as $value) {
                 $original = config($key);
@@ -462,6 +532,21 @@ class ProductionOperatorConsoleTest extends TestCase
         $this->assertSame(['a@example.com', 'b@example.com'], ProductionOperatorConsole::parseEmails(' A@Example.com , b@example.com,a@example.com'));
         foreach (['a@example.com,', 'a@example.com,,b@example.com', 'nope', 'a@example.com,nope', true, ['a@example.com']] as $invalid) {
             $this->assertNull(ProductionOperatorConsole::parseEmails($invalid), var_export($invalid, true));
+        }
+
+        $this->assertSame([], ProductionOperatorConsole::parseWebsiteIds(null));
+        $this->assertSame([], ProductionOperatorConsole::parseWebsiteIds(''));
+        $this->assertSame([self::LISTED_WEBSITE], ProductionOperatorConsole::parseWebsiteIds(' '.strtoupper(self::LISTED_WEBSITE).','.self::LISTED_WEBSITE));
+        foreach ([self::LISTED_WEBSITE.',', 'not-a-uuid', '{'.self::LISTED_WEBSITE.'}', true, [self::LISTED_WEBSITE]] as $invalid) {
+            $this->assertNull(ProductionOperatorConsole::parseWebsiteIds($invalid), var_export($invalid, true));
+        }
+
+        foreach (['0' => '0', '7' => '7', '4294967296' => '4294967296'] as $raw => $expected) {
+            $this->assertSame($expected, ProductionOperatorConsole::parseEpoch((string) $raw));
+        }
+        $this->assertSame('3', ProductionOperatorConsole::parseEpoch(3));
+        foreach ([null, '', '01', '-1', ' 1', '1e3', '12345678901', true, -1, 1.5] as $invalid) {
+            $this->assertNull(ProductionOperatorConsole::parseEpoch($invalid), var_export($invalid, true));
         }
     }
 

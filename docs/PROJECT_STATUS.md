@@ -5,17 +5,25 @@ is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot, so i
 override and live-database checks. It is inert unless `production_owner` is eligible. See
 [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
 
-- Switches (default off/empty): `PRODUCTION_OPERATOR_CONSOLE_ENABLED` (strict), `PRODUCTION_OPERATOR_SURFACES`
-  (`websites_read`, `backups_read`, `security_read`, `security_scan`, `backup_run`; `auth` is always part of an open
-  console) and `PRODUCTION_OPERATOR_EMAILS` (identity pin; never committed).
+- Switches (default off/empty): `PRODUCTION_OPERATOR_CONSOLE_ENABLED` (strict; write the literal `true`, the only
+  value helper 2.1.40 accepts), `PRODUCTION_OPERATOR_SURFACES` (`websites_read`, `backups_read`, `security_read`,
+  `security_scan`, `backup_run`; `auth` is always part of an open console; unquoted, no blanks),
+  `PRODUCTION_OPERATOR_EMAILS` (identity pin; never committed), `PRODUCTION_OPERATOR_WEBSITE_IDS` and
+  `PRODUCTION_OPERATOR_SESSION_EPOCH` (default `0`).
 - The console opens only while remediation, operator full admin and restore are exactly off, MFA is required, the
   e-mail list is non-empty and valid, and the surface list is canonical with known names. Any problem closes the whole
   console and shows fixed codes in Owner → System / `system:check` (row "Operator console (production)").
 - Method-exact, path-exact allowlist per surface. Restore, remediation, quarantine undo, admin access, updates,
   pairing, disconnect, compatibility check, scan cancel and incident changes stay 404 whatever the configuration. A
   route census test fails on any unclassified new operator route.
-- Identity pin in the password step, MFA, `EnsureOperator` (removing an e-mail signs the operator out on the next
-  request after a config cache rebuild) and staff activation. Owner behaviour is unchanged.
+- Identity pin in the password step, MFA, `EnsureOperator` and staff activation (refusals share one 300 ms floor).
+  Owner behaviour is unchanged.
+- Sessions: the gate answers 404 before the session starts, so **closing the console blocks access but signs nobody
+  out**. Production operator sessions therefore have a hard 60-minute absolute lifetime and are bound to an HMAC of
+  the console configuration plus `PRODUCTION_OPERATOR_SESSION_EPOCH`; any change or an epoch bump invalidates older
+  sessions at their next request. Real revocation = epoch bump or `operator:user <email> --disable`.
+- `security_scan` and `backup_run` act only on `PRODUCTION_OPERATOR_WEBSITE_IDS` (gate and controller; empty or
+  malformed keeps both closed). Verify on production with `php artisan system:check` (Owner → System is a 404 there).
 - Helper 2.1.40 contract (PR #542): the names `PRODUCTION_OPERATOR_CONSOLE_ENABLED`, `PRODUCTION_OPERATOR_SURFACES` and
   `websites_read` (opens `~^/operator$~D`) are pinned by a test; anonymous `/operator` answers one 302 to
   `https://wpcaregrid.com/operator/login` when the console is open with `websites_read`.

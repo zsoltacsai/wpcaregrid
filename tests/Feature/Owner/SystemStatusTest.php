@@ -21,6 +21,10 @@ class SystemStatusTest extends TestCase
     {
         parent::setUp();
         config(['services.cloudflare.api_token' => null]);
+        // The operator console row must not depend on a developer's .env (docs/PRODUCTION_OPERATOR_CONSOLE.md).
+        config(['marketing_release.production_operator_console_requested' => false, 'marketing_release.production_operator_console_enabled' => false,
+            'marketing_release.production_operator_surfaces' => null, 'marketing_release.production_operator_emails' => null,
+            'marketing_release.production_operator_website_ids' => null, 'marketing_release.production_operator_session_epoch' => '0']);
     }
 
     /** @return array<string, HealthStatus> */

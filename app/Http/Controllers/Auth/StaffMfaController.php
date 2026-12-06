@@ -234,6 +234,10 @@ class StaffMfaController extends Controller
         $request->session()->regenerate();
         StaffMfa::clearPending($request->session());
         StaffMfa::markVerified($request->session(), $guard, $user, $epoch, $fingerprint, $pending['gen']);
+        if ($guard === 'operator') {
+            // Production operator sessions: absolute lifetime and configuration epoch (checked by EnsureOperator).
+            app(ProductionOperatorConsole::class)->stampSession($request->session());
+        }
         $this->audit($guard, $user, 'signed_in');
 
         $home = route("{$guard}.dashboard");

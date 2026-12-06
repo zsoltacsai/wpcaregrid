@@ -3,6 +3,8 @@
 namespace App\Release;
 
 use App\Models\User;
+use App\Models\Website;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 
 /**
@@ -19,6 +21,15 @@ use Illuminate\Http\Request;
  * Any problem closes the whole console (every operator path 404), it never narrows it to a guessed subset.
  *
  * Only the pinned e-mails can sign in, finish MFA, activate an invitation or keep a session (allowsUser()).
+ * The two action surfaces (security_scan, backup_run) act only on the websites listed in PRODUCTION_OPERATOR_WEBSITE_IDS;
+ * an empty or malformed list keeps both closed.
+ *
+ * Sessions: the global gate answers 404 before the session starts, so closing the console blocks operators but signs
+ * nobody out. Every production operator session is therefore bound, when it is signed in, to a hard absolute lifetime
+ * (SESSION_MAX_MINUTES from sign-in, whatever the activity) and to the console configuration (sessionEpoch(): the
+ * pinned e-mails, surfaces, website list, the switch and PRODUCTION_OPERATOR_SESSION_EPOCH). EnsureOperator refuses a
+ * session whose stamp is missing, expired or from another configuration, so any configuration change or an epoch
+ * bump invalidates every older operator session at its next use.
  * Routes keep their own guards, per-route operator permissions (can:operator.*), scoped bindings and CSRF.
  * Every operator path that is not listed here stays a 404 for every method: restore, remediation, quarantine undo,
  * admin access (maintenance and full), updates, pairing, disconnect, compatibility check, scan cancel, incident
@@ -37,6 +48,18 @@ final class ProductionOperatorConsole
 
     /** The sign-in surface: always part of an enabled console (naming it is allowed and changes nothing). */
     public const AUTH = 'auth';
+
+    /** Surfaces that change something on a website: only for the websites in PRODUCTION_OPERATOR_WEBSITE_IDS. */
+    public const ACTION_SURFACES = ['security_scan', 'backup_run'];
+
+    /** Hard absolute lifetime of a production operator session, counted from sign-in (not from the last request). */
+    public const SESSION_MAX_MINUTES = 60;
+
+    /** Session key of the sign-in stamp (time and configuration epoch). */
+    public const SESSION_KEY = 'production_operator_console.stamp';
+
+    /** PRODUCTION_OPERATOR_SESSION_EPOCH: a plain non-negative integer, at most 10 digits, no sign or blanks. */
+    private const EPOCH = '/^(?:0|[1-9][0-9]{0,9})$/D';
 
     /**
      * Surface name => method => exact path patterns. GET also answers HEAD. There is no wildcard: each pattern is
@@ -119,8 +142,91 @@ final class ProductionOperatorConsole
         } elseif (array_diff($surfaces, array_keys(self::SURFACES)) !== []) {
             $problems[] = 'operator_surface_unknown';
         }
+        if (self::parseEpoch(config('marketing_release.production_operator_session_epoch')) === null) {
+            $problems[] = 'operator_session_epoch_invalid';
+        }
 
         return $problems;
+    }
+
+    /**
+     * Why the action surfaces stay closed although they are named (the rest of the console stays open). Fixed codes.
+     *
+     * @return list<string>
+     */
+    public function actionScopeProblems(): array
+    {
+        $named = self::parseSurfaces(config('marketing_release.production_operator_surfaces')) ?? [];
+        if (array_intersect($named, self::ACTION_SURFACES) === []) {
+            return [];
+        }
+        $ids = self::parseWebsiteIds(config('marketing_release.production_operator_website_ids'));
+
+        return match (true) {
+            $ids === null => ['operator_website_ids_invalid'],
+            $ids === [] => ['operator_website_ids_missing'],
+            default => [],
+        };
+    }
+
+    /** @return list<string> the websites (lowercase UUIDs) the action surfaces may act on; empty when missing or invalid */
+    public function websiteIds(): array
+    {
+        return self::parseWebsiteIds(config('marketing_release.production_operator_website_ids')) ?? [];
+    }
+
+    /** Defence in depth for the action controllers: the surface is open and this website is listed. */
+    public function allowsWebsiteAction(Website $website, string $surface): bool
+    {
+        return in_array($surface, self::ACTION_SURFACES, true)
+            && in_array($surface, $this->surfaces(), true)
+            && in_array(strtolower((string) $website->uuid), $this->websiteIds(), true);
+    }
+
+    /**
+     * The configuration a production operator session is bound to. An HMAC (keyed with the application key) of the
+     * switch, the pinned e-mails, the surfaces, the website list and PRODUCTION_OPERATOR_SESSION_EPOCH: the session
+     * table never holds the e-mail list itself. Null while the epoch value is invalid (no session can be valid then).
+     */
+    public function sessionEpoch(): ?string
+    {
+        $epoch = self::parseEpoch(config('marketing_release.production_operator_session_epoch'));
+        $key = config('app.key');
+        if ($epoch === null || ! is_string($key) || $key === '') {
+            return null;
+        }
+        $emails = $this->allowedEmails();
+        sort($emails);
+        $ids = $this->websiteIds();
+        sort($ids);
+
+        return hash_hmac('sha256', (string) json_encode([
+            'v' => 1,
+            'enabled' => config('marketing_release.production_operator_console_enabled') === true,
+            'emails' => $emails,
+            'surfaces' => self::parseSurfaces(config('marketing_release.production_operator_surfaces')),
+            'website_ids' => $ids,
+            'epoch' => $epoch,
+        ], JSON_THROW_ON_ERROR), 'wpcg-operator-session|'.$key);
+    }
+
+    /** Called when an operator sign-in completes: the session starts its absolute lifetime under this configuration. */
+    public function stampSession(Session $session): void
+    {
+        $session->put(self::SESSION_KEY, ['at' => now()->getTimestamp(), 'epoch' => $this->sessionEpoch() ?? '']);
+    }
+
+    /** The session was signed in under the current configuration less than SESSION_MAX_MINUTES ago. */
+    public function sessionValid(Session $session): bool
+    {
+        $stamp = $session->get(self::SESSION_KEY);
+        $epoch = $this->sessionEpoch();
+        if ($epoch === null || ! is_array($stamp) || ! is_int($stamp['at'] ?? null) || ! is_string($stamp['epoch'] ?? null)) {
+            return false;
+        }
+        $age = now()->getTimestamp() - $stamp['at'];
+
+        return hash_equals($epoch, $stamp['epoch']) && $age >= 0 && $age < self::SESSION_MAX_MINUTES * 60;
     }
 
     /** @return list<string> the pinned operator e-mails (lowercase); empty when the list is missing or invalid */
@@ -142,8 +248,9 @@ final class ProductionOperatorConsole
 
     /**
      * May this login use the operator console on production? An active operator (verified, not disabled), no
-     * customer account, and a pinned e-mail. Checked on every request (EnsureOperator), so removing an e-mail
-     * from the list ends that operator's session on the next request after the configuration is reloaded.
+     * customer account, and a pinned e-mail. Checked on every console request that the release gate lets through
+     * (EnsureOperator): while the console is open, removing an e-mail ends that operator's session at the next request
+     * after the configuration is reloaded. A closed console blocks before this runs (see sessionValid()).
      */
     public function allowsUser(?User $user): bool
     {
@@ -174,12 +281,19 @@ final class ProductionOperatorConsole
         foreach ($this->surfaces() as $name) {
             foreach (self::SURFACES[$name][$method] as $pattern) {
                 if (preg_match($pattern, $path) === 1) {
-                    return true;
+                    return ! in_array($name, self::ACTION_SURFACES, true) || $this->listedWebsitePath($path);
                 }
             }
         }
 
         return false;
+    }
+
+    /** The website UUID of an action path is in PRODUCTION_OPERATOR_WEBSITE_IDS (case-insensitive, like the route binding). */
+    private function listedWebsitePath(string $path): bool
+    {
+        return preg_match('~^/operator/websites/('.self::UUID.')/~D', $path, $match) === 1
+            && in_array(strtolower($match[1]), $this->websiteIds(), true);
     }
 
     /**
@@ -199,6 +313,42 @@ final class ProductionOperatorConsole
         $names = explode(',', $raw);
 
         return count($names) === count(array_unique($names)) ? $names : null;
+    }
+
+    /**
+     * PRODUCTION_OPERATOR_WEBSITE_IDS, strictly. Absent or empty: no website. Every comma-separated item must be a UUID
+     * (surrounding blanks and case are ignored); one empty or invalid item makes the whole list invalid (null).
+     *
+     * @return list<string>|null
+     */
+    public static function parseWebsiteIds(mixed $raw): ?array
+    {
+        if ($raw === null || $raw === '') {
+            return [];
+        }
+        if (! is_string($raw)) {
+            return null;
+        }
+        $ids = [];
+        foreach (explode(',', $raw) as $item) {
+            $id = strtolower(trim($item));
+            if (preg_match('/^'.self::UUID.'$/D', $id) !== 1) {
+                return null;
+            }
+            $ids[] = $id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /** PRODUCTION_OPERATOR_SESSION_EPOCH, strictly: the canonical digits as a string, or null when invalid. */
+    public static function parseEpoch(mixed $raw): ?string
+    {
+        if (is_int($raw) && $raw >= 0) {
+            $raw = (string) $raw;
+        }
+
+        return is_string($raw) && preg_match(self::EPOCH, $raw) === 1 ? $raw : null;
     }
 
     /**

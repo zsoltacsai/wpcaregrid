@@ -599,9 +599,19 @@ final class SystemStatus
                 $details + [__('owner.system.details.operator_console_problems') => implode(', ', $problems)]);
         }
 
+        $details += [
+            __('owner.system.details.operator_console_surfaces') => implode(', ', $console->surfaces()),
+            __('owner.system.details.operator_console_websites') => (string) count($console->websiteIds()),
+        ];
+        $scope = $console->actionScopeProblems();
+        if ($scope !== []) {
+            return new StatusCheck('operator_console', HealthStatus::Attention,
+                __('owner.system.summaries.operator_console_actions_closed', ['surfaces' => implode(', ', $console->surfaces()), 'codes' => implode(', ', $scope)]),
+                $details + [__('owner.system.details.operator_console_problems') => implode(', ', $scope)]);
+        }
+
         return new StatusCheck('operator_console', HealthStatus::Healthy,
-            __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]),
-            $details + [__('owner.system.details.operator_console_surfaces') => implode(', ', $console->surfaces())]);
+            __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]), $details);
     }
 
     private function gib(int|float $bytes): string

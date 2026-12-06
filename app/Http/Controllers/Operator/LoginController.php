@@ -70,6 +70,7 @@ class LoginController extends Controller
 
         // New session ID after login prevents session fixation.
         $request->session()->regenerate();
+        app(ProductionOperatorConsole::class)->stampSession($request->session());
         AdminAudit::record($guard->user(), 'operator.signed_in', 'operator', (string) $guard->id());
 
         // Only follow an intended URL inside the console (the session is shared with the customer area).
