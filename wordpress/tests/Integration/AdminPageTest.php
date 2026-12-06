@@ -231,6 +231,57 @@ final class AdminPageTest extends TestCase
         $this->assertStringContainsString('name="pairing_code"', $html);
     }
 
+    public function test_automatic_update_preference_is_translatable_and_saved_through_the_admin_form(): void
+    {
+        $this->pair();
+        $this->admin();
+        $translated = [];
+        $filter = static function ($translation, $text, $domain) use (&$translated) {
+            if ($domain === 'wp-caregrid' && $text === 'Automatic Connector updates') {
+                $translated[] = $text;
+
+                return 'Automatikus Connector-frissítések (fordítás)';
+            }
+
+            return $translation;
+        };
+        add_filter('gettext', $filter, 10, 3);
+        try {
+            $html = $this->render();
+        } finally {
+            remove_filter('gettext', $filter, 10);
+        }
+        // The label goes through the plugin text domain, so any locale can translate it.
+        $this->assertSame(['Automatic Connector updates'], $translated);
+        $this->assertStringContainsString('Automatikus Connector-frissítések (fordítás)', $html);
+        $this->assertStringContainsString('value="wp_caregrid_updates"', $html);
+        $this->assertMatchesRegularExpression('/name="automatic_updates" value="1"\s+checked=\'checked\'/', $html);
+
+        $this->http->on('POST heartbeat', ['status' => 200, 'body' => ['ok' => true]]);
+        // Unchecked: the browser sends no value at all.
+        $this->submit('updates');
+        do_action('admin_post_wp_caregrid_updates');
+        $this->assertFalse(Settings::get('automatic_updates'));
+        $this->assertSame('success', get_transient('wp_caregrid_notice_'.get_current_user_id())['type']);
+        [$heartbeat] = $this->http->api_requests('POST heartbeat');
+        $this->assertFalse($heartbeat['body']['connector_update']['enabled'], 'The opt-out is reported at once.');
+        $this->assertStringNotContainsString("checked='checked'", $this->render());
+
+        // Only the exact checkbox value opts back in.
+        $this->submit('updates', ['automatic_updates' => 'yes']);
+        do_action('admin_post_wp_caregrid_updates');
+        $this->assertFalse(Settings::get('automatic_updates'));
+        $this->submit('updates', ['automatic_updates' => '1']);
+        do_action('admin_post_wp_caregrid_updates');
+        $this->assertTrue(Settings::get('automatic_updates'));
+
+        // The preference survives a disconnect and a new pairing.
+        $this->submit('updates');
+        do_action('admin_post_wp_caregrid_updates');
+        Settings::reset(Settings::DISCONNECTED);
+        $this->assertFalse(Settings::get('automatic_updates'));
+    }
+
     private function render(): string
     {
         ob_start();

@@ -177,12 +177,12 @@ final class SettingsPage
 			<?php } ?>
 
 			<form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-                <input type="hidden" name="action" value="<?php echo esc_attr(self::ACTIONS['updates']); ?>">
-                <?php wp_nonce_field(self::ACTIONS['updates']); ?>
-                <label><input type="checkbox" name="automatic_updates" value="1" <?php checked($state['automatic_updates']); ?>> <?php echo esc_html(str_starts_with(get_locale(), 'hu') ? 'Automatikus Connector-frissítések' : 'Automatic Connector updates'); ?></label>
-                <?php submit_button(__('Save Changes')); ?>
-            </form>
-            <h2><?php esc_html_e('WP CareGrid admin access', 'wp-caregrid'); ?></h2>
+				<input type="hidden" name="action" value="<?php echo esc_attr(self::ACTIONS['updates']); ?>">
+				<?php wp_nonce_field(self::ACTIONS['updates']); ?>
+				<label><input type="checkbox" name="automatic_updates" value="1" <?php checked($state['automatic_updates']); ?>> <?php esc_html_e('Automatic Connector updates', 'wp-caregrid'); ?></label>
+				<?php submit_button(__('Save Changes')); ?>
+			</form>
+			<h2><?php esc_html_e('WP CareGrid admin access', 'wp-caregrid'); ?></h2>
 			<p class="description"><?php esc_html_e('WP CareGrid opens this admin with its own temporary accounts; no password is shared. They have no role while no access is active.', 'wp-caregrid'); ?></p>
 			<?php $access = AdminAccess::state(); ?>
 			<table class="form-table" role="presentation">

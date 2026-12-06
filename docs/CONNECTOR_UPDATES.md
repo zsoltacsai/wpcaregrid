@@ -1,6 +1,7 @@
-# Signed Connector updates (0.4.10)
+# Signed Connector updates (introduced in 0.4.10; current source 0.4.11)
 
-Connector 0.4.10 is one package combining the standard WordPress plugin update
+Connector 0.4.10 (published) introduced the updater; 0.4.11 carries the review
+follow-up fixes listed under [0.4.11 follow-up](#0411-follow-up). 0.4.10 is one package combining the standard WordPress plugin update
 channel with the scanner corrections and bundled rules **2026.12.1** from PR #537.
 Build/sign the final merged source; ZIPs built from either branch alone are stale. Sites
 already running a previous version need **one manual bootstrap installation** of
@@ -93,13 +94,20 @@ Automatic updates default ON locally. Site administrators can disable them in
 Settings → WP CareGrid → Automatic Connector updates (capability + nonce checked).
 The preference survives disconnect/re-pair; existing paired sites receive the ON
 default on their first 0.4.10 load. Core's global update policy can still prevent an
-update. Only direct filesystem sites qualify; FTP/SSH credential methods are
+update, and an explicit per-item `auto_update_plugin` veto (`false`) from site policy
+or another plugin is respected, never overridden (0.4.11). Only direct filesystem sites qualify; FTP/SSH credential methods are
 reported as FILESYSTEM_NOT_DIRECT, without requesting/storing credentials.
 
 The plugin refuses updates while poll/job, backup/upload or restore/recovery state
 exists or maintenance markers remain. It acquires the same atomic poll lease used
 by jobs across download/install, rechecks before install, and releases at completion
-or shutdown. A malformed/stale unresolved marker conservatively defers updates.
+or shutdown. A malformed or unknown marker conservatively defers updates. A backup
+run record (`wp_caregrid_backup_runs`) older than the 900-second poll-lease TTL
+belongs to a run that died without cleanup (active runs hold and refresh the lease
+and keep their job RUNNING, both checked separately), so from 0.4.11 it no longer
+defers updates forever; the record itself is left for the backup engine. Only the
+Connector's own `upgrader_process_complete` event (single `plugin` or bulk `plugins`
+list) releases the update lease; other upgrades in the same request do not.
 WordPress's own maintenance marker created after our verified download is allowed
 at pre-install; restore markers and job states are still checked. Lease refresh
 occurs before install (900-second existing TTL); exceptionally slow installations
@@ -132,7 +140,7 @@ Do not enable the kill switch until the following Owner steps are complete.
 2. Put the **public** base64 key into `wordpress/wp-caregrid-connector/update-keys.json`:
    `{"keys":["<base64 Ed25519 public key>"]}`. Commit and review this public pin
    before building. Server config reads the same file. Pin changes require a new
-   Connector release once 0.4.10 is published. With the current empty placeholder,
+   Connector release; 0.4.10 is published, so a pin needs 0.4.11 or later. With the current empty placeholder,
    a real enabled rollout cannot work. For a first production bootstrap, publish a
    reviewed release with the real public pin and install that version manually.
 3. Set the canonical version in `release.json` and the plugin header together;
@@ -140,9 +148,9 @@ Do not enable the kill switch until the following Owner steps are complete.
    keep the release-integrity script green. Commit **all** distributable source.
    The one combined unpublished 0.4.10 release has a reviewed base/tree pin in
    `scripts/connector-release-consolidations.json`; any prepublication source change
-   (including public pins) requires review and an updated exact-tree record. Once
-   0.4.10 is published, bump the version instead; never repin to replace a published
-   same-version artifact.
+   (including public pins) requires review and an updated exact-tree record. 0.4.10
+   is now published, so every later source change bumps the version (0.4.11 for the
+   review follow-up); never repin to replace a published same-version artifact.
 4. On that exact clean offline checkout (dependencies prepared beforehand), run
    `php artisan connector:package` in a local/nonproduction environment. It builds
    `storage/app/private/connector/wp-caregrid-connector-<version>.zip` and
@@ -163,7 +171,8 @@ Do not enable the kill switch until the following Owner steps are complete.
 7. Refresh server config cache. Initially keep `CONNECTOR_UPDATE_ENABLED=false`.
    Rehearse on an isolated paired WordPress fixture with sodium/direct filesystem,
    including failure and version-confirmation paths. Then Owner may set
-   `CONNECTOR_UPDATE_ENABLED=true`, `CONNECTOR_UPDATE_ROLLOUT=all` and optionally
+   `CONNECTOR_UPDATE_ENABLED=true` (read fail-closed: only true/1/yes/on enable it;
+   off/no/disabled/empty/unknown keep it off), `CONNECTOR_UPDATE_ROLLOUT=all` and optionally
    `CONNECTOR_UPDATE_MIN_VERSION=0.4.10` (minimum **installed** version).
    Only `all` is an enabled rollout policy; `disabled`, missing or unknown policy
    values refuse. No percentage/cohort policy is inferred. Disable the kill switch
@@ -191,3 +200,28 @@ disk size limits, signed-size mismatch, partial-file cleanup, archive entry/expa
 size limits, ZIP slip and symlink refusal, and core reading the exact verified path.
 The real WordPress package-upgrade test remains the manual bootstrap/replacement
 path; exact PHP/WP/database qualification remains the CI matrix's responsibility.
+`ConnectorUpdaterTest` builds multi-MiB archive fixtures: run it with
+`php -d memory_limit=512M` or more (CI uses 512M); PHP's default 128M fails.
+
+## 0.4.11 follow-up
+
+Review follow-up to #538/#536; no new endpoint, job type or trust root, and
+`update-keys.json` is still an empty list. Automatic updates stay OFF until the
+Owner completes the key steps above.
+
+- Server: `CONNECTOR_UPDATE_ENABLED` is parsed fail-closed (see step 7). A missing
+  `ext-zip` or `ext-sodium` makes package verification refuse with a clear
+  `RuntimeException`, so release metadata is `null` and the download is 404 rather
+  than a 500. The heartbeat drops unknown `connector_update` members (at most 16)
+  instead of rejecting the whole heartbeat; the four known members stay strict.
+- Plugin: the opt-out label uses the `wp-caregrid` text domain; the
+  `auto_update_plugin` callback accepts `bool|null`, respects a `false` veto and
+  passes other items through unchanged; stale `update-<random>` download
+  directories (older than the lease TTL) are reclaimed by the temp cleanup and
+  before each download; deferral reports name the real reason (lost/contended
+  lease = `BUSY`, no offer = `UNAVAILABLE`, opt-out/maintenance at pre-install =
+  that reason, unverified package = `INTEGRITY_FAILED`).
+- Sites on 0.4.10 can only move to 0.4.11 by manual installation while no public
+  key is pinned. The first release that carries the Owner's public pin needs one
+  manual bootstrap installation on every site; later signed releases can update
+  automatically.

@@ -10,9 +10,35 @@ final class ConnectorPackageArtifact
 {
     private const MANIFEST_PATH = 'wp-caregrid-connector/package-manifest.json';
 
+    /** @var \Closure(string): bool */
+    private readonly \Closure $extensionLoaded;
+
+    /** @param  (\Closure(string): bool)|null  $extensionLoaded  Test seam; defaults to extension_loaded(). */
+    public function __construct(?\Closure $extensionLoaded = null)
+    {
+        $this->extensionLoaded = $extensionLoaded ?? static fn (string $extension): bool => extension_loaded($extension);
+    }
+
+    /**
+     * Fail closed with a clear refusal, never a fatal Error, when the PHP
+     * extensions needed to build or verify a package are missing.
+     *
+     * @throws RuntimeException
+     */
+    private function requireRuntime(bool $signature): void
+    {
+        if (! ($this->extensionLoaded)('zip') || ! class_exists(ZipArchive::class)) {
+            throw new RuntimeException('Connector package verification is unavailable: the PHP zip extension is not loaded.');
+        }
+        if ($signature && (! ($this->extensionLoaded)('sodium') || ! function_exists('sodium_crypto_sign_verify_detached'))) {
+            throw new RuntimeException('Connector release signature verification is unavailable: the PHP sodium extension is not loaded.');
+        }
+    }
+
     /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     public function buildOrVerify(): array
     {
+        $this->requireRuntime(false);
         $directory = (string) config('connector.package_path');
         if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
             throw new RuntimeException('Connector package directory could not be created.');
@@ -130,6 +156,7 @@ final class ConnectorPackageArtifact
     /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     public function verify(?string $path = null, bool $requireSignature = true): array
     {
+        $this->requireRuntime($requireSignature);
         $version = $this->release((string) realpath((string) config('connector.plugin_source')))['version'];
         $path ??= (string) config('connector.package_path')."/wp-caregrid-connector-{$version}.zip";
         $expected = realpath((string) config('connector.package_path'));

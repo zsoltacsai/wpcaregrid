@@ -31,8 +31,6 @@
         $tableHead = 'bg-canvas text-[11px] font-semibold tracking-[0.08em] text-muted uppercase';
     @endphp
 
-<x-connector.update-status :connector="$connector" />
-
     <x-operator.page-header :title="$website->host()" :lead="$website->url">
         <x-slot:eyebrow>
             <a href="{{ route('operator.websites.index') }}" class="underline underline-offset-2 hover:text-primary">{{ __('operator.detail.back') }}</a>
@@ -45,6 +43,7 @@
             <a class="inline-flex h-9 items-center rounded-sm border border-line px-3 text-sm font-medium hover:border-primary" href="{{ route('operator.websites.monitoring', $website) }}">{{ __('m10.site_incidents') }}</a>
         </x-slot:actions>
     </x-operator.page-header>
+    <x-connector.update-status :connector="$connector" />
 
     <nav aria-label="{{ __('operator.detail.sections.overview') }}" class="-mx-4 mb-5 relative overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <ul class="flex gap-1 text-sm whitespace-nowrap">

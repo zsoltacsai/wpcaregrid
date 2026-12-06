@@ -113,10 +113,18 @@ class ConnectorUpdater
             && str_starts_with($parts['path'] ?? '', rtrim($api['path'] ?? '', '/').'/release/');
     }
 
-    public function automatic(bool $update, object $item): bool
+    /**
+     * WordPress passes bool|null (null: "nothing hooked"), so neither argument
+     * is typed. An explicit false from an earlier filter is a per-item veto
+     * (site policy or another plugin) and is never overridden.
+     */
+    public function automatic($update, $item)
     {
-        if (($item->plugin ?? '') !== self::PLUGIN) {
+        if (! is_object($item) || ($item->plugin ?? '') !== self::PLUGIN) {
             return $update;
+        }
+        if ($update === false) {
+            return false;
         }
         $reason = $this->blocked();
         if ($reason !== null) {
@@ -141,7 +149,7 @@ class ConnectorUpdater
         if (! function_exists('sodium_crypto_sign_verify_detached') || ! class_exists('ZipArchive') || $this->keys() === []) {
             return 'UNAVAILABLE';
         }
-        if ((! $coreMaintenance && file_exists(ABSPATH.'.maintenance')) || file_exists(TempDir::path().'/maintenance.json') || get_option('wp_caregrid_backup_runs', []) !== [] || (new JobStore)->protected_restore_uuids() !== []) {
+        if ((! $coreMaintenance && file_exists(ABSPATH.'.maintenance')) || file_exists(TempDir::path().'/maintenance.json') || $this->backup_run_active() || (new JobStore)->protected_restore_uuids() !== []) {
             return 'BUSY';
         }
         foreach ((new JobStore)->all() as $job) {
@@ -155,6 +163,34 @@ class ConnectorUpdater
         }
 
         return null;
+    }
+
+    /**
+     * A backup run's local record blocks updates while it may still be active.
+     * Active work holds and refreshes the poll lease (Lock::TTL) and keeps its
+     * job RUNNING, both checked separately in blocked(). A record older than
+     * the lease TTL therefore belongs to a run that died without cleanup (hard
+     * timeout, OOM, SIGKILL) and no longer defers updates forever. Unknown or
+     * malformed state still blocks; the record itself is not changed here.
+     */
+    private function backup_run_active(): bool
+    {
+        $runs = get_option('wp_caregrid_backup_runs', []);
+        if ($runs === []) {
+            return false;
+        }
+        if (! is_array($runs)) {
+            return true;
+        }
+        $staleBefore = time() - Lock::TTL;
+        foreach ($runs as $run) {
+            $createdAt = is_array($run) && is_string($run['created_at'] ?? null) ? strtotime($run['created_at']) : false;
+            if (! is_int($createdAt) || $createdAt > $staleBefore) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function download($reply, string $package, $upgrader, array $extra)
@@ -171,14 +207,20 @@ class ConnectorUpdater
         }
         // Refresh the five-minute URL, kill switch and rollout immediately before download.
         $this->release = $this->fetch();
-        if ($this->release === null || ! Lock::acquire()) {
+        if ($this->release === null) {
             return $this->failure('UNAVAILABLE');
+        }
+        if (! Lock::acquire()) {
+            return $this->failure('BUSY');
         }
         $this->locked = true;
         $this->report('STARTED', $this->release['version']);
         Plugin::instance()->heartbeat()->send();
         require_once ABSPATH.'wp-admin/includes/file.php';
         try {
+            // Under the poll lease no other update can be running: reclaim
+            // directories left by a killed earlier attempt first.
+            TempDir::cleanup_stale_updates();
             $directory = TempDir::ensure().'/update-'.bin2hex(random_bytes(16));
             if (! @mkdir($directory, 0700)) {
                 return $this->failure('FAILED');
@@ -243,21 +285,38 @@ class ConnectorUpdater
         if (($extra['plugin'] ?? '') !== self::PLUGIN) {
             return $response;
         }
-        if (! $this->locked || ! Lock::refresh() || $this->blocked(true) !== null
-            || $this->release === null || ! $this->verified) {
+        // Without our own verified download this package was not checked.
+        if (! $this->locked || $this->release === null || ! $this->verified) {
             return $this->failure('INTEGRITY_FAILED');
+        }
+        if (! Lock::refresh()) {
+            return $this->failure('BUSY');
+        }
+        $reason = $this->blocked(true);
+        if ($reason !== null) {
+            return $this->failure($reason);
         }
 
         return $response;
     }
 
-    public function complete($upgrader, array $extra): void
+    public function complete($upgrader, $extra = []): void
     {
-        if (! $this->locked) {
+        if (! $this->locked || ! is_array($extra)) {
+            return;
+        }
+        // Only the Connector's own upgrade releases its lease: a single upgrade
+        // names it in 'plugin', a bulk upgrade lists it in 'plugins'. Other
+        // upgrader events in the same request (themes, translations, other
+        // plugins, custom upgraders) are ignored.
+        $single = ($extra['plugin'] ?? null) === self::PLUGIN;
+        if (! $single && ! in_array(self::PLUGIN, is_array($extra['plugins'] ?? null) ? $extra['plugins'] : [], true)) {
             return;
         }
         // This request still runs the old PHP code. The next plugin load confirms the new version.
-        if (is_wp_error($upgrader->result) || ! $upgrader->result) {
+        // A bulk upgrader's result is the last plugin's, so only a single upgrade's
+        // failure is reported here; reconcile() settles the bulk case on the next load.
+        if ($single && is_object($upgrader) && (is_wp_error($upgrader->result ?? null) || ! ($upgrader->result ?? false))) {
             $this->report('FAILED');
         }
         $this->release_lock();
