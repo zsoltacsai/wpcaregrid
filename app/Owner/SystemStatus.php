@@ -21,6 +21,7 @@ use App\Release\StagingSchedulePolicy;
 use App\Release\StagingWorkerQueuePolicy;
 use App\Security\ScanStatus;
 use App\Security\Vulnerabilities\VulnerabilitySource;
+use App\Support\StrictBool;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -524,7 +525,7 @@ final class SystemStatus
             __('owner.system.details.scanner_version') => (string) config('security.scanner_version'),
             __('owner.system.details.vulnerability_source') => $vulnerabilities ? $this->vulnerabilities->name() : __('owner.system.values.not_configured'),
             __('owner.system.details.last_scan') => $last ? CarbonImmutable::parse($last)->format('Y-m-d H:i') : '—',
-            __('owner.system.details.remediation') => $this->onOff((bool) config('security.remediation.enabled')),
+            __('owner.system.details.remediation') => $this->onOff(StrictBool::parse(config('security.remediation.enabled'))),
         ]);
     }
 
@@ -555,11 +556,12 @@ final class SystemStatus
      */
     private function safetySwitches(): StatusCheck
     {
+        // The same strict reading as the configuration files (App\Support\StrictBool): "off" is shown as off.
         $switches = [
-            'remediation' => (bool) config('security.remediation.enabled'),
-            'operator_full_admin' => (bool) config('admin_access.operator_full_admin'),
-            'restore' => (bool) config('backup.restore.enabled'),
-            'plugin_deactivation' => (bool) config('security.remediation.allow_disable_plugin'),
+            'remediation' => StrictBool::parse(config('security.remediation.enabled')),
+            'operator_full_admin' => StrictBool::parse(config('admin_access.operator_full_admin')),
+            'restore' => StrictBool::parse(config('backup.restore.enabled')),
+            'plugin_deactivation' => StrictBool::parse(config('security.remediation.allow_disable_plugin')),
         ];
         $enabled = array_keys(array_filter($switches));
 

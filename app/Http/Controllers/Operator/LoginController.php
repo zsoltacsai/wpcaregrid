@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Operator;
 use App\Auth\StaffMfa;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Owner\AdminAudit;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +44,8 @@ class LoginController extends Controller
 
         if (! $passwordOk) {
             Log::notice('Operator sign-in refused.', ['ip' => $request->ip()]);
+            // Durable row: no email, password or user id (the attempt may name anyone); the IP is stored with the row.
+            AdminAudit::record(null, 'operator.sign_in_failed', 'operator', 'unknown', ['stage' => 'password']);
 
             throw ValidationException::withMessages(['email' => __('operator.auth.failed')]);
         }
@@ -59,7 +62,7 @@ class LoginController extends Controller
 
         // New session ID after login prevents session fixation.
         $request->session()->regenerate();
-        Log::info('Operator signed in.', ['operator' => $guard->id(), 'ip' => $request->ip()]);
+        AdminAudit::record($guard->user(), 'operator.signed_in', 'operator', (string) $guard->id());
 
         // Only follow an intended URL inside the console (the session is shared with the customer area).
         $intended = (string) $request->session()->pull('url.intended', '');
@@ -70,6 +73,9 @@ class LoginController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        if ($operator = Auth::guard('operator')->user()) {
+            AdminAudit::record($operator, 'operator.signed_out', 'operator', (string) $operator->id);
+        }
         Auth::guard('operator')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

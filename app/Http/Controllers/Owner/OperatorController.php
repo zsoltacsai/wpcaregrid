@@ -114,6 +114,10 @@ class OperatorController extends Controller
      */
     private function confirmSensitive(array $requested, array $current, array $data): void
     {
+        // On production no confirmation can grant them: OperatorAccounts refuses (and audits) instead.
+        if (OperatorAccounts::sensitiveRefused()) {
+            return;
+        }
         $new = array_filter($requested, fn (Permission $p) => in_array($p, OperatorAccounts::SENSITIVE, true) && ! in_array($p, $current, true));
 
         if ($new !== [] && ! filter_var($data['confirm_sensitive'] ?? false, FILTER_VALIDATE_BOOLEAN)) {

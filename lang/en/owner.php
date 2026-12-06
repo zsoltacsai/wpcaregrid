@@ -160,6 +160,12 @@ return [
                 'permissions_changed' => 'Operator permissions changed',
                 'disabled' => 'Operator disabled',
                 'enabled' => 'Operator enabled',
+                'sensitive_permission_refused' => 'Sensitive permission refused on production',
+                'signed_in' => 'Operator signed in',
+                'signed_out' => 'Operator signed out',
+                'sign_in_failed' => 'Operator sign-in refused',
+                'mfa_enrolled' => 'Operator authenticator enrolled',
+                'mfa_recovery_used' => 'Operator recovery code used',
             ],
             'stripe' => [
                 'verified' => 'Prices checked against Stripe',
@@ -687,6 +693,7 @@ return [
             'email_taken' => 'This email already has a login. Operators need a login of their own.',
             'already_active' => 'This operator has already set a password.',
             'confirm_sensitive' => 'Tick the confirmation to grant the sensitive permissions.',
+            'sensitive_production' => 'On production the sensitive permissions (restore, remediation, full admin) cannot be granted. Remove them and save again.',
         ],
     ],
 

@@ -208,6 +208,6 @@ ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false   # operators with admin_access.full may 
 
 The switch is read strictly (`App\Support\StrictBool`): only `true`, `1`, `on` or `yes` enable it; `false`, `0`, `off`, `no`, `disabled`, empty or any unknown value keep it off. The same applies to `SECURITY_REMEDIATION_ENABLED` and `BACKUP_RESTORE_ENABLED`; `App\Release\ProductionSafetySwitches` answers whether all three are exactly off.
 
-**Production:** `operator:user` refuses everything except `--disable` on production (`App\Release\ProductionEnvironment`: the `production_owner` profile, or `CAREGRID_DEPLOYMENT_ENV` production, unset or empty; APP_ENV alone does not decide). It never creates a login or prints a generated password there.
+**Production:** `operator:user` refuses everything except `--disable` on production (`App\Release\ProductionEnvironment`, fail-closed: only `CAREGRID_DEPLOYMENT_ENV` exactly `testing`, `local`, `staging` or `staging_next` is non-production, and never under the `production_owner` profile; unset, empty, `prod`, `Production` or any other value is production; APP_ENV does not decide). It never creates a login or prints a generated password there.
 
 Deploying: run `php artisan migrate` (adds `users.role`, `users.operator_permissions`, `website_events.actor_type`, `website_events.actor_user_id`, `website_inventories.updates_pending`, `website_inventories.licenses_expired`, and backfills them), then create operators with `php artisan operator:user`.

@@ -4,7 +4,7 @@ WP CareGrid's Owner-only Cloudflare screen is an optional, reusable control plan
 
 ## Integration switch
 
-`CLOUDFLARE_DNS_ENABLED` is **off by default**. While it is off nothing calls the Cloudflare API, whoever asks: the Owner DNS status page shows a neutral notice, every other DNS page and action answers 404, `system:check` / Owner → System does not probe, and `CloudflareApiClient` itself refuses to send (`disabled`). A stored or environment token changes nothing while the switch is off. The value is read strictly (`App\Support\StrictBool`): only `true`, `1`, `on` or `yes` enable it; `false`, `0`, `off`, `no`, `disabled`, empty or any unknown value keep it off.
+`CLOUDFLARE_DNS_ENABLED` is **off by default**. While it is off nothing calls the Cloudflare API, whoever asks: the Owner DNS status page shows a neutral notice, every other DNS page and action answers 404 to a signed-in Owner (route authentication and CSRF still answer first), `system:check` / Owner → System does not probe, and `CloudflareApiClient` itself refuses to send (`disabled`). A stored or environment token changes nothing while the switch is off. The value is read strictly (`App\Support\StrictBool`): only `true`, `1`, `on` or `yes` enable it; `false`, `0`, `off`, `no`, `disabled`, empty or any unknown value keep it off.
 
 ## Token setup and least privilege
 

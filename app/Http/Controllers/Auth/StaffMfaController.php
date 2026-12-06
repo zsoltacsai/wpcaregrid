@@ -201,6 +201,9 @@ class StaffMfaController extends Controller
         StaffMfa::hitFailure($user);
         StaffMfa::recordFailure($request->session(), $pending);
         Log::notice('Staff MFA step refused.', ['guard' => $guard, 'user' => $user->id, 'ip' => $request->ip()]);
+        if ($guard === 'operator') {
+            AdminAudit::record($user, 'operator.sign_in_failed', 'operator', (string) $user->id, ['stage' => 'mfa']);
+        }
         if (StaffMfa::pending($request->session(), $guard) === null) {
             return $this->toLogin($guard)->withErrors(['email' => __('staff_mfa.too_many')]);
         }
@@ -247,7 +250,7 @@ class StaffMfaController extends Controller
 
             return;
         }
-        Log::info("Operator {$event}.", ['event' => "operator.{$event}", 'operator' => $user->id, 'ip' => request()->ip()]);
+        AdminAudit::record($user, "operator.{$event}", 'operator', (string) $user->id);
     }
 
     /** Pages that show a secret or one-time codes are never cached. */

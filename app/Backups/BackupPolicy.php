@@ -51,7 +51,7 @@ class BackupPolicy
                 manualAllowed: $allowed,
                 preUpdateRequired: false,
                 restoreAllowed: $allowed && $fixtures->controlledExecutionAllowed($website)
-                    && (bool) config('synthetic_fixtures.restore_enabled'),
+                    && config('synthetic_fixtures.restore_enabled') === true,
             );
         }
 
