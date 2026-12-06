@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Auth\SessionRevoker;
 use App\Models\User;
 use App\Operator\Permission;
+use App\Release\ProductionEnvironment;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,6 +18,9 @@ use Illuminate\Support\Str;
  *   php artisan operator:user ops@wpcaregrid.com --grant=admin_access.full
  *   php artisan operator:user ops@wpcaregrid.com --revoke=backups.restore
  *   php artisan operator:user ops@wpcaregrid.com --disable
+ *
+ * On production (App\Release\ProductionEnvironment) only --disable runs: this command would create a
+ * verified login and print its generated password, so it never creates or changes an operator there.
  */
 class ManageOperator extends Command
 {
@@ -37,6 +41,12 @@ class ManageOperator extends Command
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL) || $unknown !== []) {
             $this->error('Invalid email or unknown permission. Permissions: '.implode(', ', Permission::values()));
+
+            return self::FAILURE;
+        }
+
+        if (ProductionEnvironment::detected() && ! $this->option('disable')) {
+            $this->error('Refused on production: operator:user only removes operator access here (--disable). No login was created or changed.');
 
             return self::FAILURE;
         }
@@ -86,8 +96,8 @@ class ManageOperator extends Command
         });
 
         $this->info("Operator {$email}: ".($permissions ? implode(', ', $permissions) : 'no permissions'));
-        if ($password) {
-            // Shown once, never stored in plain text or logged.
+        if ($password && ! ProductionEnvironment::detected()) {
+            // Shown once, never stored in plain text or logged. Never on production (refused above; checked again here).
             $this->warn("Initial password (shown once): {$password}");
         }
 

@@ -2,6 +2,10 @@
 
 WP CareGrid's Owner-only Cloudflare screen is an optional, reusable control plane for DNS inspection and individually approved record changes. It performs no changes during deployment, `system:check`, or application boot.
 
+## Integration switch
+
+`CLOUDFLARE_DNS_ENABLED` is **off by default**. While it is off nothing calls the Cloudflare API, whoever asks: the Owner DNS status page shows a neutral notice, every other DNS page and action answers 404, `system:check` / Owner → System does not probe, and `CloudflareApiClient` itself refuses to send (`disabled`). A stored or environment token changes nothing while the switch is off. The value is read strictly (`App\Support\StrictBool`): only `true`, `1`, `on` or `yes` enable it; `false`, `0`, `off`, `no`, `disabled`, empty or any unknown value keep it off.
+
 ## Token setup and least privilege
 
 Store a Cloudflare API Token at Owner → Integrations → Cloudflare API token. Values are encrypted using Laravel's `APP_KEY`, never returned to the browser after save, and excluded from logs and audit data. A token may instead be supplied through `CLOUDFLARE_API_TOKEN` as an environment fallback.

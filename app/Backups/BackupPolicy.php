@@ -81,7 +81,7 @@ class BackupPolicy
             storage: $storage,
             manualAllowed: $plan?->manualBackupAllowed ?? false,
             preUpdateRequired: (bool) ($settings['pre_update_backup'] ?? false),
-            restoreAllowed: ($plan?->restoreEligible ?? false) && (bool) config('backup.restore.enabled'),
+            restoreAllowed: ($plan?->restoreEligible ?? false) && config('backup.restore.enabled') === true,
         );
     }
 

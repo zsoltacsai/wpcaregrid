@@ -431,6 +431,13 @@ final class SystemStatus
 
     private function cloudflare(): StatusCheck
     {
+        // Switched off (the default): no probe, not even read-only.
+        if (! CloudflareDnsService::enabled()) {
+            return new StatusCheck('cloudflare', HealthStatus::Unknown, __('owner.system.summaries.cloudflare_disabled'), [
+                __('owner.system.details.dns_read') => __('owner.system.values.not_probed'),
+            ], notConfigured: true, optional: true);
+        }
+
         $token = filled(config('services.cloudflare.api_token'));
         if (! $token) {
             return new StatusCheck('cloudflare', HealthStatus::Unknown, __('owner.system.summaries.cloudflare_not_configured'), [

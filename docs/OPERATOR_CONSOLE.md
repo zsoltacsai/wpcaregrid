@@ -51,7 +51,7 @@ php artisan operator:user ops@wpcaregrid.com --revoke=backups.restore
 php artisan operator:user ops@wpcaregrid.com --disable                 # removes the role and all permissions
 ```
 
-A new operator gets a random initial password, printed once and stored only as a hash.
+A new operator gets a random initial password, printed once and stored only as a hash. On production the command does not create operators and never prints a password (see Configuration below).
 
 ## Permissions
 
@@ -205,5 +205,9 @@ The console reads security data through `App\Security\SecurityScanner`, implemen
 ```
 ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false   # operators with admin_access.full may request full admin only when true
 ```
+
+The switch is read strictly (`App\Support\StrictBool`): only `true`, `1`, `on` or `yes` enable it; `false`, `0`, `off`, `no`, `disabled`, empty or any unknown value keep it off. The same applies to `SECURITY_REMEDIATION_ENABLED` and `BACKUP_RESTORE_ENABLED`; `App\Release\ProductionSafetySwitches` answers whether all three are exactly off.
+
+**Production:** `operator:user` refuses everything except `--disable` on production (`App\Release\ProductionEnvironment`: the `production_owner` profile, or `CAREGRID_DEPLOYMENT_ENV` production, unset or empty; APP_ENV alone does not decide). It never creates a login or prints a generated password there.
 
 Deploying: run `php artisan migrate` (adds `users.role`, `users.operator_permissions`, `website_events.actor_type`, `website_events.actor_user_id`, `website_inventories.updates_pending`, `website_inventories.licenses_expired`, and backfills them), then create operators with `php artisan operator:user`.

@@ -914,6 +914,7 @@ return [
             'price_ids_missing' => ':count prices on sale have no Stripe Price ID.',
             'configured' => 'Configured.',
             'cloudflare_not_configured' => 'Cloudflare DNS management is not configured.',
+            'cloudflare_disabled' => 'The Cloudflare DNS integration is switched off; Cloudflare is not contacted.',
             'cloudflare_closed' => 'Cloudflare is not contacted from staging until external services are opened.',
             'cloudflare_connected' => 'Cloudflare API is reachable and approved zones are readable.',
             'cloudflare_unavailable' => 'Cloudflare is configured, but token or approved-zone checks did not pass.',
@@ -1281,7 +1282,9 @@ return [
                 'staging_mail_a' => 'Staging mail host (not created until explicitly approved)',
             ],
         ],
+        'disabled' => 'The Cloudflare DNS integration is switched off (CLOUDFLARE_DNS_ENABLED). Cloudflare is not contacted.',
         'errors' => [
+            'disabled' => 'The Cloudflare DNS integration is switched off.',
             'not_configured' => 'Cloudflare is not configured.',
             'authentication' => 'Cloudflare rejected the API token.',
             'permission' => 'The token lacks a required Cloudflare permission.',

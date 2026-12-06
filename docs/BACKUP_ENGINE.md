@@ -243,7 +243,7 @@ A restore always names one verified, unexpired backup of the same website, and a
 
    The original failure code/stage and the recovery outcome are retained separately on the same restore record. The automatic compensation is limited to one attempt and is never recursive. Source and safety backup artifacts remain protected from deletion while recovery is active or operator recovery is required. Every phase is in the audit log (`restore.queued`, `restore.recovery_requested`, `restore.recovery_started`, `restore.recovery_completed`, and `restore.manual_recovery_required`, alongside the original request/start/failure events).
 
-- **Feature flag:** live restores are off by default (`BACKUP_RESTORE_ENABLED`). While they are off, the customer area says restores are handled on request.
+- **Feature flag:** live restores are off by default (`BACKUP_RESTORE_ENABLED`, read strictly: only `true`, `1`, `on` or `yes` enable it; `off`, `no`, `disabled`, empty or any unknown value keep it off). While they are off, the customer area says restores are handled on request.
 - **Known limits:**
   - files added after the backup stay in place;
   - a confirmed post-mutation failure now queues one compensating full restore from the pre-restore safety backup. If that compensation fails, or the Connector cannot prove whether destructive work began (for example, a process interruption during the database swap), the restore is marked for manual recovery and both artifacts are retained. Automatic recovery is bounded, not a substitute for operator recovery procedures.

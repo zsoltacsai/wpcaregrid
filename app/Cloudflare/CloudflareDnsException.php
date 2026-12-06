@@ -10,6 +10,7 @@ final class CloudflareDnsException extends RuntimeException
     public function __construct(public readonly string $category)
     {
         parent::__construct(match ($category) {
+            'disabled' => 'Cloudflare DNS integration is switched off.',
             'not_configured' => 'Cloudflare API token is not configured.',
             'authentication' => 'Cloudflare rejected the API token.',
             'permission' => 'The Cloudflare token does not have the required permission.',

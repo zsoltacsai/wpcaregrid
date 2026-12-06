@@ -21,6 +21,56 @@ and diff checks pass. Local PHP 8.6.0 / WordPress 7.1.5 / SQLite; MySQL CI remai
 required. No production access, additional merge, force-push or review request.
 Final head is recorded in the PR and completion report.
 
+# Console prerequisites: strict safety switches — 2026-12-06 (source only)
+
+PR 1 of the console-opening plan. **No console is opened**: no gate, route allowlist, surface or
+`ProductionOwnerProfile` change. Everything here only tightens, fail-closed.
+
+- **Strict switch parsing.** `App\Support\StrictBool` reads `SECURITY_REMEDIATION_ENABLED`,
+  `ADMIN_ACCESS_OPERATOR_FULL_ADMIN`, `BACKUP_RESTORE_ENABLED`, `SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN` and
+  `SYNTHETIC_FIXTURE_RESTORE_ENABLED`. Only `true`, `1`, `on` or `yes` enable a switch. `false`, `0`, `off`, `no`,
+  `disabled`, empty, unset or any unknown value keep it off; the old `(bool)` cast read `off`/`no`/`disabled` as on.
+  The consumers compare with `=== true` / `!== true`.
+- **`App\Release\ProductionSafetySwitches`** answers whether remediation, operator full admin and restore are all
+  exactly `false` (`allDisabled()`, `problems()`). It is not wired into any gate yet; the later console PRs use it.
+- **Staff commands on production.** `operator:user` refuses everything except `--disable` on production, and never
+  prints a generated password there. `owner:user` keeps its pinned-owner `--link-only` rule on any production
+  identity, not only under the `production_owner` profile. Production is detected by
+  `App\Release\ProductionEnvironment`: the `production_owner` profile, or `CAREGRID_DEPLOYMENT_ENV` set to production,
+  unset or empty. APP_ENV alone does not decide, so staging (`staging`, `staging_next`) is unchanged.
+- **New env switch `CLOUDFLARE_DNS_ENABLED`, default `false`** (strict). While it is off nothing calls Cloudflare:
+  the Owner DNS status page shows a neutral notice, the zone and infrastructure pages and every DNS action answer
+  404, `system:check` / Owner → System does not probe, and `CloudflareApiClient` refuses to send. **Production must
+  leave it unset or `false`**; it only takes effect after the next config cache rebuild.
+- **Quarantine undo honours the remediation switch.** `RestoreQuarantinedFile` / `SECURITY_RESTORE_QUARANTINE` is no
+  longer exempt in `RemediationService` or in `JobQueue` (queue and hand-out). The operator page hides the undo
+  button while remediation is off.
+- **Tests:** `SafetySwitchParsingTest` (every literal per switch), `Release/ProductionSafetySwitchesTest`,
+  `Operator/StaffCommandProductionGuardTest`, `Owner/CloudflareDnsSwitchTest` (HTTP fake asserts nothing is sent),
+  `Security/RemediationTest::test_undoing_a_quarantine_honours_the_remediation_switch`. Existing Cloudflare tests
+  now switch the integration on explicitly.
+
+**Plan PR breakdown (plan §6, kept outside the repository):** 0 Owner decision record (docs) · **1 this PR**
+(safety-switch and provisioning prerequisites) · 2 `ProductionOperatorConsole` gate, identity pin,
+`ProductionSafetySwitches` precondition, surface registry and route census test · 3 Owner mutation registry
+`operators_manage` with the exact PUT override · 4 helper 2.1.40 (operator-aware acceptance) · 5 local
+`production_owner` Playwright fixture · 6 operator console docs, nginx snippet and runbook. Every flag defaults to off.
+
+**Owner decisions for the console opening (2026-12-06):**
+
+- The operator console will be reachable only from the Owner's Tailscale addresses (nginx allowlist, 404 for every
+  other source). The allowlist is supplied privately at deploy time and is not recorded in the repository. This
+  narrows the earlier "no IP restriction" decision (`docs/PRODUCTION_OWNER_ACCESS_NEXT.md`) for `/operator` only.
+  Staff must reach `wpcaregrid.com` over the tailnet for the allowlist to match; verify at deploy time.
+- First scope: the Owner read pages (customers, websites, operators), then operator management.
+- Operators: read pages, security scans and backup runs, on the pilot site only.
+- Restore, operator full admin and remediation stay closed.
+- Accounts: only the existing pinned owner account for now. One later operator login may be added; its email is
+  supplied privately in the environment, not recorded here.
+- `wpcaregrid.com` is not behind the Cloudflare proxy (nginx sees the client address directly; no real-IP setup).
+- Helper **2.1.40** is required before any console opens: helper 2.1.39's acceptance table expects anonymous
+  `GET /operator` to answer 404, so an open console would HOLD the next preflight or release.
+
 # Combined Connector 0.4.10 — 2026-12-06
 
 PR #538 merges primary `bc7c396d` (scanner PR #537) normally. **0.4.10 is

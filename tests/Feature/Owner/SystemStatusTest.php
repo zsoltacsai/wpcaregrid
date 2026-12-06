@@ -157,7 +157,7 @@ class SystemStatusTest extends TestCase
 
     public function test_cloudflare_status_checks_are_read_only_and_report_failures_as_warning(): void
     {
-        config(['services.cloudflare.api_token' => 'cloudflare-test-token', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
+        config(['cloudflare.enabled' => true, 'services.cloudflare.api_token' => 'cloudflare-test-token', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
         $statusCode = 200;
         Http::fake(function ($request) use (&$statusCode) {
             if ($statusCode === 403) {
