@@ -1,3 +1,9 @@
+## Connector .htaccess memory bound — 2026-12-06
+
+- PR #537 AppSec follow-up: replace whole-line token arrays with an 8-KiB stream tokenizer holding one bounded token and at most 128 file-selector scopes. The existing 8-MiB content inspection limit is unchanged. Oversized files increment skipped/too_large coverage and produce HTACCESS_INSPECTION_INCOMPLETE (medium / low); oversized tokens, excessive nesting and read failures also report incomplete coverage. No mutation-gate, severity-confirmation or release-version relaxation.
+- Added an isolated 128-MiB subprocess test with generated exactly-8-MiB argument-heavy, comment-padded and huge-token inputs, excess nesting and an over-limit input. It asserts bounded incremental peak memory, in-limit handler detection, explicit coverage findings and oversized accounting. The exact Wordfence and JPEG regressions remain intact. Validation: WordPress 7.1.5 / SQLite scanner 30 passed (443 assertions); final byte-bound/memory/handler subset 4 passed (136 assertions), including the 128-MiB subprocess and less-than-32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed. The streaming parser also caps bytes read if a file grows after stat.
+- Primary remains cb495a60; no merge needed. No migrations, production access, deployment or merge.
+
 ## Connector malware false-positive corrections — 2026-12-06
 
 - Branch `t3/fix-htaccess-php-handler-detection`, based on primary `cb495a60`. Connector 0.4.10, rules 2026.12.1: HTACCESS_PHP_HANDLER requires a PHP handler/type argument, handles quoted extensions and tracks Files/FilesMatch scopes without a padding-distance cutoff. Exact standard Wordfence CGI protection remains excluded.

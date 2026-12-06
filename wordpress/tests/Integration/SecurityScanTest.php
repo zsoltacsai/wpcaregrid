@@ -460,6 +460,65 @@ HTACCESS;
         }
     }
 
+    public function test_htaccess_memory_is_bounded_and_limits_are_reported(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/htaccess-memory';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $paths = [];
+        // Generate without building multi-megabyte strings in the parent test process.
+        $write = static function (string $path, string $prefix, string $repeat, int $size, string $suffix): void {
+            $stream = fopen($path, 'wb');
+            fwrite($stream, $prefix);
+            $remaining = $size - strlen($prefix) - strlen($suffix);
+            while ($remaining > 0) {
+                $part = substr($repeat, 0, min(strlen($repeat), $remaining));
+                fwrite($stream, $part);
+                $remaining -= strlen($part);
+            }
+            fwrite($stream, $suffix);
+            fclose($stream);
+        };
+        $paths[] = $root.'/many-arguments';
+        $write($paths[0], 'AddHandler application/x-httpd-php ', str_repeat('x ', 4096), FileInspector::MAX_CONTENT_SIZE, ' .jpg');
+        $paths[] = $root.'/padded-scope';
+        $write($paths[1], "<FilesMatch \"\\.jpg$\">\n#", str_repeat('A', 8192), FileInspector::MAX_CONTENT_SIZE, "\nSetHandler application/x-httpd-php\n</FilesMatch>\n");
+        $paths[] = $root.'/oversized';
+        $write($paths[2], '#', str_repeat('A', 8192), FileInspector::MAX_CONTENT_SIZE + 1, "\n");
+        $paths[] = $root.'/huge-token';
+        $write($paths[3], 'UnknownDirective ', str_repeat('A', 8192), FileInspector::MAX_CONTENT_SIZE, "\n");
+        $paths[] = $root.'/deep-scopes';
+        file_put_contents($paths[4], str_repeat("<FilesMatch \"\\.jpg$\">\n", 200)."SetHandler application/x-httpd-php\n".str_repeat("</FilesMatch>\n", 200));
+
+        $process = proc_open([PHP_BINARY, '-d', 'memory_limit=128M', dirname(__DIR__).'/Support/htaccess-memory-probe.php', ...$paths], [
+            0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+        ], $pipes);
+        $this->assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $this->assertSame(0, proc_close($process), $errors);
+        $this->assertSame('', $errors);
+        $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('128M', $report['limit']);
+        $this->assertLessThan(32 * 1024 * 1024, $report['peak_delta'], 'Incremental parser allocations must stay bounded.');
+        foreach ([0, 1] as $index) {
+            $this->assertContains('HTACCESS_PHP_HANDLER', $report['results'][$index]['rules']);
+            $this->assertNotContains('HTACCESS_INSPECTION_INCOMPLETE', $report['results'][$index]['rules']);
+            $this->assertSame('high', $report['results'][$index]['severity']);
+            $this->assertSame('medium', $report['results'][$index]['confidence']);
+            $this->assertSame(0, $report['results'][$index]['too_large']);
+        }
+        foreach ([2, 3, 4] as $index) {
+            $this->assertContains('HTACCESS_INSPECTION_INCOMPLETE', $report['results'][$index]['rules']);
+            $this->assertNotSame('confirmed', $report['results'][$index]['confidence']);
+        }
+        $this->assertSame(1, $report['results'][2]['too_large']);
+        $this->assertSame('medium', $report['results'][2]['severity']);
+        $this->assertSame('low', $report['results'][2]['confidence']);
+    }
+
     public function test_legitimate_code_with_suspicious_looking_constructs_is_not_flagged(): void
     {
         $this->fixture_plugin('legit-framework', [
