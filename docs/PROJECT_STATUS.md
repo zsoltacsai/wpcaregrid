@@ -1,5 +1,18 @@
 # Signed Connector updates — 2026-12-06 (source only, 0.4.10)
 
+CI follow-up to PR #538: the deployment rehearsal's historical 77/78 migration
+counts are replaced by a baseline checked against every migration file in the
+active release. Failure-injection assertions now compare the complete ordered
+migration/batch ledger, and the crash boundary expects exactly one added migration.
+The staging closed-route inventory explicitly includes both Connector release GET
+routes; the existing connector group remains closed by default. Local validation:
+StagingActiveProfileTest **18 passed / 1037 assertions**, helper consistency **8
+passed**, Python compile and diff checks pass. The DB-transaction suite's 17 tests
+require the disposable root container and were skipped locally; Docker socket
+access is denied, so the real MySQL deployment rehearsal must run in CI. The base
+branch remained `cb495a60`; no merge was necessary and Connector stays **0.4.10**.
+
+
 - Branch: `t3/connector-auto-updates`, based on `origin/claude/ecstatic-wozniak-oemyuf` at `cb495a60`.
 - Standard WordPress release channel, authenticated metadata, pairing-bound five-minute HTTPS signed ZIP capabilities; no remote execution job. Offline Ed25519 signing, public pins, fail-closed automatic offer/installation checks, direct-filesystem/job/backup/restore gates, admin opt-out and EN/HU customer/Operator result reporting.
 - One migration: nullable `connectors.update_status` JSON. No production access/configuration performed. Existing outdated connector mutation restrictions remain.
