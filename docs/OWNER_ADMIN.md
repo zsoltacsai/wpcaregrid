@@ -96,7 +96,7 @@ The owner can **run a backup** and **run a security scan**. Both go through `Bac
 `App\Owner\OperatorAccounts`.
 
 - **Invite**: name, email and the permissions ticked (nothing is ticked by default; there is no "grant all"). An operator login is created with an unusable random password and `email_verified_at = null`; an email with a single-use link (72 h, `staff_invitations` broker, own token table) lets the operator set their own password. Until then the operator console refuses the login. An email that already has any login is refused.
-- **Permissions**: the 15 operator permissions as checkboxes, grouped, with their codes. Newly granting `backups.restore`, `security.remediate` or `admin_access.full` needs an explicit confirmation. `admin_access.full` still has no effect while `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false` (the default); the page says so.
+- **Permissions**: the 15 operator permissions as checkboxes, grouped, with their codes. Newly granting `backups.restore`, `security.remediate` or `admin_access.full` needs an explicit confirmation. On production (`App\Release\ProductionEnvironment`) they cannot be granted at all, not even confirmed: invitations, permission saves, resent invitations and re-enabling refuse any set that contains one (`operator.sensitive_permission_refused` is audited). `admin_access.full` still has no effect while `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false` (the default); the page says so.
 - **Disable / enable**: sets `users.operator_disabled_at`. A disabled operator holds no permissions, is signed out of the console on the next request, cannot sign in and cannot accept an invitation; permissions are kept for re-enabling.
 - **Resend invitation**: a new link; the previous one stops working.
 

@@ -160,6 +160,12 @@ return [
                 'permissions_changed' => 'Operator permissions changed',
                 'disabled' => 'Operator disabled',
                 'enabled' => 'Operator enabled',
+                'sensitive_permission_refused' => 'Sensitive permission refused on production',
+                'signed_in' => 'Operator signed in',
+                'signed_out' => 'Operator signed out',
+                'sign_in_failed' => 'Operator sign-in refused',
+                'mfa_enrolled' => 'Operator authenticator enrolled',
+                'mfa_recovery_used' => 'Operator recovery code used',
             ],
             'stripe' => [
                 'verified' => 'Prices checked against Stripe',
@@ -687,6 +693,7 @@ return [
             'email_taken' => 'This email already has a login. Operators need a login of their own.',
             'already_active' => 'This operator has already set a password.',
             'confirm_sensitive' => 'Tick the confirmation to grant the sensitive permissions.',
+            'sensitive_production' => 'On production the sensitive permissions (restore, remediation, full admin) cannot be granted. Remove them and save again.',
         ],
     ],
 
@@ -914,6 +921,7 @@ return [
             'price_ids_missing' => ':count prices on sale have no Stripe Price ID.',
             'configured' => 'Configured.',
             'cloudflare_not_configured' => 'Cloudflare DNS management is not configured.',
+            'cloudflare_disabled' => 'The Cloudflare DNS integration is switched off; Cloudflare is not contacted.',
             'cloudflare_closed' => 'Cloudflare is not contacted from staging until external services are opened.',
             'cloudflare_connected' => 'Cloudflare API is reachable and approved zones are readable.',
             'cloudflare_unavailable' => 'Cloudflare is configured, but token or approved-zone checks did not pass.',
@@ -1281,7 +1289,9 @@ return [
                 'staging_mail_a' => 'Staging mail host (not created until explicitly approved)',
             ],
         ],
+        'disabled' => 'The Cloudflare DNS integration is switched off (CLOUDFLARE_DNS_ENABLED). Cloudflare is not contacted.',
         'errors' => [
+            'disabled' => 'The Cloudflare DNS integration is switched off.',
             'not_configured' => 'Cloudflare is not configured.',
             'authentication' => 'Cloudflare rejected the API token.',
             'permission' => 'The token lacks a required Cloudflare permission.',

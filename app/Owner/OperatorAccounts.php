@@ -5,6 +5,7 @@ namespace App\Owner;
 use App\Mail\StaffInvitation;
 use App\Models\User;
 use App\Operator\Permission;
+use App\Release\ProductionEnvironment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -18,6 +19,10 @@ use Illuminate\Validation\ValidationException;
  * default. Disabling keeps the permissions but blocks sign-in at once
  * (EnsureOperator checks on every request). php artisan operator:user
  * keeps working alongside.
+ *
+ * On production (App\Release\ProductionEnvironment) the SENSITIVE permissions can never be granted from here:
+ * not by an invitation, a permission change (even confirmed), a resent invitation or re-enabling an operator who
+ * already holds one. The refusal is fixed code, not a flag, and is audited without changing anything.
  */
 final class OperatorAccounts
 {
@@ -32,6 +37,7 @@ final class OperatorAccounts
     public function invite(string $name, string $email, array $permissions, User $owner): User
     {
         $email = mb_strtolower(trim($email));
+        $this->refuseSensitiveOnProduction($permissions, $owner, 'invite', null);
 
         if (User::where('email', $email)->exists()) {
             // Customer, owner or existing operator: operators always get a login of their own.
@@ -63,6 +69,8 @@ final class OperatorAccounts
         if ($operator->hasVerifiedEmail()) {
             throw ValidationException::withMessages(['invitation' => __('owner.operators.errors.already_active')]);
         }
+        // Accepting the invitation would activate whatever the operator holds.
+        $this->refuseSensitiveOnProduction($operator->operatorPermissions(), $owner, 'resend', $operator, 'invitation');
 
         $this->sendInvitation($operator);
         AdminAudit::record($owner, 'operator.invitation_resent', 'operator', (string) $operator->id, ['operator' => $operator->id]);
@@ -74,6 +82,8 @@ final class OperatorAccounts
      */
     public function setPermissions(User $operator, array $permissions, User $owner): array
     {
+        // The complete new set is checked, not only what is newly ticked: on production an operator keeps none.
+        $this->refuseSensitiveOnProduction($permissions, $owner, 'permissions', $operator);
         $before = self::values($operator->operatorPermissions());
         $after = self::values($permissions);
         $change = ['granted' => array_values(array_diff($after, $before)), 'revoked' => array_values(array_diff($before, $after))];
@@ -109,6 +119,7 @@ final class OperatorAccounts
         if ($operator->operator_disabled_at === null) {
             return;
         }
+        $this->refuseSensitiveOnProduction($operator->operatorPermissions(), $owner, 'enable', $operator, 'operator');
 
         DB::transaction(function () use ($operator, $owner) {
             $operator->forceFill(['operator_disabled_at' => null])->save();
@@ -121,6 +132,34 @@ final class OperatorAccounts
     {
         $token = Password::broker('staff_invitations')->createToken($user);
         Mail::to($user->email)->queue(new StaffInvitation($user, $token));
+    }
+
+    /** Whether SENSITIVE permissions are refused here: on any production identity. */
+    public static function sensitiveRefused(): bool
+    {
+        return ProductionEnvironment::detected();
+    }
+
+    /**
+     * @param  list<Permission>  $permissions
+     *
+     * @throws ValidationException
+     */
+    private function refuseSensitiveOnProduction(array $permissions, User $owner, string $action, ?User $operator, string $field = 'permissions'): void
+    {
+        if (! self::sensitiveRefused()) {
+            return;
+        }
+        $sensitive = self::values(array_values(array_filter($permissions, fn (Permission $p) => in_array($p, self::SENSITIVE, true))));
+        if ($sensitive === []) {
+            return;
+        }
+
+        AdminAudit::record($owner, 'operator.sensitive_permission_refused', 'operator', $operator ? (string) $operator->id : 'new', [
+            'action' => $action, 'permissions' => $sensitive,
+        ]);
+
+        throw ValidationException::withMessages([$field => __('owner.operators.errors.sensitive_production')]);
     }
 
     /**

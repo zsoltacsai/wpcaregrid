@@ -358,8 +358,12 @@ class ProductionHardeningTest extends TestCase
             $this->assertMatchesRegularExpression("/^{$switch}=false$/m", (string) file_get_contents(base_path('.env.example')), "{$switch} is off in .env.example");
         }
 
-        foreach (['security.remediation.enabled' => 'config/security.php', 'admin_access.operator_full_admin' => 'config/admin_access.php', 'backup.restore.enabled' => 'config/backup.php'] as $key => $file) {
-            $this->assertStringContainsString(', false)', (string) collect(file(base_path($file)))->first(fn ($line) => str_contains($line, strtoupper(str_replace(['security.remediation.enabled', 'admin_access.operator_full_admin', 'backup.restore.enabled'], ['SECURITY_REMEDIATION_ENABLED', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN', 'BACKUP_RESTORE_ENABLED'], $key)))), "{$key} defaults to false");
+        // Read fail-closed with no "on" default (App\Support\StrictBool; values covered in SafetySwitchParsingTest).
+        foreach (['SECURITY_REMEDIATION_ENABLED' => 'config/security.php', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN' => 'config/admin_access.php', 'BACKUP_RESTORE_ENABLED' => 'config/backup.php'] as $switch => $file) {
+            $this->assertStringContainsString("StrictBool::env('{$switch}')", (string) file_get_contents(base_path($file)), "{$switch} is read strictly");
+        }
+        foreach (['security.remediation.enabled', 'admin_access.operator_full_admin', 'backup.restore.enabled'] as $key) {
+            $this->assertFalse(config($key), "{$key} is off in the test environment");
         }
     }
 }

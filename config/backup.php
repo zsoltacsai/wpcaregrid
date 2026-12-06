@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StrictBool;
+
 /*
 |--------------------------------------------------------------------------
 | Backup Engine
@@ -134,7 +136,8 @@ return [
 
     'restore' => [
         // Live restore runs only when enabled. Requests are refused otherwise.
-        'enabled' => (bool) env('BACKUP_RESTORE_ENABLED', false),
+        // Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off (App\Support\StrictBool).
+        'enabled' => StrictBool::env('BACKUP_RESTORE_ENABLED'),
     ],
 
 ];

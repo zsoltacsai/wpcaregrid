@@ -198,7 +198,7 @@
         </x-operator.section>
 
         <x-operator.section :title="__('operator.security.remediations_title')" id="remediations">
-            @if (! config('security.remediation.enabled'))
+            @if (config('security.remediation.enabled') !== true)
                 <x-account.notice tone="warning" class="mb-3 [overflow-wrap:anywhere]">{{ __('operator.refusals.REMEDIATION_DISABLED') }}</x-account.notice>
             @endif
             @if ($remediations->isEmpty() && $quarantines->isEmpty())
@@ -223,6 +223,7 @@
                             <span class="min-w-0"><span class="block font-mono text-[11px] break-all text-primary">{{ $quarantine->original_path }}</span>
                                 <span class="block font-mono text-[11px] text-muted">sha256 {{ substr($quarantine->sha256, 0, 16) }}… · @displayDateTime($quarantine->quarantined_at)</span></span>
                             @if ($quarantine->status === 'quarantined')
+                                @if (config('security.remediation.enabled') === true)
                                 @can('operator.security.remediate')
                                     <form method="POST" action="{{ route('operator.websites.security.quarantines.restore', [$website, $quarantine]) }}" class="flex items-center gap-2">
                                         @csrf
@@ -230,6 +231,7 @@
                                         <x-ui.button type="submit" size="sm" variant="secondary">{{ __('operator.security.undo_quarantine') }}</x-ui.button>
                                     </form>
                                 @endcan
+                                @endif
                             @else
                                 <x-ui.status-badge tone="neutral">{{ __('operator.security.restored') }}</x-ui.status-badge>
                             @endif

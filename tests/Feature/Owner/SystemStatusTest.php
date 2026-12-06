@@ -29,6 +29,16 @@ class SystemStatusTest extends TestCase
         return collect(app(SystemStatus::class)->checks())->mapWithKeys(fn ($check) => [$check->key => $check->status])->all();
     }
 
+    public function test_safety_switches_are_displayed_with_the_strict_reading(): void
+    {
+        // A non-canonical runtime value is shown as off, the same way the configuration files read the environment.
+        config(['security.remediation.enabled' => 'off', 'admin_access.operator_full_admin' => 'no', 'backup.restore.enabled' => 'disabled', 'security.remediation.allow_disable_plugin' => 'garbage']);
+        $this->assertSame(HealthStatus::Healthy, $this->states()['safety']);
+
+        config(['backup.restore.enabled' => true]);
+        $this->assertSame(HealthStatus::Attention, $this->states()['safety']);
+    }
+
     public function test_every_part_is_reported_with_a_state(): void
     {
         $this->asOwner();
@@ -157,7 +167,7 @@ class SystemStatusTest extends TestCase
 
     public function test_cloudflare_status_checks_are_read_only_and_report_failures_as_warning(): void
     {
-        config(['services.cloudflare.api_token' => 'cloudflare-test-token', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
+        config(['cloudflare.enabled' => true, 'services.cloudflare.api_token' => 'cloudflare-test-token', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
         $statusCode = 200;
         Http::fake(function ($request) use (&$statusCode) {
             if ($statusCode === 403) {

@@ -72,7 +72,7 @@ There is no replacement from a URL, no uploaded content, no arbitrary file delet
 | Code | When |
 | --- | --- |
 | `NOT_AUTHORIZED` | the user is not an operator with `security.remediate` (checked in the service, not only on the route); or an incident of another website was given |
-| `REMEDIATION_DISABLED` | `SECURITY_REMEDIATION_ENABLED` is off (default). Undoing a quarantine stays possible |
+| `REMEDIATION_DISABLED` | `SECURITY_REMEDIATION_ENABLED` is not exactly on (default off). Undoing a quarantine is refused too: it changes files on the site. Only `true`, `1`, `on` or `yes` enable the switch; `off`, `no`, `disabled`, empty or any unknown value keep it off |
 | `DISABLE_PLUGIN_NOT_ALLOWED` | plugin deactivation is not allowed by policy |
 | `FINDING_NOT_CONFIRMED` | quarantine of a finding an operator has not confirmed |
 | `NOT_A_FILE_FINDING`, `NOT_REPAIRABLE`, `NOT_A_PLUGIN_FINDING`, `NOT_QUARANTINED` | the type does not fit the finding |
