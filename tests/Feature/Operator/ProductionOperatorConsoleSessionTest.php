@@ -7,12 +7,13 @@ use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Models\User;
 use App\Operator\Permission;
 use App\Release\ProductionOperatorConsole;
-use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Mockery;
 use Tests\TestCase;
 
 /**
@@ -20,7 +21,9 @@ use Tests\TestCase;
  *
  * PHPUnit's runtime exempts the global gate (tests/TestCase.php defines WPCG_TEST_RUNTIME), so each request here is
  * first passed through an enforcing MarketingOnlyReleaseGate with the production_owner identity and a live-database
- * probe answering like production. Only when that gate lets the request through does it reach the application stack
+ * probe answering like production. The production database identity and the probe exist only while the gate runs: the
+ * application's own connection (SQLite locally, MySQL in CI) is never reconfigured, replaced or reconnected, so the
+ * test means the same on both drivers. Only when that gate lets the request through does it reach the application stack
  * (session, guards, EnsureOperator). A request the gate refuses never touches the session, exactly as on production:
  * closing the console blocks access but signs nobody out. What makes an old session useless is the absolute lifetime
  * and the configuration epoch (docs/PRODUCTION_OPERATOR_CONSOLE.md, "Sessions").
@@ -32,6 +35,19 @@ class ProductionOperatorConsoleSessionTest extends TestCase
     private const PASSWORD = 'operator-password-123';
 
     private const PINNED = 'ops@example.com';
+
+    /** What the gate must see to recognise production; applied only for the gate's part of each request. */
+    private const PRODUCTION_IDENTITY = [
+        'database.default' => 'mysql',
+        'database.connections.mysql.host' => '127.0.0.1',
+        'database.connections.mysql.port' => '3308',
+        'database.connections.mysql.database' => 'wpcg_prod_main',
+        'database.connections.mysql.url' => null,
+        'database.connections.mysql.unix_socket' => '',
+        'marketing_release.enforcement_mode' => 'enforced',
+    ];
+
+    private const PROBE_SQL = 'SELECT @@server_uuid AS server_uuid, DATABASE() AS database_name, @@port AS server_port';
 
     /** @var list<string> */
     private array $recoveryCodes = [];
@@ -54,20 +70,21 @@ class ProductionOperatorConsoleSessionTest extends TestCase
             'security.remediation.enabled' => false, 'admin_access.operator_full_admin' => false, 'backup.restore.enabled' => false,
             'app.env' => 'production', 'app.deployment_environment' => 'production',
             'app.url' => 'https://wpcaregrid.com', 'app.debug' => false,
-            'database.connections.mysql.host' => '127.0.0.1', 'database.connections.mysql.port' => '3308',
-            'database.connections.mysql.database' => 'wpcg_prod_main', 'database.connections.mysql.url' => null,
-            'database.connections.mysql.unix_socket' => '',
             'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax', 'session.driver' => 'database',
             'staff_mfa.required' => true,
         ]);
-        // The gate's live-database probe reaches this connection; the application itself keeps using SQLite.
-        DB::extend('mysql', fn () => new class(fn () => null) extends Connection
-        {
-            public function selectOne($query, $bindings = [], $useReadPdo = true)
-            {
-                return (object) ['server_uuid' => 'production-uuid', 'database_name' => 'wpcg_prod_main', 'server_port' => 3308];
-            }
-        });
+    }
+
+    /** A database manager for the gate's part only: its single call, the live-database probe, answers like production. */
+    private function productionProbe(): DatabaseManager
+    {
+        $connection = Mockery::mock();
+        $connection->shouldReceive('selectOne')->with(self::PROBE_SQL)
+            ->andReturn((object) ['server_uuid' => 'production-uuid', 'database_name' => 'wpcg_prod_main', 'server_port' => 3308]);
+        $manager = Mockery::mock(DatabaseManager::class);
+        $manager->shouldReceive('connection')->with('mysql')->andReturn($connection);
+
+        return $manager;
     }
 
     /** One request: the enforcing production gate first, then (only if it lets the request through) the application. */
@@ -76,20 +93,30 @@ class ProductionOperatorConsoleSessionTest extends TestCase
         $gateRequest = Request::create('https://wpcaregrid.com'.$uri, $method, $data, server: [
             'REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on',
         ]);
-        // The gate sees the production identity (MySQL, enforced); the application behind it keeps the test runtime
-        // (SQLite, and the inner copy of the global gate exempt because it already ran here).
-        $application = ['database.default' => config('database.default'), 'marketing_release.enforcement_mode' => config('marketing_release.enforcement_mode')];
-        config(['database.default' => 'mysql', 'marketing_release.enforcement_mode' => 'enforced']);
+        // The gate sees the production identity (MySQL on 3308, enforced) and a probe answering like production; the
+        // application behind it gets its own database manager and configuration back (and the inner copy of the global
+        // gate stays exempt because it already ran here).
+        $application = [];
+        foreach (array_keys(self::PRODUCTION_IDENTITY) as $key) {
+            $application[$key] = config($key);
+        }
+        $database = DB::getFacadeRoot();
+        $restore = function () use ($application, $database): void {
+            config($application);
+            DB::swap($database);
+        };
+        config(self::PRODUCTION_IDENTITY);
+        DB::swap($this->productionProbe());
         $inner = null;
         try {
-            $response = (new MarketingOnlyReleaseGate(false))->handle($gateRequest, function () use ($method, $uri, $data, $application, &$inner) {
-                config($application);
+            $response = (new MarketingOnlyReleaseGate(false))->handle($gateRequest, function () use ($method, $uri, $data, $restore, &$inner) {
+                $restore();
                 $inner = $this->call($method, $uri, $data);
 
                 return $inner->baseResponse;
             });
         } finally {
-            config($application);
+            $restore();
             Auth::forgetGuards(); // the next request rehydrates the guard from the session, as a new HTTP request would
         }
 

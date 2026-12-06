@@ -232,6 +232,14 @@ class ProductionOperatorConsoleTest extends TestCase
         $this->assertNull($config['production_operator_emails']);
         $this->assertNull($config['production_operator_website_ids']);
         $this->assertSame('0', $config['production_operator_session_epoch']);
+
+        // The values .env.example ships (blank lists, epoch 0) keep it closed as well.
+        $shipped = $this->loadConfig(['PRODUCTION_OPERATOR_CONSOLE_ENABLED' => 'false', 'PRODUCTION_OPERATOR_SURFACES' => '',
+            'PRODUCTION_OPERATOR_EMAILS' => '', 'PRODUCTION_OPERATOR_WEBSITE_IDS' => '', 'PRODUCTION_OPERATOR_SESSION_EPOCH' => '0']);
+        $this->assertFalse($shipped['production_operator_console_requested']);
+        $this->assertFalse($shipped['production_operator_console_enabled']);
+        $this->assertSame(['', '', '', '0'], [$shipped['production_operator_surfaces'], $shipped['production_operator_emails'],
+            $shipped['production_operator_website_ids'], $shipped['production_operator_session_epoch']]);
     }
 
     public function test_the_action_surfaces_act_only_on_the_listed_websites(): void
@@ -567,7 +575,10 @@ class ProductionOperatorConsoleTest extends TestCase
     /** @param array<string, string> $values */
     private function loadConfig(array $values): array
     {
+        // Every variable the file reads is cleared first: CI copies .env.example to .env, whose blank values would
+        // otherwise reach this "nothing set" baseline as empty strings.
         $names = array_unique([...array_keys($values), 'PRODUCTION_OPERATOR_CONSOLE_ENABLED', 'PRODUCTION_OPERATOR_SURFACES', 'PRODUCTION_OPERATOR_EMAILS',
+            'PRODUCTION_OPERATOR_WEBSITE_IDS', 'PRODUCTION_OPERATOR_SESSION_EPOCH',
             'MARKETING_RELEASE_PROFILE', 'PRODUCTION_OWNER_ACCESS_ENABLED', 'APP_ENV', 'CAREGRID_DEPLOYMENT_ENV', 'APP_URL', 'APP_DEBUG',
             'MARKETING_RELEASE_ENFORCEMENT_MODE', 'DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE']);
         $previous = [];
