@@ -113,6 +113,11 @@ Do not enable the kill switch until the following Owner steps are complete.
 3. Set the canonical version in `release.json` and the plugin header together;
    server config/constants derive it. Merge the current base branch normally and
    keep the release-integrity script green. Commit **all** distributable source.
+   The one combined unpublished 0.4.10 release has a reviewed base/tree pin in
+   `scripts/connector-release-consolidations.json`; any prepublication source change
+   (including public pins) requires review and an updated exact-tree record. Once
+   0.4.10 is published, bump the version instead; never repin to replace a published
+   same-version artifact.
 4. On that exact clean offline checkout (dependencies prepared beforehand), run
    `php artisan connector:package` in a local/nonproduction environment. It builds
    `storage/app/private/connector/wp-caregrid-connector-<version>.zip` and

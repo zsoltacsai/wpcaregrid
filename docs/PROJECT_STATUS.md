@@ -11,6 +11,16 @@ consolidation record for this combined, unpublished package; later source change
 at the same version are still refused. Packaging must use the final merged source,
 never a ZIP from either pre-merge branch.
 
+Combined-source validation: server package/signing/release/API/staging suites
+**44 passed / 1335 assertions**, including the MySQL JSON-order heartbeat regression;
+real WordPress scanner/updater regressions **15 passed / 364 assertions**, including
+the combined plugin self-scan; rebuilt ZIP bootstrap/updater tests **7 passed / 35
+assertions**. The ZIP contains Connector 0.4.10, rules 2026.12.1, the signed updater
+and both new scanner inspectors. Package build, exact-tree release gate, release-gate
+positive/negative regressions, Pint and diff checks pass. Local runtime remains PHP
+8.6.0 / WordPress 7.1.5 / SQLite; exact-head MySQL/runtime CI is pending. No production
+access, release signing with real keys, deployment or merge into primary occurred.
+
 # Signed Connector updates — 2026-12-06 (source only, 0.4.10)
 
 MySQL audit follow-up: heartbeat compares update-status objects after sorting both
