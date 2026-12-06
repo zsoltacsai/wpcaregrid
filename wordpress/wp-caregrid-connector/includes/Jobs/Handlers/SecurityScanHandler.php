@@ -10,6 +10,7 @@ use WPCareGrid\Connector\Security\Database\DatabaseInspector;
 use WPCareGrid\Connector\Security\Integrity\IntegrityChecker;
 use WPCareGrid\Connector\Security\Logger;
 use WPCareGrid\Connector\Security\Malware\FileInspector;
+use WPCareGrid\Connector\Security\Malware\FileRules;
 use WPCareGrid\Connector\Security\Malware\RuleSet;
 use WPCareGrid\Connector\Security\Scan\Deadline;
 use WPCareGrid\Connector\Security\Scan\FileWalker;
@@ -161,6 +162,7 @@ final class SecurityScanHandler implements JobHandler
         $start = (int) ($state->cursor['files'] ?? 0);
         $index = 0;
         $findings = [];
+        $unreadable = 0;
 
         foreach ($walker->files() as [$relative, $absolute]) {
             if ($index++ < $start) {
@@ -168,10 +170,24 @@ final class SecurityScanHandler implements JobHandler
             }
 
             if ($deadline->reached() || count($findings) >= self::MAX_FINDINGS) {
-                $this->record_files($state, $walker, $inspector, $index - 1 - $start);
+                $this->record_files($state, $walker, $inspector, $index - 1 - $start, $unreadable);
                 $state->cursor['files'] = $index - 1;
 
                 return ['findings' => $findings, 'done' => false];
+            }
+
+            if ($absolute === null) {
+                $unreadable++;
+                $rule = FileRules::definitions()['FILESYSTEM_INSPECTION_INCOMPLETE'];
+                $findings[] = new ReportedFinding(
+                    type: 'suspicious_file', code: 'FILESYSTEM_INSPECTION_INCOMPLETE',
+                    severity: $rule['severity'], confidence: $rule['confidence'],
+                    title: $rule['name'], component: $relative !== null ? FileInspector::component($relative) : null,
+                    path: $relative, evidence: ['rules' => ['FILESYSTEM_INSPECTION_INCOMPLETE']],
+                    description: $rule['description'],
+                );
+
+                continue;
             }
 
             // Official files matching their checksum are clean by definition.
@@ -184,17 +200,19 @@ final class SecurityScanHandler implements JobHandler
             }
         }
 
-        $this->record_files($state, $walker, $inspector, $index - $start);
+        $this->record_files($state, $walker, $inspector, $index - $start, $unreadable);
         $state->cursor['files'] = $index;
 
         return ['findings' => $findings, 'done' => true];
     }
 
-    private function record_files(ScanState $state, FileWalker $walker, FileInspector $inspector, int $scanned): void
+    private function record_files(ScanState $state, FileWalker $walker, FileInspector $inspector, int $scanned, int $unreadable): void
     {
-        $state->count('malware', 'files_scanned', max(0, $scanned));
+        $state->count('malware', 'files_scanned', max(0, $scanned - $unreadable));
         $state->count('malware', 'bytes_scanned', $inspector->bytes);
-        $state->count('malware', 'skipped', $inspector->too_large + array_sum($walker->skipped));
+        // Walker unreadable events are counted only when consumed in this part,
+        // excluding cursor replay and the next event prefetched at a budget stop.
+        $state->count('malware', 'skipped', $inspector->too_large + $inspector->unreadable + $unreadable + $walker->skipped['links'] + $walker->skipped['outside']);
     }
 
     private function coverage(string $type, ScanState $state, bool $complete): array

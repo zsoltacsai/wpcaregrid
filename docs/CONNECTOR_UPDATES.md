@@ -1,6 +1,8 @@
 # Signed Connector updates (0.4.10)
 
-Connector 0.4.10 introduces the standard WordPress plugin update channel. Sites
+Connector 0.4.10 is one package combining the standard WordPress plugin update
+channel with the scanner corrections and bundled rules **2026.12.1** from PR #537.
+Build/sign the final merged source; ZIPs built from either branch alone are stale. Sites
 already running a previous version need **one manual bootstrap installation** of
 0.4.10; old PHP code cannot acquire updater hooks retrospectively. Existing pairing
 options and credentials survive replacement. Subsequent signed releases can use

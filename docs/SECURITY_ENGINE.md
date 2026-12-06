@@ -210,3 +210,15 @@ Servers without validators receive normal downloads.
 Use `php artisan security:vulnerabilities:sync --force` only as a last-resort
 manual interval override. It still respects cooldown; bypassing that requires
 the explicit additional `--ignore-cooldown` option. Local file imports are exempt.
+
+### Connector 0.4.10 / rules 2026.12.1
+
+Connector 0.4.10 ships as **one package** containing these scanner corrections and
+the pinned-signature WordPress updater. Older sites need one manual bootstrap of
+the combined package. Future automatic releases require offline Owner signing,
+pinned public keys and enabled rollout; see [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md).
+Scanner rules remain bundled, with no separate remote rule download.
+
+The bundled malware heuristics exclude Wordfence CGI execution-protection extension lists from `HTACCESS_PHP_HANDLER`. Image/text Files/FilesMatch scopes and quoted extension arguments are inspected without a 4-KiB padding limit. `IMAGE_CONTAINS_PHP` retains high severity / medium confidence for long PHP tags anywhere and short echo tags outside JPEG entropy. Structurally identified short-tag bytes inside JPEG entropy remain visible as `IMAGE_PHP_TAG_IN_IMAGE_DATA` (low / low), usually a coincidence. Scans never auto-confirm malware. Scope and regressions: [Malware scanning](MALWARE_SCANNING.md#connector-0410-false-positive-corrections-rules-2026121). The canonical release file drives the plugin constant and `config/connector.php` latest version.
+
+Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.12.1**; updating the server alone does not update site rules. Until the site reports 0.4.10 and compatibility evidence is refreshed, the existing compatibility policy **BLOCKs mutating operations** (updates, backups, restores and security remediation) for older Connectors. Monitoring/scanning continues with a warning using that site's old bundled rules. Keep this mutation gate unchanged. After the upgrade and evidence refresh, the operator/owner should run a new security scan and assess existing findings. Use the [manual WordPress ZIP replacement path](CONNECTOR.md#manual-zip-replacement) to update the site without resetting pairing.

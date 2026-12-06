@@ -1,3 +1,16 @@
+# Combined Connector 0.4.10 — 2026-12-06
+
+PR #538 merges primary `bc7c396d` (scanner PR #537) normally. **0.4.10 is
+one unpublished release/package containing both the scanner corrections (bundled
+rules 2026.12.1, bounded Apache/JPEG inspection and incomplete-filesystem coverage)
+and the signed WordPress updater.** Both milestone histories below are preserved.
+Previous connectors require one manual bootstrap; automatic offers remain disabled
+until the Owner provisions public pins and an offline signature. Existing mutation
+and compatibility gates remain. Release validation has an exact-base/exact-source-tree
+consolidation record for this combined, unpublished package; later source changes
+at the same version are still refused. Packaging must use the final merged source,
+never a ZIP from either pre-merge branch.
+
 # Signed Connector updates — 2026-12-06 (source only, 0.4.10)
 
 MySQL audit follow-up: heartbeat compares update-status objects after sorting both
@@ -29,6 +42,34 @@ branch remained `cb495a60`; no merge was necessary and Connector stays **0.4.10*
 - One migration: nullable `connectors.update_status` JSON. No production access/configuration performed. Existing outdated connector mutation restrictions remain.
 - Defaults: kill switch OFF, rollout disabled, empty public pins. Owner must provision/escrow an offline key, commit its public pin and sign the exact built artifact before enabling updates; previous connectors need one manual bootstrap. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md).
 - Implementation head: `c6d48c32f5127c927df579c12c67c4c9fdc8b7f9`; PR [#538](https://github.com/zsoltacsai/wpcaregrid/pull/538). Local Connector server feature suite: **129 passed / 822 assertions**. WordPress focused admin/heartbeat/updater/manual-bootstrap suite: **28 passed / 180 assertions**; post-fix updater/credential-exposure/heartbeat regression: **19 passed / 268 assertions**; rebuilt final ZIP with bootstrap/updater tests: **7 passed / 35 assertions**. Packaging, release-integrity and Pint pass. Local runtime is PHP 8.6.0 / WordPress 7.1.5 / SQLite, outside the declared PHP CI matrix. The broad initial WordPress run includes a CI-lane contract failure and two subsequently corrected checks (heartbeat schema and init-hook restriction); its final result is recorded in the PR. Exact-head PHP/WP/database CI remains required; no compatibility branch is promoted here. No browser E2E or MySQL restore qualification was claimed.
+
+## Connector inaccessible-directory coverage — 2026-12-06
+
+- PR #537 AppSec follow-up: FileWalker explicitly checks lstat results for root and nested entries and emits resumable failure events for metadata, listing and resolution failures. Listable-but-unsearchable directories no longer silently lose entries. The handler reports FILESYSTEM_INSPECTION_INCOMPLETE (medium / low) using relative paths only and skipped accounting; it continues scanning later accessible files. Cursor replay does not recount processed failure events.
+- Inspector metadata and open/read failures also report incomplete coverage and count skipped paths; .htaccess retains its specific code. Added non-root POSIX 0444/0000 regressions, a root-entry subprocess probe, multipart count/finding assertions, deterministic inspector failures and a later-handler continuation assertion. Permission tests fail loudly if the required permission semantics do not apply. Validation: real WordPress 7.1.5 / SQLite scanner 36 passed (593 assertions); final directory/metadata/multipart/memory subset 4 passed (80 assertions), including retained location indicators and the 128-MiB subprocess with its <32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed.
+- Primary remains cb495a60; no merge needed. Connector/rules stay 0.4.10 / 2026.12.1. No migrations, production access, deployment or merge.
+
+## Connector Apache continuations and unreadable coverage — 2026-12-06
+
+- PR #537 AppSec follow-up: join Apache backslash LF/CRLF continuations before directive parsing, retaining only two pending bytes across chunks and the existing token/scope/8-MiB bounds. Handle continued AddHandler, AddType, SetHandler and file-selector directives; unfinished continuations at EOF explicitly report HTACCESS_INSPECTION_INCOMPLETE.
+- Public FileInspector now propagates initial .htaccess open failures and later read failures into the same medium/low incomplete finding. Added deterministic failing-stream tests, a mode-0000 permission test (skipped only if the identity/filesystem can still read it), and a full-scan assertion that a later handler file is reached. Added continuation and CR/LF boundaries at 8 KiB and 512 KiB. Validation: real WordPress 7.1.5 / SQLite scanner 33 passed (538 assertions), including mode-0000 and deterministic open/read failures, continued scanning, and the 128-MiB subprocess with its <32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed. Failed hashes are omitted from evidence.
+- Primary remains cb495a60; no merge needed. Connector/rules stay 0.4.10 / 2026.12.1. No migrations, production access, deployment or merge.
+
+## Connector .htaccess memory bound — 2026-12-06
+
+- PR #537 AppSec follow-up: replace whole-line token arrays with an 8-KiB stream tokenizer holding one bounded token and at most 128 file-selector scopes. The existing 8-MiB content inspection limit is unchanged. Oversized files increment skipped/too_large coverage and produce HTACCESS_INSPECTION_INCOMPLETE (medium / low); oversized tokens, excessive nesting and read failures also report incomplete coverage. No mutation-gate, severity-confirmation or release-version relaxation.
+- Added an isolated 128-MiB subprocess test with generated exactly-8-MiB argument-heavy, comment-padded and huge-token inputs, excess nesting and an over-limit input. It asserts bounded incremental peak memory, in-limit handler detection, explicit coverage findings and oversized accounting. The exact Wordfence and JPEG regressions remain intact. Validation: WordPress 7.1.5 / SQLite scanner 30 passed (443 assertions); final byte-bound/memory/handler subset 4 passed (136 assertions), including the 128-MiB subprocess and less-than-32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed. The streaming parser also caps bytes read if a file grows after stat.
+- Primary remains cb495a60; no merge needed. No migrations, production access, deployment or merge.
+
+## Connector malware false-positive corrections — 2026-12-06
+
+- Branch `t3/fix-htaccess-php-handler-detection`, based on primary `cb495a60`. Connector 0.4.10, rules 2026.12.1: HTACCESS_PHP_HANDLER requires a PHP handler/type argument, handles quoted extensions and tracks Files/FilesMatch scopes without a padding-distance cutoff. Exact standard Wordfence CGI protection remains excluded.
+- AppSec corrections restore full high/medium image opener detection without printable/length/closing-tag restrictions. Only short tags structurally inside JPEG entropy receive a separate low/low IMAGE_PHP_TAG_IN_IMAGE_DATA finding; long PHP tags anywhere and short echo tags outside entropy remain high/medium. No scanner auto-confirms malware. Existing first-64-KiB image coverage remains documented.
+- Committed a decodable JPEG entropy-noise fixture, retained raw-byte controls, and added the seven short-echo bypass regressions plus quoted mappings and padded/chunk-boundary scope tests. Server release/rules fixtures use the new versions; constant and server configuration derive from release.json.
+
+Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.12.1**; updating the server alone does not update site rules. Until the site reports 0.4.10 and compatibility evidence is refreshed, the existing compatibility policy **BLOCKs mutating operations** (updates, backups, restores and security remediation) for older Connectors. Monitoring/scanning continues with a warning using that site's old bundled rules. Keep this mutation gate unchanged. After the upgrade and evidence refresh, the operator/owner should run a new security scan and assess existing findings. Use the [manual WordPress ZIP replacement path](CONNECTOR.md#manual-zip-replacement) to update the site without resetting pairing.
+
+- Validation before review corrections: WordPress scanner 25 passed (242 assertions), final regression/self-scan subset 4 passed (89 assertions), focused server subset 124 passed (1,037 assertions), release/Pint/diff gates passed. QA reported all 46 CI checks green on 5c5cffb2. The broader local server security suite encountered feed ACL publication failures because this Arch environment has no required www-data account; CI validates those fixtures. Review corrections validated on WordPress 7.1.5 / SQLite: 29 passed (419 assertions); server scan/package subset: 27 passed (349 assertions). Pillow and PHP GD fully decode the committed JPEG. Pint, diff checks, release validation and release-gate regression script pass. Primary remains cb495a60; no base merge was needed. No migrations, production access, deployment or merge. Browser E2E is not required for these scanner-only changes.
 
 ## Cron nudge integration with backup preflight and health refresh — 2026-12-06
 

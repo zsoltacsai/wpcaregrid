@@ -290,7 +290,7 @@ class OperatorConsoleTest extends TestCase
             'status' => 'completed',
             'requested_by' => 'operator:1',
             'scanner_version' => '1.1.0',
-            'rules_version' => '2026.10.1',
+            'rules_version' => '2026.12.1',
             'connector_version' => '0.4.7',
             'duration_ms' => 10752,
             'coverage' => ['integrity' => [
@@ -321,7 +321,7 @@ class OperatorConsoleTest extends TestCase
             'status' => 'partial',
             'requested_by' => 'operator:1',
             'scanner_version' => '1.1.0',
-            'rules_version' => '2026.10.1',
+            'rules_version' => '2026.12.1',
             'connector_version' => '0.4.7',
             'coverage' => ['integrity' => [
                 'status' => 'partial',
