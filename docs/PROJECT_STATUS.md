@@ -1,3 +1,129 @@
+## Explicit historical Site Health stale labels (2026-12-06)
+
+- Addressed QA review of #534 head `594f44b1`: customer and Operator item timestamps
+  now share a view component. At or beyond the item's own configured freshness
+  window, it adds EN/HU “Older result / may be out of date” text and asks for a
+  compatibility check. The original status badge and measured date remain visible
+  as historical information, without recalculating health. Missing measurement time
+  remains explicitly unknown and is not assigned an invented stale/fresh age.
+- `connector.health_freshness_seconds` defaults to 3600, matching the prior monitoring
+  policy. RunWebsiteProbe uses the same setting for the WordPress source window;
+  the existing future-skew guard remains independent. No second health calculator.
+- Rendered regressions cover retained warning/pass/fail/unknown items measured two
+  hours ago after a fresh healthy item-less report; fresh retained items without a
+  stale label; missing times; and a configured 600-second boundary. Both customer
+  and Operator templates are checked in EN/HU. Staff routes remain English by policy;
+  Operator HU render tests bypass only locale selection, preserving auth/permissions.
+- Primary remains `cb993755`, already merged; no additional merge was needed.
+  Related Connector/compatibility/backup/preflight/Operator + all Feature Monitoring
+  run: **197 passed, 1 MySQL concurrency skip (198 tests), 1,408 assertions**.
+  Strengthened per-item EN/HU rendering rerun: **3 passed / 93 assertions**. Pint,
+  whitespace and tracked secret-path checks pass. No migrations, Connector changes,
+  reinstall, production access, deployment or new environment variables. Normal server
+  config-cache refresh loads the shared default on deployment.
+
+## Site Health MySQL test-fixture correction (2026-12-06)
+
+- CI reported an error in the legacy-future-source test on #534 head `0fc57098`.
+  The fixture bypassed ingestion and directly wrote year 2099 to health_checked_at,
+  a MySQL TIMESTAMP column. The test now freezes time at 2026-12-06 and writes
+  receipt + one day, then refreshes the database row before probing. This remains
+  far beyond the five-minute skew while fitting MySQL's TIMESTAMP range.
+- Audited all newly added/changed Connector health tests for dates beyond 2038 and
+  JSON key-order assumptions. The only remaining 2099 value is intentionally inbound
+  heartbeat data: its normalization to receipt time before persistence is the tested
+  behavior. Direct persisted dates fit the range; finding comparisons are order-safe.
+- Runtime code, schema, Connector and health/incident behavior are unchanged.
+  Focused bounds/refresh/Site Health + all Feature Monitoring: **35 passed, 1 MySQL
+  concurrency skip (36 tests), 192 assertions**. Pint and whitespace checks pass.
+  MySQL itself is unavailable locally, so the new head's MySQL CI result is still
+  required. No force-push or production access.
+
+## Site Health report bounds after AppSec review (2026-12-06)
+
+- Addressed review of #534 head `95abd6d5`: HealthIngest now accepts measured times
+  only through receipt time + `connector.health_max_future_skew_seconds` (server
+  config default 300 seconds). Beyond that bound, the report is accepted with server
+  receipt time for aggregate and item timestamps. Older measurements remain old;
+  missing item measurement times remain unknown. Small clock skew is accepted.
+- RunWebsiteProbe independently ignores health source times beyond the same bound,
+  recording unknown/unverified WordPress health with no trusted source timestamp.
+  This covers legacy/bypassed ingestion and cannot recover an open incident. Corrected
+  reports become stale after the existing one-hour window. No second health calculator.
+- Inbound reports remain capped at 50 findings; the explicit persisted maximum is
+  100 to retain a valid 50-item history plus a full 50-finding new report without
+  losing actionable entries. Oversized legacy merges are capped too, keeping
+  fail/warning entries ahead of pass/unknown entries, with stable order within each
+  group. No normal valid merge needs trimming; all-alert overflow keeps the first
+  100 in receipt/merge order. This does not recalculate aggregate health/severity.
+- Receipt-order replacement remains intentional under the website lock: a delayed
+  item-bearing report replaces the preceding set, with its actual older timestamp
+  displayed and used for staleness. No measurement-order/replay protection is claimed.
+- Regressions cover far-future heartbeat normalization and expiry, configured small
+  skew/boundary, delayed old data, legacy future timestamps unable to recover an
+  incident, the 50/100 bounds and actionable-entry priority in both merge directions.
+- Validation: previous Connector/compatibility/backup/preflight/Operator suites plus
+  new bounds cases and all Feature Monitoring: **193 passed, 1 MySQL concurrency skip
+  (194 tests), 1,316 assertions**. Supplemental monitoring unit/Owner/posture run:
+  **35 passed, 12 failed (47 tests), 518 assertions**; all 12 failures hit Wordfence
+  index publication. Host check confirms `www-data` is absent, triggering the existing
+  WordfenceIndexAccess publisher-identity refusal; no permission guard was weakened.
+  Pint, diff whitespace and tracked secret-path checks pass. No migrations, Connector
+  changes, reinstall, production access, deployment or new environment variables. The server
+  default config requires the normal config-cache refresh on deployment. Real WordPress
+  E2E and real MySQL concurrency were not run locally.
+
+## Site Health refresh integration with backup preflight (2026-12-06)
+
+- Merged primary `cb993755` (#532) into `t3/site-health-item-refresh` using a normal
+  merge. Both customer and Operator compatibility buttons now use the shared
+  RequestCompatibilityCheck entry point; that service delegates to the single
+  website-locked inventory + health refresh in JobQueue. Actor truncation stays
+  in the service. Automatic backup/update preflight therefore requests the same
+  read-only pair and reuses each queued/delivered job independently, including
+  health still executing and inventory already pending.
+- #532's backup request serialization, active-backup protection, refusal text,
+  stale-evidence checks and explicit retry requirement remain intact. No delayed
+  backup/update intent is created. Health report preservation and per-item times
+  from #534 are unchanged. Both compatibility-policy documentation sections kept.
+- Validation: health/compatibility/manual-backup/refusal/Operator regression run
+  passed **94 tests / 861 assertions**. Final delivered-preflight deduplication +
+  Connector API/jobs/pairing/customer-access run passed **77 tests / 383 assertions**
+  (six backup-preflight cases overlap). Pint, diff whitespace and tracked secret-path
+  checks pass. No migrations, Connector edits/reinstall, production access, deployment
+  or force-push. Browser/real WordPress E2E and real MySQL concurrency were not run.
+
+## Server-side Site Health item refresh (2026-12-06)
+
+- Branch `t3/site-health-item-refresh`, based on `ba24b1c7` from
+  `origin/claude/ecstatic-wozniak-oemyuf`. Candidate only; no merge or deployment.
+- Customer and Operator compatibility refresh now request GET_INVENTORY plus one
+  SITE_HEALTH, including when inventory is already pending. A website row lock
+  serializes requests with pairing/polling; queued/delivered jobs are reused.
+  Running Connector work remains delivered until a terminal result. Existing
+  subscription, Connector capability and recovery-mode rules remain in force;
+  neither read-only job needs fresh mutating-operation compatibility evidence.
+- Pairing already queues both automatically; no new scheduler or polling load.
+- Shared HealthIngest preserves the previous `site_health.*` items when heartbeat,
+  inventory-result or other reports omit them. A report containing items replaces
+  the complete prior item set. Report status/other findings remain the latest
+  report's values; retained items are historical details, not a recalculated status.
+- Each item stores its report's `checked_at` in the existing findings JSON and the
+  customer/Operator views label its measurement time separately from the aggregate
+  report time. Missing report times and pre-change item rows show time unavailable;
+  no legacy measurement time is invented. Aggregate health_checked_at now uses the
+  supplied report checked_at (receipt time only when absent).
+- EN/HU strings and Feature coverage include tenant denial, duplicate queued/running
+  work, inactive subscription, absent compatibility evidence, SITE_HEALTH result →
+  item-less heartbeat → GET_INVENTORY result, original item timestamps, replacement
+  item sets and legacy unknown timestamps.
+- Validation: Connector API/jobs/pairing/customer access/Site Health + compatibility
+  subset passed **106 tests / 532 assertions**; strengthened result-ingestion and
+  missing-evidence delivery tests then passed **5 tests / 37 assertions**. Pint and
+  diff whitespace checks pass. No migrations,
+  Connector plugin edits/version bump/reinstall, configuration or production access.
+  Browser/real WordPress E2E and deployed delivery remain untested in this change.
+
 ## Connector 0.4.9 — individual Site Health items (2026-12-05)
 
 - Branch `claude/connector-site-health-items`, base `b0275eac`; implementation

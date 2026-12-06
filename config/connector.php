@@ -21,6 +21,12 @@ return [
     // CONNECTOR_REQUIRE_HTTPS= counts as not set, so the production default stays.
     'require_https' => in_array(env('CONNECTOR_REQUIRE_HTTPS'), [null, ''], true) ? env('APP_ENV') === 'production' : (bool) env('CONNECTOR_REQUIRE_HTTPS'),
 
+    // Server-defined tolerance for customer WordPress clock drift in health reports.
+    'health_max_future_skew_seconds' => 300,
+
+    // Shared by WordPress source monitoring and per-item historical-result labels.
+    'health_freshness_seconds' => 3600,
+
     'heartbeat_interval' => (int) env('CONNECTOR_HEARTBEAT_INTERVAL', 900),
 
     'poll_interval' => (int) env('CONNECTOR_POLL_INTERVAL', 300),

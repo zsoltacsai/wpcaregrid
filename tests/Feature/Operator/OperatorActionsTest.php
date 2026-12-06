@@ -126,7 +126,9 @@ class OperatorActionsTest extends TestCase
         $this->asOperator();
         $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])
             ->assertSessionHas('operator_error', fn ($error) => $error['code'] === 'COMPATIBILITY_CHECK_PENDING');
-        $this->assertSame(JobType::GetInventory, WebsiteJob::sole()->type);
+        $this->assertSame(1, WebsiteJob::where('type', JobType::GetInventory)->count());
+        $this->assertSame(1, WebsiteJob::where('type', JobType::SiteHealth)->count());
+        $this->assertSame(2, WebsiteJob::count());
         $this->assertSame(0, Backup::count());
     }
 
@@ -142,7 +144,9 @@ class OperatorActionsTest extends TestCase
             $this->post($url, $payload)->assertSessionHas('operator_error', fn ($error) => $error['code'] === 'COMPATIBILITY_CHECK_PENDING'
                 && $error['message'] === __('compatibility.operation_check_pending'));
         }
-        $this->assertSame(JobType::GetInventory, WebsiteJob::sole()->type);
+        $this->assertSame(1, WebsiteJob::where('type', JobType::GetInventory)->count());
+        $this->assertSame(1, WebsiteJob::where('type', JobType::SiteHealth)->count());
+        $this->assertSame(2, WebsiteJob::count());
         $this->assertSame(0, Backup::count());
         WebsiteJob::query()->update(['status' => JobStatus::Success]);
         $this->refreshCapabilityEvidence($website->fresh());

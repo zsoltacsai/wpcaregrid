@@ -44,9 +44,13 @@ class ManualBackupPreflightTest extends TestCase
                 $this->post(route('account.websites.backups.store', $website))
                     ->assertSessionHas('status', __('compatibility.operation_check_pending'));
             }
+            $this->assertSame(1, $website->jobs()->where('type', JobType::SiteHealth)->count());
+            // Polling/executing preflight remains active when the explicit button is pressed.
+            $website->jobs()->update(['status' => JobStatus::Delivered, 'started_at' => now()]);
             // The explicit compatibility button shares the same deduplication.
             $this->post(route('account.websites.compatibility-check', $website));
             $this->assertSame(1, $website->jobs()->where('type', JobType::GetInventory)->count());
+            $this->assertSame(1, $website->jobs()->where('type', JobType::SiteHealth)->count());
             $this->assertSame(0, $website->backups()->count());
             $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', app(CapabilityReadiness::class)->refusal($website->fresh(), JobType::BackupFull));
 

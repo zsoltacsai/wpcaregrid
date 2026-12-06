@@ -78,6 +78,36 @@ final class JobQueue
         ]);
     }
 
+    /** Queue the read-only refresh pair once, serialized with polling and pairing.
+     * Running Connector work remains Delivered until its final result is reported.
+     * Returns whether any new work was queued.
+     */
+    public function refreshCompatibility(Website $website, string $requestedBy): bool
+    {
+        return DB::transaction(function () use ($website, $requestedBy) {
+            $website = Website::query()->whereKey($website->id)->lockForUpdate()->firstOrFail();
+            if ($reason = $this->refusal($website, $website->activeConnector, JobType::GetInventory)) {
+                throw ConnectorError::jobNotAllowed($reason);
+            }
+
+            $queued = false;
+            foreach ([JobType::GetInventory, JobType::SiteHealth] as $type) {
+                if ($website->jobs()->where('type', $type)
+                    ->whereIn('status', [JobStatus::Queued, JobStatus::Delivered])->exists()) {
+                    continue;
+                }
+                // Older Connectors without health support can still refresh inventory.
+                if ($this->refusal($website, $website->activeConnector, $type) !== null) {
+                    continue;
+                }
+                $this->queue($website, $type, requestedBy: $requestedBy);
+                $queued = true;
+            }
+
+            return $queued;
+        }, 3);
+    }
+
     /** @return Collection<int, WebsiteJob> Jobs to hand to this connector now. */
     public function deliver(Connector $connector, bool $controlledExecution = false): Collection
     {
