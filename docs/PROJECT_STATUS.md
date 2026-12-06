@@ -370,6 +370,28 @@ Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.1
   no generation binding; rate-limit cooldown remains in cache (see PRODUCTION_RUNTIME_JOBS.md).
 - Next: independent PR review and production release acceptance before opening the controlled pilot.
 
+## Helper 2.1.40 — operator-console-aware acceptance (2026-12-06, source only)
+
+PR 4 of the console-opening plan. Source, tests and docs only. Nothing is installed or deployed, and production keeps helper
+2.1.39 enabled.
+
+Anonymous `/operator` expects one exact 302 to `https://wpcaregrid.com/operator/login` only when the shared `.env` pins each of
+these exactly once and canonically:
+
+- `MARKETING_RELEASE_PROFILE=production_owner`
+- `PRODUCTION_OPERATOR_CONSOLE_ENABLED=true`
+- `PRODUCTION_OPERATOR_SURFACES` containing `websites_read`
+
+Otherwise the table is byte-identical to 2.1.39. The rows are unchanged, the pilot and owner overrides are unchanged and every
+other route stays 404. Companion provisioning 1.0.7 binds this helper.
+
+**Blockers before install:**
+
+- An exact, host-measured predecessor identity for the release active at install time, built by 2.1.39.
+- A measurement of the acceptance probe's source address against the planned nginx allowlist.
+
+See [PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md).
+
 ## Helper 2.1.39 — source preparation (2026-12-05)
 
 Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor identity; companion provisioning 1.0.6. Source/tests/docs only; no host installation or deployment. See PRODUCTION_HELPER_INSTALL_2_1_39.md.
