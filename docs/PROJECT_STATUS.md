@@ -1,5 +1,16 @@
 # Signed Connector updates — 2026-12-06 (source only, 0.4.10)
 
+MySQL audit follow-up: heartbeat compares update-status objects after sorting both
+key sets, preserving strict value comparison. MySQL JSON member reordering no
+longer creates duplicate `connector.update_reported` events. The regression
+explicitly reverses stored members on SQLite too: before the fix it reproduced
+three events instead of two; after the fix repeated status produces no event,
+changed result does, and an invalid result is rejected without another event.
+ConnectorReleaseTest: **9 passed / 55 assertions**; ConnectorApiTest: **11 passed /
+97 assertions**. Pint and diff checks pass.
+The real MySQL run remains CI's responsibility; no local MySQL pass is claimed.
+
+
 CI follow-up to PR #538: the deployment rehearsal's historical 77/78 migration
 counts are replaced by a baseline checked against every migration file in the
 active release. Failure-injection assertions now compare the complete ordered

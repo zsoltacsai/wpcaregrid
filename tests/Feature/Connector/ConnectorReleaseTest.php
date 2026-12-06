@@ -168,12 +168,20 @@ final class ConnectorReleaseTest extends TestCase
         $site = $this->site();
         $payload = $this->heartbeatPayload(['connector_update' => ['enabled' => false, 'result' => 'INSTALLED',
             'attempt_id' => (string) Str::uuid(), 'target_version' => '0.4.10']]);
-        for ($i = 0; $i < 2; $i++) {
-            $this->withHeaders($this->connectorHeaders($site))->postJson(route('api.v1.connector.heartbeat'), $payload)->assertOk();
-        }
+        $this->withHeaders($this->connectorHeaders($site))->postJson(route('api.v1.connector.heartbeat'), $payload)->assertOk();
+        // JSON objects have no key order. Model a database round trip that changes
+        // that order (as MySQL does), even when running this regression on SQLite.
+        $connector = $site['website']->activeConnector->fresh();
+        $connector->update(['update_status' => array_reverse($connector->update_status, true)]);
+        $this->postJson(route('api.v1.connector.heartbeat'), $payload)->assertOk();
         $this->assertDatabaseCount('website_events', 2); // pairing + one update report
         $this->assertSame(false, $site['website']->activeConnector->fresh()->update_status['enabled']);
+        $payload['connector_update']['result'] = 'FAILED';
+        $this->postJson(route('api.v1.connector.heartbeat'), $payload)->assertOk();
+        $this->assertDatabaseCount('website_events', 3); // a changed result is still audited
+        $this->assertSame('FAILED', $site['website']->activeConnector->fresh()->update_status['result']);
         $payload['connector_update']['result'] = '/customer/private/path';
         $this->postJson(route('api.v1.connector.heartbeat'), $payload)->assertUnprocessable();
+        $this->assertDatabaseCount('website_events', 3);
     }
 }

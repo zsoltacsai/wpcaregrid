@@ -89,7 +89,12 @@ class ConnectorController extends Controller
 
         if (isset($data['connector_update'])) {
             $status = $data['connector_update'];
-            if (! empty($status['attempt_id']) && $status !== $connector->update_status) {
+            $previousStatus = $connector->update_status ?? [];
+            // JSON object member order may change in storage (notably MySQL).
+            // Compare the same keys in a stable order, preserving strict values.
+            ksort($status);
+            ksort($previousStatus);
+            if (! empty($status['attempt_id']) && $status !== $previousStatus) {
                 AuditLog::record($connector->website, 'connector.update_reported', data: [
                     'result_code' => $status['result'] ?? null, 'connector_version' => $data['connector_version'],
                     'attempt_id' => $status['attempt_id'], 'target_version' => $status['target_version'] ?? null,
