@@ -1,3 +1,20 @@
+# Connector update download hardening — 2026-12-06
+
+PR #538 review follow-up, still the single unpublished Connector **0.4.10** with
+rules **2026.12.1**; no other branch merged. Package downloads use a fixed,
+exclusively created filename in a random 0700 private directory through the WP
+streaming HTTP API, ignoring Content-Disposition/response filenames. The final
+file is made read-only and its exact signed byte size is checked before hashing;
+core unpacks that same path. HTTP size cap plus independent disk-size checks,
+bounded ZIP entry/expanded-size/path/link/CRC inspection, and cleanup on errors,
+exceptions and shutdown run before installation. ZipArchive is now required for
+automatic updates. Offline signatures additionally bind decimal `size_bytes`;
+server metadata, signing and verification share that format, and unsigned/oversized
+artifacts are not offered. No real private key generated. Existing prepublication
+exact-tree consolidation pin is updated only to this reviewed source. See
+[CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for precise limits and the new signature
+payload. Validation and final head are recorded in the PR and completion report.
+
 # Combined Connector 0.4.10 — 2026-12-06
 
 PR #538 merges primary `bc7c396d` (scanner PR #537) normally. **0.4.10 is

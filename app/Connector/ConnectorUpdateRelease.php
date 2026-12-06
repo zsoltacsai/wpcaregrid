@@ -50,7 +50,7 @@ final class ConnectorUpdateRelease
             return null;
         }
 
-        return ['version' => $package['version'], 'sha256' => $package['package_sha256'],
+        return ['size_bytes' => $package['size_bytes'], 'version' => $package['version'], 'sha256' => $package['package_sha256'],
             'signature' => $package['signature'], 'download_url' => $url,
             'requires_php' => $php[1], 'requires_wp' => $wp[1], 'auto_update_eligible' => true];
     }

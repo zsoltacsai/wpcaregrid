@@ -17,7 +17,7 @@ The existing Update URI is https://wpcaregrid.com/connector. The
 existing client, bearer header and website header. Metadata checks are limited to
 six/minute per authenticated connector. There is no update execution job, remote
 PHP or new inbound WordPress endpoint. Release metadata contains only version,
-minimum PHP/WP, SHA-256, detached signature, explicit auto-update eligibility and
+minimum PHP/WP, exact ZIP `size_bytes`, SHA-256, detached signature, explicit auto-update eligibility and
 download URL; no tenant inventory or private storage paths.
 
 Core downloads using a five-minute Laravel signed **capability URL** containing
@@ -27,7 +27,7 @@ sensitive ephemeral access: exclude query strings from reverse-proxy/access logs
 for `/api/v1/connector/release/` and never paste these URLs into support logs.
 The endpoint rechecks HTTPS, signature/expiry, pairing status/website binding,
 rollout and package integrity on each request. URLs stop working on revocation,
-kill-switch disablement or artifact changes. It streams the existing private ZIP,
+kill-switch disablement or artifact changes. The server streams the existing private ZIP,
 not a public storage object. A URL issued to one pairing cannot be rewritten for
 another; sharing an unexpired capability URL still permits that exact release to
 be downloaded. Release content is tenant-neutral; the capability URLs necessarily
@@ -48,13 +48,37 @@ detached signature over these UTF-8 bytes (LF separators, **no trailing LF**):
 wpcaregrid-connector
 <version>
 <lowercase ZIP sha256>
+<decimal ZIP size_bytes>
 ```
 
 The pre-install hook requires that verified download and a still-owned poll lease.
-Core deletes the ZIP during unpacking, so pre-install uses the request-local
-verification flag rather than rehashing a now-deleted file. Other earlier download
+The Connector creates an exclusive fixed `package.zip` in a random 0700 subdirectory
+of its private temporary root, using the WordPress HTTP API with streaming to that
+exact filename. It never uses `download_url`, never reads Content-Disposition to
+choose a filename, and ignores any response-supplied filename. No response can
+rename/move the destination over another temporary file. The signed declaration
+must be an integer from 1 through **8 MiB**, and the request sets
+`limit_response_size = size_bytes + 1` (one oversize-detection byte), no redirects,
+TLS verification, identity transfer encoding and no automatic decompression. HTTP
+errors/exceptions, invalid Content-Length, size/hash/signature/archive failures and
+shutdown clean the owned file and directory. This is a fixed-destination download
+through WordPress HTTP; WordPress core still owns extraction/install/rollback.
+
+The final disk size must equal the signed declaration before any hash or archive
+inspection. The final file is made read-only (0400), verified in place and that
+identical private path is returned to the core upgrader: no renamed/copied alternate
+file is substituted after hashing. Archive checks reject more than **1024 entries**,
+more than **32 MiB** total expanded bytes or **8 MiB** per entry, unsafe/root-escaping
+paths, duplicate/case-colliding names, links/special files, encrypted/unsupported
+compression and invalid stream lengths/CRCs. Actual expanded content is read in
+bounded 64-KiB chunks to validate declared sizes before core extraction. Private
+directory ownership prevents other local users replacing this path; compromise of
+the WordPress PHP identity/runtime is outside the pinned-key threat boundary.
+
+Core deletes the same verified ZIP during unpacking, so pre-install uses the
+request-local verification flag rather than rehashing a now-deleted file. Other earlier download
 filters cannot bypass verification. Downloads use HTTPS, TLS verification, no
-redirects, and only the configured API origin/release path. Sodium is required;
+redirects, and only the configured API origin/release path. Sodium and ZipArchive are required;
 there is no vendored sodium_compat fallback. Missing sodium/keys/signature refuses
 automatic installation. This protects against modified storage/network packages
 and unsigned releases even if metadata is changed. Compromise of the offline
@@ -125,7 +149,7 @@ Do not enable the kill switch until the following Owner steps are complete.
 5. Still offline, run
    `php artisan connector:sign /secure/offline/connector.key`.
    It verifies the package, signs it, atomically writes `.zip.signature` (base64
-   detached signature), and verifies against the public pin. It refuses staging/
+   detached signature over version, SHA-256 and exact ZIP size), and verifies against the public pin. It refuses staging/
    production environments. The private key file path is a CLI argument only;
    do not include key bytes in environment variables or command arguments.
 6. Transfer **only** ZIP, `.zip.manifest.json` and `.zip.signature` through the
@@ -161,5 +185,8 @@ expiry/revocation, HTTPS-only URL generation, kill switch/minimum/unknown rollou
 rate limit, unsigned/untrusted manifests and ZIP tampering, heartbeat/audit bounds.
 WordPress integration tests exercise pinned signature/hash, filesystem refusal,
 job/lease/backup/maintenance guards, opt-out, downgrade and next-request handshake.
+Additional download regressions cover hostile Content-Disposition, transport and
+disk size limits, signed-size mismatch, partial-file cleanup, archive entry/expanded
+size limits, ZIP slip and symlink refusal, and core reading the exact verified path.
 The real WordPress package-upgrade test remains the manual bootstrap/replacement
 path; exact PHP/WP/database qualification remains the CI matrix's responsibility.

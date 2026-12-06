@@ -1,7 +1,7 @@
 {
   "bc7c396d76d55dd59169a1a51bbbe21db9cedfa3": {
     "version": "0.4.10",
-    "source_tree": "a7ac9fdef66604a77cecd395b70365a79aa302ef",
-    "reason": "Owner-requested single unpublished release combining scanner PR #537 and updater PR #538; later source edits require a version bump."
+    "source_tree": "f8aedfaf7261f8c180acd9d2ec1f2f8fa4d4d135",
+    "reason": "Owner-requested single unpublished release combining scanner PR #537 and updater PR #538, including download-review fixes; later source edits require a version bump."
   }
 }

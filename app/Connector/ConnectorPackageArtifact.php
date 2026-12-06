@@ -10,7 +10,7 @@ final class ConnectorPackageArtifact
 {
     private const MANIFEST_PATH = 'wp-caregrid-connector/package-manifest.json';
 
-    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
+    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     public function buildOrVerify(): array
     {
         $directory = (string) config('connector.package_path');
@@ -29,7 +29,7 @@ final class ConnectorPackageArtifact
         }
     }
 
-    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
+    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     private function buildLocked(): array
     {
         $source = realpath((string) config('connector.plugin_source'));
@@ -127,7 +127,7 @@ final class ConnectorPackageArtifact
         }
     }
 
-    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
+    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     public function verify(?string $path = null, bool $requireSignature = true): array
     {
         $version = $this->release((string) realpath((string) config('connector.plugin_source')))['version'];
@@ -137,6 +137,11 @@ final class ConnectorPackageArtifact
         if (! $expected || ! $real || ! str_starts_with($real, $expected.DIRECTORY_SEPARATOR) || is_link($path) || ! is_file($real)) {
             throw new RuntimeException('Connector package path is missing or outside the private package directory.');
         }
+        clearstatcache(true, $real);
+        $packageSize = filesize($real);
+        if (! is_int($packageSize) || $packageSize < 1 || ($requireSignature && $packageSize > ConnectorReleaseSignature::MAX_PACKAGE_BYTES)) {
+            throw new RuntimeException('Connector package size is unavailable or exceeds the automatic update limit.');
+        }
         $sidecarPath = $real.'.manifest.json';
         $sidecar = json_decode((string) @file_get_contents($sidecarPath), true);
         $packageHash = hash_file('sha256', $real);
@@ -144,6 +149,8 @@ final class ConnectorPackageArtifact
             || ! hash_equals((string) ($sidecar['package_sha256'] ?? ''), $packageHash)) {
             throw new RuntimeException('Connector package integrity manifest is missing or does not match the artifact.');
         }
+
+        $signature = $requireSignature ? app(ConnectorReleaseSignature::class)->verify($real, $version, $packageHash) : null;
 
         $zip = new ZipArchive;
         if ($zip->open($real, ZipArchive::RDONLY) !== true) {
@@ -199,9 +206,7 @@ final class ConnectorPackageArtifact
             throw new RuntimeException('Connector package is stale for the current source tree.');
         }
 
-        $signature = $requireSignature ? app(ConnectorReleaseSignature::class)->verify($real, $version, $packageHash) : null;
-
-        return ['signature' => $signature, 'version' => (string) $manifest['version'], 'source_sha256' => (string) $manifest['source_sha256'], 'source_revision' => is_string($manifest['source_revision'] ?? null) ? $manifest['source_revision'] : null, 'package_sha256' => $packageHash, 'path' => $real];
+        return ['size_bytes' => $packageSize, 'signature' => $signature, 'version' => (string) $manifest['version'], 'source_sha256' => (string) $manifest['source_sha256'], 'source_revision' => is_string($manifest['source_revision'] ?? null) ? $manifest['source_revision'] : null, 'package_sha256' => $packageHash, 'path' => $real];
     }
 
     private function sourceRevision(): ?string

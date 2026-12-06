@@ -21,11 +21,14 @@ final class SignConnector extends Command
         }
         try {
             $package = $artifacts->verify(requireSignature: false);
+            if ($package['size_bytes'] > ConnectorReleaseSignature::MAX_PACKAGE_BYTES) {
+                throw new \RuntimeException('Connector package exceeds the automatic update size limit.');
+            }
             $key = base64_decode(trim((string) file_get_contents($this->argument('private-key'))), true);
             if (! is_string($key) || strlen($key) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
                 throw new \RuntimeException('Invalid signing key.');
             }
-            $signature = base64_encode(sodium_crypto_sign_detached(ConnectorReleaseSignature::message($package['version'], $package['package_sha256']), $key));
+            $signature = base64_encode(sodium_crypto_sign_detached(ConnectorReleaseSignature::message($package['version'], $package['package_sha256'], $package['size_bytes']), $key));
             sodium_memzero($key);
             $path = $package['path'].'.signature';
             $temporary = $path.'.'.bin2hex(random_bytes(6)).'.tmp';

@@ -41,7 +41,7 @@ final class ConnectorReleaseTest extends TestCase
     private function sign(): void
     {
         file_put_contents($this->package['path'].'.signature', base64_encode(sodium_crypto_sign_detached(
-            ConnectorReleaseSignature::message($this->package['version'], $this->package['package_sha256']), $this->secret)));
+            ConnectorReleaseSignature::message($this->package['version'], $this->package['package_sha256'], $this->package['size_bytes']), $this->secret)));
     }
 
     private function site(): array
@@ -76,11 +76,21 @@ final class ConnectorReleaseTest extends TestCase
         $b = $this->site();
         $one = $this->metadata($a)->assertOk()->json('release');
         $two = $this->metadata($b)->assertOk()->json('release');
+        $this->assertSame(filesize($this->package['path']), $one['size_bytes']);
+        $this->assertSame($one['size_bytes'], $two['size_bytes']);
         $this->assertSame($one['sha256'], $two['sha256']);
         $this->assertSame($one['signature'], $two['signature']);
         $this->assertArrayNotHasKey('path', $one);
         $this->withHeaders(['Authorization' => 'Bearer '.$a['credential'], 'X-CareGrid-Website' => $b['website']->uuid])
             ->getJson('https://localhost/api/v1/connector/release')->assertForbidden();
+    }
+
+    public function test_release_signature_binds_the_exact_package_size(): void
+    {
+        $site = $this->site();
+        $message = ConnectorReleaseSignature::message($this->package['version'], $this->package['package_sha256'], $this->package['size_bytes'] + 1);
+        file_put_contents($this->package['path'].'.signature', base64_encode(sodium_crypto_sign_detached($message, $this->secret)));
+        $this->metadata($site)->assertOk()->assertJsonPath('release', null);
     }
 
     public function test_signed_download_expires_and_cannot_change_binding_and_revocation_refuses(): void
