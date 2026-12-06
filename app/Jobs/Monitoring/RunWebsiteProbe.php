@@ -82,7 +82,12 @@ final class RunWebsiteProbe implements ShouldBeUnique, ShouldQueue
             $presence->value === 'disconnected' ? 1 : 2, 2,
         ));
 
-        $healthFresh = $website->health_checked_at?->greaterThan(now()->subHour()) ?? false;
+        $healthSourceAt = $website->health_checked_at;
+        if ($healthSourceAt?->greaterThan(now()->addSeconds(max(0, (int) config('connector.health_max_future_skew_seconds'))))) {
+            // Legacy or bypassed ingestion must not make a future source authoritative.
+            $healthSourceAt = null;
+        }
+        $healthFresh = $healthSourceAt?->greaterThan(now()->subHour()) ?? false;
         $health = $healthFresh ? ($website->health_status ?? HealthStatus::Unknown) : HealthStatus::Unknown;
         $findings = collect($website->health_findings ?? []);
         $findingStatuses = $findings->pluck('status')->filter()->all();
@@ -94,7 +99,7 @@ final class RunWebsiteProbe implements ShouldBeUnique, ShouldQueue
             'wordpress.health', MonitoringScope::Website, 'website', (string) $website->uuid,
             $health, $health === HealthStatus::Critical ? MonitoringSeverity::Critical : ($health === HealthStatus::Attention ? MonitoringSeverity::Warning : null),
             $healthReason,
-            'connector_report', ['health_status' => $health->value, 'finding_count' => count($findingStatuses)], $website->health_checked_at, 3600,
+            'connector_report', ['health_status' => $health->value, 'finding_count' => count($findingStatuses)], $healthSourceAt, 3600,
         ));
 
         $backup = $website->backups()->usableRecoveryPoint()->latest('verified_at')->first();

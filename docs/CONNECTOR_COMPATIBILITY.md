@@ -58,3 +58,29 @@ A customer pressing **Backup now** with missing, mismatched or stale evidence au
 Automatic preflight and the customer/Operator compatibility-check buttons share RequestCompatibilityCheck → JobQueue::refreshCompatibility, using one website row lock and reusing existing queued/delivered inventory and health jobs independently. Pending inventory does not suppress missing health work. Manual backups hold the same website lock through the active-backup check and job creation. An unfinished backup record or a queued/delivered backup job (including jobs without a backup link) prevents a second manual backup. Delivered is the job's active execution state; backup records additionally track running/uploading/verifying. All queries remain website-scoped, and customer authorization runs before any refresh is requested.
 
 The 300-second request window and bounded delivery grace above are unchanged. `JobQueue` still enforces admission and delivery readiness independently. This change adds no Connector code, cron nudge, migration, production operation or new configuration.
+
+## Health report time and persisted bounds (AppSec follow-up, 2026-12-06)
+
+Health report measurement times are bounded by the server's
+`connector.health_max_future_skew_seconds` (default **300 seconds**). A timestamp
+later than server receipt + that skew is replaced by receipt time for the aggregate
+and supplied item measurements; the report is accepted rather than dropped. Older
+measurements are preserved as measured, even when stale. Missing item times stay
+unknown. The WordPress health source in RunWebsiteProbe also ignores timestamps
+beyond the same bound, emitting unknown/unverified with no trusted source time;
+legacy future dates cannot create indefinitely fresh observations or recover an
+incident. The existing one-hour source freshness window and health calculator remain.
+
+Inbound reports allow **50 findings**. Persisted merged findings have an explicit
+**100-finding maximum**, enough for a previous valid 50-item Site Health set plus a
+new 50-finding item-less report. Normal merges therefore retain every fail/warning
+entry. Oversized legacy merges are stably ordered with fail/warning entries first,
+then pass/unknown, and capped at 100; no fail/warning is displaced in favour of a
+pass/unknown. If even actionable entries exceed 100 in an oversized legacy row,
+the first 100 are retained in merge order. The latest aggregate status is unchanged.
+
+Replacement uses **receipt order**, serialized under the existing website lock.
+An older item-bearing report can replace newer items, but keeps its older measured
+time visibly and becomes stale accordingly; no measurement-order/replay protection
+is claimed. No migration, Connector release/reinstall or environment variable is
+needed. Deployments refresh the normal server config cache for the new default.

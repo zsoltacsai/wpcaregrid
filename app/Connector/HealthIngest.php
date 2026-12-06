@@ -15,12 +15,17 @@ use Illuminate\Validation\Rule;
  */
 final class HealthIngest
 {
+    public const MAX_INBOUND_FINDINGS = 50;
+
+    // One full inbound report plus the previous bounded Site Health item set.
+    public const MAX_PERSISTED_FINDINGS = 100;
+
     /** @return array<string, mixed> */
     public static function rules(string $prefix = ''): array
     {
         return [
             "{$prefix}status" => ['required', Rule::enum(HealthStatus::class)],
-            "{$prefix}findings" => ['present', 'array', 'max:50'],
+            "{$prefix}findings" => ['present', 'array', 'max:'.self::MAX_INBOUND_FINDINGS],
             "{$prefix}findings.*.id" => ['required', 'string', 'max:64', 'regex:/^[a-z0-9_.-]+$/'],
             "{$prefix}findings.*.status" => ['required', Rule::in(['pass', 'warning', 'fail', 'unknown'])],
             "{$prefix}findings.*.label" => ['nullable', 'string', 'max:191'],
@@ -37,7 +42,12 @@ final class HealthIngest
 
         DB::transaction(function () use ($website, $data, $status) {
             $current = Website::query()->whereKey($website->id)->lockForUpdate()->firstOrFail();
-            $checkedAt = isset($data['checked_at']) ? Carbon::parse($data['checked_at']) : now();
+            $receivedAt = now();
+            $checkedAt = isset($data['checked_at']) ? Carbon::parse($data['checked_at']) : $receivedAt;
+            if ($checkedAt->greaterThan($receivedAt->copy()->addSeconds(max(0, (int) config('connector.health_max_future_skew_seconds'))))) {
+                // Accept the report, but never let an untrusted future date grant indefinite freshness.
+                $checkedAt = $receivedAt;
+            }
             $findings = $data['findings'];
             $hasItems = false;
             foreach ($findings as &$finding) {
@@ -56,6 +66,14 @@ final class HealthIngest
                         $findings[] = $finding;
                     }
                 }
+            }
+
+            if (count($findings) > self::MAX_PERSISTED_FINDINGS) {
+                // Normal merges fit in 100; bound legacy/oversized rows without
+                // displacing fail/warning entries with pass/unknown entries.
+                $findings = collect($findings)
+                    ->sortBy(fn (array $finding) => in_array($finding['status'], ['fail', 'warning'], true) ? 0 : 1)
+                    ->take(self::MAX_PERSISTED_FINDINGS)->values()->all();
             }
 
             $current->update([

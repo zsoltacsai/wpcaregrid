@@ -1,3 +1,37 @@
+## Site Health report bounds after AppSec review (2026-12-06)
+
+- Addressed review of #534 head `95abd6d5`: HealthIngest now accepts measured times
+  only through receipt time + `connector.health_max_future_skew_seconds` (server
+  config default 300 seconds). Beyond that bound, the report is accepted with server
+  receipt time for aggregate and item timestamps. Older measurements remain old;
+  missing item measurement times remain unknown. Small clock skew is accepted.
+- RunWebsiteProbe independently ignores health source times beyond the same bound,
+  recording unknown/unverified WordPress health with no trusted source timestamp.
+  This covers legacy/bypassed ingestion and cannot recover an open incident. Corrected
+  reports become stale after the existing one-hour window. No second health calculator.
+- Inbound reports remain capped at 50 findings; the explicit persisted maximum is
+  100 to retain a valid 50-item history plus a full 50-finding new report without
+  losing actionable entries. Oversized legacy merges are capped too, keeping
+  fail/warning entries ahead of pass/unknown entries, with stable order within each
+  group. No normal valid merge needs trimming; all-alert overflow keeps the first
+  100 in receipt/merge order. This does not recalculate aggregate health/severity.
+- Receipt-order replacement remains intentional under the website lock: a delayed
+  item-bearing report replaces the preceding set, with its actual older timestamp
+  displayed and used for staleness. No measurement-order/replay protection is claimed.
+- Regressions cover far-future heartbeat normalization and expiry, configured small
+  skew/boundary, delayed old data, legacy future timestamps unable to recover an
+  incident, the 50/100 bounds and actionable-entry priority in both merge directions.
+- Validation: previous Connector/compatibility/backup/preflight/Operator suites plus
+  new bounds cases and all Feature Monitoring: **193 passed, 1 MySQL concurrency skip
+  (194 tests), 1,316 assertions**. Supplemental monitoring unit/Owner/posture run:
+  **35 passed, 12 failed (47 tests), 518 assertions**; all 12 failures hit Wordfence
+  index publication. Host check confirms `www-data` is absent, triggering the existing
+  WordfenceIndexAccess publisher-identity refusal; no permission guard was weakened.
+  Pint, diff whitespace and tracked secret-path checks pass. No migrations, Connector
+  changes, reinstall, production access, deployment or new environment variables. The server
+  default config requires the normal config-cache refresh on deployment. Real WordPress
+  E2E and real MySQL concurrency were not run locally.
+
 ## Site Health refresh integration with backup preflight (2026-12-06)
 
 - Merged primary `cb993755` (#532) into `t3/site-health-item-refresh` using a normal
