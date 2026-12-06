@@ -4,17 +4,6 @@
  * Webshells and loaders: markers of well-known shells, remote code
  * download-and-execute, and PHP loaded from image files.
  */
-// Match the handler argument, never a PHP extension later in a CGI extension list.
-$php_handler = '(?:(?:application/)?x-httpd-php[0-9]*(?:-fcgi)?|php(?:[0-9]+(?:\\.[0-9]+)*)?-(?:script|fcgi)|proxy:(?=[^\\s"\']*php)[^\\s"\']*fcgi[^\\s"\']*)';
-$handler_argument = '["\']?'.$php_handler.'["\']?(?=[\\t \\r\\n]|$)';
-$non_php_extension = '\\.(?:jpe?g|png|gif|ico|txt|html?)';
-// FilesMatch is a heuristic selector check, not an Apache configuration parser.
-// Stay inside its own block: a later SetHandler must not inherit an earlier selector.
-$php_handler_pattern = '~(?:^[\\t ]*Add(?:[H]andler|[T]ype)[\\t ]+'.$handler_argument
-    .'[\\t ]+(?:[^\\s\\#]+[\\t ]+)*'.$non_php_extension.'(?=[\\t \\r\\n]|$)'
-    .'|^[\\t ]*<Files[M]atch[\\t ]+[^>\\r\\n]*\\.(?:\\((?:\\?:)?[^>\\r\\n)]{0,256})?(?:jpe?g|jpe\\?g|png|gif|ico|txt|html?)\\b[^>\\r\\n]*>'
-    .'(?=[\\s\\S]{0,4096}?^[\\t ]*Set[H]andler)(?:(?!</?FilesMatch\\b)[\\s\\S])*?^[\\t ]*Set[H]andler[\\t ]+'.$handler_argument.')~im';
-
 return [
     [
         'code' => 'WEBSHELL_MARKER',
@@ -75,7 +64,8 @@ return [
         'severity' => 'high',
         'confidence' => 'medium',
         'applies' => 'htaccess',
-        'pattern' => $php_handler_pattern,
+        // Block scope and quoted arguments are handled by HtaccessInspector.
+        'pattern' => '/^[\t ]*(?:Add[H]andler|Add[T]ype|Set[H]andler)\b/im',
         'since' => '2026.12.1',
     ],
     [

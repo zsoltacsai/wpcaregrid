@@ -202,6 +202,8 @@ php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin
 
 `wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.10`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.
 
+### Manual ZIP replacement
+
 Customers download the private ZIP from their authenticated account. The exact configured M8 synthetic fixture also has a private Owner-only package download. For that fixture, the supported update path is WordPress Admin → Plugins → Add New Plugin → Upload Plugin, using the downloaded versioned ZIP. WordPress replaces plugin files while retaining the Connector's database options; no pairing reset or direct server file copy is used. Verify the response's `X-Connector-Version` and `X-Connector-Package-SHA256` headers against the release report before upload.
 
 Plugin tests run inside a real WordPress (from Composer) on SQLite; only outbound HTTP is faked:
@@ -234,8 +236,9 @@ Not in this version, and not advertised: request signing with a per-connector ke
 
 ### 0.4.10 — malware heuristic false-positive corrections
 
-Rules version 2026.12.1 requires actual PHP handler/type arguments, excludes Wordfence CGI execution protection, and detects image-scoped SetHandler. Image scanning requires code-like short echo payloads rather than lone compressed-data bytes. Regression coverage and limits: [Malware scanning](MALWARE_SCANNING.md#connector-0410-false-positive-corrections-rules-2026121). Severity/confidence remain separate; no automatic malware confirmation.
+Rules version 2026.12.1 requires actual PHP handler/type arguments, excludes Wordfence CGI execution protection, and tracks image/text `Files`/`FilesMatch` scope for SetHandler without a padding-distance cutoff. PHP tags in images stay high/medium; only short-tag bytes structurally inside JPEG entropy receive a separate low/low indicator. No indicator auto-confirms malware. Details: [Malware scanning](MALWARE_SCANNING.md#connector-0410-false-positive-corrections-rules-2026121).
 
+Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.12.1**; updating the server alone does not update site rules. Until the site reports 0.4.10 and compatibility evidence is refreshed, the existing compatibility policy **BLOCKs mutating operations** (updates, backups, restores and security remediation) for older Connectors. Monitoring/scanning continues with a warning using that site's old bundled rules. Keep this mutation gate unchanged. After the upgrade and evidence refresh, the operator/owner should run a new security scan and assess existing findings. Use the [manual WordPress ZIP replacement path](CONNECTOR.md#manual-zip-replacement) to update the site without resetting pairing.
 ### 0.4.9 — individual Site Health findings
 
 SITE_HEALTH now includes fixed core per-item tests and bounded page-cache probing.

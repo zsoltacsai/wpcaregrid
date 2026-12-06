@@ -6,6 +6,8 @@ use WPCareGrid\Connector\Jobs\Handlers\SecurityScanHandler;
 use WPCareGrid\Connector\Jobs\InvalidPayload;
 use WPCareGrid\Connector\Jobs\JobRegistry;
 use WPCareGrid\Connector\Jobs\JobResult;
+use WPCareGrid\Connector\Security\Malware\FileInspector;
+use WPCareGrid\Connector\Security\Malware\HtaccessInspector;
 use WPCareGrid\Connector\Security\Malware\RuleSet;
 use WPCareGrid\Connector\Security\Scan\ScanState;
 use WPCareGrid\Connector\Tests\Support\FakeWordPressOrg;
@@ -258,6 +260,10 @@ HTACCESS;
             'AddHandler application/x-httpd-php .jpg',
             'AddType application/x-httpd-php .jpg .png',
             'AddHandler php-script .gif',
+            'AddHandler application/x-httpd-php ".jpg"',
+            'AddType application/x-httpd-php ".png"',
+            'AddType "application/x-httpd-php" .php ".gif" .txt',
+            "AddHandler php-script '.gif' .php",
             'AddHandler x-httpd-php7 .jpg',
             'AddType application/x-httpd-php82 .txt',
             'AddHandler php8.2-fcgi .ico',
@@ -297,12 +303,12 @@ HTACCESS;
         }
     }
 
-    public function test_image_php_tags_require_code_rather_than_compressed_byte_noise(): void
+    public function test_image_php_tags_outside_verified_jpeg_entropy_keep_full_severity(): void
     {
         $jpeg = "\xFF\xD8\xFF\xE0";
         $echo = '<?=$x;?>';
         $fixtures = [
-            'noise.jpg' => [$jpeg.str_repeat("\x80\x91\x00", 12000).'<?='."\x81\x00\xFF\xD9", false],
+            'noise.jpg' => [$jpeg.str_repeat("\x80\x91\x00", 12000).'<?='."\x81\x00\xFF\xD9", true],
             'bare.jpg' => [$jpeg.'<?'."\x80\xFF\xD9", false],
             'boundary.jpg' => [$jpeg.'<?phpX'."\xFF\xD9", false],
             'comment.jpg' => [$jpeg."\xFF\xFE".pack('n', strlen($echo) + 2).$echo."\xFF\xD9", true],
@@ -327,6 +333,130 @@ HTACCESS;
                 $this->assertSame('medium', $finding['confidence']);
                 $this->assertSame('suspicious_file', $finding['type']);
             }
+        }
+    }
+
+    public function test_a_decodable_jpeg_with_short_tag_bytes_in_entropy_is_low_confidence(): void
+    {
+        $fixture = dirname(__DIR__).'/Fixtures/security/valid-entropy-noise.jpg';
+        $image = file_get_contents($fixture);
+        $this->assertSame("\xFF\xD8", substr($image, 0, 2));
+        $sos = strpos($image, "\xFF\xDA");
+        $this->assertNotFalse($sos);
+        $scan_start = $sos + 2 + unpack('n', substr($image, $sos + 2, 2))[1];
+        $this->assertSame(751, strpos($image, '<?='));
+        $this->assertGreaterThan($scan_start, strpos($image, '<?='));
+        $this->assertSame(1, substr_count($image, '<?='));
+        $this->assertSame("\xFF\xD9", substr($image, -2));
+        $this->assertSame([128, 128, IMAGETYPE_JPEG], array_slice(getimagesize($fixture), 0, 3));
+        if (function_exists('imagecreatefromstring')) {
+            $decoded = imagecreatefromstring($image);
+            $this->assertNotFalse($decoded);
+            $this->assertSame(128, imagesx($decoded));
+            $this->assertSame(128, imagesy($decoded));
+        }
+        $path = WP_CONTENT_DIR.'/uploads/entropy-noise.jpg';
+        $this->cleanup_later($path);
+        copy($fixture, $path);
+        $finding = $this->finding($this->scan('malware'), null, 'wp-content/uploads/entropy-noise.jpg');
+        $this->assertSame('IMAGE_PHP_TAG_IN_IMAGE_DATA', $finding['code']);
+        $this->assertSame('low', $finding['severity']);
+        $this->assertSame('low', $finding['confidence']);
+        $this->assertNotContains('IMAGE_CONTAINS_PHP', $finding['evidence']['rules']);
+    }
+
+    public function test_short_echo_syntax_never_hides_payloads_outside_jpeg_entropy(): void
+    {
+        $jpeg = file_get_contents(dirname(__DIR__).'/Fixtures/security/valid-entropy-noise.jpg');
+        $payloads = [
+            '<?=/**/123;?>',
+            '<?=+123;?>',
+            '<?=[123][0];?>',
+            '<?=123'.str_repeat(' ', 256).';?>',
+            "<?=123/*\0*/;?>",
+            '<?=strlen("é");?>',
+            '<?=123;',
+            '<?PHP/*comment*/echo 123;',
+        ];
+        $root = WP_CONTENT_DIR.'/uploads/echo-regressions';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $inspector = new FileInspector;
+        foreach ($payloads as $index => $payload) {
+            // Insert into real COM/APP1 segments and append after EOI; all stay high.
+            foreach (["\xFF\xFE", "\xFF\xE1", 'append'] as $location) {
+                $content = $location === 'append' ? $jpeg.$payload
+                    : substr($jpeg, 0, 2).$location.pack('n', strlen($payload) + 2).$payload.substr($jpeg, 2);
+                $path = $root.'/'.$index.'-'.bin2hex($location).'.jpg';
+                file_put_contents($path, $content);
+                $finding = $inspector->inspect('wp-content/uploads/'.basename($path), $path, null)->to_array();
+                $this->assertContains('IMAGE_CONTAINS_PHP', $finding['evidence']['rules']);
+                $this->assertSame('high', $finding['severity']);
+                $this->assertSame('medium', $finding['confidence']);
+                $this->assertSame('suspicious_file', $finding['type']);
+            }
+        }
+    }
+
+    public function test_jpeg_entropy_classification_never_exempts_long_tags_or_metadata(): void
+    {
+        $jpeg = file_get_contents(dirname(__DIR__).'/Fixtures/security/valid-entropy-noise.jpg');
+        $root = WP_CONTENT_DIR.'/uploads/jpeg-context';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $variants = [
+            // Same structurally identified scan range, different tag forms.
+            'bare' => [substr_replace($jpeg, '<?x', 751, 3), 'IMAGE_PHP_TAG_IN_IMAGE_DATA', 'low'],
+            'long' => [substr_replace($jpeg, '<?php', 751, 5), 'IMAGE_CONTAINS_PHP', 'high'],
+            // SOS-looking bytes inside metadata never grant an entropy exemption.
+            'metadata' => [substr($jpeg, 0, 2)."\xFF\xE1".pack('n', 18)."\xFF\xDA\x00\x08".'<?='.str_repeat('x', 9).substr($jpeg, 2), 'IMAGE_CONTAINS_PHP', 'high'],
+        ];
+        foreach ($variants as $name => [$content, $code, $severity]) {
+            $path = $root.'/'.$name.'.jpg';
+            file_put_contents($path, $content);
+            $finding = (new FileInspector)->inspect('wp-content/uploads/'.$name.'.jpg', $path, null);
+            $this->assertSame($severity, $finding->severity);
+            $this->assertContains($code, $finding->evidence['rules']);
+        }
+    }
+
+    public function test_htaccess_scope_survives_padding_and_chunk_boundaries(): void
+    {
+        $root = WP_CONTENT_DIR.'/uploads/htaccess-scope';
+        wp_mkdir_p($root);
+        $this->cleanup_later($root);
+        $open = '<FilesMatch "\\.jpg$">';
+        $handler = 'SetHandler application/x-httpd-php';
+        $positive = [
+            $open."\n#".str_repeat('A', 4200)."\n".$handler."\n</FilesMatch>",
+            '#'.str_repeat('A', 524280)."\n".$open."\n".$handler."\n</FilesMatch>",
+            $open."\n#".str_repeat('A', 524288)."\n".$handler."\n</FilesMatch>",
+            '<Files "photo.jpg">'."\n".$handler."\n</Files>",
+        ];
+        $negative = [
+            $open."\n#".str_repeat('A', 524288)."\n</FilesMatch>\n".$handler,
+            '# '.$open."\n".$handler,
+            '<FilesMatch "\\.php$">'."\n# ".$open."\n".$handler."\n</FilesMatch>",
+        ];
+        foreach (array_merge($positive, $negative) as $index => $content) {
+            $path = $root.'/'.$index;
+            file_put_contents($path, $content."\n");
+            $lines = HtaccessInspector::php_handler_lines($path);
+            $this->assertSame($index < count($positive), $lines !== [], (string) $index);
+            $finding = (new FileInspector)->inspect('wp-content/uploads/'.$index.'/.htaccess', $path, null);
+            $this->assertSame($index < count($positive), in_array('HTACCESS_PHP_HANDLER', $finding->evidence['rules'], true));
+            $this->assertSame($index < count($positive) ? 'high' : 'low', $finding->severity);
+            if ($lines !== []) {
+                $this->assertSame($handler, explode("\n", $content)[$lines[0] - 1]);
+            }
+        }
+        foreach ([1000, 10000, 100000, 500000] as $padding) {
+            $path = $root.'/smoke';
+            file_put_contents($path, '#'.str_repeat('A', $padding)."\nAddHandler cgi-script .php .jpg\n");
+            $this->assertSame([], HtaccessInspector::php_handler_lines($path));
+            $finding = (new FileInspector)->inspect('wp-content/uploads/smoke/.htaccess', $path, null);
+            $this->assertNotContains('HTACCESS_PHP_HANDLER', $finding->evidence['rules']);
+            $this->assertSame(PREG_NO_ERROR, preg_last_error());
         }
     }
 
