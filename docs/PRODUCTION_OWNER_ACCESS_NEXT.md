@@ -65,5 +65,5 @@ are not surfaces.
 Rules: an unknown or misspelled name opens nothing; an empty value opens only the sign-in paths; no surface opens a
 POST/PUT/DELETE, a sibling path (`/permissions`, `/internal-plans`, `/connector-package`) or anything that calls out.
 Opening one more surface is a configuration change and an explicit decision, not a code change. The operator console
-is not a surface here: it needs its own identity pin first. The release that adds this variable changes no default:
+is not a surface here: it has its own gate and identity pin ([PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md)). The release that adds this variable changes no default:
 without it the profile behaves as before (dashboard only).

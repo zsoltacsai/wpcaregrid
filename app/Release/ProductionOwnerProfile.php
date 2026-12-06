@@ -7,7 +7,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-/** First production owner surface: fixed owner identity, local reads and auth only. */
+/**
+ * First production owner surface: fixed owner identity, local reads and auth only. The controlled pilot
+ * (ProductionPilot) and the operator console (ProductionOperatorConsole) add their own exact allowlists here,
+ * so they inherit every identity, host, header, override and live database check below.
+ */
 final class ProductionOwnerProfile
 {
     public function identityValid(): bool
@@ -69,7 +73,8 @@ final class ProductionOwnerProfile
                 || app(ProductionOwnerSurfaces::class)->allowsRead($path));
         $auth = $request->method() === 'POST'
             && in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'], true);
-        if (! $read && ! $auth && ! app(ProductionPilot::class)->allowsRequest($request)) {
+        if (! $read && ! $auth && ! app(ProductionPilot::class)->allowsRequest($request)
+            && ! app(ProductionOperatorConsole::class)->allowsRequest($request)) {
             return false;
         }
         try {

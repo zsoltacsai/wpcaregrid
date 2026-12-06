@@ -2,6 +2,7 @@
 
 use App\Release\ProductionOwnerSurfaces;
 use App\Release\ProductionPilot;
+use App\Support\StrictBool;
 
 $configuredProfile = env('MARKETING_RELEASE_PROFILE', 'marketing_only');
 $configuredTestAppEnvironment = env('APP_ENV', 'production');
@@ -80,6 +81,14 @@ return [
     // and only while Stripe is in test mode. Inert unless production_owner is eligible.
     'production_pilot_enabled' => $productionOwnerEligible && filter_var(env('PRODUCTION_PILOT_ENABLED', false), FILTER_VALIDATE_BOOL),
     'production_pilot_emails' => ProductionPilot::parseEmails(env('PRODUCTION_PILOT_ALLOWED_EMAILS')),
+    // Operator console (App\Release\ProductionOperatorConsole, docs/PRODUCTION_OPERATOR_CONSOLE.md). Inert unless production_owner
+    // is eligible; default off. PRODUCTION_OPERATOR_CONSOLE_ENABLED is read strictly (only true/1/on/yes). The surface list and the
+    // pinned e-mails are kept raw here and parsed fail-closed by the class: a malformed list or an unknown name closes the console.
+    // The release helper (2.1.40) reads PRODUCTION_OPERATOR_CONSOLE_ENABLED and PRODUCTION_OPERATOR_SURFACES by these names.
+    'production_operator_console_requested' => StrictBool::env('PRODUCTION_OPERATOR_CONSOLE_ENABLED'),
+    'production_operator_console_enabled' => $productionOwnerEligible && StrictBool::env('PRODUCTION_OPERATOR_CONSOLE_ENABLED'),
+    'production_operator_surfaces' => env('PRODUCTION_OPERATOR_SURFACES'),
+    'production_operator_emails' => env('PRODUCTION_OPERATOR_EMAILS'),
 
     // staging_active: true only when the whole staging-next identity above is proven.
     'staging_active_enabled' => $stagingActiveEligible,

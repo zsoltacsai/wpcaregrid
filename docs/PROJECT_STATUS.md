@@ -1,3 +1,29 @@
+# Production operator console gate — 2026-12-06 (source only, default off)
+
+PR 2 of the console-opening plan, on top of PR #541. **Nothing is opened by deploying it.** `App\Release\ProductionOperatorConsole`
+is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot, so it inherits the identity, MFA, host, header,
+override and live-database checks. It is inert unless `production_owner` is eligible. See
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+
+- Switches (default off/empty): `PRODUCTION_OPERATOR_CONSOLE_ENABLED` (strict), `PRODUCTION_OPERATOR_SURFACES`
+  (`websites_read`, `backups_read`, `security_read`, `security_scan`, `backup_run`; `auth` is always part of an open
+  console) and `PRODUCTION_OPERATOR_EMAILS` (identity pin; never committed).
+- The console opens only while remediation, operator full admin and restore are exactly off, MFA is required, the
+  e-mail list is non-empty and valid, and the surface list is canonical with known names. Any problem closes the whole
+  console and shows fixed codes in Owner → System / `system:check` (row "Operator console (production)").
+- Method-exact, path-exact allowlist per surface. Restore, remediation, quarantine undo, admin access, updates,
+  pairing, disconnect, compatibility check, scan cancel and incident changes stay 404 whatever the configuration. A
+  route census test fails on any unclassified new operator route.
+- Identity pin in the password step, MFA, `EnsureOperator` (removing an e-mail signs the operator out on the next
+  request after a config cache rebuild) and staff activation. Owner behaviour is unchanged.
+- Helper 2.1.40 contract (PR #542): the names `PRODUCTION_OPERATOR_CONSOLE_ENABLED`, `PRODUCTION_OPERATOR_SURFACES` and
+  `websites_read` (opens `~^/operator$~D`) are pinned by a test; anonymous `/operator` answers one 302 to
+  `https://wpcaregrid.com/operator/login` when the console is open with `websites_read`.
+- Before P1: helper 2.1.40 installed, nginx tailnet-only allowlist for `/operator` (host step, not code), and an
+  operator provisioning path (PR 3 `operators_manage` or a `--link-only` op). **No production path creates an
+  operator today.**
+- Migrations: none. Tests, head and CI: in the PR.
+
 # Connector update download hardening — 2026-12-06
 
 PR #538 review follow-up, still the single unpublished Connector **0.4.10** with

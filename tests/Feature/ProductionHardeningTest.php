@@ -265,14 +265,15 @@ class ProductionHardeningTest extends TestCase
 
         $this->assertSame(0, Artisan::call('system:check'));
         $table = Artisan::output();
-        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports'] as $part) {
+        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports', 'Operator console (production)'] as $part) {
             $this->assertStringContainsString($part, $table);
         }
 
         Artisan::call('system:check', ['--json' => true]);
         $json = Artisan::output();
         $checks = json_decode($json, true);
-        $this->assertCount(14, $checks);
+        $this->assertCount(15, $checks);
+        $this->assertSame('OK', collect($checks)->firstWhere('check', 'operator_console')['level'], 'closed by default is OK');
         foreach ($checks as $check) {
             $this->assertContains($check['level'], ['OK', 'WARNING', 'ERROR', 'NOT CONFIGURED']);
         }

@@ -6,6 +6,7 @@ use App\Auth\StaffMfa;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Owner\AdminAudit;
+use App\Release\ProductionOperatorConsole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -17,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Operator sign-in, on its own guard. Only verified operator logins without
  * a customer account get in; everyone else sees the same failure message.
+ * On the production_owner profile only the e-mails pinned in PRODUCTION_OPERATOR_EMAILS, and only while
+ * the operator console is open (ProductionOperatorConsole), can pass the password step.
  */
 class LoginController extends Controller
 {
@@ -33,10 +36,15 @@ class LoginController extends Controller
         ]);
 
         $guard = Auth::guard('operator');
+        // An empty list matches nobody (whereIn([]) is false), so a closed console signs nobody in.
+        $pinned = config('marketing_release.profile') === 'production_owner'
+            ? (app(ProductionOperatorConsole::class)->enabled() ? app(ProductionOperatorConsole::class)->allowedEmails() : [])
+            : null;
         $attempt = [
             'email' => mb_strtolower(trim($credentials['email'])),
             'password' => $credentials['password'],
-            fn (Builder $query) => $query->where('role', User::ROLE_OPERATOR)->whereNull('operator_disabled_at')->whereNotNull('email_verified_at')->whereDoesntHave('customer'),
+            fn (Builder $query) => $query->where('role', User::ROLE_OPERATOR)->whereNull('operator_disabled_at')->whereNotNull('email_verified_at')->whereDoesntHave('customer')
+                ->when($pinned !== null, fn (Builder $query) => $query->whereIn('email', $pinned)),
         ];
 
         // With MFA required the password step signs nobody in: it only records a pending state.

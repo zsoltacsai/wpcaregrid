@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Auth\StaffMfa;
+use App\Release\ProductionOperatorConsole;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,6 +13,9 @@ use Symfony\Component\HttpFoundation\Response;
  * The operator console needs a verified, enabled login with the operator role and no
  * customer account: operator and customer identities are never mixed.
  * Runs after auth:operator. Permissions are checked per route (can:operator.*).
+ * On the production_owner profile the login must also be pinned in PRODUCTION_OPERATOR_EMAILS while the
+ * console is open (ProductionOperatorConsole::allowsUser): an e-mail removed from the list, or a closed console,
+ * ends the session on the next request.
  */
 class EnsureOperator
 {
@@ -19,7 +23,9 @@ class EnsureOperator
     {
         $user = Auth::guard('operator')->user();
 
-        if (! $user?->isActiveOperator() || $user->customer()->exists()) {
+        if (! $user?->isActiveOperator() || $user->customer()->exists()
+            || (config('marketing_release.profile') === 'production_owner'
+                && ! app(ProductionOperatorConsole::class)->allowsUser($user))) {
             Auth::guard('operator')->logout();
             $request->session()->regenerate(true);
             $request->session()->regenerateToken();

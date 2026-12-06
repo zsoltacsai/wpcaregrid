@@ -210,4 +210,6 @@ The switch is read strictly (`App\Support\StrictBool`): only `true`, `1`, `on` o
 
 **Production:** `operator:user` refuses everything except `--disable` on production (`App\Release\ProductionEnvironment`, fail-closed: only `CAREGRID_DEPLOYMENT_ENV` exactly `testing`, `local`, `staging` or `staging_next` is non-production, and never under the `production_owner` profile; unset, empty, `prod`, `Production` or any other value is production; APP_ENV does not decide). It never creates a login or prints a generated password there.
 
+On the `production_owner` profile the whole console is behind a separate, default-off gate with an e-mail pin and named surfaces: see [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+
 Deploying: run `php artisan migrate` (adds `users.role`, `users.operator_permissions`, `website_events.actor_type`, `website_events.actor_user_id`, `website_inventories.updates_pending`, `website_inventories.licenses_expired`, and backfills them), then create operators with `php artisan operator:user`.

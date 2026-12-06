@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -64,7 +65,9 @@ class StaffActivationController extends Controller
             && ($user->isOwner() || ($user->isOperator() && $user->operator_disabled_at === null));
 
         if (config('marketing_release.profile') === 'production_owner') {
-            $eligible = $eligible && app(ProductionOwnerProfile::class)->allowsUser($user);
+            // The pinned owner, or an operator pinned in PRODUCTION_OPERATOR_EMAILS while the operator console is open.
+            $eligible = $eligible && (app(ProductionOwnerProfile::class)->allowsUser($user)
+                || app(ProductionOperatorConsole::class)->allowsInvitedOperator($user));
         }
 
         $status = $eligible ? Password::broker('staff_invitations')->reset(
