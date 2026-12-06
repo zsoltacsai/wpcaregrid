@@ -118,7 +118,7 @@ Connector **0.4.10** is a single combined release: signed updater plus scanner
 corrections with bundled rules **2026.12.1**. Bootstrap the final merged package
 once to obtain both; server deployment alone does not replace site plugin files.
 
-The standard WordPress updater requires libsodium, direct filesystem access and
+The standard WordPress updater requires libsodium, ZipArchive, direct filesystem access and
 no Connector work/restore/maintenance state. Unknown rollout, missing public pin,
 unsigned package and incompatible PHP/WP minimums refuse automatic updates. Sites
 using FTP credentials continue heartbeat/read-only operation and report automatic

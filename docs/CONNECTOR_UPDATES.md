@@ -20,7 +20,8 @@ PHP or new inbound WordPress endpoint. Release metadata contains only version,
 minimum PHP/WP, exact ZIP `size_bytes`, SHA-256, detached signature, explicit auto-update eligibility and
 download URL; no tenant inventory or private storage paths.
 
-Core downloads using a five-minute Laravel signed **capability URL** containing
+The updater streams through WordPress HTTP using a five-minute Laravel signed
+**capability URL** containing
 connector/website UUIDs, version and ZIP hash, never a bearer credential. Possession
 of the URL authorizes only this package for this pairing until expiry. Treat it as
 sensitive ephemeral access: exclude query strings from reverse-proxy/access logs

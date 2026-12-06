@@ -13,7 +13,13 @@ server metadata, signing and verification share that format, and unsigned/oversi
 artifacts are not offered. No real private key generated. Existing prepublication
 exact-tree consolidation pin is updated only to this reviewed source. See
 [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for precise limits and the new signature
-payload. Validation and final head are recorded in the PR and completion report.
+payload. Validation: server package/signing/release/API/staging suites **45 passed /
+1341 assertions**; real WordPress scanner/updater suite **22 passed / 429 assertions**;
+rebuilt final-ZIP bootstrap/updater suite **14 passed / 100 assertions**. Package
+build, exact-tree version gate and positive/negative version-gate regressions, Pint
+and diff checks pass. Local PHP 8.6.0 / WordPress 7.1.5 / SQLite; MySQL CI remains
+required. No production access, additional merge, force-push or review request.
+Final head is recorded in the PR and completion report.
 
 # Combined Connector 0.4.10 — 2026-12-06
 
