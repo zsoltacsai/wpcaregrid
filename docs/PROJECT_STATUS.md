@@ -1,3 +1,20 @@
+## Site Health MySQL test-fixture correction (2026-12-06)
+
+- CI reported an error in the legacy-future-source test on #534 head `0fc57098`.
+  The fixture bypassed ingestion and directly wrote year 2099 to health_checked_at,
+  a MySQL TIMESTAMP column. The test now freezes time at 2026-12-06 and writes
+  receipt + one day, then refreshes the database row before probing. This remains
+  far beyond the five-minute skew while fitting MySQL's TIMESTAMP range.
+- Audited all newly added/changed Connector health tests for dates beyond 2038 and
+  JSON key-order assumptions. The only remaining 2099 value is intentionally inbound
+  heartbeat data: its normalization to receipt time before persistence is the tested
+  behavior. Direct persisted dates fit the range; finding comparisons are order-safe.
+- Runtime code, schema, Connector and health/incident behavior are unchanged.
+  Focused bounds/refresh/Site Health + all Feature Monitoring: **35 passed, 1 MySQL
+  concurrency skip (36 tests), 192 assertions**. Pint and whitespace checks pass.
+  MySQL itself is unavailable locally, so the new head's MySQL CI result is still
+  required. No force-push or production access.
+
 ## Site Health report bounds after AppSec review (2026-12-06)
 
 - Addressed review of #534 head `95abd6d5`: HealthIngest now accepts measured times

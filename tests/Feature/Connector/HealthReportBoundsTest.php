@@ -13,6 +13,7 @@ use App\Monitoring\MonitoringReason;
 use App\Security\SecurityPosture;
 use App\SiteHealth\SiteHealth;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\PairsConnectors;
 use Tests\TestCase;
@@ -27,6 +28,7 @@ final class HealthReportBoundsTest extends TestCase
         $receipt = now()->copy();
         $site = $this->pairedWebsite();
         $website = $site['website'];
+        // Deliberately outside MySQL TIMESTAMP range: ingestion must normalize before any write.
         $this->withHeaders($this->connectorHeaders($site))->postJson(route('api.v1.connector.heartbeat'), $this->heartbeatPayload([
             'health' => ['status' => 'healthy', 'checked_at' => '2099-01-01T00:00:00Z', 'findings' => [
                 ['id' => 'site_health.rest_api', 'status' => 'pass'],
@@ -65,12 +67,15 @@ final class HealthReportBoundsTest extends TestCase
 
     public function test_monitoring_ignores_legacy_future_source_and_cannot_recover_an_open_incident(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-06T00:00:00Z'));
         $website = $this->pairedWebsite()['website'];
         app(HealthIngest::class)->store($website, ['status' => 'critical', 'findings' => []]);
         $this->observe($website);
         $this->observe($website);
         $incident = MonitoringIncident::where('check_id', 'wordpress.health')->where('status', 'open')->firstOrFail();
-        $website->update(['health_status' => HealthStatus::Healthy, 'health_checked_at' => '2099-01-01T00:00:00Z']);
+        // Bypass ingestion with a date beyond skew but within MySQL's TIMESTAMP range.
+        $website->update(['health_status' => HealthStatus::Healthy, 'health_checked_at' => now()->addDay()]);
+        $website->refresh();
         $this->observe($website);
         $result = $this->observe($website);
         $this->assertSame(HealthStatus::Unknown, $result->state);
