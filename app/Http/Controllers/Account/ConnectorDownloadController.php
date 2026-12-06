@@ -13,7 +13,7 @@ class ConnectorDownloadController extends Controller
     public function __invoke(ConnectorPackageArtifact $artifact): BinaryFileResponse
     {
         try {
-            $package = $artifact->verify();
+            $package = $artifact->verify(requireSignature: false);
         } catch (RuntimeException) {
             abort(404);
         }

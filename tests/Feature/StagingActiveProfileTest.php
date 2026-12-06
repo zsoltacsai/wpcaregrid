@@ -477,6 +477,8 @@ class StagingActiveProfileTest extends TestCase
         'connector GET api/v1/connector/backups/{backup}/objects/{name}',
         'connector GET api/v1/connector/backups/{backup}/objects/{name}/content',
         'connector GET api/v1/connector/jobs',
+        'connector GET api/v1/connector/release',
+        'connector GET api/v1/connector/release/{connector}/{website}',
         'connector POST api/v1/connector/admin-access/claim',
         'connector POST api/v1/connector/admin-access/{uuid}/ended',
         'connector POST api/v1/connector/backups/{backup}/finalize',
