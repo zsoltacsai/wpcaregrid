@@ -150,7 +150,7 @@ final class ConnectorReleaseTest extends TestCase
         file_put_contents($this->package['path'].'.manifest.json', '{}');
         $this->metadata($site)->assertJsonPath('release', null);
         file_put_contents($this->package['path'].'.manifest.json', $manifest);
-        $this->metadata($site)->assertJsonPath('release.version', '0.4.10');
+        $this->metadata($site)->assertJsonPath('release.version', config('connector.latest_version'));
         file_put_contents($this->package['path'], 'tampered');
         $this->metadata($site)->assertJsonPath('release', null);
     }
@@ -193,5 +193,49 @@ final class ConnectorReleaseTest extends TestCase
         $payload['connector_update']['result'] = '/customer/private/path';
         $this->postJson(route('api.v1.connector.heartbeat'), $payload)->assertUnprocessable();
         $this->assertDatabaseCount('website_events', 3);
+    }
+
+    public function test_missing_zip_or_sodium_extension_refuses_clearly_instead_of_a_server_error(): void
+    {
+        $site = $this->site();
+        $url = $this->metadata($site)->assertOk()->json('release.download_url');
+        $this->assertIsString($url);
+        foreach (['zip', 'sodium'] as $missing) {
+            $artifact = new ConnectorPackageArtifact(static fn (string $extension): bool => $extension !== $missing);
+            $this->app->instance(ConnectorPackageArtifact::class, $artifact);
+            try {
+                $artifact->verify();
+                $this->fail("verify() must refuse without ext-{$missing}");
+            } catch (\RuntimeException $refusal) {
+                $this->assertStringContainsString("PHP {$missing} extension is not loaded", $refusal->getMessage());
+            }
+            $this->metadata($site)->assertOk()->assertJsonPath('release', null);
+            $this->get($url)->assertNotFound();
+        }
+        // ext-zip is needed to build or verify even an unsigned package; ext-sodium only for signatures.
+        $this->expectExceptionMessage('PHP zip extension is not loaded');
+        (new ConnectorPackageArtifact(static fn (string $extension): bool => $extension !== 'zip'))->buildOrVerify();
+    }
+
+    public function test_heartbeat_ignores_unknown_update_members_but_keeps_known_members_strict_and_bounded(): void
+    {
+        $site = $this->site();
+        $attempt = (string) Str::uuid();
+        // A newer Connector may add members; the heartbeat must still be accepted.
+        $payload = $this->heartbeatPayload(['connector_update' => ['enabled' => true, 'result' => 'INSTALLED',
+            'attempt_id' => $attempt, 'target_version' => '0.4.11', 'result_code' => 'FUTURE', 'future' => ['nested' => 'x']]]);
+        $this->withHeaders($this->connectorHeaders($site))->postJson(route('api.v1.connector.heartbeat'), $payload)->assertOk();
+        $stored = $site['website']->activeConnector->fresh()->update_status;
+        ksort($stored);
+        $this->assertSame(['attempt_id' => $attempt, 'enabled' => true, 'result' => 'INSTALLED', 'target_version' => '0.4.11'], $stored);
+        $event = $site['website']->events()->where('event', 'connector.update_reported')->sole();
+        $this->assertStringNotContainsString('FUTURE', json_encode($event->data));
+        // Known members stay strict.
+        $payload['connector_update']['target_version'] = '../0.4.11';
+        $this->postJson(route('api.v1.connector.heartbeat'), $payload)->assertUnprocessable();
+        // The report stays bounded.
+        $payload['connector_update'] = ['enabled' => true] + array_fill_keys(array_map(fn ($i) => "extra_{$i}", range(1, 16)), 'x');
+        $this->postJson(route('api.v1.connector.heartbeat'), $payload)->assertUnprocessable();
+        $this->assertSame('INSTALLED', $site['website']->activeConnector->fresh()->update_status['result']);
     }
 }

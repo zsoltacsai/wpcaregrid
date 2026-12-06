@@ -14,7 +14,9 @@ $release = json_decode((string) @file_get_contents(base_path('wordpress/wp-careg
 
 return [
     'update' => [
-        'enabled' => (bool) env('CONNECTOR_UPDATE_ENABLED', false),
+        // Kill switch, read fail-closed: only an explicit on value (true/1/yes/on)
+        // enables it. false/0/off/no/disabled/empty/unknown keep it off.
+        'enabled' => filter_var(env('CONNECTOR_UPDATE_ENABLED', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true,
         'min_version' => env('CONNECTOR_UPDATE_MIN_VERSION'),
         // Only the explicit all/disabled policies are supported. Unknown values refuse.
         'rollout' => env('CONNECTOR_UPDATE_ROLLOUT', 'disabled'),
