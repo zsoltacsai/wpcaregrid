@@ -1,3 +1,27 @@
+## Explicit historical Site Health stale labels (2026-12-06)
+
+- Addressed QA review of #534 head `594f44b1`: customer and Operator item timestamps
+  now share a view component. At or beyond the item's own configured freshness
+  window, it adds EN/HU “Older result / may be out of date” text and asks for a
+  compatibility check. The original status badge and measured date remain visible
+  as historical information, without recalculating health. Missing measurement time
+  remains explicitly unknown and is not assigned an invented stale/fresh age.
+- `connector.health_freshness_seconds` defaults to 3600, matching the prior monitoring
+  policy. RunWebsiteProbe uses the same setting for the WordPress source window;
+  the existing future-skew guard remains independent. No second health calculator.
+- Rendered regressions cover retained warning/pass/fail/unknown items measured two
+  hours ago after a fresh healthy item-less report; fresh retained items without a
+  stale label; missing times; and a configured 600-second boundary. Both customer
+  and Operator templates are checked in EN/HU. Staff routes remain English by policy;
+  Operator HU render tests bypass only locale selection, preserving auth/permissions.
+- Primary remains `cb993755`, already merged; no additional merge was needed.
+  Related Connector/compatibility/backup/preflight/Operator + all Feature Monitoring
+  run: **197 passed, 1 MySQL concurrency skip (198 tests), 1,408 assertions**.
+  Strengthened per-item EN/HU rendering rerun: **3 passed / 93 assertions**. Pint,
+  whitespace and tracked secret-path checks pass. No migrations, Connector changes,
+  reinstall, production access, deployment or new environment variables. Normal server
+  config-cache refresh loads the shared default on deployment.
+
 ## Site Health MySQL test-fixture correction (2026-12-06)
 
 - CI reported an error in the legacy-future-source test on #534 head `0fc57098`.

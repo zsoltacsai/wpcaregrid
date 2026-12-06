@@ -87,7 +87,8 @@ final class RunWebsiteProbe implements ShouldBeUnique, ShouldQueue
             // Legacy or bypassed ingestion must not make a future source authoritative.
             $healthSourceAt = null;
         }
-        $healthFresh = $healthSourceAt?->greaterThan(now()->subHour()) ?? false;
+        $healthFreshness = max(1, (int) config('connector.health_freshness_seconds', 3600));
+        $healthFresh = $healthSourceAt?->greaterThan(now()->subSeconds($healthFreshness)) ?? false;
         $health = $healthFresh ? ($website->health_status ?? HealthStatus::Unknown) : HealthStatus::Unknown;
         $findings = collect($website->health_findings ?? []);
         $findingStatuses = $findings->pluck('status')->filter()->all();
@@ -99,7 +100,7 @@ final class RunWebsiteProbe implements ShouldBeUnique, ShouldQueue
             'wordpress.health', MonitoringScope::Website, 'website', (string) $website->uuid,
             $health, $health === HealthStatus::Critical ? MonitoringSeverity::Critical : ($health === HealthStatus::Attention ? MonitoringSeverity::Warning : null),
             $healthReason,
-            'connector_report', ['health_status' => $health->value, 'finding_count' => count($findingStatuses)], $healthSourceAt, 3600,
+            'connector_report', ['health_status' => $health->value, 'finding_count' => count($findingStatuses)], $healthSourceAt, $healthFreshness,
         ));
 
         $backup = $website->backups()->usableRecoveryPoint()->latest('verified_at')->first();

@@ -98,7 +98,7 @@
                             <span class="min-w-0">
                                 <span class="block text-primary">{{ $finding['label'] ?? $finding['id'] }}</span>
                                 @if (str_starts_with($finding['id'], 'site_health.'))
-                                    <span class="block text-xs text-muted">{{ isset($finding['checked_at']) ? __('connector.account.health_item_as_of', ['time' => app(\App\Support\DisplayDateTime::class)->format(\Illuminate\Support\Carbon::parse($finding['checked_at']))]) : __('connector.account.health_item_time_unknown') }}</span>
+                                    <x-connector.health-item-time :finding="$finding" />
                                 @endif
                                 @if (! empty($finding['message']))<span class="block text-xs text-muted">{{ $finding['message'] }}</span>@endif
                             </span>

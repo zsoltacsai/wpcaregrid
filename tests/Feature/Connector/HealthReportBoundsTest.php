@@ -65,6 +65,17 @@ final class HealthReportBoundsTest extends TestCase
         $this->assertSame(HealthStatus::Unknown, $this->observe($website)->state);
     }
 
+    public function test_monitoring_uses_the_configured_item_freshness_window(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-06T12:00:00Z'));
+        config(['connector.health_freshness_seconds' => 600]);
+        $website = $this->pairedWebsite()['website'];
+        app(HealthIngest::class)->store($website, $this->reportAt(now()->subSeconds(599)->toIso8601String()));
+        $this->assertSame(HealthStatus::Healthy, $this->observe($website)->state);
+        $this->travel(1)->seconds();
+        $this->assertSame(HealthStatus::Unknown, $this->observe($website)->state);
+    }
+
     public function test_monitoring_ignores_legacy_future_source_and_cannot_recover_an_open_incident(): void
     {
         $this->travelTo(Carbon::parse('2026-12-06T00:00:00Z'));

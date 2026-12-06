@@ -24,6 +24,9 @@ return [
     // Server-defined tolerance for customer WordPress clock drift in health reports.
     'health_max_future_skew_seconds' => 300,
 
+    // Shared by WordPress source monitoring and per-item historical-result labels.
+    'health_freshness_seconds' => 3600,
+
     'heartbeat_interval' => (int) env('CONNECTOR_HEARTBEAT_INTERVAL', 900),
 
     'poll_interval' => (int) env('CONNECTOR_POLL_INTERVAL', 300),

@@ -84,6 +84,7 @@ return [
         'disconnected' => 'The website has been disconnected. The connector can no longer access WP CareGrid.',
         'health' => 'Health',
         'health_item_time_unknown' => 'Item check time unavailable; run a compatibility check to refresh it.',
+        'health_item_stale' => 'Older result — may be out of date. Refresh with the compatibility check.',
         'health_item_as_of' => 'Item measured as of :time; the report above may be newer.',
         'health_items_note' => 'Individual WordPress Site Health checks are shown below when available. Performance issues need attention; only critical security items can make these checks critical.',
         'health_none' => 'No health report yet.',

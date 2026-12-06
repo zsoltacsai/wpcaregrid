@@ -84,3 +84,20 @@ An older item-bearing report can replace newer items, but keeps its older measur
 time visibly and becomes stale accordingly; no measurement-order/replay protection
 is claimed. No migration, Connector release/reinstall or environment variable is
 needed. Deployments refresh the normal server config cache for the new default.
+
+## Historical item freshness label (QA follow-up, 2026-12-06)
+
+The shared customer/Operator item-time component explicitly labels a measured item
+**Older result — may be out of date** once its own measurement is at or beyond
+`connector.health_freshness_seconds` old (default **3600 seconds**), and directs the
+reader to refresh through the compatibility check. The original status badge and
+measured date remain historical information. A fresh aggregate report does not
+reset item age; fresh items have no stale label. Missing item measurement times
+remain unknown, without an invented age. These labels do not change stored status,
+severity or the unified health calculation.
+
+RunWebsiteProbe uses that same setting for WordPress source freshness instead of
+its previous hardcoded one hour; the default and future-skew protection are
+unchanged. EN/HU text is covered in both templates; live Operator routes retain the
+existing English-only locale policy. No schema/Connector/reinstall change is needed;
+normal deployment config-cache refresh loads the new shared default.
