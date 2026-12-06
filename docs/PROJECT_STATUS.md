@@ -1,3 +1,11 @@
+# Signed Connector updates — 2026-12-06 (source only, 0.4.10)
+
+- Branch: `t3/connector-auto-updates`, based on `origin/claude/ecstatic-wozniak-oemyuf` at `cb495a60`.
+- Standard WordPress release channel, authenticated metadata, pairing-bound five-minute HTTPS signed ZIP capabilities; no remote execution job. Offline Ed25519 signing, public pins, fail-closed automatic offer/installation checks, direct-filesystem/job/backup/restore gates, admin opt-out and EN/HU customer/Operator result reporting.
+- One migration: nullable `connectors.update_status` JSON. No production access/configuration performed. Existing outdated connector mutation restrictions remain.
+- Defaults: kill switch OFF, rollout disabled, empty public pins. Owner must provision/escrow an offline key, commit its public pin and sign the exact built artifact before enabling updates; previous connectors need one manual bootstrap. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md).
+- Validation and final head are recorded in the PR and completion report. Exact-head PHP/WP/database CI remains required; no compatibility branch is promoted here.
+
 ## Cron nudge integration with backup preflight and health refresh — 2026-12-06
 
 - Merged primary `5e16fc06` (#532/#534) normally into `t3/cron-nudge-queued-jobs`; retained both sides of the compatibility-policy and project-status documentation conflicts. Preserved preflight/website-row serialization, health refresh and historical-item stale labels. Restored the account controller's JobType import, which main no longer needed but the stalled-work query still uses.

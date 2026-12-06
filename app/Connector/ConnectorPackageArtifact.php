@@ -55,7 +55,7 @@ final class ConnectorPackageArtifact
         }
 
         if (file_exists($path) || file_exists($sidecar)) {
-            $verified = $this->verify($path);
+            $verified = $this->verify($path, false);
             if ($verified['version'] !== $version || ! hash_equals($sourceHash, $verified['source_sha256'])) {
                 throw new RuntimeException("Immutable Connector package {$version} does not match current source; bump the release version.");
             }
@@ -111,7 +111,7 @@ final class ConnectorPackageArtifact
             throw new RuntimeException('Connector package manifest could not be atomically published.');
         }
 
-        $verified = $this->verify($path);
+        $verified = $this->verify($path, false);
         $this->setDownloadPermissions($path, $sidecar);
 
         return $verified;
@@ -128,7 +128,7 @@ final class ConnectorPackageArtifact
     }
 
     /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
-    public function verify(?string $path = null): array
+    public function verify(?string $path = null, bool $requireSignature = true): array
     {
         $version = $this->release((string) realpath((string) config('connector.plugin_source')))['version'];
         $path ??= (string) config('connector.package_path')."/wp-caregrid-connector-{$version}.zip";
@@ -199,7 +199,9 @@ final class ConnectorPackageArtifact
             throw new RuntimeException('Connector package is stale for the current source tree.');
         }
 
-        return ['version' => (string) $manifest['version'], 'source_sha256' => (string) $manifest['source_sha256'], 'source_revision' => is_string($manifest['source_revision'] ?? null) ? $manifest['source_revision'] : null, 'package_sha256' => $packageHash, 'path' => $real];
+        $signature = $requireSignature ? app(ConnectorReleaseSignature::class)->verify($real, $version, $packageHash) : null;
+
+        return ['signature' => $signature, 'version' => (string) $manifest['version'], 'source_sha256' => (string) $manifest['source_sha256'], 'source_revision' => is_string($manifest['source_revision'] ?? null) ? $manifest['source_revision'] : null, 'package_sha256' => $packageHash, 'path' => $real];
     }
 
     private function sourceRevision(): ?string

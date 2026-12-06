@@ -113,7 +113,7 @@ class WebsiteController extends Controller
         abort_unless($fixtures->ownerPairingAllowed($website), 404);
 
         try {
-            $package = $artifact->verify();
+            $package = $artifact->verify(requireSignature: false);
         } catch (RuntimeException) {
             abort(404);
         }

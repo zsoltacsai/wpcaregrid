@@ -111,3 +111,14 @@ its previous hardcoded one hour; the default and future-skew protection are
 unchanged. EN/HU text is covered in both templates; live Operator routes retain the
 existing English-only locale policy. No schema/Connector/reinstall change is needed;
 normal deployment config-cache refresh loads the new shared default.
+
+## Signed Connector self-updates (0.4.10)
+
+The standard WordPress updater requires libsodium, direct filesystem access and
+no Connector work/restore/maintenance state. Unknown rollout, missing public pin,
+unsigned package and incompatible PHP/WP minimums refuse automatic updates. Sites
+using FTP credentials continue heartbeat/read-only operation and report automatic
+updates unavailable. Existing outdated-version mutation blocking is unchanged.
+Versions older than 0.4.10 need a one-time manual bootstrap; see
+[CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for offline signing, custody, rollout
+and recovery. No PHP/database capability branch is promoted by this feature.

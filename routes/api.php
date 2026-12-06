@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AdminAccessController;
 use App\Http\Controllers\Api\V1\BackupController;
 use App\Http\Controllers\Api\V1\ConnectorController;
+use App\Http\Controllers\Api\V1\ConnectorReleaseController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -46,3 +47,10 @@ Route::prefix('v1/connector/admin-access')->name('api.v1.connector.admin-access.
         Route::post('/claim', 'claim')->name('claim');
         Route::post('/{uuid}/ended', 'ended')->name('ended');
     });
+
+// Release metadata uses the existing bearer channel. Core consumes a short-lived,
+// signed capability URL bound to this active pairing; bearer secrets never enter URLs.
+Route::get('v1/connector/release', [ConnectorReleaseController::class, 'show'])
+    ->middleware(['connector.auth', 'throttle:connector-release']);
+Route::get('v1/connector/release/{connector}/{website}', [ConnectorReleaseController::class, 'download'])
+    ->middleware('throttle:20,1')->name('api.v1.connector.release.download');
