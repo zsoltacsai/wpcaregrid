@@ -31,6 +31,8 @@
         $tableHead = 'bg-canvas text-[11px] font-semibold tracking-[0.08em] text-muted uppercase';
     @endphp
 
+<x-connector.update-status :connector="$connector" />
+
     <x-operator.page-header :title="$website->host()" :lead="$website->url">
         <x-slot:eyebrow>
             <a href="{{ route('operator.websites.index') }}" class="underline underline-offset-2 hover:text-primary">{{ __('operator.detail.back') }}</a>

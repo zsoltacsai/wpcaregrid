@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'automatic_updates' => 'Automatic Connector updates',
+    'automatic_updates_off' => 'Update available; automatic updates are off. You can enable them in WordPress → Settings → WP CareGrid.',
+    'update_result' => 'Last Connector update report: :result',
+    'update_results' => [
+        'STARTED' => 'Update started; confirmation pending.', 'INSTALLED' => 'New version reported after installation.',
+        'FAILED' => 'Update did not complete. Please check the WordPress site.', 'INTEGRITY_FAILED' => 'Package verification failed; installation was refused.',
+        'FILESYSTEM_NOT_DIRECT' => 'Cannot update automatically with this site’s filesystem method.', 'BUSY' => 'Update deferred while site work or a maintenance lock is present.',
+        'OPTED_OUT' => 'Automatic updates are off.', 'UNAVAILABLE' => 'Automatic update is not available for this site.',
+    ],
 
     'delivery_delayed' => 'This website has not yet collected some queued work from WP CareGrid. This often means WordPress cron, which is triggered by visitors, has not run. Ask your hosting provider to configure a real system cron for wp-cron.php and DISABLE_WP_CRON after the system cron is working.',
 

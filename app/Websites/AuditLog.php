@@ -24,7 +24,7 @@ final class AuditLog
         'restore.recovery_requested', 'restore.recovery_started', 'restore.recovery_completed', 'restore.recovery_failed', 'restore.manual_recovery_required',
         'update.requested', 'update.started', 'update.completed', 'update.failed', 'update.blocked',
         'admin_access.requested', 'admin_access.authorized', 'admin_access.started', 'admin_access.expired', 'admin_access.revoked', 'admin_access.failed',
-        'connector.paired', 'connector.disconnected',
+        'connector.update_reported', 'connector.paired', 'connector.disconnected',
         'license.expired',
         'security.scan_requested', 'security.scan_started', 'security.scan_completed', 'security.scan_partial', 'security.scan_failed', 'security.scan_cancelled',
         'security.m14_test_side_effects_suppressed',

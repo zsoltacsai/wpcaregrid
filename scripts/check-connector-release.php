@@ -65,9 +65,25 @@ if (! is_array($previous) || ! is_string($previous['version'] ?? null)) {
     fwrite(STDERR, "Base revision has no valid Connector release metadata.\n");
     exit(2);
 }
+$consolidation = false;
 if (trim($changed) !== '' && version_compare($release['version'], $previous['version'], '<=')) {
-    fwrite(STDERR, "Connector distributable source changed; bump release version above {$previous['version']}.\n");
-    exit(1);
+    // An Owner-requested consolidation of concurrent unpublished changes is
+    // allowed only for a reviewed exact base AND final distributable tree.
+    // Any later source edit changes the tree and needs a normal version bump.
+    $records = json_decode((string) @file_get_contents($root.'/scripts/connector-release-consolidations.json'), true);
+    $record = is_array($records) ? ($records[$base] ?? null) : null;
+    [$sourceTree] = $run(['git', 'rev-parse', 'HEAD:wordpress/wp-caregrid-connector']);
+    $consolidation = is_array($record)
+        && $release['version'] === $previous['version']
+        && ($record['version'] ?? null) === $release['version']
+        && is_string($record['source_tree'] ?? null)
+        && preg_match('/^[a-f0-9]{40}$/D', $record['source_tree'])
+        && hash_equals($record['source_tree'], trim($sourceTree));
+    if (! $consolidation) {
+        fwrite(STDERR, "Connector distributable source changed; bump release version above {$previous['version']}.\n");
+        exit(1);
+    }
 }
 
-fwrite(STDOUT, "Connector release {$release['version']} is consistent; distributable changes have a version bump.\n");
+$reason = $consolidation ? 'approved exact-tree unpublished consolidation' : 'distributable changes have a version bump';
+fwrite(STDOUT, "Connector release {$release['version']} is consistent; {$reason}.\n");

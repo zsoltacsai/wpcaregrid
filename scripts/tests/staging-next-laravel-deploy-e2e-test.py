@@ -824,7 +824,19 @@ def main():
             cwd=profile.application_link, timeout=60)
         if "Pending" in migration_status:
             raise RuntimeError("isolated_migration_pending_after_run")
-        print(f"BASELINE_MIGRATIONS=PASS;COUNT={len(migration_status.splitlines()) - 1}")
+        # Bind the baseline to the migrations in the active release, rather than a
+        # historical count that becomes stale whenever the application adds DDL.
+        baseline_migrations = sorted(path.stem for path in
+                                     (profile.application_link / "database/migrations").glob("*.php"))
+        baseline_ledger = run([
+            "/usr/bin/mysql", "--no-defaults", "-h", os.environ["WPCG_MYSQL_HOST"],
+            "-u", os.environ["WPCG_MYSQL_USER"], "--batch", "--skip-column-names",
+            "wpcg_staging_next", "-e", "SELECT migration,batch FROM migrations ORDER BY migration",
+        ], extra_env={"MYSQL_PWD": os.environ["WPCG_MYSQL_PASSWORD"]}, timeout=15)
+        if (not baseline_migrations or
+                [row.split("\t", 1)[0] for row in baseline_ledger.splitlines()] != baseline_migrations):
+            raise RuntimeError("baseline_migration_ledger_does_not_match_active_release")
+        print(f"BASELINE_MIGRATIONS=PASS;COUNT={len(baseline_migrations)}")
         verify_database_content_fingerprint(profile)
         run([
             "/usr/bin/mysql", "--no-defaults", "-h", os.environ["WPCG_MYSQL_HOST"],
@@ -924,9 +936,9 @@ def main():
         unchanged_ledger = run([
             "/usr/bin/mysql", "--no-defaults", "-h", os.environ["WPCG_MYSQL_HOST"],
             "-u", os.environ["WPCG_MYSQL_USER"], "--batch", "--skip-column-names",
-            "wpcg_staging_next", "-e", "SELECT COUNT(*) FROM migrations",
+            "wpcg_staging_next", "-e", "SELECT migration,batch FROM migrations ORDER BY migration",
         ], extra_env={"MYSQL_PWD": os.environ["WPCG_MYSQL_PASSWORD"]}, timeout=15)
-        if unchanged_ledger != "77":
+        if unchanged_ledger != baseline_ledger:
             raise RuntimeError("phase_b_failure_injection_modified_database")
         execute_migration = BACKEND._execute_exact_migration
 
@@ -1008,9 +1020,9 @@ def main():
         stale_ledger = run([
             "/usr/bin/mysql", "--no-defaults", "-h", os.environ["WPCG_MYSQL_HOST"],
             "-u", os.environ["WPCG_MYSQL_USER"], "--batch", "--skip-column-names",
-            "wpcg_staging_next", "-e", "SELECT COUNT(*) FROM migrations",
+            "wpcg_staging_next", "-e", "SELECT migration,batch FROM migrations ORDER BY migration",
         ], extra_env={"MYSQL_PWD": os.environ["WPCG_MYSQL_PASSWORD"]}, timeout=15)
-        if stale_ledger != "77":
+        if stale_ledger != baseline_ledger:
             raise RuntimeError("phase_b_stale_rehearsal_ran_target_migration")
         _mysql_query(
             BACKEND._load_phase_b_policy(profile), isolated=False,
@@ -1030,9 +1042,9 @@ def main():
         after_1419_ledger = run([
             "/usr/bin/mysql", "--no-defaults", "-h", os.environ["WPCG_MYSQL_HOST"],
             "-u", os.environ["WPCG_MYSQL_USER"], "--batch", "--skip-column-names",
-            "wpcg_staging_next", "-e", "SELECT COUNT(*) FROM migrations",
+            "wpcg_staging_next", "-e", "SELECT migration,batch FROM migrations ORDER BY migration",
         ], extra_env={"MYSQL_PWD": os.environ["WPCG_MYSQL_PASSWORD"]}, timeout=15)
-        if after_1419_ledger != "77":
+        if after_1419_ledger != baseline_ledger:
             raise RuntimeError("mysql_errno_1419_changed_target_ledger")
         retry_state = json.loads(rehearsal_journals[0].read_text(encoding="utf-8"))
         if (retry_state.get("state") != "FENCES_CLOSED"
@@ -1080,7 +1092,7 @@ def main():
             "SELECT COUNT(*) FROM information_schema.TRIGGERS "
             "WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='wpcg_phase_b_probe'",
         ], extra_env={"MYSQL_PWD": os.environ["WPCG_MYSQL_PASSWORD"]}, timeout=15)
-        if crash_ledger.splitlines() != ["78", "1"]:
+        if crash_ledger.splitlines() != [str(len(baseline_migrations) + 1), "1"]:
             raise RuntimeError("phase_b_crash_committed_ddl_not_observed")
 
         # Re-enter the interrupted migration with a real PHP-FPM cache build,

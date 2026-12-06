@@ -1,3 +1,81 @@
+# Connector update download hardening — 2026-12-06
+
+PR #538 review follow-up, still the single unpublished Connector **0.4.10** with
+rules **2026.12.1**; no other branch merged. Package downloads use a fixed,
+exclusively created filename in a random 0700 private directory through the WP
+streaming HTTP API, ignoring Content-Disposition/response filenames. The final
+file is made read-only and its exact signed byte size is checked before hashing;
+core unpacks that same path. HTTP size cap plus independent disk-size checks,
+bounded ZIP entry/expanded-size/path/link/CRC inspection, and cleanup on errors,
+exceptions and shutdown run before installation. ZipArchive is now required for
+automatic updates. Offline signatures additionally bind decimal `size_bytes`;
+server metadata, signing and verification share that format, and unsigned/oversized
+artifacts are not offered. No real private key generated. Existing prepublication
+exact-tree consolidation pin is updated only to this reviewed source. See
+[CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for precise limits and the new signature
+payload. Validation: server package/signing/release/API/staging suites **45 passed /
+1341 assertions**; real WordPress scanner/updater suite **22 passed / 429 assertions**;
+rebuilt final-ZIP bootstrap/updater suite **14 passed / 100 assertions**. Package
+build, exact-tree version gate and positive/negative version-gate regressions, Pint
+and diff checks pass. Local PHP 8.6.0 / WordPress 7.1.5 / SQLite; MySQL CI remains
+required. No production access, additional merge, force-push or review request.
+Final head is recorded in the PR and completion report.
+
+# Combined Connector 0.4.10 — 2026-12-06
+
+PR #538 merges primary `bc7c396d` (scanner PR #537) normally. **0.4.10 is
+one unpublished release/package containing both the scanner corrections (bundled
+rules 2026.12.1, bounded Apache/JPEG inspection and incomplete-filesystem coverage)
+and the signed WordPress updater.** Both milestone histories below are preserved.
+Previous connectors require one manual bootstrap; automatic offers remain disabled
+until the Owner provisions public pins and an offline signature. Existing mutation
+and compatibility gates remain. Release validation has an exact-base/exact-source-tree
+consolidation record for this combined, unpublished package; later source changes
+at the same version are still refused. Packaging must use the final merged source,
+never a ZIP from either pre-merge branch.
+
+Combined-source validation: server package/signing/release/API/staging suites
+**44 passed / 1335 assertions**, including the MySQL JSON-order heartbeat regression;
+real WordPress scanner/updater regressions **15 passed / 364 assertions**, including
+the combined plugin self-scan; rebuilt ZIP bootstrap/updater tests **7 passed / 35
+assertions**. The ZIP contains Connector 0.4.10, rules 2026.12.1, the signed updater
+and both new scanner inspectors. Package build, exact-tree release gate, release-gate
+positive/negative regressions, Pint and diff checks pass. Local runtime remains PHP
+8.6.0 / WordPress 7.1.5 / SQLite; exact-head MySQL/runtime CI is pending. No production
+access, release signing with real keys, deployment or merge into primary occurred.
+
+# Signed Connector updates — 2026-12-06 (source only, 0.4.10)
+
+MySQL audit follow-up: heartbeat compares update-status objects after sorting both
+key sets, preserving strict value comparison. MySQL JSON member reordering no
+longer creates duplicate `connector.update_reported` events. The regression
+explicitly reverses stored members on SQLite too: before the fix it reproduced
+three events instead of two; after the fix repeated status produces no event,
+changed result does, and an invalid result is rejected without another event.
+ConnectorReleaseTest: **9 passed / 55 assertions**; ConnectorApiTest: **11 passed /
+97 assertions**. Pint and diff checks pass.
+The real MySQL run remains CI's responsibility; no local MySQL pass is claimed.
+
+
+CI follow-up to PR #538: the deployment rehearsal's historical 77/78 migration
+counts are replaced by a baseline checked against every migration file in the
+active release. Failure-injection assertions now compare the complete ordered
+migration/batch ledger, and the crash boundary expects exactly one added migration.
+The staging closed-route inventory explicitly includes both Connector release GET
+routes; the existing connector group remains closed by default. Local validation:
+StagingActiveProfileTest **18 passed / 1037 assertions**, helper consistency **8
+passed**, Python compile and diff checks pass. The DB-transaction suite's 17 tests
+require the disposable root container and were skipped locally; Docker socket
+access is denied, so the real MySQL deployment rehearsal must run in CI. The base
+branch remained `cb495a60`; no merge was necessary and Connector stays **0.4.10**.
+
+
+- Branch: `t3/connector-auto-updates`, based on `origin/claude/ecstatic-wozniak-oemyuf` at `cb495a60`.
+- Standard WordPress release channel, authenticated metadata, pairing-bound five-minute HTTPS signed ZIP capabilities; no remote execution job. Offline Ed25519 signing, public pins, fail-closed automatic offer/installation checks, direct-filesystem/job/backup/restore gates, admin opt-out and EN/HU customer/Operator result reporting.
+- One migration: nullable `connectors.update_status` JSON. No production access/configuration performed. Existing outdated connector mutation restrictions remain.
+- Defaults: kill switch OFF, rollout disabled, empty public pins. Owner must provision/escrow an offline key, commit its public pin and sign the exact built artifact before enabling updates; previous connectors need one manual bootstrap. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md).
+- Implementation head: `c6d48c32f5127c927df579c12c67c4c9fdc8b7f9`; PR [#538](https://github.com/zsoltacsai/wpcaregrid/pull/538). Local Connector server feature suite: **129 passed / 822 assertions**. WordPress focused admin/heartbeat/updater/manual-bootstrap suite: **28 passed / 180 assertions**; post-fix updater/credential-exposure/heartbeat regression: **19 passed / 268 assertions**; rebuilt final ZIP with bootstrap/updater tests: **7 passed / 35 assertions**. Packaging, release-integrity and Pint pass. Local runtime is PHP 8.6.0 / WordPress 7.1.5 / SQLite, outside the declared PHP CI matrix. The broad initial WordPress run includes a CI-lane contract failure and two subsequently corrected checks (heartbeat schema and init-hook restriction); its final result is recorded in the PR. Exact-head PHP/WP/database CI remains required; no compatibility branch is promoted here. No browser E2E or MySQL restore qualification was claimed.
+
 ## Connector inaccessible-directory coverage — 2026-12-06
 
 - PR #537 AppSec follow-up: FileWalker explicitly checks lstat results for root and nested entries and emits resumable failure events for metadata, listing and resolution failures. Listable-but-unsearchable directories no longer silently lose entries. The handler reports FILESYSTEM_INSPECTION_INCOMPLETE (medium / low) using relative paths only and skipped accounting; it continues scanning later accessible files. Cursor replay does not recount processed failure events.
