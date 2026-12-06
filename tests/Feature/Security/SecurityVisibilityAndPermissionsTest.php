@@ -97,7 +97,7 @@ class SecurityVisibilityAndPermissionsTest extends TestCase
         foreach ([
             'wp-content/uploads/2026/secret-shell.php', 'secret-shell', str_repeat('f', 64), 'PHP_REQUEST_EXECUTION', 'UPLOADS_EXECUTABLE_FILE',
             'OPERATOR-NOTE-customer-must-not-see', 'INCIDENT-TITLE-internal', 'INCIDENT-NOTE-internal', 'CVE-2026-10001',
-            'rules_version', '2026.10.1', $site['credential'], 'confidence', 'Stored XSS',
+            'rules_version', '2026.12.1', $site['credential'], 'confidence', 'Stored XSS',
         ] as $hidden) {
             $response->assertDontSee($hidden, false);
         }
