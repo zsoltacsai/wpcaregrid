@@ -82,7 +82,7 @@ supported. This is not a permanent version archive or guaranteed recovery system
 
 Heartbeat carries current version, preference and bounded last result/attempt UUID/
 target version. STARTED is sent before download. Failures are reported by the next
-heartbeat. The next request running the new code confirms INSTALLED and schedules a
+heartbeat. The next plugin load running the new code confirms INSTALLED and schedules a
 heartbeat; this proves the version reported, not functional correctness. A crash
 leaving STARTED is marked FAILED after the lease is gone unless the target version
 is running. Server audit records changed attempt reports with codes/versions/UUIDs

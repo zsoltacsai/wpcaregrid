@@ -31,7 +31,7 @@ class ConnectorUpdater
         add_filter('upgrader_pre_install', [$this, 'pre_install'], 10, 2);
         add_action('upgrader_process_complete', [$this, 'complete'], 10, 2);
         add_action('shutdown', [$this, 'release_lock']);
-        add_action('init', [$this, 'reconcile']);
+        $this->reconcile();
     }
 
     public function check($update, array $plugin_data, string $plugin_file, $locales)
@@ -224,7 +224,7 @@ class ConnectorUpdater
         if (! $this->locked) {
             return;
         }
-        // This request still runs the old PHP code. The next init confirms the new version.
+        // This request still runs the old PHP code. The next plugin load confirms the new version.
         if (is_wp_error($upgrader->result) || ! $upgrader->result) {
             $this->report('FAILED');
         }
