@@ -1228,3 +1228,23 @@ PR (draft, not merged): replaces the bare `npm audit --audit-level=high` Quality
 ## Customer restore-unavailable wording (2026-12-06)
 
 The customer-facing texts for `RESTORE_ISOLATION_UNAVAILABLE` / `backups.account.restore_isolation_unavailable` (en, hu) no longer expose the internal "reviewed host-isolation provider" wording: they say restore is not available for this website yet, that existing backups are kept (downloads are a separate, currently disabled setting, so the text does not promise them), and to contact support. The shared compatibility reason `RESTORE_ISOLATION_UNAVAILABLE` in `lang/{en,hu}/compatibility.php` uses the same neutral wording because customers see that panel; operator texts (`lang/*/operator.php`) stay technical. Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved.
+
+
+## Production state after the pilot connector release (2026-12-06)
+
+- **Live release:** `517dc648fe7b5d7397a775d14e586fbb5b2e8094` on `claude/ecstatic-wozniak-oemyuf`: #535 (pilot status docs), #536 (customer restore-unavailable wording), #537 (scanner rule fixes, rules 2026.12.1), #538 (signed Connector update channel, Connector 0.4.10), on top of #527-#534 (see the pilot section above).
+- **Connector:** 0.4.10 is installed on the pilot site. Automatic Connector updates are implemented but **off**: they stay off until the Owner generates the Ed25519 keypair offline and supplies the public key (docs/CONNECTOR_UPDATES.md). 0.4.11 is pending in PR #539 (review follow-ups). Consequence of publishing 0.4.11 while automatic updates are off: a site still on 0.4.10 becomes an outdated connector: the compatibility check blocks backups, updates, restore and remediation for it (`CONNECTOR_UPDATE_RECOMMENDED`, `CapabilityEvaluator`) until 0.4.11 is installed manually; monitoring, security scans and admin access only warn. Plan the manual pilot-site install together with the 0.4.11 release.
+- **First security scan on the pilot site:** 63 high `UPLOADS_EXECUTABLE_FILE` in `uploads/ip-geo-api` (leftovers of a removed IP Geo Block plugin; the owner deletes them), 127 low `IMAGE_PHP_TAG_IN_IMAGE_DATA` (statistical noise in image data), 5 low `UPLOADS_HTACCESS`. The Wordfence protective `.htaccess` false positive and the JPEG false positives seen before #537 are fixed. No finding has been confirmed as malware.
+- **nginx upload limit (closed in the repository, this PR):** `php artisan system:nginx-upload-limit` reads an `nginx -T` dump and fails unless every HTTPS server block of the host has a server- or http-level `client_max_body_size` of at least `backup.upload.max_chunk_size` + 1 MiB (9m today) and no location lowers it. Recommended value for new hosts stays 16m (docs/DEPLOYMENT.md, now with the check in the staging checklist); production runs 9m, which passes, and was not changed. Run it on production and staging after each vhost change: `sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit -`. Not yet run against the real production or staging nginx.
+- **WP-Cron onboarding (closed in docs, this PR):** docs/CONNECTOR.md "Scheduling on the WordPress site (WP-Cron)": a real system cron requesting `wp-cron.php` every 5 minutes is recommended; sites with `DISABLE_WP_CRON=true` need one, otherwise heartbeat and scheduled polls never run and only best-effort server nudges wake the site. The existing en/hu `connector.delivery_delayed` note already gives the same order (system cron first, `DISABLE_WP_CRON` after). No new customer-facing strings.
+- **Open items:**
+  - Owner and operator consoles stay closed in production until the pilot tests finish.
+  - Wordfence feed key rotation is an Owner action.
+  - Scanner noise refinement for the low/low `IMAGE_PHP_TAG_IN_IMAGE_DATA` JPEG hits.
+  - Laravel 13.45.0 shared-vendor refresh on the hosts.
+  - Legacy supervisor programs `wpcaregrid-backups` / `wpcaregrid-default` are FATAL (the `wpcaregrid-production-*` programs run).
+  - DMARC is still `p=none`.
+  - Off-host copies of the backup encryption keys.
+  - Privacy export/rectification routes stay closed until the production export prerequisites are verified.
+  - Run `system:nginx-upload-limit` on production and staging and record the result.
+  - Reviews: the Codex usage limit is active until 2026-12-11; DeepSeek V4.1 Flash does reviews meanwhile.
