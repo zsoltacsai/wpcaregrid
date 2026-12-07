@@ -1,10 +1,35 @@
 # Production helper 2.1.40 — operator-console-aware acceptance
 
-Source-only successor of 2.1.39. **Not installed.** Production keeps helper 2.1.39 enabled. 2.1.40 is installed disabled
-first, and only after its own Owner GO. Companion provisioning 1.0.7 binds this helper. Everything not listed below is the
+Successor of 2.1.39. **Installed and enabled on production on 2026-12-07** (see "Host record" below); 2.1.39 stays
+installed. 2.1.40 was installed disabled first, and enabled after its own Owner GO. Companion provisioning 1.0.7 binds this helper. Everything not listed below is the
 2.1.39 code with only the version strings changed. That includes the owner and pilot acceptance, the canonical env grammar,
 the exact 2.1.38 predecessor and the receipt handling. 2.1.40 adds one exact, host-measured 2.1.39 predecessor (see
 "Predecessor identity" below).
+
+## Host record (2026-12-07)
+
+- **Installed disabled-first** with the nine-file transfer chain taken from the merge commit `c0bb306c` (PR #542), copied
+  to the private transfer directory. The transfer files must be mode `0600` and owned by the transfer user; otherwise
+  the installer refuses them with `source_file_metadata_invalid`. The root-owned installer copy was verified against
+  `root_installer_sha256` in the manifest.
+- The enabled 2.1.39 **Phase B policy** was temporarily disabled for the installer and then **restored byte-exact**.
+- `production-v2.1.40.json` was built from the measured 2.1.39 policy with **only the source pins changed**:
+  `backend`, `entrypoint`, `environment_contract`, `helper_artifact` and `transaction_module`. The disabled copy is kept
+  for rollback. 2.1.39 stays installed; its policy is no longer the enabled one.
+- `preflight` needs the production **jobs fence closed**: `wpcaregrid-production-jobs close`, then
+  `production_deploy_controller_2_1_40.py preflight`, then `wpcaregrid-production-jobs open`.
+- `preflight` returned **`PASS`** with the operator console closed (table identical to 2.1.39, `/operator` 404) and
+  again after the console was opened (`/operator` 302 to `https://wpcaregrid.com/operator/login` expected and seen).
+- nginx: the `/operator` allowlist is a regex `location` in the production vhost, not a `geo` map (the AppArmor profile
+  `wpcaregrid-nginx` refuses a new `conf.d` file). It admits the Owner's tailnet devices, the host's own public address
+  (the probe source measured below) and loopback. See [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+
+**Limit of this proof (review P3).** For a release that already has a valid 2.1.39 receipt, the `preflight` PASS takes
+the receipt shortcut and does **not** exercise the `/operator` row. The two PASS results above therefore do not by
+themselves prove the console state; the curl matrix in the operator console document (`/operator` 302 from the host,
+404 from a public address) is the real proof. The next `release` through 2.1.40 runs the full table.
+
+Not done: a release (`package`, `release`) through 2.1.40 has not run yet.
 
 ## Why
 
@@ -95,11 +120,11 @@ nginx sees therefore depends on how the host resolves `wpcaregrid.com`:
 | **Public A/AAAA record (hairpin) — measured case** | **the host's own public address** |
 | Cloudflare proxy | a Cloudflare edge address, or, with `real_ip`, the host's egress address |
 
-**Requirement: the `geo` allowlist that guards `/operator` must include the host's own public address, measured on the host**,
+**Requirement: the allowlist that guards `/operator` must include the host's own public address, measured on the host**,
 next to the Owner's tailnet addresses. Both are supplied privately at deploy time and never committed. The extra entry admits
 only requests that originate on the production host itself; every other public source still gets 404.
 
-What happens with the planned `geo` allowlist that returns 404 on `/operator` for every other source:
+What happens with the allowlist that returns 404 on `/operator` for every other source:
 
 1. **The probe source is allowlisted (required).** The probe reaches the application gate, so 2.1.40 verifies the real
    console state: 302 when pinned open, 404 otherwise.
@@ -109,7 +134,7 @@ What happens with the planned `geo` allowlist that returns 404 on `/operator` fo
    Do not use 2.1.40 in this topology. Either allowlist the probe source or stay on 2.1.39 and accept that its acceptance can
    no longer observe the operator gate.
 
-**Re-check on the host, read-only, after the `geo` block is in place and before the console flag is set.** Use the same
+**Re-check on the host, read-only, after the allowlist is in place and before the console flag is set.** Use the same
 resolution path as the helper:
 
 ```bash
@@ -163,7 +188,7 @@ This follows the 2.1.37/2.1.38 host procedure, recorded in `PRODUCTION_HELPER_IN
 1. Preconditions:
    - The predecessor step above is merged and reviewed, and the active release is still the pinned
      `8b63f36aa404113b756633a081d87cb2c91c44d1`.
-   - The `/operator` `geo` allowlist includes the host's own public address (see the nginx section).
+   - The `/operator` nginx allowlist includes the host's own public address (see the nginx section).
    - CI is green on the exact head.
    - Signed offline release evidence exists.
 2. Copy the nine-file transfer chain from the manifest to `/home/deploy/.private/wpcg-production-helper-2.1.40`.
