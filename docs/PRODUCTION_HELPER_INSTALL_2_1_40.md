@@ -3,7 +3,8 @@
 Source-only successor of 2.1.39. **Not installed.** Production keeps helper 2.1.39 enabled. 2.1.40 is installed disabled
 first, and only after its own Owner GO. Companion provisioning 1.0.7 binds this helper. Everything not listed below is the
 2.1.39 code with only the version strings changed. That includes the owner and pilot acceptance, the canonical env grammar,
-the exact 2.1.38 predecessor and the receipt handling.
+the exact 2.1.38 predecessor and the receipt handling. 2.1.40 adds one exact, host-measured 2.1.39 predecessor (see
+"Predecessor identity" below).
 
 ## Why
 
@@ -80,7 +81,9 @@ acceptance then **HOLDs**. That is intentional: it surfaces the misconfiguration
 
 ## nginx allowlist and the probe source
 
-**Not verified. Measure it before P1.**
+**Measured on the host (read-only): hairpin.** The host resolves `wpcaregrid.com` to its own public address, so
+nginx sees **the host's own public address** as the source of the acceptance probe. The address itself is not recorded in
+the repository; it is the host's own public address, measured on the host.
 
 The acceptance probe is Python `urllib` to `https://wpcaregrid.com/operator`. It runs on the production host as root under
 `env -i`, so no proxy variables are set. It uses the system resolver and sends no forwarded headers. The source address that
@@ -89,29 +92,34 @@ nginx sees therefore depends on how the host resolves `wpcaregrid.com`:
 | How the host resolves `wpcaregrid.com` | Source address nginx sees |
 |---|---|
 | `/etc/hosts` entry to loopback | loopback |
-| Public A/AAAA record (hairpin) | the host's own public address |
+| **Public A/AAAA record (hairpin) — measured case** | **the host's own public address** |
 | Cloudflare proxy | a Cloudflare edge address, or, with `real_ip`, the host's egress address |
 
-The repository has no record of which case applies.
+**Requirement: the `geo` allowlist that guards `/operator` must include the host's own public address, measured on the host**,
+next to the Owner's tailnet addresses. Both are supplied privately at deploy time and never committed. The extra entry admits
+only requests that originate on the production host itself; every other public source still gets 404.
 
-With the planned `geo` allowlist that returns 404 on `/operator` for every other source:
+What happens with the planned `geo` allowlist that returns 404 on `/operator` for every other source:
 
-1. **The probe source is allowlisted (recommended).** The probe reaches the application gate, so 2.1.40 verifies the real
-   console state: 302 when pinned open, 404 otherwise. Add the host's measured probe source to the `geo` block.
+1. **The probe source is allowlisted (required).** The probe reaches the application gate, so 2.1.40 verifies the real
+   console state: 302 when pinned open, 404 otherwise.
 2. **The probe source is not allowlisted.** nginx answers 404 whatever the application does. 2.1.40 would HOLD once the console
    is pinned open, while 2.1.39 would keep passing without verifying the application gate.
 
    Do not use 2.1.40 in this topology. Either allowlist the probe source or stay on 2.1.39 and accept that its acceptance can
    no longer observe the operator gate.
 
-**Measure, read-only, on the host before the console flag is set.** Use the same resolution path as the helper:
+**Re-check on the host, read-only, after the `geo` block is in place and before the console flag is set.** Use the same
+resolution path as the helper:
 
 ```bash
 getent ahosts wpcaregrid.com     # the resolver result urllib also uses (getaddrinfo)
 env -i /usr/bin/curl -sS --noproxy '*' -o /dev/null -w '%{http_code} %{redirect_url}\n' https://wpcaregrid.com/operator
 ```
 
-Then match the access-log line for that request to read `$remote_addr`.
+Then match the access-log line for that request to read `$remote_addr`. It must be the host's own public address, and the
+request must reach the application (404 from the application while the console is closed, the 302 above once it is open). If
+the resolution changes (an `/etc/hosts` entry, a proxy), measure again before relying on 2.1.40.
 
 ## Predecessor identity: a required step before installation
 
@@ -125,30 +133,37 @@ the helper that built it. 2.1.38 → 2.1.39 added one exact identity per predece
 
 There is no general fallback.
 
-**2.1.40 deliberately carries no 2.1.39 predecessor yet.** The release active at installation time is not known in source.
-Today it is `517dc648`, but the plan deploys PRs 1–3 through 2.1.39 first. Its artifact and receipt digests exist only on the
-host.
+**Measured on the host (read-only) and pinned as `_PRED_2139_*`** in `_release_helper_identity` and
+`_receipt_helper_identity`, mirroring `_PRED_2138_*`:
 
-Without that identity, 2.1.40 `preflight` refuses the active release (`release_manifest_identity_invalid` /
-`release_receipt_identity_invalid`). That is fail-closed, and production is not changed.
+| Field | Value |
+|---|---|
+| application SHA | `8b63f36aa404113b756633a081d87cb2c91c44d1` |
+| release `artifact_sha256` | `17d6436d85ce13e6f431f45afe32a62e88f1fbb76a05faba36bb3a9eef2dade4` |
+| building helper | 2.1.39, contract `wpcaregrid-deployment-profile-v2.2`, `helper_sha256` `5174ab784242ed527b4584bf48860437413693c78e6d517dc4e0ab479b0a627a` |
+| sealed PASS receipt (raw SHA-256) | `be8bb38bc9d4deb6786d77ca061e0e5f6ca7b9dc30328cdc42ea88cafdf517d6` |
 
-Before the install GO:
+The building helper digest equals `helper_artifact_sha256` in `production-deployment-helper-2.1.39.json`, which the pin
+procedure below reproduces from source.
 
-1. On the host, read-only, measure the active release's application SHA, its `release-manifest.json` `artifact_sha256` and
-   `helper_sha256`, and the raw SHA-256 of its sealed `deploy-*.json` PASS receipt. The helper must be 2.1.39 with artifact
-   `5174ab784242ed527b4584bf48860437413693c78e6d517dc4e0ab479b0a627a`.
-2. Add one exact `_PRED_2139_*` identity to `_release_helper_identity` and `_receipt_helper_identity`, mirroring
-   `_PRED_2138_*`. Extend `production-helper-2-1-40-predecessor-test.py`.
-3. Re-pin the controller, installer, manifest and companion. Run the suites and get review on the new head.
+**Only this release.** Any other 2.1.39-built release (another application SHA, artifact, helper digest or receipt) is
+refused by `preflight` (`release_manifest_identity_invalid` / `release_receipt_identity_invalid`). That is fail-closed, and
+production is not changed. If production deploys another release through 2.1.39 before 2.1.40 is installed, measure that
+release the same way, replace the `_PRED_2139_*` values (one release only), re-pin and review again.
 
-The version can stay 2.1.40 because it has never been installed.
+`production-helper-2-1-40-predecessor-test.py` accepts exactly this identity and refuses a changed application SHA,
+artifact SHA, helper SHA or receipt digest, and a different 2.1.39-built release.
+
+The version stays 2.1.40 because it has never been installed.
 
 ## Install procedure (disabled first; separate Owner GO)
 
 This follows the 2.1.37/2.1.38 host procedure, recorded in `PRODUCTION_HELPER_INSTALL_2_1_38.md`.
 
 1. Preconditions:
-   - The predecessor step above is merged and reviewed.
+   - The predecessor step above is merged and reviewed, and the active release is still the pinned
+     `8b63f36aa404113b756633a081d87cb2c91c44d1`.
+   - The `/operator` `geo` allowlist includes the host's own public address (see the nginx section).
    - CI is green on the exact head.
    - Signed offline release evidence exists.
 2. Copy the nine-file transfer chain from the manifest to `/home/deploy/.private/wpcg-production-helper-2.1.40`.
@@ -175,13 +190,24 @@ Then 2.1.39 passes again.
 
 | Item | SHA-256 |
 |---|---|
-| backend | `07c9717d95b2fb46a74e124fb95b8fb9f47d20757bc90237ad96291d11692b50` |
-| helper artifact | `15e5a6c569685430aeee24db0e5218d55c6327b85c59326197eba98c3cd2ca03` |
-| controller | `cd7e76337bbd64d94f7b67c6bc9e4df7aefe338a397acd83e9e9078172dcb97e` |
-| root installer | `3baec6b435cebe326d27ac3fa3755c4dbdce677e531ffcf829988761ba8abce2` |
-| companion loader 1.0.7 | `a56fbad6c7c24ae897f388fba32c5f12da6a1753b39b273f9e8a28a5d048bc8f` |
+| backend | `cef98a665aacb7fc055e079f4f5bd95841afa2598c0b6e3ac4c99be9263bebda` |
+| helper artifact | `e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b` |
+| controller | `320afe2e7df2db22b8f4bd4dd42f4b29564ed304aa3c70bf2fc796a9080b6ef9` |
+| root installer | `58924e486b63607de0f413f3461b871bac6d2d675d11d48633ad1fadc7fd0212` |
+| companion loader 1.0.7 | `a56fbad6c7c24ae897f388fba32c5f12da6a1753b39b273f9e8a28a5d048bc8f` (unchanged) |
 
-The full set is in the manifest. These values change when the predecessor identity is added.
+The full set is in the manifest. Entrypoint, transaction module, environment contract and review policy are unchanged.
+
+How the pins are derived (the same procedure reproduces every 2.1.39 pin in `production-deployment-helper-2.1.39.json`,
+including its helper artifact `5174ab78…`):
+
+1. `backend_sha256` and the other source digests: SHA-256 of the file bytes.
+2. `helper_artifact_sha256`: the entrypoint's `artifact_digest()`, i.e. SHA-256 of the compact sorted JSON of `schema`,
+   `helper_version`, `compatibility_contract` and the seven source digests (including the admission module and pins).
+3. The controller pins the helper artifact, so `controller_sha256` follows; the installer pins backend, artifact and
+   controller, so `root_installer_sha256` follows last.
+4. The companion loader verifies the installed sources against the policy at run time and pins no backend digest, so its
+   bytes and provisioning 1.0.7 `ENTRY_SHA256` do not change.
 
 ## Tests
 
@@ -192,5 +218,6 @@ The full set is in the manifest. These values change when the predecessor identi
   - duplicated, malformed and mixed-case flag and surface values
   - unreadable or test profiles, a duplicated row, and the application contract (skipped until PR 2)
 - The nine 2.1.39 suites rebased to 2.1.40, including the owner and pilot acceptance and the predecessor suite. The predecessor
-  suite now also asserts that a 2.1.39-built release is refused until pinned.
+  suite accepts exactly the measured 2.1.39 release and refuses a changed application SHA, artifact SHA, helper SHA or
+  receipt digest, and any other 2.1.39-built release.
 - `production-owner-provisioning-1-0-7-test.py`.

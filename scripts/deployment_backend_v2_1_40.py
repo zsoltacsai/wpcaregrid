@@ -674,6 +674,11 @@ _PRED_2138_APP = "61ee57f58b7cc0ffb937b7d2887059659b7f0acf"
 _PRED_2138_ARTIFACT = "53863b24c74c88f563964ff4fba94d250a78ce95145bc2861d1c34e5af142aa2"
 _PRED_2138_HELPER = "27e2f25651d573610d1964adedf35b2aad04b2f4a4e9b67fae287e7c12f41df7"
 _PRED_2138_RECEIPT = "6c94d09d68dceb60b2856a329709a458d3dd2509877bed84b945f554a770f357"
+# The production release built and activated by helper 2.1.39 (measured on the host, read-only, immutable).
+_PRED_2139_APP = "8b63f36aa404113b756633a081d87cb2c91c44d1"
+_PRED_2139_ARTIFACT = "17d6436d85ce13e6f431f45afe32a62e88f1fbb76a05faba36bb3a9eef2dade4"
+_PRED_2139_HELPER = "5174ab784242ed527b4584bf48860437413693c78e6d517dc4e0ab479b0a627a"
+_PRED_2139_RECEIPT = "be8bb38bc9d4deb6786d77ca061e0e5f6ca7b9dc30328cdc42ea88cafdf517d6"
 
 def _release_helper_identity(manifest, *, application_sha, artifact_sha256,
                              helper_artifact_sha256):
@@ -701,6 +706,14 @@ def _release_helper_identity(manifest, *, application_sha, artifact_sha256,
             and artifact_sha256 == _PRED_2138_ARTIFACT
             and manifest.get("helper_version") == "2.1.38"
             and manifest.get("helper_sha256") == _PRED_2138_HELPER
+            and "installation_mode" not in manifest):
+        return True
+    # Exact active release built and activated by helper 2.1.39; one release only.
+    if (application_sha == _PRED_2139_APP
+            and manifest.get("application_sha") == _PRED_2139_APP
+            and artifact_sha256 == _PRED_2139_ARTIFACT
+            and manifest.get("helper_version") == "2.1.39"
+            and manifest.get("helper_sha256") == _PRED_2139_HELPER
             and "installation_mode" not in manifest):
         return True
     return (manifest.get("installation_mode") == "BOOTSTRAP_EMPTY_V1"
@@ -2083,7 +2096,11 @@ def _receipt_helper_identity(receipt, raw):
             or (receipt.get("helper_version") == "2.1.38"
                 and receipt.get("application_sha") == _PRED_2138_APP
                 and receipt.get("artifact_sha256") == _PRED_2138_ARTIFACT
-                and digest == _PRED_2138_RECEIPT))
+                and digest == _PRED_2138_RECEIPT)
+            or (receipt.get("helper_version") == "2.1.39"
+                and receipt.get("application_sha") == _PRED_2139_APP
+                and receipt.get("artifact_sha256") == _PRED_2139_ARTIFACT
+                and digest == _PRED_2139_RECEIPT))
 
 
 def _receipt_database_identity_matches(current, final_migration, identity, migrations, *, state):
