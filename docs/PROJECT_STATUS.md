@@ -1,3 +1,31 @@
+# Connector 0.4.12 — local update rehearsal and fixes (2026-12-07)
+
+Branch `claude/connector-update-rehearsal` from primary `930f9423`. The signed automatic
+update was rehearsed end to end on an **isolated local fixture** (throw-away keys and
+site; nothing on production, the pilot site or with the Owner key). Report:
+[CONNECTOR_UPDATE_REHEARSAL.md](CONNECTOR_UPDATE_REHEARSAL.md); harness:
+`scripts/connector/update-rehearsal/`; logs under `docs/evidence/connector-update-rehearsal/`.
+
+- **Blocker found and fixed:** the 0.4.11 updater deferred every *background* (cron) update
+  as `BUSY` because core enables maintenance mode before the download hook. Fixed in
+  Connector **0.4.12** (only core's own fresh cron marker is ignored; regression test
+  added). The 0.4.11 code installed on sites cannot be auto-updated: **install 0.4.12 by
+  hand once** (admin "Update now" worked in the rehearsal). Deploying a server with
+  `latest_version` 0.4.12 makes 0.4.11 sites outdated under the existing compatibility
+  policy, so plan the pilot site's manual 0.4.12 install with the deployment.
+- Package download now `Cache-Control: no-store, private` (was `public`).
+- Matrix on the fixed build: 88 assertions, 0 failures (offer only with kill switch on,
+  signed download route, signature/size/hash/archive checks, install through core's
+  background updater, `INSTALLED` confirmation and heartbeat, tampered/truncated/extended
+  ZIP, wrong key, missing signature, bad size, other host, `http://`, lease/job/backup
+  deferral, FTP-style filesystem refusal, opt-out, kill switch off, core rollback).
+  Not covered: production TLS/nginx logging, PHP 8.4/MySQL, real FTP, long-running install,
+  UI pages. See the report.
+- **Automatic updates remain OFF.** Next (Owner): merge, build and sign 0.4.12 offline with
+  the real key, install it manually on the pilot site, then decide on
+  `CONNECTOR_UPDATE_ENABLED=true` / `CONNECTOR_UPDATE_ROLLOUT=all`.
+- No migrations. Tests/CI and head are in the PR.
+
 # Scheduled customer backups, gated (2026-12-07)
 
 - **What:** `backup:schedule` now runs every five minutes behind `BACKUP_SCHEDULER_ENABLED` (**default off**) and `App\Release\BackupSchedulerGate` (production_owner needs the pilot and `BACKUP_SCHEDULER_WEBSITE_IDS`). Per-plan cadence from the backup entitlement/pricing catalogue, one backup per window with bounded retries (`…#2`, `…#3`), no overlap with active backup/update/restore/security jobs, evidence refreshed first (the backup follows from the inventory ingest while the evidence is fresh), `backup.schedule_exhausted` activity row and logs on failure. PROBONO still has no backups. Contract, Owner checklist and off-host storage gaps: [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md).

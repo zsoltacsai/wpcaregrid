@@ -1,0 +1,10 @@
+# baseline on published 0.4.11 source (no fix), target 0.4.12-throwaway
+{"version":"0.4.11","connected":true,"automatic_updates":true,"connector_update":null,"blocked":null,"plugin_header_version":"0.4.11"}
+## manual path (Plugin_Upgrader::upgrade, not cron)
+{"result":"true","skin_errors":["Unpacking the update&#8230;","Installing the latest version&#8230;","Removing the old version of the plugin&#8230;","Plugin updated successfully."],"connector_update":{"result":"STARTED","attempt_id":"fb191ea6-13e6-40a4-aab3-aa1283c72014","target_version":"0.4.12"},"tmp_leftovers":[]}
+## plugin inactive after manual core upgrade? (core deactivates before upgrade)
+{"activated":true}
+## next load (new code) confirms
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"INSTALLED","attempt_id":"fb191ea6-13e6-40a4-aab3-aa1283c72014","target_version":"0.4.12"},"blocked":null,"plugin_header_version":"0.4.12"}
+{"version":"0.4.12","heartbeat":"sent"}
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":"fb191ea6-13e6-40a4-aab3-aa1283c72014","enabled":true,"result":"INSTALLED","target_version":"0.4.12"},"jobs_delivered":0}
