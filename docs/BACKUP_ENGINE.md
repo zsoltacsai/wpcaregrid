@@ -34,7 +34,7 @@ WordPress (connector)                     WP CareGrid (Laravel)                 
 | Pre-update backups | `PreUpdateBackups.php` |
 | Restores | `RestoreService.php` |
 | Customer area | `app/Http/Controllers/Account/BackupController.php`, `resources/views/account/websites/{backups,restore}.blade.php`, `components/backups/summary.blade.php` |
-| Commands | `backup:schedule` (hourly), `backup:monitor` (10 min), `backup:retention` (daily), `backup:admin` |
+| Commands | `backup:schedule` (every 5 min, gated), `backup:monitor` (10 min), `backup:retention` (daily), `backup:admin` |
 | Settings | `config/backup.php` |
 
 | Connector part | Where |
@@ -195,7 +195,7 @@ Business rules never live in the connector.
 | WordPress Basic / Business / Secure | monthly / weekly / daily |
 | WooCommerce Basic / Business / Secure | weekly / daily / daily |
 
-- **Scheduling:** `backup:schedule` runs hourly and queues one scheduled backup per website and window (`daily:2026-09-25`, `weekly:2026-W39`, `monthly:2026-09`, UTC). A unique `(website_id, schedule_window)` index makes duplicates impossible. Websites whose connector is not reporting in are skipped.
+- **Scheduling:** `backup:schedule` runs every five minutes, is off by default and is gated by the release profile; one scheduled backup per website and window (`daily:2026-09-25`, `weekly:2026-W39`, `monthly:2026-09`, UTC; retries after a failure use `...#2`, `#3`). Full behaviour, switches and the off-host storage checklist: [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md).
 - **Legacy retention** values may be supplied through `BACKUP_RETENTION_{PRODUCT}_{TIER}_COUNT` / `_DAYS`, but are comparison inputs only. `backup:retention` reports the points those values would select; it never changes backup state or deletes customer/provider objects. New verified backups do not receive an expiry from these values. The future commercial GFS policy and any separately authorized deletion executor are not part of this legacy command.
 - **Manual backups** ("Backup now"): only for the website owner with an active plan and a connected site. At most one in progress, and one per 60 minutes (`BACKUP_MANUAL_COOLDOWN_MINUTES`). Always queued; never run inside the web request.
 

@@ -241,6 +241,7 @@ return [
             'uploaded' => 'Backup uploaded',
             'verified' => 'Backup verified',
             'failed' => 'Backup failed',
+            'schedule_exhausted' => 'Scheduled backup did not complete; automatic retries used up',
             'recovery_gap' => 'A required recovery point is missing',
             'recovery_gap_resolved' => 'Required recovery points are available again',
             'corrupt' => 'Backup failed verification',
