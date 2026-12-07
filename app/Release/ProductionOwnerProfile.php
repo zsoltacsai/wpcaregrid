@@ -5,6 +5,7 @@ namespace App\Release;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Throwable;
 
 /**
@@ -16,6 +17,11 @@ use Throwable;
  */
 final class ProductionOwnerProfile
 {
+    /** Sign-in pages: always part of the profile, never a surface. */
+    private const AUTH_READ_PATHS = ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/forgot-password', '/staff/activate', '/reset-password'];
+
+    private const AUTH_POST_PATHS = ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'];
+
     public function identityValid(): bool
     {
         return config('marketing_release.production_owner_enabled') === true
@@ -72,10 +78,8 @@ final class ProductionOwnerProfile
         }
         $path = $request->getPathInfo();
         $read = in_array($request->method(), ['GET', 'HEAD'], true)
-            && (in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/forgot-password', '/staff/activate', '/reset-password'], true)
-                || app(ProductionOwnerSurfaces::class)->allowsRead($path));
-        $auth = $request->method() === 'POST'
-            && in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'], true);
+            && (in_array($path, self::AUTH_READ_PATHS, true) || app(ProductionOwnerSurfaces::class)->allowsRead($path));
+        $auth = $request->method() === 'POST' && in_array($path, self::AUTH_POST_PATHS, true);
         if (! $read && ! $auth && ! app(ProductionPilot::class)->allowsRequest($request)
             && ! app(ProductionOperatorConsole::class)->allowsRequest($request)
             && ! app(ProductionOwnerMutations::class)->allowsRequest($request)) {
@@ -90,5 +94,39 @@ final class ProductionOwnerProfile
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /**
+     * Would a plain GET of this path pass the profile's fixed path allowlists right now (the owner sign-in paths, the
+     * owner read surfaces, the pilot and the operator console)? The same lists allowsRequest() uses; nothing is
+     * duplicated. The identity, host, header, override and live database checks belong to a request and are not
+     * repeated here: a page that renders a link has already passed them. Navigation only, never an authorization.
+     */
+    public function allowsReadPath(string $path): bool
+    {
+        if (in_array($path, self::AUTH_READ_PATHS, true) || app(ProductionOwnerSurfaces::class)->allowsRead($path)) {
+            return true;
+        }
+        $request = Request::create($path, 'GET');
+
+        return app(ProductionPilot::class)->allowsRequest($request)
+            || app(ProductionOperatorConsole::class)->allowsRequest($request);
+    }
+
+    /**
+     * Show a navigation link to this named route? True exactly when a GET of its path passes allowsReadPath(), so a
+     * link on the production_owner profile is shown if and only if following it does not end in the gate's 404.
+     * An unknown route name is never shown.
+     *
+     * @param  array<int|string, mixed>  $parameters
+     */
+    public function allowsNavigation(string $routeName, array $parameters = []): bool
+    {
+        if (! Route::has($routeName)) {
+            return false;
+        }
+        $path = parse_url(route($routeName, $parameters, false), PHP_URL_PATH);
+
+        return is_string($path) && $this->allowsReadPath('/'.ltrim($path, '/'));
     }
 }

@@ -45,8 +45,8 @@ and allowed by the existing service rules, SITE_HEALTH. Both are read-only and d
 not require fresh mutating-operation evidence. Per-website locking prevents a
 second queued/delivered SITE_HEALTH while one is pending or executing (execution
 remains delivered until its final result). An existing inventory request does not
-prevent the missing health request. Initial pairing already requests both; no
-extra periodic check or poll was introduced. Connectors lacking health capability
+prevent the missing health request. Initial pairing already requests both; the only
+periodic request is the opt-in scheduled refresh below. Connectors lacking health capability
 can still refresh inventory. This is server-only and requires no Connector upgrade
 or reinstall; individual items require the already implemented 0.4.9 SITE_HEALTH
 behavior.
@@ -68,6 +68,48 @@ A customer pressing **Backup now** with missing, mismatched or stale evidence au
 Automatic preflight and the customer/Operator compatibility-check buttons share RequestCompatibilityCheck → JobQueue::refreshCompatibility, using one website row lock and reusing existing queued/delivered inventory and health jobs independently. Pending inventory does not suppress missing health work. Manual backups hold the same website lock through the active-backup check and job creation. An unfinished backup record or a queued/delivered backup job (including jobs without a backup link) prevents a second manual backup. Delivered is the job's active execution state; backup records additionally track running/uploading/verifying. All queries remain website-scoped, and customer authorization runs before any refresh is requested.
 
 The 300-second request window and bounded delivery grace above are unchanged. `JobQueue` still enforces admission and delivery readiness independently. Preflight adds no Connector code, migration, production operation or new configuration. Its inventory and SITE_HEALTH jobs use the same JobQueue wake hook documented above; paired refresh work shares one unique pending nudge and the per-website HTTP throttle.
+
+## Scheduled refresh (`compatibility:refresh`)
+
+Evidence otherwise ages out because nothing refreshes it between explicit checks. `php artisan compatibility:refresh`
+(scheduled every five minutes, `App\Console\Commands\RefreshCompatibilityEvidence`) requests the same refresh as the
+customer and Operator buttons, through `RequestCompatibilityCheck` → `JobQueue::refreshCompatibility`: `GET_INVENTORY`
+and, when supported, `SITE_HEALTH`. It never queues a backup, update, restore, scan or any other job, and `JobQueue`
+still authorises each job (active connector of the website, active service).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COMPATIBILITY_AUTO_REFRESH_ENABLED` | `false` | Strict boolean (`App\Support\StrictBool`): only `true`, `1`, `on`, `yes` enable it; anything else, typos included, is off. The scheduler skips the task while it is off and the command checks again. |
+| `COMPATIBILITY_AUTO_REFRESH_INTERVAL_MINUTES` | `20` | Whole minutes between two refreshes of one website, clamped to 5..120. A value that is not plain digits falls back to 20. |
+
+A website is refreshed only when **all** hold:
+
+- it has a subscription that permits service (`Website::allowsServiceOperations()`, the same rule `JobQueue` applies:
+  active or grace-period paid plans and PROBONO within its dates) and an active customer;
+- its active connector is reporting in (`Presence::Connected`); an offline connector gets nothing, so work never
+  piles up for a site that cannot collect it;
+- it is not a synthetic fixture;
+- no `GET_INVENTORY` or `SITE_HEALTH` job (from any source) is queued, waiting or delivered;
+- its evidence is older than the interval (plus jitter), or does not match the current connector, whoever refreshed it last;
+- the previous scheduled refresh is older than the interval plus a stable per-website jitter (0–20 % of the interval,
+  from the website UUID, so sites spread out). After scheduled refreshes that did not complete (failed, expired or
+  cancelled) the wait doubles per such refresh, at most eight intervals;
+- platform recovery mode is off (`PLATFORM_RECOVERY_MODE`): then the command queues nothing at all.
+
+At most 25 websites are refreshed per run. The jobs carry `requested_by = system:compatibility-refresh`; each queued
+refresh writes one `compatibility.check_requested` website audit row (actor `system`, `source: auto_refresh`), none
+when nothing was queued. Operator-console checks write the same row with the operator as actor (`source: operator`).
+`php artisan system:check` shows a **Compatibility refresh** row: off (default), on with the interval, or paused by
+recovery mode (WARNING). On staging-next the task is classified `connector` and held until the connector opt-in.
+
+**What it can and cannot keep fresh.** A security scan needs evidence younger than `COMPATIBILITY_DYNAMIC_TTL_SECONDS`
+(default 1800 s, 30 minutes); a 20-minute refresh (plus jitter and the connector's poll delay) keeps that window
+covered for a connected site. Keep the interval at 20 or below for that; a longer interval saves requests but lets
+scan evidence lapse in between. A backup or update needs evidence younger than `COMPATIBILITY_OPERATION_TTL_SECONDS`
+(300 s, plus at most `COMPATIBILITY_DELIVERY_GRACE_SECONDS` for a job that was already admitted). No schedule can meet
+the 5-minute window without hammering every site, so the scheduled refresh does not try: a backup still needs a
+compatibility check right before it (the customer's **Backup now** preflight, or the Operator console's
+**Run site compatibility check** button, then the backup once the connector has reported).
 
 ## Health report time and persisted bounds (AppSec follow-up, 2026-12-06)
 

@@ -229,6 +229,28 @@ return [
         'none' => 'None',
     ],
 
+    'evidence' => [
+        'title' => 'Compatibility evidence',
+        'lead' => 'Backups and security scans start only on recent compatibility evidence from the Connector. A check queues the read-only inventory and health reports; it changes nothing on the site.',
+        'state' => 'Evidence',
+        'states' => [
+            'missing' => 'Not checked yet',
+            'mismatch' => 'From another connector or version',
+            'operation_fresh' => 'Current',
+            'dynamic_fresh' => 'Recent',
+            'stale' => 'Out of date',
+        ],
+        'checked' => 'Checked',
+        'age_minutes' => ':minutes min ago',
+        'age_now' => 'under a minute ago',
+        'backup' => 'Backups',
+        'scan' => 'Security scans',
+        'ready' => 'Evidence is recent enough.',
+        'backup_hint' => 'Backups need evidence younger than :minutes minutes: run the check, wait until the Connector has reported (reload this page), then start the backup.',
+        'scan_hint' => 'Security scans need evidence younger than :minutes minutes.',
+        'pending' => 'A check is queued or with the Connector.',
+    ],
+
     'detail' => [
         'sections' => [
             'overview' => 'Overview',
@@ -556,6 +578,9 @@ return [
         ],
         'license' => [
             'expired' => 'License expired',
+        ],
+        'compatibility' => [
+            'check_requested' => 'Compatibility check requested',
         ],
         'security' => [
             'scan_requested' => 'Security scan requested',

@@ -7,13 +7,19 @@
 
 @php
     $operator = auth('operator')->user();
+    // production_owner: only sections whose surface is open (ProductionOwnerProfile::allowsNavigation, the gate's own
+    // allowlists), so no link ends in the gate's 404. Every other profile keeps the permission filter alone.
+    $reachable = config('marketing_release.profile') === 'production_owner'
+        ? fn (string $route): bool => app(\App\Release\ProductionOwnerProfile::class)->allowsNavigation($route)
+        : fn (string $route): bool => true;
     $navigation = array_filter([
         ['route' => 'operator.dashboard', 'active' => 'operator.dashboard', 'label' => __('operator.nav.overview'), 'icon' => 'grid', 'permission' => Permission::WebsitesView],
         ['route' => 'operator.websites.index', 'active' => 'operator.websites.*', 'label' => __('operator.nav.websites'), 'icon' => 'globe', 'permission' => Permission::WebsitesView],
         ['route' => 'operator.backups.index', 'active' => 'operator.backups.*', 'label' => __('operator.nav.backups'), 'icon' => 'archive', 'permission' => Permission::BackupsView],
         ['route' => 'operator.security.index', 'active' => 'operator.security.*', 'label' => __('operator.nav.security'), 'icon' => 'shield', 'permission' => Permission::SecurityView],
         ['route' => 'operator.activity.index', 'active' => 'operator.activity.*', 'label' => __('operator.nav.activity'), 'icon' => 'list', 'permission' => Permission::AuditView],
-    ], fn ($item) => $operator?->hasOperatorPermission($item['permission']));
+    ], fn ($item) => $operator?->hasOperatorPermission($item['permission']) && $reachable($item['route']));
+    $homeReachable = $reachable('operator.dashboard');
     $refusal = session('operator_error');
 @endphp
 
@@ -51,9 +57,13 @@
         >
             <header class="on-dark sticky top-0 z-40 bg-primary text-on-dark lg:static lg:flex lg:flex-col">
                 <div class="flex h-14 items-center justify-between gap-4 px-4 sm:px-6 lg:h-auto lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pt-5 lg:pb-6">
-                    <a href="{{ route('operator.dashboard') }}" class="rounded-sm" aria-label="{{ __('operator.console') }}">
+                    @if ($homeReachable)
+                        <a href="{{ route('operator.dashboard') }}" class="rounded-sm" aria-label="{{ __('operator.console') }}">
+                            <x-brand.logo tone="dark" :descriptor="false" class="h-7" />
+                        </a>
+                    @else
                         <x-brand.logo tone="dark" :descriptor="false" class="h-7" />
-                    </a>
+                    @endif
                     <span class="hidden font-mono text-[11px] tracking-[0.12em] text-on-dark-muted uppercase lg:block">{{ __('operator.console') }}</span>
                     <button
                         type="button"

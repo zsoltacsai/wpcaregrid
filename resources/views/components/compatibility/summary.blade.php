@@ -1,4 +1,5 @@
-@props(['website', 'snapshot' => null, 'operator' => false, 'requestRoute'])
+{{-- actions=false: the caller shows the check button and its refusal itself (operator website page). --}}
+@props(['website', 'snapshot' => null, 'operator' => false, 'requestRoute' => null, 'actions' => true])
 
 @php
     $stale = ! $snapshot || ! $snapshot->isFresh() || ! $snapshot->matchesCurrent($website, $website->activeConnector);
@@ -10,7 +11,7 @@
 <x-account.panel :title="__('compatibility.title')" heading-id="compatibility-title" {{ $attributes }}>
     <p class="text-sm text-muted">{{ __('compatibility.lead') }}</p>
 
-    @if (session('compatibility_error'))
+    @if ($actions && session('compatibility_error'))
         <p role="alert" class="mt-3 rounded-sm border border-danger/30 bg-danger/5 p-3 text-sm text-danger-ink">{{ session('compatibility_error') }}</p>
     @endif
 
@@ -71,7 +72,7 @@
         </details>
     @endif
 
-    @if ($website->activeConnector)
+    @if ($actions && $requestRoute && $website->activeConnector)
         <form method="POST" action="{{ $requestRoute }}" class="mt-4">
             @csrf
             <x-ui.button type="submit" variant="secondary" size="sm">{{ __('compatibility.request_check') }}</x-ui.button>

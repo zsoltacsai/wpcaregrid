@@ -50,9 +50,9 @@ class ProductionOperatorConsoleTest extends TestCase
 
         'POST operator/websites/{website}/security/scans' => 'security_scan',
         'POST operator/websites/{website}/backups' => 'backup_run',
+        'POST operator/websites/{website}/compatibility-check' => 'compat_check',
 
         // Never opened by this gate, whatever the configuration.
-        'POST operator/websites/{website}/compatibility-check' => 'never',
         'POST operator/websites/{website}/pairing-code' => 'never',
         'POST operator/websites/{website}/disconnect' => 'never',
         'POST operator/websites/{website}/updates' => 'never',
@@ -73,7 +73,10 @@ class ProductionOperatorConsoleTest extends TestCase
         'POST operator/websites/{website}/security/incidents/{securityIncident}/admin-access' => 'never',
     ];
 
+    /** The surface list production runs with before compat_check existed: it must open exactly what it opened. */
     private const ALL_SURFACES = 'websites_read,backups_read,security_read,security_scan,backup_run';
+
+    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check';
 
     private const LISTED_WEBSITE = '123e4567-e89b-42d3-a456-000000000001';
 
@@ -209,7 +212,8 @@ class ProductionOperatorConsoleTest extends TestCase
                 }
             }
         }
-        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run'], array_keys(ProductionOperatorConsole::SURFACES));
+        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'compat_check'], array_keys(ProductionOperatorConsole::SURFACES));
+        $this->assertSame(['security_scan', 'backup_run', 'compat_check'], ProductionOperatorConsole::ACTION_SURFACES);
     }
 
     public function test_the_console_is_closed_by_default_for_every_route_and_method(): void
@@ -321,7 +325,46 @@ class ProductionOperatorConsoleTest extends TestCase
             $this->assertMatrix([$surface], $surface);
         }
         config(['marketing_release.production_operator_surfaces' => self::ALL_SURFACES]);
-        $this->assertMatrix(explode(',', self::ALL_SURFACES), 'all');
+        $this->assertMatrix(explode(',', self::ALL_SURFACES), 'the list production runs with');
+        config(['marketing_release.production_operator_surfaces' => self::EVERY_SURFACE]);
+        $this->assertMatrix(explode(',', self::EVERY_SURFACE), 'all');
+    }
+
+    public function test_the_compatibility_check_opens_only_when_named_and_only_for_listed_websites(): void
+    {
+        $this->probe();
+        $check = fn (string $id): string => '/operator/websites/'.$id.'/compatibility-check';
+
+        // Unchanged default: the surface list production already runs with keeps the check closed.
+        $this->assertSame(404, $this->gate($check(self::LISTED_WEBSITE), 'POST')->getStatusCode());
+
+        config(['marketing_release.production_operator_surfaces' => 'websites_read,compat_check']);
+        foreach ([self::LISTED_WEBSITE, strtoupper(self::LISTED_WEBSITE)] as $id) {
+            $this->assertSame(204, $this->gate($check($id), 'POST')->getStatusCode(), $id);
+        }
+        $this->assertSame(404, $this->gate($check(self::OTHER_WEBSITE), 'POST')->getStatusCode(), 'a website that is not listed');
+        foreach (['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
+            $this->assertSame(404, $this->gate($check(self::LISTED_WEBSITE), $method)->getStatusCode(), $method);
+        }
+        // It opens nothing else: the scan and backup actions stay closed.
+        $this->assertSame(404, $this->gate(self::concrete('operator/websites/{website}/security/scans'), 'POST')->getStatusCode());
+        $this->assertSame(404, $this->gate(self::concrete('operator/websites/{website}/backups'), 'POST')->getStatusCode());
+
+        // Without a valid website list it stays closed (the rest of the console stays open).
+        foreach (['', 'not-a-uuid'] as $ids) {
+            config(['marketing_release.production_operator_website_ids' => $ids]);
+            $this->assertSame(404, $this->gate($check(self::LISTED_WEBSITE), 'POST')->getStatusCode(), var_export($ids, true));
+            $this->assertSame(204, $this->gate('/operator')->getStatusCode());
+        }
+        config(['marketing_release.production_operator_website_ids' => self::LISTED_WEBSITE]);
+
+        // A misspelled name is an unknown surface: the whole console closes, as for every other name.
+        foreach (['compat_checks', 'compatibility_check', 'Compat_check', 'compat-check'] as $name) {
+            config(['marketing_release.production_operator_surfaces' => 'websites_read,'.$name]);
+            $this->assertFalse(app(ProductionOperatorConsole::class)->enabled(), $name);
+            $this->assertSame(404, $this->gate($check(self::LISTED_WEBSITE), 'POST')->getStatusCode(), $name);
+            $this->assertSame(404, $this->gate('/operator')->getStatusCode(), $name);
+        }
     }
 
     public function test_scan_and_backup_run_are_separate_surfaces(): void
@@ -338,11 +381,15 @@ class ProductionOperatorConsoleTest extends TestCase
         config(['marketing_release.production_operator_surfaces' => 'backup_run']);
         $this->assertSame(404, $this->gate($scan, 'POST')->getStatusCode());
         $this->assertSame(204, $this->gate($backup, 'POST')->getStatusCode());
+        config(['marketing_release.production_operator_surfaces' => 'compat_check']);
+        $this->assertSame(404, $this->gate($scan, 'POST')->getStatusCode());
+        $this->assertSame(404, $this->gate($backup, 'POST')->getStatusCode());
     }
 
     public function test_siblings_and_malformed_paths_stay_closed_with_every_surface_open(): void
     {
         $this->probe();
+        config(['marketing_release.production_operator_surfaces' => self::EVERY_SURFACE]);
         $uuid = '123e4567-e89b-42d3-a456-000000000001';
         foreach ([
             '/operator/', '/operator/websites/', '/operator/websites/not-a-uuid', '/operator/websites/1',
@@ -351,6 +398,8 @@ class ProductionOperatorConsoleTest extends TestCase
             '/operator/monitoring', '/operator/login/extra', '/operator/mfa/recovery-codes/1', '/OPERATOR', '/Operator/login',
             '/operator/websites/'.$uuid.'%2Fbackups', '/operator/./websites', '/operator/../owner', '/operator//websites',
             '/operator/websites/'.$uuid.'/admin-access/full-admin', '/operator/websites/'.$uuid.'/backups/'.$uuid.'/restore',
+            '/operator/websites/'.$uuid.'/compatibility-check/', '/operator/websites/'.$uuid.'/compatibility-check/'.$uuid,
+            '/operator/websites/'.$uuid.'/compatibility', '/operator/websites/not-a-uuid/compatibility-check',
         ] as $path) {
             foreach (['GET', 'POST'] as $method) {
                 $this->assertSame(404, $this->gate($path, $method)->getStatusCode(), "{$method} {$path}");

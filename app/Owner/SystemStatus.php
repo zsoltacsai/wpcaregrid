@@ -64,6 +64,7 @@ final class SystemStatus
             $this->safetySwitches(),
             $this->operatorConsole(),
             $this->ownerMutations(),
+            $this->compatibilityRefresh(),
             $this->privacyRetentionGate(),
             $this->privacyRestoreSafety(),
             $this->privacyExports(),
@@ -642,6 +643,27 @@ final class SystemStatus
                 __('owner.system.details.owner_mutations_state') => __('owner.system.values.open'),
                 __('owner.system.details.owner_mutations_open') => implode(', ', $mutations->enabled()),
             ]);
+    }
+
+    /** The scheduled compatibility evidence refresh (compatibility:refresh). Off by default; never names a website. */
+    private function compatibilityRefresh(): StatusCheck
+    {
+        $interval = (int) config('compatibility.auto_refresh.interval_minutes');
+        if (config('compatibility.auto_refresh.enabled') !== true) {
+            return new StatusCheck('compatibility_refresh', HealthStatus::Healthy, __('owner.system.summaries.compatibility_refresh_off'), [
+                __('owner.system.details.compatibility_refresh_state') => __('owner.system.values.off'),
+            ]);
+        }
+        $details = [
+            __('owner.system.details.compatibility_refresh_state') => __('owner.system.values.on'),
+            __('owner.system.details.compatibility_refresh_interval') => (string) $interval,
+        ];
+        if (config('platform.recovery_mode')) {
+            return new StatusCheck('compatibility_refresh', HealthStatus::Attention, __('owner.system.summaries.compatibility_refresh_paused'), $details);
+        }
+
+        return new StatusCheck('compatibility_refresh', HealthStatus::Healthy,
+            __('owner.system.summaries.compatibility_refresh_on', ['minutes' => $interval]), $details);
     }
 
     private function gib(int|float $bytes): string
