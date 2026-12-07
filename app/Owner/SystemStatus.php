@@ -16,6 +16,7 @@ use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
 use App\Privacy\RetentionSourceScanner;
+use App\Release\ProductionOperatorConsole;
 use App\Release\StagingActiveProfile;
 use App\Release\StagingSchedulePolicy;
 use App\Release\StagingWorkerQueuePolicy;
@@ -60,6 +61,7 @@ final class SystemStatus
             $this->securityScanner(),
             $this->mail(),
             $this->safetySwitches(),
+            $this->operatorConsole(),
             $this->privacyRetentionGate(),
             $this->privacyRestoreSafety(),
             $this->privacyExports(),
@@ -569,6 +571,47 @@ final class SystemStatus
             ? __('owner.system.summaries.safety_conservative')
             : __('owner.system.summaries.safety_enabled', ['switches' => implode(', ', array_map(fn ($s) => __('owner.system.switches.'.$s), $enabled))]),
             collect($switches)->mapWithKeys(fn ($on, $switch) => [__('owner.system.switches.'.$switch) => $this->onOff($on)])->all());
+    }
+
+    /**
+     * The production operator console gate (docs/PRODUCTION_OPERATOR_CONSOLE.md). Closed by default. When it was
+     * switched on but stays closed, the fixed reason codes are shown; never an e-mail, only how many are pinned.
+     */
+    private function operatorConsole(): StatusCheck
+    {
+        $console = app(ProductionOperatorConsole::class);
+        if (! $console->requested()) {
+            return new StatusCheck('operator_console', HealthStatus::Healthy, __('owner.system.summaries.operator_console_off'), [
+                __('owner.system.details.operator_console_state') => __('owner.system.values.closed'),
+            ]);
+        }
+        $problems = $console->featureProblems();
+        if (config('marketing_release.production_owner_enabled') !== true || config('marketing_release.profile') !== 'production_owner') {
+            array_unshift($problems, 'production_owner_not_eligible');
+        }
+        $details = [
+            __('owner.system.details.operator_console_state') => $problems === [] ? __('owner.system.values.open') : __('owner.system.values.closed'),
+            __('owner.system.details.operator_console_pinned') => (string) count($console->allowedEmails()),
+        ];
+        if ($problems !== []) {
+            return new StatusCheck('operator_console', HealthStatus::Attention,
+                __('owner.system.summaries.operator_console_refused', ['codes' => implode(', ', $problems)]),
+                $details + [__('owner.system.details.operator_console_problems') => implode(', ', $problems)]);
+        }
+
+        $details += [
+            __('owner.system.details.operator_console_surfaces') => implode(', ', $console->surfaces()),
+            __('owner.system.details.operator_console_websites') => (string) count($console->websiteIds()),
+        ];
+        $scope = $console->actionScopeProblems();
+        if ($scope !== []) {
+            return new StatusCheck('operator_console', HealthStatus::Attention,
+                __('owner.system.summaries.operator_console_actions_closed', ['surfaces' => implode(', ', $console->surfaces()), 'codes' => implode(', ', $scope)]),
+                $details + [__('owner.system.details.operator_console_problems') => implode(', ', $scope)]);
+        }
+
+        return new StatusCheck('operator_console', HealthStatus::Healthy,
+            __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]), $details);
     }
 
     private function gib(int|float $bytes): string

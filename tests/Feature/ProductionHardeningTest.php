@@ -34,6 +34,10 @@ class ProductionHardeningTest extends TestCase
         parent::setUp();
         $this->setUpBackups(['manual' => true]);
         config(['services.cloudflare.api_token' => null]);
+        // The operator console row must not depend on a developer's .env (docs/PRODUCTION_OPERATOR_CONSOLE.md).
+        config(['marketing_release.production_operator_console_requested' => false, 'marketing_release.production_operator_console_enabled' => false,
+            'marketing_release.production_operator_surfaces' => null, 'marketing_release.production_operator_emails' => null,
+            'marketing_release.production_operator_website_ids' => null, 'marketing_release.production_operator_session_epoch' => '0']);
     }
 
     protected function tearDown(): void
@@ -265,14 +269,15 @@ class ProductionHardeningTest extends TestCase
 
         $this->assertSame(0, Artisan::call('system:check'));
         $table = Artisan::output();
-        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports'] as $part) {
+        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports', 'Operator console (production)'] as $part) {
             $this->assertStringContainsString($part, $table);
         }
 
         Artisan::call('system:check', ['--json' => true]);
         $json = Artisan::output();
         $checks = json_decode($json, true);
-        $this->assertCount(14, $checks);
+        $this->assertCount(15, $checks);
+        $this->assertSame('OK', collect($checks)->firstWhere('check', 'operator_console')['level'], 'closed by default is OK');
         foreach ($checks as $check) {
             $this->assertContains($check['level'], ['OK', 'WARNING', 'ERROR', 'NOT CONFIGURED']);
         }

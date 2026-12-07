@@ -13,6 +13,7 @@ use App\Models\Backup;
 use App\Models\Website;
 use App\Operator\ConnectorState;
 use App\Operator\Refusal;
+use App\Release\ProductionOperatorConsole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,10 @@ class BackupController extends Controller
 
     public function store(Request $request, Website $website, BackupService $backups): RedirectResponse
     {
+        // Production: only the websites named for the backup_run surface (the release gate already checked the path).
+        abort_if(config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'backup_run'), 404);
+
         try {
             $backups->request($website, BackupReason::Manual, 'operator:'.$request->user()->id);
         } catch (BackupRefused $e) {

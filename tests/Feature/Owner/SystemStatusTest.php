@@ -21,6 +21,10 @@ class SystemStatusTest extends TestCase
     {
         parent::setUp();
         config(['services.cloudflare.api_token' => null]);
+        // The operator console row must not depend on a developer's .env (docs/PRODUCTION_OPERATOR_CONSOLE.md).
+        config(['marketing_release.production_operator_console_requested' => false, 'marketing_release.production_operator_console_enabled' => false,
+            'marketing_release.production_operator_surfaces' => null, 'marketing_release.production_operator_emails' => null,
+            'marketing_release.production_operator_website_ids' => null, 'marketing_release.production_operator_session_epoch' => '0']);
     }
 
     /** @return array<string, HealthStatus> */
@@ -44,10 +48,11 @@ class SystemStatusTest extends TestCase
         $this->asOwner();
 
         $response = $this->get(route('owner.system'))->assertOk();
-        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Privacy restore safety'] as $name) {
+        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Privacy restore safety', 'Operator console (production)'] as $name) {
             $response->assertSee($name);
         }
-        $this->assertCount(14, $this->states());
+        $this->assertCount(15, $this->states());
+        $this->assertSame(HealthStatus::Healthy, $this->states()['operator_console'], 'closed by default');
         $this->assertSame(HealthStatus::Healthy, $this->states()['privacy_retention']);
         $this->assertSame(HealthStatus::Healthy, $this->states()['privacy_exports']);
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
@@ -26,6 +28,13 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
  */
 class StaffActivationController extends Controller
 {
+    /**
+     * Minimum duration of every refused activation, in microseconds. It is longer than the invitation broker's own
+     * 200 ms timebox, so an address that is not eligible (not staff, not pinned, console closed) answers as late as an
+     * eligible address with a wrong token: the timing does not reveal who is pinned in PRODUCTION_OPERATOR_EMAILS.
+     */
+    public const REFUSAL_FLOOR_MICROSECONDS = 300_000;
+
     public function showFragment(): View
     {
         abort_unless(config('marketing_release.profile') === 'production_owner', 404);
@@ -59,12 +68,39 @@ class StaffActivationController extends Controller
         }
 
         $email = mb_strtolower(trim($request->input('email')));
+
+        // Eligibility and the token check share one time floor; only a successful activation may return early.
+        [$status, $user] = app(Timebox::class)->call(function (Timebox $timebox) use ($request, $email): array {
+            [$status, $user] = $this->activate($request, $email);
+            if ($status === Password::PASSWORD_RESET) {
+                $timebox->returnEarly();
+            }
+
+            return [$status, $user];
+        }, self::REFUSAL_FLOOR_MICROSECONDS);
+
+        if ($status !== Password::PASSWORD_RESET) {
+            Log::notice('Staff invitation refused.', ['ip' => $request->ip()]);
+
+            return back()->withInput($request->only('email'))->withErrors(['email' => __('owner.invitation.invalid')]);
+        }
+
+        Log::info('Staff invitation accepted.', ['user' => $user->id, 'role' => $user->role]);
+
+        return redirect()->route($user->isOwner() ? 'owner.login' : 'operator.login')->with('status', __('owner.invitation.accepted'));
+    }
+
+    /** @return array{0: string, 1: ?User} the broker status and the login it concerns */
+    private function activate(Request $request, string $email): array
+    {
         $user = User::where('email', $email)->first();
         $eligible = $user !== null && ! $user->customer()->exists()
             && ($user->isOwner() || ($user->isOperator() && $user->operator_disabled_at === null));
 
         if (config('marketing_release.profile') === 'production_owner') {
-            $eligible = $eligible && app(ProductionOwnerProfile::class)->allowsUser($user);
+            // The pinned owner, or an operator pinned in PRODUCTION_OPERATOR_EMAILS while the operator console is open.
+            $eligible = $eligible && (app(ProductionOwnerProfile::class)->allowsUser($user)
+                || app(ProductionOperatorConsole::class)->allowsInvitedOperator($user));
         }
 
         $status = $eligible ? Password::broker('staff_invitations')->reset(
@@ -82,14 +118,6 @@ class StaffActivationController extends Controller
             },
         ) : Password::INVALID_USER;
 
-        if ($status !== Password::PASSWORD_RESET) {
-            Log::notice('Staff invitation refused.', ['ip' => $request->ip()]);
-
-            return back()->withInput($request->only('email'))->withErrors(['email' => __('owner.invitation.invalid')]);
-        }
-
-        Log::info('Staff invitation accepted.', ['user' => $user->id, 'role' => $user->role]);
-
-        return redirect()->route($user->isOwner() ? 'owner.login' : 'operator.login')->with('status', __('owner.invitation.accepted'));
+        return [$status, $user];
     }
 }

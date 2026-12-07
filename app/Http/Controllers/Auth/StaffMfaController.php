@@ -7,6 +7,7 @@ use App\Auth\Totp;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Owner\AdminAudit;
+use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerProfile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -193,7 +194,9 @@ class StaffMfaController extends Controller
                     || app(ProductionOwnerProfile::class)->allowsUser($user));
         }
 
-        return $user->isActiveOperator();
+        return $user->isActiveOperator()
+            && (config('marketing_release.profile') !== 'production_owner'
+                || app(ProductionOperatorConsole::class)->allowsUser($user));
     }
 
     private function failed(Request $request, string $guard, ?array $pending, User $user, string $message): RedirectResponse
@@ -231,6 +234,10 @@ class StaffMfaController extends Controller
         $request->session()->regenerate();
         StaffMfa::clearPending($request->session());
         StaffMfa::markVerified($request->session(), $guard, $user, $epoch, $fingerprint, $pending['gen']);
+        if ($guard === 'operator') {
+            // Production operator sessions: absolute lifetime and configuration epoch (checked by EnsureOperator).
+            app(ProductionOperatorConsole::class)->stampSession($request->session());
+        }
         $this->audit($guard, $user, 'signed_in');
 
         $home = route("{$guard}.dashboard");

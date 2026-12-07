@@ -33,6 +33,7 @@ return [
         'submit' => 'Sign in',
         'failed' => 'These details do not match an operator account.',
         'not_operator' => 'This login has no operator access.',
+        'session_expired' => 'Your operator session has ended. Please sign in again.',
         'logged_out' => 'You have been logged out of the operator console.',
         'customer_login' => 'Customer sign-in',
     ],
