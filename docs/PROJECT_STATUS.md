@@ -6,6 +6,46 @@ encoder (byte mode, ECC M, inline SVG): no external service, script or image, CS
 no-store` unchanged, shown only on the pending setup step. No Composer dependency, migration or configuration change;
 no shared vendor refresh needed. Details: [STAFF_MFA.md](STAFF_MFA.md), "Setup QR code".
 
+# Production console opening (2026-12-07)
+
+Production, host steps plus this docs-only record. Runbook and curl matrix:
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), "Production opening record and runbook"; helper
+host record: [PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md).
+
+- **Release:** `8b63f36a` live (PR #543 operator console gate, PR #544 `operators_manage`), unchanged by this step.
+- **Helper 2.1.40** installed disabled-first from the `c0bb306c` transfer chain, then enabled; `preflight` PASS with the
+  console closed and again open. 2.1.39 stays installed. No `release` through 2.1.40 yet.
+- **nginx:** `/operator` allowlist as a regex location in the vhost (Owner's tailnet devices, the host's own public
+  address for the hairpin acceptance probe, loopback); every other source 404. Not a `geo` file: the
+  `wpcaregrid-nginx` AppArmor profile only allows exact files. Owner devices reach the host via a hosts entry
+  (`wpcaregrid.com` → server tailnet address); Tailscale `shields-up` turned off on the VPS. Addresses stay on the host.
+- **Operator console open for the pilot site only:** surfaces `websites_read,backups_read,security_read,security_scan,backup_run`;
+  `PRODUCTION_OPERATOR_WEBSITE_IDS` = the pilot website only. Owner surfaces include `dashboard,operators_read`; owner
+  mutation `operators_manage`. Curl matrix: on the host `/operator` 302 → `/operator/login`, `/operator/login` 200,
+  restore/remediation/updates/settings 404; from a public address `/operator` 404.
+- **Safety switches unchanged:** `SECURITY_REMEDIATION_ENABLED=false`, `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false`,
+  `BACKUP_RESTORE_ENABLED=false`. Remediation, restore, full admin, updates, admin access and incident changes stay
+  closed (404 whatever the configuration).
+
+**Remaining:**
+
+1. First operator invitation from Owner → Operators, activation at `/staff/activate`, MFA enrolment, sign-in.
+2. On the pilot site: one `security_scan` and one `backup_run` from the console, checked in the audit and the results.
+3. Observation period before any wider scope (more websites, more surfaces) — each its own Owner GO.
+
+**Known limitations (review P3s, accepted for the pilot):**
+
+- The `operator.sign_in_failed` audit limiter is not atomic, and the `stage: mfa` rows are not bounded by it.
+- `php artisan system:check` can report the console "open" while the `production_owner` profile gate still answers 404
+  for `/operator`; the curl matrix is the proof.
+- Invitation tokens travel through the database queue, and `failed_jobs` if delivery fails, for up to 72 hours.
+- TOCTOU in the helper acceptance: reading the env pins and sending the probe are not one atomic step.
+- The `preflight` receipt shortcut does not exercise the `/operator` row for a release with a valid 2.1.39 receipt.
+- Closing and reopening the console with an unchanged configuration does not end sessions younger than 60 minutes;
+  real revocation is a `PRODUCTION_OPERATOR_SESSION_EPOCH` bump (everyone) or `operator:user <email> --disable` (one).
+
+Migrations: none. Code changes: none.
+
 # Production owner mutations: `operators_manage` — 2026-12-07 (source only, default off)
 
 PR 3 of the console-opening plan (step O2), on top of PR #543. **Nothing is opened by deploying it.**
