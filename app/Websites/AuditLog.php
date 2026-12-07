@@ -26,6 +26,7 @@ final class AuditLog
         'admin_access.requested', 'admin_access.authorized', 'admin_access.started', 'admin_access.expired', 'admin_access.revoked', 'admin_access.failed',
         'connector.update_reported', 'connector.paired', 'connector.disconnected',
         'license.expired',
+        'compatibility.check_requested',
         'security.scan_requested', 'security.scan_started', 'security.scan_completed', 'security.scan_partial', 'security.scan_failed', 'security.scan_cancelled',
         'security.m14_test_side_effects_suppressed',
         'security.finding_opened', 'security.finding_confirmed', 'security.finding_status', 'security.finding_quarantined', 'security.finding_remediated',

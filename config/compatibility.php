@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StrictBool;
+
 return [
     'policy_version' => env('COMPATIBILITY_POLICY_VERSION', 'compatibility-policy-v1'),
     'evaluator_version' => '2',
@@ -9,6 +11,17 @@ return [
     // Bounded; the evidence must still match the current connector, and a newer failing snapshot replaces it.
     'delivery_grace_seconds' => (int) env('COMPATIBILITY_DELIVERY_GRACE_SECONDS', 900),
     'operation_ttl_seconds' => (int) env('COMPATIBILITY_OPERATION_TTL_SECONDS', 300),
+    // Scheduled refresh of the read-only evidence (compatibility:refresh, docs/CONNECTOR_COMPATIBILITY.md, "Scheduled refresh").
+    // Off unless COMPATIBILITY_AUTO_REFRESH_ENABLED is exactly on (StrictBool, fail closed). The interval is whole
+    // minutes, 5..120; a value outside is clamped, anything that is not plain digits falls back to 20.
+    'auto_refresh' => [
+        'enabled' => StrictBool::env('COMPATIBILITY_AUTO_REFRESH_ENABLED'),
+        'interval_minutes' => (static function (mixed $raw): int {
+            $minutes = is_string($raw) && preg_match('/^[0-9]{1,6}$/D', $raw) === 1 ? (int) $raw : (is_int($raw) ? $raw : 20);
+
+            return max(5, min(120, $minutes));
+        })(env('COMPATIBILITY_AUTO_REFRESH_INTERVAL_MINUTES')),
+    ],
     'disk_reserve_bytes' => (int) env('COMPATIBILITY_DISK_RESERVE_BYTES', 52428800),
     'minimum_read_connector' => env('COMPATIBILITY_MINIMUM_READ_CONNECTOR', '0.4.5'),
     'minimum_mutating_connector' => env('COMPATIBILITY_MINIMUM_MUTATING_CONNECTOR', '0.4.6'),

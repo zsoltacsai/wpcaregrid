@@ -37,7 +37,7 @@ All are read from the shared `.env` and take effect only after the configuration
 | `PRODUCTION_OPERATOR_CONSOLE_ENABLED` | `false` | Strict boolean (`App\Support\StrictBool`): only `true`, `1`, `on`, `yes` enable it. The release helper 2.1.40 only recognises the exact value `true`; use that. |
 | `PRODUCTION_OPERATOR_SURFACES` | empty | Lowercase surface names joined by single commas, no blanks, no empty items, no repeats. Empty: sign-in pages only. |
 | `PRODUCTION_OPERATOR_EMAILS` | empty | The operators allowed to use the console, comma separated. Never committed; kept only in the host's `.env`. |
-| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites `security_scan` and `backup_run` act on (the pilot site). Empty or malformed: those two surfaces stay closed, the rest of the console is unaffected. |
+| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run` and `compat_check` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
 | `PRODUCTION_OPERATOR_SESSION_EPOCH` | `0` | A non-negative integer (`0`, `1`, `2`, …; no sign, blank or leading zero). Increase it to invalidate every operator session (see Sessions). |
 
 **`.env` syntax.** Write every value unquoted and without blanks, for example
@@ -72,8 +72,8 @@ answers 404 there.
 - requested but closed: WARNING with the codes above (and `production_owner_not_eligible` when the profile is not
   eligible);
 - open: OK, with the open surfaces, the **number** of pinned e-mails and the **number** of listed websites;
-- open, but `security_scan` or `backup_run` named without a valid website list: WARNING with
-  `operator_website_ids_missing` or `operator_website_ids_invalid` (those two surfaces stay closed).
+- open, but `security_scan`, `backup_run` or `compat_check` named without a valid website list: WARNING with
+  `operator_website_ids_missing` or `operator_website_ids_invalid` (those surfaces stay closed).
 
 No e-mail or other value is ever shown.
 
@@ -96,18 +96,66 @@ in the never-open list.
 | `security_read` | GET | `/operator/security`, `/operator/websites/{uuid}/security`, `/operator/websites/{uuid}/security/incidents/{uuid}` | `security.view` |
 | `security_scan` | POST | `/operator/websites/{uuid}/security/scans` (start a scan), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `security.scan` |
 | `backup_run` | POST | `/operator/websites/{uuid}/backups` (request a backup), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.run` |
+| `compat_check` | POST | `/operator/websites/{uuid}/compatibility-check` (read-only compatibility check), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `websites.view` |
 
-The website scope of the two action surfaces is checked twice: by the gate on the path (case-insensitive, like the
-route binding; any other website is the same empty 404 as a closed path) and again in `Operator\BackupController::store`
-and `Operator\SecurityFindingController::scan` on the bound website (404, nothing queued). Read pages of other
-websites stay open; operators are cross-tenant staff by design.
+The website scope of the three action surfaces is checked twice: by the gate on the path (case-insensitive, like the
+route binding; any other website is the same empty 404 as a closed path) and again in `Operator\BackupController::store`,
+`Operator\SecurityFindingController::scan` and `Operator\WebsiteController::requestCompatibilityCheck` on the bound
+website (404, nothing queued). Read pages of other websites stay open; operators are cross-tenant staff by design.
+
+**`compat_check`** (since the console-menus PR) is the compatibility check button of the website page. It calls the
+customer portal's own service (`RequestCompatibilityCheck` → `JobQueue::refreshCompatibility`), which queues only the
+read-only `GET_INVENTORY` and, when supported, `SITE_HEALTH`, never a second one while one is queued or with the
+connector, and refuses (no job, the shared "check could not be queued" text) when the website has no active connector
+or no active service. Each queued check writes one `compatibility.check_requested` website audit row with the operator
+as actor. The route keeps `can:operator.websites.view`, `throttle:operator-action` and CSRF; it needs **no new
+permission**: `websites.view` is the permission the route has always had outside production and the one every
+operator who can open the website page holds. On production the surface name and the website list are what open it.
+It is **not** part of the surface list production ran with before (`websites_read,backups_read,security_read,security_scan,backup_run`):
+that list keeps the path a 404 until `compat_check` is added.
+
+Why it exists: a backup needs compatibility evidence younger than 5 minutes (`COMPATIBILITY_OPERATION_TTL_SECONDS`),
+a security scan younger than 30 minutes (`COMPATIBILITY_DYNAMIC_TTL_SECONDS`). The website page shows a
+**Compatibility evidence** panel next to the backup and security sections: the evidence state and age, what the
+capability layer would answer to a backup and to a scan right now (the shared `OperationRefusalText` wording), a hint
+that backups need evidence younger than 5 minutes, and the button. The scheduled refresh (`compatibility:refresh`,
+[CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md#scheduled-refresh-compatibilityrefresh)) keeps scan
+evidence fresh; backups still need this button right before them.
 
 Staff activation (`GET`/`POST /staff/activate`) is already part of the owner profile's sign-in paths and is shared.
 
 **Never opened by this gate** (404 for every method, whatever the configuration): restore form and restore,
 security remediation, quarantine undo, finding decisions, incident create/status/notes, incident backup, incident
-admin access, admin access (maintenance, full admin form and request, revoke), updates, pairing code, disconnect,
-compatibility check and scan cancel. Opening any of them needs a code change, a review and its own Owner decision.
+admin access, admin access (maintenance, full admin form and request, revoke), updates, pairing code, disconnect and
+scan cancel. Opening any of them needs a code change, a review and its own Owner decision.
+
+## Console navigation on production
+
+The owner and operator sidebars show exactly the sections whose page the release gate lets through under the current
+configuration, and nothing else: a link is shown if and only if following it does not end in the gate's 404.
+`ProductionOwnerProfile::allowsNavigation(routeName)` answers from the same fixed allowlists the gate uses (owner sign-in
+paths, `ProductionOwnerSurfaces`, the pilot and `ProductionOperatorConsole`); no route list is duplicated. The
+identity, host, header and database checks belong to each request and have already passed for the page that renders
+the link. The logo links to the overview only while the overview is reachable. Changes nothing for the gate itself.
+
+- Owner sidebar: Overview needs `dashboard`, Customers `customers_read`, Websites `websites_read`, Operators
+  `operators_read` (owner surfaces, `PRODUCTION_OWNER_SURFACES`). Every other owner section (pricing, coupons, offers,
+  billing, content, SEO, system, platform updates, privacy, legal documents, monitoring, platform backups, settings,
+  integrations, DNS) has no owner surface, so it is not shown on production.
+- Operator sidebar: Overview, Websites and Activity need `websites_read`, Backups `backups_read`, Security
+  `security_read`, each also needing its route permission as before. The website page shows the backup, scan and
+  compatibility-check buttons only while `backup_run`, `security_scan`, `compat_check` are open **for that website**,
+  and the security-details link only with `security_read`.
+- Every other profile (development, staging, testing) keeps every link, filtered by permissions only, as before.
+
+The owner surface names (unchanged, documented in [PRODUCTION_OWNER_ACCESS_NEXT.md](PRODUCTION_OWNER_ACCESS_NEXT.md)):
+
+| `PRODUCTION_OWNER_SURFACES` name | Opens (GET/HEAD) | Sidebar link |
+|---|---|---|
+| `dashboard` | `/owner` (default when the variable is absent) | Overview |
+| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}` | Customers |
+| `websites_read` | `/owner/websites`, `/owner/websites/{uuid}` | Websites |
+| `operators_read` | `/owner/operators`, `/owner/operators/{id}` | Operators |
 
 ## Identity pin
 
@@ -313,6 +361,23 @@ can still be disabled with `operator:user <email> --disable`.
 enforced: any other website answers 404 to both actions. Each change ends the signed-in operator sessions (new
 epoch), so operators sign in again afterwards.
 
+**P3 (fresh compatibility evidence, pilot site only):**
+
+1. Add `compat_check` to `PRODUCTION_OPERATOR_SURFACES`, e.g.
+   `websites_read,backups_read,security_read,security_scan,backup_run,compat_check` (the website list stays the pilot
+   site). The operator needs no new permission (`websites.view`).
+2. Optionally set `COMPATIBILITY_AUTO_REFRESH_ENABLED=true` (and `COMPATIBILITY_AUTO_REFRESH_INTERVAL_MINUTES=20`, the
+   default) so scan evidence stays fresh without a click. The scheduler unit must be running (jobs fence open).
+3. Rebuild the configuration cache as `www-data` under the build profile; reopen the fence. `system:check --json`:
+   `operator_console` lists `compat_check`; `compatibility_refresh` is `OK` and says on/off as intended.
+4. Curl matrix: anonymous `POST /operator/websites/<pilot uuid>/compatibility-check` answers 419 (CSRF; it reached the
+   application), `POST /operator/websites/<other uuid>/compatibility-check` the empty 404.
+5. In the console: open the pilot website, press **Run site compatibility check**, wait until the connector has
+   reported (the panel shows **Current**), then **Backup now** within 5 minutes.
+
+Rollback: remove `compat_check` (and/or set `COMPATIBILITY_AUTO_REFRESH_ENABLED=false`) and rebuild the configuration
+cache.
+
 **Curl matrix (P1):**
 
 | Request | From an allowlisted source (tailnet, host) | From a public address |
@@ -432,9 +497,11 @@ The nginx allowlist can stay in place while the console is closed; it only narro
 
 ## Known limitations
 
-- The website and incident pages still show buttons for actions the operator's permissions allow but this gate keeps
-  closed. Such a button answers 404 on production. The sensitive permissions cannot be granted on production, so
-  restore, remediation and full admin buttons do not appear.
+- The website page shows the backup, scan and compatibility-check buttons only while their surface is open for that
+  website. Other pages (the security page, incident pages, the admin access and update forms on the website page)
+  still show buttons for actions the operator's permissions allow but this gate keeps closed; such a button answers
+  404 on production. The sensitive permissions cannot be granted on production, so restore, remediation and full
+  admin buttons do not appear.
 - Scan cancel is closed (only the scan start is a surface). A scan that has started runs to its time budget.
 - Operator sign-in, MFA, invitation acceptance and forced session ends are durable audit rows (see "Audit rows").
   There is no notification to the Owner yet.

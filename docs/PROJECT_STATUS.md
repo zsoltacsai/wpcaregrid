@@ -36,6 +36,34 @@ Plugin files changed, so the Connector is **0.4.11** (`release.json` + plugin he
   and sodium.
 - No migrations. Tests and final head are in the PR and completion report.
 
+# Console menus, compatibility check button, scheduled compatibility refresh — 2026-12-07 (source only, default off)
+
+Branch `claude/console-menus-compat-refresh`. Nothing new is reachable on production by deploying it; each part
+needs its own configuration change and Owner GO.
+
+- **Console menus** (`production_owner`): the owner and operator sidebars show exactly the sections the release gate
+  opens under the current configuration (`ProductionOwnerProfile::allowsNavigation()`, the gate's own allowlists), so
+  no link ends in a 404 and reachable owner sections (`customers_read`, `websites_read`, `operators_read`) are no
+  longer hidden. Other profiles unchanged. No new owner surface or mutation.
+- **Operator surface `compat_check`**: `POST /operator/websites/{uuid}/compatibility-check`, scoped to
+  `PRODUCTION_OPERATOR_WEBSITE_IDS` like `security_scan`/`backup_run` (gate + controller), route permission
+  `websites.view` (unchanged, no new permission), `throttle:operator-action`, CSRF, one `compatibility.check_requested`
+  audit row per queued check. Same service as the customer portal (`RequestCompatibilityCheck`). The website page has
+  a **Compatibility evidence** panel (state, age, backup/scan readiness via `OperationRefusalText`, the 5-minute backup
+  hint) and hides the backup/scan buttons and the security link while their surface is closed for that website. Not in
+  the surface list production runs today, so that list keeps it a 404 until `compat_check` is added.
+- **Scheduled refresh** `compatibility:refresh` (every 5 min, `COMPATIBILITY_AUTO_REFRESH_ENABLED`, default off,
+  `COMPATIBILITY_AUTO_REFRESH_INTERVAL_MINUTES` 5..120, default 20): `GET_INVENTORY` + `SITE_HEALTH` only, for
+  connected, serviced (PROBONO included), non-synthetic sites, at most once per interval with jitter, never while one
+  is pending, backoff after refreshes that did not complete, never in platform recovery mode, actor `system`, one audit
+  row per queued refresh, `system:check` row **Compatibility refresh**, staging-next class `connector`. It keeps scan
+  evidence (30 min) fresh; backups (5 min) still need the console button. Details:
+  [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md), "Scheduled refresh"; runbook step P3 in
+  [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+- Host settings for P3 (when decided): add `compat_check` to `PRODUCTION_OPERATOR_SURFACES`; optionally
+  `COMPATIBILITY_AUTO_REFRESH_ENABLED=true`. Safety switches unchanged (all three `false`).
+- Migrations: none. Tests, head and CI: in the PR.
+
 # Staff MFA setup QR code — 2026-12-07 (source only)
 
 The owner and operator two-factor setup page now shows a scannable QR code of the `otpauth://` provisioning URI
