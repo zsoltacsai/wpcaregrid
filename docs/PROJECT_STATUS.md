@@ -26,6 +26,28 @@ site; nothing on production, the pilot site or with the Owner key). Report:
   `CONNECTOR_UPDATE_ENABLED=true` / `CONNECTOR_UPDATE_ROLLOUT=all`.
 - No migrations. Tests/CI and head are in the PR.
 
+# Production at 930f9423 — Connector 0.4.11 live, pilot verified (2026-12-07)
+
+Production runs `930f9423` (merge of #539 on the primary branch; later PRs below are included).
+
+- **Connector 0.4.11** with the pinned Owner Ed25519 public key (fingerprint
+  `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2`). The signed 0.4.11 ZIP, manifest and
+  signature are installed in `shared/storage/app/private/connector` on the server and the plugin was installed
+  **manually** on the pilot site, which now reports 0.4.11. 0.4.10 pins no key, so this manual install was required.
+- **#547:** console menus by reachability, operator compatibility check button, scheduled compatibility refresh
+  enabled with a 20 minute interval.
+- **#548:** gitleaks allowlist for the public key fingerprint.
+- **`CONNECTOR_UPDATE_ENABLED` is still off.** A fixture rehearsal of a signed update (0.4.11 -> later release on a
+  non-production site) is required first.
+- **Pilot test results:** security scan completed; the `ip-geo-api` findings disappeared after the plugin folder was
+  removed from the site; backup reached `verified`.
+- **Gotcha, operator allowlist:** re-running the console-open script reset `PRODUCTION_OPERATOR_EMAILS`. Always merge
+  new entries into the existing value; never overwrite it, and check it after any run of that script.
+- **Pending:** offline copies of the Owner signing key and the backup encryption key; backup scheduler (still a
+  placeholder); transactional email; security remediation rehearsal (`SECURITY_REMEDIATION_ENABLED` stays false);
+  idea: helper-assisted release signing/upload automation (the private key must stay offline, so only packaging and
+  upload could be automated).
+
 # Connector 0.4.11 — #538/#536 review follow-up (2026-12-06)
 
 Branch `claude/connector-update-p3-fixes` from primary `517dc648` (production runs

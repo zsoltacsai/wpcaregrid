@@ -165,6 +165,8 @@ no Connector work/restore/maintenance state. Unknown rollout, missing public pin
 unsigned package and incompatible PHP/WP minimums refuse automatic updates. Sites
 using FTP credentials continue heartbeat/read-only operation and report automatic
 updates unavailable. Existing outdated-version mutation blocking is unchanged.
-Versions older than 0.4.10 need a one-time manual bootstrap; see
+Versions older than 0.4.10 need a one-time manual bootstrap. 0.4.10 itself pins no
+update key, so 0.4.10 -> 0.4.11 also requires a manual install; only releases after
+0.4.11 can update automatically (once the kill switch is enabled); see
 [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for offline signing, custody, rollout
 and recovery. No PHP/database capability branch is promoted by this feature.
