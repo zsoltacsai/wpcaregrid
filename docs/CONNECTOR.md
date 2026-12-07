@@ -241,7 +241,7 @@ then upload the ZIP (Plugins → Add New → Upload Plugin), activate, and pair 
 
 | Version | Changes |
 | --- | --- |
-| 0.4.11 | Signed-updater review follow-up: fail-closed kill switch parsing, tolerant heartbeat update report, missing ext-zip/sodium refusal, per-item auto-update veto respected, bounded stale backup-run deferral, own-upgrade-only lock release, stale download directory cleanup, correct deferral reasons, translatable opt-out label. No real public key yet; automatic updates stay off. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md#0411-follow-up). |
+| 0.4.11 | Signed-updater review follow-up: fail-closed kill switch parsing, tolerant heartbeat update report, missing ext-zip/sodium refusal, per-item auto-update veto respected, bounded stale backup-run deferral, own-upgrade-only lock release, stale download directory cleanup, correct deferral reasons, translatable opt-out label. The Owner public key is pinned from this release; automatic updates stay off (kill switch default off). See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md#0411-follow-up). |
 | 0.4.10 | One package: scanner corrections with rules 2026.12.1 and the signed WordPress Connector updater. Older sites need one manual bootstrap; future automatic updates require Owner public-key provisioning, offline signing and enabled rollout. |
 | 0.4.1 | File restore containment check normalises Windows paths (`PathGuard::contained()`), as the security scanner already did: on Windows hosts every restored file was refused as unsafe. No change on Linux. |
 | 0.4.2 | Adds the project-local controlled poll runner and immutable package manifest; release metadata is canonical and package upgrades preserve the normal WordPress pairing state. |
