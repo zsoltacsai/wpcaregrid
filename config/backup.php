@@ -134,6 +134,37 @@ return [
         })->all(),
     ])->all(),
 
+    /*
+    | Scheduled customer backups (App\Console\Commands\Backups\ScheduleBackups, docs/BACKUP_SCHEDULER.md).
+    | OFF unless BACKUP_SCHEDULER_ENABLED is exactly on (StrictBool); the release gate
+    | (App\Release\BackupSchedulerGate) must also allow it. Cadence is never configured here:
+    | it comes from the subscription's backup entitlement (pricing catalogue).
+    */
+    'scheduler' => (static function (): array {
+        $int = static function (string $name, int $default, int $min, int $max): int {
+            $raw = env($name);
+            $value = is_string($raw) && preg_match('/^[0-9]{1,6}$/D', $raw) === 1 ? (int) $raw : (is_int($raw) ? $raw : $default);
+
+            return max($min, min($max, $value));
+        };
+
+        return [
+            'enabled' => StrictBool::env('BACKUP_SCHEDULER_ENABLED'),
+            // Comma separated website UUIDs. Required (non-empty) on the production_owner profile; optional elsewhere.
+            'website_ids' => env('BACKUP_SCHEDULER_WEBSITE_IDS'),
+            // Attempts per schedule window (the first run plus retries after a failed backup).
+            'max_attempts' => $int('BACKUP_SCHEDULER_MAX_ATTEMPTS', 3, 1, 5),
+            // Wait after a failed attempt, multiplied by the number of failed attempts.
+            'retry_backoff_minutes' => $int('BACKUP_SCHEDULER_RETRY_BACKOFF_MINUTES', 60, 5, 720),
+            // A backup job is only queued while the evidence still has this long to live: the connector
+            // re-checks the evidence (COMPATIBILITY_OPERATION_TTL_SECONDS) when it collects the job.
+            'min_evidence_remaining_seconds' => $int('BACKUP_SCHEDULER_MIN_EVIDENCE_REMAINING_SECONDS', 90, 30, 240),
+            // At most one evidence refresh requested per website in this time.
+            'refresh_cooldown_minutes' => $int('BACKUP_SCHEDULER_REFRESH_COOLDOWN_MINUTES', 10, 5, 120),
+            'max_refreshes_per_run' => $int('BACKUP_SCHEDULER_MAX_REFRESHES_PER_RUN', 25, 1, 100),
+        ];
+    })(),
+
     'restore' => [
         // Live restore runs only when enabled. Requests are refused otherwise.
         // Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off (App\Support\StrictBool).

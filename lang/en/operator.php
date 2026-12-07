@@ -546,6 +546,7 @@ return [
             'started' => 'Backup started',
             'uploaded' => 'Backup uploaded',
             'verified' => 'Backup verified',
+            'schedule_exhausted' => 'Scheduled backup did not complete; automatic retries used up',
             'failed' => 'Backup failed',
             'corrupt' => 'Backup failed verification',
             'expired' => 'Backup expired',

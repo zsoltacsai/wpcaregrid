@@ -2,6 +2,7 @@
 
 namespace App\Connector;
 
+use App\Backups\Scheduling\ScheduledBackupPlanner;
 use App\Compatibility\CapabilitySnapshotStore;
 use App\Models\Connector;
 use App\Models\WebsiteInventory;
@@ -121,6 +122,9 @@ final class InventoryIngest
             $data['compatibility'] ?? null,
             $evidenceCheckedAt,
         );
+
+        // A scheduled backup that was waiting for fresh evidence follows immediately (never throws into the ingest).
+        app(ScheduledBackupPlanner::class)->evidenceRefreshed($website->fresh());
 
         return $record;
     }
