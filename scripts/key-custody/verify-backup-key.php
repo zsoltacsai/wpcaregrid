@@ -31,7 +31,7 @@ function fail(int $code, string $message): never
 
 function usage(): never
 {
-    fail(2, "Usage: php verify-backup-key.php sse-c|sse-c-raw|keyring|platform-artifact ... (see header of this file)");
+    fail(2, 'Usage: php verify-backup-key.php sse-c|sse-c-raw|keyring|platform-artifact ... (see header of this file)');
 }
 
 function readSecretFile(string $file, int $max = 65536): string
