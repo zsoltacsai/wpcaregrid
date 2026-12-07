@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Owner\AdminAudit;
 use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
@@ -86,6 +87,10 @@ class StaffActivationController extends Controller
         }
 
         Log::info('Staff invitation accepted.', ['user' => $user->id, 'role' => $user->role]);
+        if ($user->isOperator()) {
+            // Durable: completes the invited -> accepted -> MFA enrolled chain. Identifiers only, never the token or e-mail.
+            AdminAudit::record($user, 'operator.invitation_accepted', 'operator', (string) $user->id, ['operator' => $user->id]);
+        }
 
         return redirect()->route($user->isOwner() ? 'owner.login' : 'operator.login')->with('status', __('owner.invitation.accepted'));
     }

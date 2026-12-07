@@ -77,6 +77,10 @@ return [
     // Owner read surfaces opened on production, by name (App\Release\ProductionOwnerSurfaces). Unknown names open nothing.
     'production_owner_surfaces' => ProductionOwnerSurfaces::parse(env('PRODUCTION_OWNER_SURFACES')),
     'production_owner_db_uuid_sha256' => env('PRODUCTION_OWNER_DB_UUID_SHA256'),
+    // Owner changes opened on production, by name (App\Release\ProductionOwnerMutations, default none). Kept raw here and parsed
+    // fail-closed by the class: a malformed list or an unknown name closes every owner mutation; inert unless production_owner is
+    // eligible (the class re-checks the profile, and it is only consulted by ProductionOwnerProfile).
+    'production_owner_mutations' => env('PRODUCTION_OWNER_MUTATIONS'),
     // Controlled pilot (App\Release\ProductionPilot): customer, checkout, Stripe webhook and Connector paths for invited e-mails only,
     // and only while Stripe is in test mode. Inert unless production_owner is eligible.
     'production_pilot_enabled' => $productionOwnerEligible && filter_var(env('PRODUCTION_PILOT_ENABLED', false), FILTER_VALIDATE_BOOL),

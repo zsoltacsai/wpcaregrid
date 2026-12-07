@@ -17,6 +17,7 @@ use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
 use App\Privacy\RetentionSourceScanner;
 use App\Release\ProductionOperatorConsole;
+use App\Release\ProductionOwnerMutations;
 use App\Release\StagingActiveProfile;
 use App\Release\StagingSchedulePolicy;
 use App\Release\StagingWorkerQueuePolicy;
@@ -62,6 +63,7 @@ final class SystemStatus
             $this->mail(),
             $this->safetySwitches(),
             $this->operatorConsole(),
+            $this->ownerMutations(),
             $this->privacyRetentionGate(),
             $this->privacyRestoreSafety(),
             $this->privacyExports(),
@@ -612,6 +614,34 @@ final class SystemStatus
 
         return new StatusCheck('operator_console', HealthStatus::Healthy,
             __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]), $details);
+    }
+
+    /**
+     * The owner changes opened on the production_owner profile (App\Release\ProductionOwnerMutations). Closed by default.
+     * When some were named but stay closed, the fixed reason codes are shown, never the configured value.
+     */
+    private function ownerMutations(): StatusCheck
+    {
+        $mutations = app(ProductionOwnerMutations::class);
+        if (! $mutations->requested()) {
+            return new StatusCheck('owner_mutations', HealthStatus::Healthy, __('owner.system.summaries.owner_mutations_off'), [
+                __('owner.system.details.owner_mutations_state') => __('owner.system.values.closed'),
+            ]);
+        }
+        $problems = $mutations->problems();
+        if ($problems !== []) {
+            return new StatusCheck('owner_mutations', HealthStatus::Attention,
+                __('owner.system.summaries.owner_mutations_refused', ['codes' => implode(', ', $problems)]), [
+                    __('owner.system.details.owner_mutations_state') => __('owner.system.values.closed'),
+                    __('owner.system.details.owner_mutations_problems') => implode(', ', $problems),
+                ]);
+        }
+
+        return new StatusCheck('owner_mutations', HealthStatus::Healthy,
+            __('owner.system.summaries.owner_mutations_open', ['names' => implode(', ', $mutations->enabled())]), [
+                __('owner.system.details.owner_mutations_state') => __('owner.system.values.open'),
+                __('owner.system.details.owner_mutations_open') => implode(', ', $mutations->enabled()),
+            ]);
     }
 
     private function gib(int|float $bytes): string

@@ -4,6 +4,7 @@ namespace Tests\Feature\Operator;
 
 use App\Auth\Totp;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
+use App\Models\AdminAuditEvent;
 use App\Models\User;
 use App\Operator\Permission;
 use App\Release\ProductionOperatorConsole;
@@ -241,6 +242,34 @@ class ProductionOperatorConsoleSessionTest extends TestCase
         $this->request('GET', '/operator')->assertNotFound();
         config(['marketing_release.production_operator_emails' => 'second@example.com', 'marketing_release.production_operator_console_enabled' => true]);
         $this->assertSignedOut($this->request('GET', '/operator'));
+    }
+
+    public function test_every_forced_end_is_an_audit_row_with_its_reason_and_closing_writes_none(): void
+    {
+        $operator = $this->operator();
+        $reasons = [];
+        foreach ([
+            'lifetime_expired' => fn () => $this->travel(ProductionOperatorConsole::SESSION_MAX_MINUTES + 1)->minutes(),
+            'configuration_changed' => fn () => config(['marketing_release.production_operator_session_epoch' => (string) (count($reasons) + 1)]),
+            'not_pinned' => fn () => config(['marketing_release.production_operator_emails' => 'second@example.com']),
+            'stamp_missing' => fn () => session()->forget(ProductionOperatorConsole::SESSION_KEY),
+        ] as $reason => $change) {
+            config(['marketing_release.production_operator_emails' => self::PINNED]);
+            $this->signIn($operator);
+            $change();
+            $this->assertSignedOut($this->request('GET', '/operator'));
+            $reasons[] = $reason;
+        }
+        $rows = AdminAuditEvent::where('event', 'operator.session_ended')->orderBy('id')->get();
+        $this->assertSame(array_map(fn (string $reason) => ['reason' => $reason], $reasons), $rows->pluck('data')->all());
+        $this->assertSame([$operator->id], $rows->pluck('actor_user_id')->unique()->values()->all());
+
+        // A closed console answers 404 before the session starts: nothing is ended, nothing is written.
+        config(['marketing_release.production_operator_emails' => self::PINNED]);
+        $this->signIn($operator);
+        config(['marketing_release.production_operator_console_enabled' => false]);
+        $this->request('GET', '/operator')->assertNotFound();
+        $this->assertSame(count($reasons), AdminAuditEvent::where('event', 'operator.session_ended')->count());
     }
 
     public function test_a_session_without_the_sign_in_stamp_is_refused(): void
