@@ -10,7 +10,7 @@ CSRF and the services' own switches.
 
 Related: [OPERATOR_CONSOLE.md](OPERATOR_CONSOLE.md) (the console itself), [STAFF_MFA.md](STAFF_MFA.md),
 [PRODUCTION_PILOT.md](PRODUCTION_PILOT.md), [PRODUCTION_OWNER_ACCESS_NEXT.md](PRODUCTION_OWNER_ACCESS_NEXT.md),
-`PRODUCTION_HELPER_INSTALL_2_1_40.md` (on the helper branch until PR #542 merges).
+[PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md).
 
 ## Where it sits
 
@@ -228,24 +228,46 @@ keeps it closed, `/operator` answers 404 and the acceptance **HOLDs**. That is i
 and never widens anything. Do not open the console in production while helper 2.1.39 is the enabled helper: its table
 expects `/operator` → 404.
 
-## Deployment requirement: nginx allows `/operator` only over the tailnet
+## Deployment requirement: nginx allowlist for `/operator`
 
-This is a host configuration step, not application code. The application gate has no source-address rule. Before
-step P1, the production vhost must answer 404 for `/operator` and `/operator/...` unless the request comes from the
-Owner's Tailscale network:
+This is a host configuration step, not application code. The application gate has no source-address rule. The
+production vhost answers 404 for `/operator` and `/operator/...` unless the request comes from one of **three**
+sources:
 
-- Operators reach the host over the tailnet with the **same** name and certificate: `wpcaregrid.com` resolves to the
-  server's tailnet address on their devices (host entry or split DNS). The `Host` header stays `wpcaregrid.com` and
-  no `Forwarded` / `X-Forwarded-*` header is added; the gate refuses those.
-- nginx allows only the operators' and the Owner's tailnet node addresses (`/32` or `/128` entries in a `geo` map). It
-  answers **404**, never 401 or 403. The addresses are kept on the host only, never in this repository.
-- Exact `location = /operator` and `location ^~ /operator/` blocks only. They must not match `/owner/operators`,
-  `/account*`, `/staff/activate`, `/stripe/webhook` or `/api/v1/connector/*`. A sketch is in the console-opening plan
-  §4.1. Record the exact vhost diff in the operations log, because the vhost is outside the release helper.
-- Before P1, measure the source address of the helper's acceptance probe. A probe that nginx answers with 404 HOLDs
-  2.1.40 once the console is pinned open. See the helper install document, "nginx allowlist and the probe source".
-- Verify with a curl matrix from a tailnet node and from a public address after every change: `nginx -t`, reload,
-  then the matrix below.
+1. **The Owner's (and operators') tailnet devices**: their Tailscale node addresses.
+2. **The host's own public address.** The release helper's acceptance probe runs on the host and resolves
+   `wpcaregrid.com` to the host's public address (hairpin, measured; see the helper install document, "nginx
+   allowlist and the probe source"). Without this entry nginx answers the probe 404 and helper 2.1.40 HOLDs once the
+   console is pinned open.
+3. **Loopback**, for checks run on the host against `127.0.0.1` / `::1`.
+
+Every other source gets 404, never 401 or 403. The addresses are kept on the host only, never in this repository,
+never in a PR, issue or log excerpt.
+
+**Form used on production: a regex location in the vhost.** The production vhost carries one block of this shape
+(addresses elided here on purpose):
+
+```nginx
+location ~* ^/operator(/|$) {
+    if ($remote_addr !~ "^(<tailnet node>|<tailnet node>|<host public address>|127\.0\.0\.1|::1)$") {
+        return 404;
+    }
+    # … the same PHP handling as the main location …
+}
+```
+
+- The pattern matches `/operator` and `/operator/…` only. It does not match `/owner/operators`, `/account*`,
+  `/staff/activate`, `/stripe/webhook` or `/api/v1/connector/*` (they do not start with `/operator`).
+- **Why not an http-level `geo` map** (the shape first sketched in the console-opening plan §4.1): the AppArmor
+  profile `wpcaregrid-nginx` is an allowlist of exact files. A new `geo` file in `conf.d` is not on it, so nginx is
+  refused permission to read it: `nginx -t` / reload fails with "permission denied". The running configuration stays
+  intact (nothing breaks, the change just does not apply), but widening the profile is a confinement-package change
+  with its own review. Keeping the allowlist inside the already-permitted vhost avoids that.
+- Record the exact vhost diff in the operations log, because the vhost is outside the release helper.
+- After every change: `nginx -t`, reload, then the curl matrix below (from the host and from a public address).
+
+The `Host` header stays `wpcaregrid.com` and no `Forwarded` / `X-Forwarded-*` header is added on any path; the gate
+refuses those.
 
 ## Runbook
 
@@ -255,7 +277,7 @@ Each step needs its own Owner GO, recorded in the decision ledger in `PROJECT_ST
 
 1. This code is deployed and inert.
 2. Helper 2.1.40 is installed and enabled.
-3. The nginx tailnet allowlist is in place and verified.
+3. The nginx `/operator` allowlist (tailnet devices, host public address, loopback) is in place and verified.
 4. Operators can be provisioned: step O2 below (`operators_manage`). `operator:user` still refuses on production.
 
 **O2 (owner manages operators; the console may still be closed):**
@@ -293,7 +315,7 @@ epoch), so operators sign in again afterwards.
 
 **Curl matrix (P1):**
 
-| Request | From the tailnet | From elsewhere |
+| Request | From an allowlisted source (tailnet, host) | From a public address |
 |---|---|---|
 | `GET /operator` | 302 → `/operator/login` | 404 |
 | `GET /operator/login` | 200 | 404 |
@@ -321,6 +343,92 @@ cannot be used while the console is closed, and after reopening a session is acc
   (`SessionRevoker`); re-enabling later needs an Owner decision.
 
 A code redeploy is needed only if the default-off path itself is wrong.
+
+## Production opening record and runbook (2026-12-07)
+
+What was done on production to open the console for the pilot site, in this order, and how to repeat or undo it.
+Release `8b63f36a` (#543 gate, #544 `operators_manage`) was already live and inert.
+
+### Opening order used
+
+1. **Helper 2.1.40 installed disabled-first**, then its policy enabled, then `preflight` → `PASS` (with the jobs fence
+   closed around it). Details: [PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md), "Host
+   record (2026-12-07)".
+2. **nginx allowlist** in the vhost (section above), `nginx -t`, reload.
+3. **Env + configuration cache**: jobs fence closed, `.env` and `bootstrap/cache/config.php` backed up, the keys below
+   set, the configuration cache rebuilt as `www-data` under the build profile, fence reopened.
+   `php artisan system:check --json`: the `operator_console` and `owner_mutations` rows are `OK`.
+4. **Curl matrix** (below). Helper `preflight` again → `PASS` (with the console open it now expects the 302).
+
+### Env keys (canonical grammar)
+
+Unquoted, lowercase where a name, single commas, no blanks, no empty items, no repeats, each key exactly once.
+
+| Key | Production value (shape) |
+|---|---|
+| `PRODUCTION_OPERATOR_CONSOLE_ENABLED` | `true` (the literal; helper 2.1.40 accepts nothing else) |
+| `PRODUCTION_OPERATOR_SURFACES` | `websites_read,backups_read,security_read,security_scan,backup_run` |
+| `PRODUCTION_OPERATOR_EMAILS` | the pinned operator e-mail(s); host only, never committed |
+| `PRODUCTION_OPERATOR_WEBSITE_IDS` | the pilot website UUID only |
+| `PRODUCTION_OPERATOR_SESSION_EPOCH` | a canonical non-negative integer (`0`, `1`, …) |
+| `PRODUCTION_OWNER_SURFACES` | contains `dashboard,operators_read` (plus the existing names) |
+| `PRODUCTION_OWNER_MUTATIONS` | `operators_manage` |
+
+`SECURITY_REMEDIATION_ENABLED`, `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` and `BACKUP_RESTORE_ENABLED` stay exactly `false`;
+otherwise the whole console stays closed.
+
+### Curl matrix used
+
+| Request | Inside the host, via loopback | From a public address |
+|---|---|---|
+| `GET /operator` | 302 → `https://wpcaregrid.com/operator/login` | 404 |
+| `GET /operator/login` | 200 | 404 |
+| restore (`GET …/backups/<uuid>/restore`, `POST …/restore`) | 404 | 404 |
+| remediation (`POST …/security/findings/<uuid>/remediations`) | 404 | 404 |
+| updates (`POST /operator/websites/<uuid>/updates`) | 404 | 404 |
+| settings (`GET /operator/settings`, no such surface) and any unclassified operator path | 404 | 404 |
+| `GET /owner`, `GET /login`, `GET /` | unchanged | unchanged |
+
+On the host the requests keep the real name and certificate (`curl --resolve wpcaregrid.com:443:127.0.0.1 …`), so the
+`Host` check of the owner profile still applies. Do not add forwarded headers.
+
+**Why the curl matrix and not only `preflight`:** a `preflight` PASS on a release that already holds a valid 2.1.39
+receipt can take the receipt shortcut and does not exercise the `/operator` row (review P3). The curl matrix is the
+real proof of the console state; `release` re-runs the full table.
+
+### Owner devices: same name, same certificate, over the tailnet
+
+- On each Owner/operator device, a hosts entry maps `wpcaregrid.com` to the server's **tailnet** address. The browser
+  then uses the real name and the real certificate, and the `Host` header stays `wpcaregrid.com`. Remove the entry to
+  return to the public path. (Split DNS on the tailnet works the same way.)
+- **Tailscale `shields-up` must be off on the VPS.** It was on, which blocks every incoming tailnet connection: the
+  device then cannot reach nginx at all. Turning it off admits tailnet peers only; Tailscale ACLs still apply, and
+  the public interface is unaffected.
+- Public traffic still gets 404 for `/operator` (nginx), whatever the application state.
+
+### First operator
+
+1. The Owner signs in and opens Owner → Operators (owner surfaces `dashboard,operators_read`), then invites the
+   operator (mutation `operators_manage`). The address must be in `PRODUCTION_OPERATOR_EMAILS`, otherwise the
+   invitation is refused (`operator.invitation_refused`). Sensitive permissions cannot be chosen on production.
+2. The operator opens the link and sets a password at `/staff/activate` (valid 72 hours; refusals are uniform).
+3. First sign-in at `/operator/login` enforces MFA enrolment (`/operator/mfa/setup`) and shows the recovery codes once.
+4. Sessions last at most **60 minutes** from sign-in (absolute, not idle), then the operator signs in again.
+
+Check the audit rows `operator.invited`, `operator.invitation_accepted`, `operator.mfa_enrolled`, `operator.signed_in`.
+
+### Closing the console
+
+1. Close the jobs fence; set `PRODUCTION_OPERATOR_CONSOLE_ENABLED=false`.
+2. Rebuild the configuration cache as `www-data` under the build profile; reopen the fence.
+3. Verify `/operator` answers 404 from the helper's probe path (on the host, as in "nginx allowlist and the probe
+   source": `env -i curl --noproxy '*' https://wpcaregrid.com/operator`). Helper 2.1.40 then expects 404 again, so
+   `preflight`/`release` pass with the console closed.
+4. **To end sessions** as well, increase `PRODUCTION_OPERATOR_SESSION_EPOCH` by one in the same change (or later),
+   or `operator:user <email> --disable` for one person. Closing and later reopening with an unchanged configuration
+   does **not** end a session younger than 60 minutes (see Sessions).
+
+The nginx allowlist can stay in place while the console is closed; it only narrows.
 
 ## Known limitations
 
