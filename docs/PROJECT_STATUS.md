@@ -1,3 +1,67 @@
+# Production owner mutations: `operators_manage` — 2026-12-07 (source only, default off)
+
+PR 3 of the console-opening plan (step O2), on top of PR #543. **Nothing is opened by deploying it.**
+`App\Release\ProductionOwnerMutations` is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot
+and the operator console, so it inherits the identity, MFA, host, header, override and live-database checks. See
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), "Owner mutations".
+
+- Switch: `PRODUCTION_OWNER_MUTATIONS` (default empty = every owner change answers 404 on production). Strict list:
+  lowercase names, single commas, no blanks/quotes/repeats; a malformed list or an unknown name closes every owner
+  mutation. Only name: `operators_manage` = `POST /owner/operators`, `PUT /owner/operators/{id}/permissions` (only as
+  a real POST with the body field `_method=PUT`, i.e. the Blade form; a real PUT, a query-string or header override
+  stays 404) and `POST /owner/operators/{id}/{disable,enable,invitation}`. `{id}` is canonical digits. A route-matrix
+  test proves that opening it changes exactly these five (method, path) pairs among every application route ×
+  method × override, and that the class adds nothing while unset. Pair it with `operators_read` in
+  `PRODUCTION_OWNER_SURFACES` (the invite redirects to the operator page).
+- `OperatorAccounts` on production: sensitive permissions stay refused (invite, save, resend, enable and now
+  `sendInvitation()` itself); on the `production_owner` profile an invitation goes only to an e-mail in
+  `PRODUCTION_OPERATOR_EMAILS` (works while the console is still closed; refusal audited as
+  `operator.invitation_refused` without the address). A sensitive permission stored before the rule is **not
+  honoured** on production (`User::hasOperatorPermission()`, so every gate and service); saving the operator's
+  permissions without it removes it.
+- AppSec P3 follow-ups (#541/#543): failed operator password steps write at most one `operator.sign_in_failed` row per
+  address per 10 minutes and 30 per hour (every failure still logged); `operator.invitation_accepted` row on
+  activation; `operator.session_ended` row with a fixed reason (`lifetime_expired`, `configuration_changed`,
+  `stamp_missing`, `not_pinned`, `not_active_operator`, `customer_account`, `mfa_proof_invalid`) whenever
+  `EnsureOperator` ends a session; the synthetic fixture switches read with `StrictBool`.
+- `system:check` has a new row **Owner changes (production)** (fixed codes, never the value).
+- Rollback: empty `PRODUCTION_OWNER_MUTATIONS` + configuration cache rebuild. Migrations: none. Tests, head and CI: in
+  the PR. Not yet decided/done: Owner GO for O2, helper 2.1.40, nginx tailnet allowlist.
+
+# Production operator console gate — 2026-12-06 (source only, default off)
+
+PR 2 of the console-opening plan, on top of PR #541. **Nothing is opened by deploying it.** `App\Release\ProductionOperatorConsole`
+is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot, so it inherits the identity, MFA, host, header,
+override and live-database checks. It is inert unless `production_owner` is eligible. See
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+
+- Switches (default off/empty): `PRODUCTION_OPERATOR_CONSOLE_ENABLED` (strict; write the literal `true`, the only
+  value helper 2.1.40 accepts), `PRODUCTION_OPERATOR_SURFACES` (`websites_read`, `backups_read`, `security_read`,
+  `security_scan`, `backup_run`; `auth` is always part of an open console; unquoted, no blanks),
+  `PRODUCTION_OPERATOR_EMAILS` (identity pin; never committed), `PRODUCTION_OPERATOR_WEBSITE_IDS` and
+  `PRODUCTION_OPERATOR_SESSION_EPOCH` (default `0`).
+- The console opens only while remediation, operator full admin and restore are exactly off, MFA is required, the
+  e-mail list is non-empty and valid, and the surface list is canonical with known names. Any problem closes the whole
+  console and shows fixed codes in Owner → System / `system:check` (row "Operator console (production)").
+- Method-exact, path-exact allowlist per surface. Restore, remediation, quarantine undo, admin access, updates,
+  pairing, disconnect, compatibility check, scan cancel and incident changes stay 404 whatever the configuration. A
+  route census test fails on any unclassified new operator route.
+- Identity pin in the password step, MFA, `EnsureOperator` and staff activation (refusals share one 300 ms floor).
+  Owner behaviour is unchanged.
+- Sessions: the gate answers 404 before the session starts, so **closing the console blocks access but signs nobody
+  out**. Production operator sessions therefore have a hard 60-minute absolute lifetime and are bound to an HMAC of
+  the console configuration plus `PRODUCTION_OPERATOR_SESSION_EPOCH`; any change or an epoch bump invalidates older
+  sessions at their next request. Real revocation = epoch bump or `operator:user <email> --disable`.
+- `security_scan` and `backup_run` act only on `PRODUCTION_OPERATOR_WEBSITE_IDS` (gate and controller; empty or
+  malformed keeps both closed). Verify on production with `php artisan system:check` (Owner → System is a 404 there).
+- Helper 2.1.40 contract (PR #542): the names `PRODUCTION_OPERATOR_CONSOLE_ENABLED`, `PRODUCTION_OPERATOR_SURFACES` and
+  `websites_read` (opens `~^/operator$~D`) are pinned by a test; anonymous `/operator` answers one 302 to
+  `https://wpcaregrid.com/operator/login` when the console is open with `websites_read`.
+- Before P1: helper 2.1.40 installed, nginx tailnet-only allowlist for `/operator` (host step, not code), and an
+  operator provisioning path (PR 3 `operators_manage` or a `--link-only` op). **No production path creates an
+  operator today.**
+- Migrations: none. Tests, head and CI: in the PR.
+
 # Connector update download hardening — 2026-12-06
 
 PR #538 review follow-up, still the single unpublished Connector **0.4.10** with
@@ -20,6 +84,76 @@ build, exact-tree version gate and positive/negative version-gate regressions, P
 and diff checks pass. Local PHP 8.6.0 / WordPress 7.1.5 / SQLite; MySQL CI remains
 required. No production access, additional merge, force-push or review request.
 Final head is recorded in the PR and completion report.
+
+# Console prerequisites: strict safety switches — 2026-12-06 (source only)
+
+PR 1 of the console-opening plan. **No console is opened**: no gate, route allowlist, surface or
+`ProductionOwnerProfile` change. Everything here only tightens, fail-closed.
+
+- **Strict switch parsing.** `App\Support\StrictBool` reads `SECURITY_REMEDIATION_ENABLED`,
+  `ADMIN_ACCESS_OPERATOR_FULL_ADMIN`, `BACKUP_RESTORE_ENABLED`, `SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN` and
+  `SYNTHETIC_FIXTURE_RESTORE_ENABLED`. Only `true`, `1`, `on` or `yes` enable a switch. `false`, `0`, `off`, `no`,
+  `disabled`, empty, unset or any unknown value keep it off; the old `(bool)` cast read `off`/`no`/`disabled` as on.
+  The decision paths compare with `=== true` / `!== true` (synthetic restore included); the system status display
+  reads the same values with `StrictBool`.
+- **`App\Release\ProductionSafetySwitches`** answers whether remediation, operator full admin and restore are all
+  exactly `false` (`allDisabled()`, `problems()`). It is not wired into any gate yet; the later console PRs use it.
+- **Staff commands on production.** `operator:user` refuses everything except `--disable` on production, and never
+  prints a generated password there. `owner:user` keeps its pinned-owner `--link-only` rule on any production
+  identity, not only under the `production_owner` profile. Production is detected by
+  `App\Release\ProductionEnvironment`, fail-closed: only `CAREGRID_DEPLOYMENT_ENV` exactly `testing`, `local`,
+  `staging` or `staging_next` is non-production (and never under the `production_owner` profile). Unset, empty,
+  `production`, aliases such as `prod` or `live`, other case (`Production`) or whitespace all count as production.
+  APP_ENV does not decide. **A local or staging `.env` without `CAREGRID_DEPLOYMENT_ENV` is now treated as production
+  for these commands**: set it (`.env.example` uses `local`).
+- **Sensitive operator permissions on production.** `App\Owner\OperatorAccounts` refuses
+  `backups.restore`, `security.remediate` and `admin_access.full` (its `SENSITIVE` list, the plan's list) on any
+  production identity, whatever the confirmation box says: invitation, permission change (the complete new set, so an
+  operator granted one earlier cannot keep it through a save; removing it works), resending an invitation or
+  re-enabling an operator who holds one. The refusal changes nothing and is audited
+  (`operator.sensitive_permission_refused`). `operator:user` already refuses grants on production. Non-production
+  behaviour (confirmation box) is unchanged.
+- **Durable operator sign-in audit.** `admin_audit_events` (no migration; `actor_type` `operator`) now records
+  `operator.signed_in`, `operator.signed_out`, `operator.sign_in_failed` (stage `password` without email or user id,
+  stage `mfa` for the known operator), `operator.mfa_enrolled` and `operator.mfa_recovery_used`. They replace the
+  former `Log::info` lines. Invitation acceptance is not a separate event yet.
+- **New env switch `CLOUDFLARE_DNS_ENABLED`, default `false`** (strict). While it is off nothing calls Cloudflare:
+  the Owner DNS status page shows a neutral notice, the zone and infrastructure pages and every DNS action answer
+  404 to a signed-in Owner (route authentication and CSRF still apply first), `system:check` / Owner → System does not probe, and `CloudflareApiClient` refuses to send. **Production must
+  leave it unset or `false`**; it only takes effect after the next config cache rebuild.
+- **Quarantine undo honours the remediation switch.** `RestoreQuarantinedFile` / `SECURITY_RESTORE_QUARANTINE` is no
+  longer exempt in `RemediationService` or in `JobQueue` (queue and hand-out). The operator page hides the undo
+  button while remediation is off.
+- **Tests:** `SafetySwitchParsingTest` (every literal per switch), `Release/ProductionSafetySwitchesTest`,
+  `Operator/StaffCommandProductionGuardTest` (every deployment literal, aliases included),
+  `Owner/OperatorSensitivePermissionsProductionTest`, `Owner/CloudflareDnsSwitchTest` (HTTP fake asserts nothing is
+  sent), `Security/RemediationTest::test_undoing_a_quarantine_honours_the_remediation_switch`, operator audit rows in
+  `StaffMfaTest`, strict display in `Owner/SystemStatusTest`, strict synthetic restore in
+  `SyntheticFixtures/SyntheticFixtureProvisioningTest`. Existing Cloudflare tests now switch the integration on
+  explicitly.
+- **Merge note:** PR #539 conflicts with this PR in `docs/PROJECT_STATUS.md` only (the restore-unavailable wording
+  paragraph that #540 already rewrote); it is resolved at merge time.
+
+**Plan PR breakdown (plan §6, kept outside the repository):** 0 Owner decision record (docs) · **1 this PR**
+(safety-switch and provisioning prerequisites, including the `OperatorAccounts` refusal and operator audit rows) · 2 `ProductionOperatorConsole` gate, identity pin,
+`ProductionSafetySwitches` precondition, surface registry and route census test · 3 Owner mutation registry
+`operators_manage` with the exact PUT override · 4 helper 2.1.40 (operator-aware acceptance) · 5 local
+`production_owner` Playwright fixture · 6 operator console docs, nginx snippet and runbook. Every flag defaults to off.
+
+**Owner decisions for the console opening (2026-12-06):**
+
+- The operator console will be reachable only from the Owner's Tailscale addresses (nginx allowlist, 404 for every
+  other source). The allowlist is supplied privately at deploy time and is not recorded in the repository. This
+  narrows the earlier "no IP restriction" decision (`docs/PRODUCTION_OWNER_ACCESS_NEXT.md`) for `/operator` only.
+  Staff must reach `wpcaregrid.com` over the tailnet for the allowlist to match; verify at deploy time.
+- First scope: the Owner read pages (customers, websites, operators), then operator management.
+- Operators: read pages, security scans and backup runs, on the pilot site only.
+- Restore, operator full admin and remediation stay closed.
+- Accounts: only the existing pinned owner account for now. One later operator login may be added; its email is
+  supplied privately in the environment, not recorded here.
+- `wpcaregrid.com` is not behind the Cloudflare proxy (nginx sees the client address directly; no real-IP setup).
+- Helper **2.1.40** is required before any console opens: helper 2.1.39's acceptance table expects anonymous
+  `GET /operator` to answer 404, so an open console would HOLD the next preflight or release.
 
 # Combined Connector 0.4.10 — 2026-12-06
 

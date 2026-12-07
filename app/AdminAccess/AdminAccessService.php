@@ -87,7 +87,7 @@ class AdminAccessService
             // Operators: an operator login with the permission for this level, checked
             // here as well as on the route, so no caller can skip it.
             $actor === ActorType::Operator && ! $user?->hasOperatorPermission(Permission::AdminAccessRequest) => 'NOT_AUTHORIZED',
-            $actor === ActorType::Operator && $level === AccessLevel::FullAdmin && ! config('admin_access.operator_full_admin') => 'FULL_ADMIN_REQUIRES_CUSTOMER',
+            $actor === ActorType::Operator && $level === AccessLevel::FullAdmin && config('admin_access.operator_full_admin') !== true => 'FULL_ADMIN_REQUIRES_CUSTOMER',
             $actor === ActorType::Operator && $level === AccessLevel::FullAdmin && ! $user->hasOperatorPermission(Permission::AdminAccessFull) => 'NOT_AUTHORIZED',
             ! $website->allowsServiceOperations() => 'SUBSCRIPTION_INACTIVE',
             $connector === null => 'NOT_CONNECTED',

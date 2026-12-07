@@ -7,6 +7,7 @@ use App\Auth\Totp;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Owner\AdminAudit;
+use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerProfile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -193,7 +194,9 @@ class StaffMfaController extends Controller
                     || app(ProductionOwnerProfile::class)->allowsUser($user));
         }
 
-        return $user->isActiveOperator();
+        return $user->isActiveOperator()
+            && (config('marketing_release.profile') !== 'production_owner'
+                || app(ProductionOperatorConsole::class)->allowsUser($user));
     }
 
     private function failed(Request $request, string $guard, ?array $pending, User $user, string $message): RedirectResponse
@@ -201,6 +204,9 @@ class StaffMfaController extends Controller
         StaffMfa::hitFailure($user);
         StaffMfa::recordFailure($request->session(), $pending);
         Log::notice('Staff MFA step refused.', ['guard' => $guard, 'user' => $user->id, 'ip' => $request->ip()]);
+        if ($guard === 'operator') {
+            AdminAudit::record($user, 'operator.sign_in_failed', 'operator', (string) $user->id, ['stage' => 'mfa']);
+        }
         if (StaffMfa::pending($request->session(), $guard) === null) {
             return $this->toLogin($guard)->withErrors(['email' => __('staff_mfa.too_many')]);
         }
@@ -228,6 +234,10 @@ class StaffMfaController extends Controller
         $request->session()->regenerate();
         StaffMfa::clearPending($request->session());
         StaffMfa::markVerified($request->session(), $guard, $user, $epoch, $fingerprint, $pending['gen']);
+        if ($guard === 'operator') {
+            // Production operator sessions: absolute lifetime and configuration epoch (checked by EnsureOperator).
+            app(ProductionOperatorConsole::class)->stampSession($request->session());
+        }
         $this->audit($guard, $user, 'signed_in');
 
         $home = route("{$guard}.dashboard");
@@ -247,7 +257,7 @@ class StaffMfaController extends Controller
 
             return;
         }
-        Log::info("Operator {$event}.", ['event' => "operator.{$event}", 'operator' => $user->id, 'ip' => request()->ip()]);
+        AdminAudit::record($user, "operator.{$event}", 'operator', (string) $user->id);
     }
 
     /** Pages that show a secret or one-time codes are never cached. */

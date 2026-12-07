@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StrictBool;
+
 /*
 |--------------------------------------------------------------------------
 | Secure WordPress admin access (docs/ADMIN_ACCESS.md)
@@ -25,7 +27,8 @@ return [
 
     // Operators may request full admin only when this is enabled AND they hold the
     // admin_access.full permission. Off by default: full admin stays customer-only.
-    'operator_full_admin' => (bool) env('ADMIN_ACCESS_OPERATOR_FULL_ADMIN', false),
+    // Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off (App\Support\StrictBool).
+    'operator_full_admin' => StrictBool::env('ADMIN_ACCESS_OPERATOR_FULL_ADMIN'),
 
     // Access levels each plan allows. Full admin is never the default action.
     'plans' => collect(['wordpress', 'woocommerce'])->mapWithKeys(fn (string $product) => [

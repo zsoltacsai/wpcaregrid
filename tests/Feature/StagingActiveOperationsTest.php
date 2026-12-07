@@ -154,7 +154,7 @@ class StagingActiveOperationsTest extends TestCase
 
     public function test_the_system_check_does_not_contact_cloudflare_from_closed_staging_next(): void
     {
-        config(['services.cloudflare.api_token' => 'token-not-used', 'app.deployment_environment' => 'staging_next',
+        config(['cloudflare.enabled' => true, 'services.cloudflare.api_token' => 'token-not-used', 'app.deployment_environment' => 'staging_next',
             'marketing_release.staging_active_features' => ['connector_api' => false, 'external_services' => false]]);
         Http::fake();
 

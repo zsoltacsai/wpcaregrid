@@ -348,6 +348,55 @@ class StaffMfaTest extends TestCase
         $this->get(route('operator.dashboard'))->assertOk();
     }
 
+    public function test_operator_sign_in_events_are_durable_audit_rows_without_secrets(): void
+    {
+        $operator = $this->operator();
+        $operator->forceFill(['password' => self::PASSWORD])->save();
+        [$secret, $codes] = $this->enrol($operator, 'operator');
+        $this->assertSame(1, AdminAuditEvent::where('event', 'operator.mfa_enrolled')->where('actor_user_id', $operator->id)->count());
+
+        // Wrong password: a row without the attempted email, password or a user id.
+        $this->post(route('operator.login.store'), ['email' => $operator->email, 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $failed = AdminAuditEvent::where('event', 'operator.sign_in_failed')->sole();
+        $this->assertNull($failed->actor_user_id);
+        $this->assertSame(['stage' => 'password'], $failed->data);
+        $this->assertSame('unknown', $failed->subject_key);
+
+        // Wrong second-step code: a row for that operator.
+        $this->passwordStep($operator, 'operator');
+        $this->post(route('operator.mfa.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->assertSame(['stage' => 'mfa'], AdminAuditEvent::where('event', 'operator.sign_in_failed')->where('actor_user_id', $operator->id)->sole()->data);
+
+        // Successful sign-in with a code, sign-out, then a recovery code.
+        $this->post(route('operator.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])->assertRedirect(route('operator.dashboard'));
+        $this->post(route('operator.logout'));
+        $this->passwordStep($operator, 'operator');
+        $this->post(route('operator.mfa.verify'), ['code' => $codes[0]])->assertRedirect(route('operator.dashboard'));
+
+        $this->assertSame(1, AdminAuditEvent::where('event', 'operator.mfa_recovery_used')->where('actor_user_id', $operator->id)->count());
+        $this->assertGreaterThanOrEqual(2, AdminAuditEvent::where('event', 'operator.signed_in')->where('actor_user_id', $operator->id)->count());
+        $this->assertGreaterThanOrEqual(2, AdminAuditEvent::where('event', 'operator.signed_out')->where('actor_user_id', $operator->id)->count());
+
+        $rows = AdminAuditEvent::where('event', 'like', 'operator.%')->get();
+        $this->assertSame(['operator'], $rows->whereNotNull('actor_user_id')->pluck('actor_type')->unique()->values()->all());
+        $dump = $rows->toJson();
+        foreach ([self::PASSWORD, 'wrong-password', $secret, $codes[0], $operator->email] as $secretValue) {
+            $this->assertStringNotContainsString($secretValue, $dump);
+        }
+    }
+
+    public function test_operator_sign_in_without_the_second_step_is_audited_too(): void
+    {
+        config(['staff_mfa.required' => false]);
+        $operator = $this->operator();
+        $operator->forceFill(['password' => self::PASSWORD])->save();
+
+        $this->passwordStep($operator, 'operator');
+
+        $this->assertAuthenticatedAs($operator, 'operator');
+        $this->assertSame('operator', AdminAuditEvent::where('event', 'operator.signed_in')->sole()->actor_type);
+    }
+
     public function test_a_wrong_password_never_reaches_the_second_step(): void
     {
         $owner = $this->owner(['password' => self::PASSWORD]);

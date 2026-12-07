@@ -273,6 +273,45 @@ class RemediationTest extends TestCase
         $this->assertTrue(WebsiteEvent::where('event', 'security.quarantine_restored')->exists());
     }
 
+    public function test_undoing_a_quarantine_honours_the_remediation_switch(): void
+    {
+        $site = $this->securitySite();
+        $finding = $this->confirmedFinding($site);
+        $this->verifiedBackup($site['website']);
+        $service = app(RemediationService::class);
+        $this->reportRemediation($site, $service->request($finding, RemediationType::QuarantineFile, $this->remediator()));
+        $quarantine = SecurityQuarantine::sole();
+        $jobs = WebsiteJob::count();
+
+        // Switched off again (or never exactly on): the undo changes files on the site too, so it is refused.
+        foreach ([false, 'off', 'true', 1, null] as $value) {
+            config(['security.remediation.enabled' => $value]);
+            try {
+                $service->restoreQuarantine($quarantine, $this->remediator());
+                $this->fail('Undo ran with remediation '.var_export($value, true));
+            } catch (SecurityRefused $refused) {
+                $this->assertSame('REMEDIATION_DISABLED', $refused->errorCode);
+            }
+        }
+        $this->assertSame($jobs, WebsiteJob::count(), 'No job was queued.');
+        $this->assertSame(SecurityQuarantine::QUARANTINED, $quarantine->refresh()->status);
+        $this->assertSame(FindingStatus::Quarantined, $finding->refresh()->status);
+
+        // The operator route gives the same refusal and the page offers no undo button.
+        $operator = $this->remediator();
+        $this->actingAs($operator, 'operator')
+            ->post(route('operator.websites.security.quarantines.restore', [$site['website'], $quarantine]), ['confirm' => '1']);
+        $this->assertSame($jobs, WebsiteJob::count());
+        $this->get(route('operator.websites.security', $site['website']))->assertOk()
+            ->assertDontSee(route('operator.websites.security.quarantines.restore', [$site['website'], $quarantine]));
+
+        // A restore job queued while the switch was on is not handed out after it is switched off.
+        config(['security.remediation.enabled' => true]);
+        $undo = $service->restoreQuarantine($quarantine, $this->remediator());
+        config(['security.remediation.enabled' => false]);
+        $this->assertNull(collect($this->pollJobs($site))->firstWhere('uuid', $undo->job->uuid));
+    }
+
     public function test_repairs_and_deactivation_use_fixed_jobs_without_urls_or_content(): void
     {
         config(['security.remediation.allow_disable_plugin' => true]);

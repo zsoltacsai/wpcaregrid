@@ -21,6 +21,10 @@ class SystemStatusTest extends TestCase
     {
         parent::setUp();
         config(['services.cloudflare.api_token' => null]);
+        // The operator console row must not depend on a developer's .env (docs/PRODUCTION_OPERATOR_CONSOLE.md).
+        config(['marketing_release.production_operator_console_requested' => false, 'marketing_release.production_operator_console_enabled' => false,
+            'marketing_release.production_operator_surfaces' => null, 'marketing_release.production_operator_emails' => null,
+            'marketing_release.production_operator_website_ids' => null, 'marketing_release.production_operator_session_epoch' => '0']);
     }
 
     /** @return array<string, HealthStatus> */
@@ -29,15 +33,27 @@ class SystemStatusTest extends TestCase
         return collect(app(SystemStatus::class)->checks())->mapWithKeys(fn ($check) => [$check->key => $check->status])->all();
     }
 
+    public function test_safety_switches_are_displayed_with_the_strict_reading(): void
+    {
+        // A non-canonical runtime value is shown as off, the same way the configuration files read the environment.
+        config(['security.remediation.enabled' => 'off', 'admin_access.operator_full_admin' => 'no', 'backup.restore.enabled' => 'disabled', 'security.remediation.allow_disable_plugin' => 'garbage']);
+        $this->assertSame(HealthStatus::Healthy, $this->states()['safety']);
+
+        config(['backup.restore.enabled' => true]);
+        $this->assertSame(HealthStatus::Attention, $this->states()['safety']);
+    }
+
     public function test_every_part_is_reported_with_a_state(): void
     {
         $this->asOwner();
 
         $response = $this->get(route('owner.system'))->assertOk();
-        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Privacy restore safety'] as $name) {
+        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Privacy restore safety', 'Operator console (production)'] as $name) {
             $response->assertSee($name);
         }
-        $this->assertCount(14, $this->states());
+        $this->assertCount(16, $this->states());
+        $this->assertSame(HealthStatus::Healthy, $this->states()['owner_mutations'], 'owner changes closed by default');
+        $this->assertSame(HealthStatus::Healthy, $this->states()['operator_console'], 'closed by default');
         $this->assertSame(HealthStatus::Healthy, $this->states()['privacy_retention']);
         $this->assertSame(HealthStatus::Healthy, $this->states()['privacy_exports']);
     }
@@ -157,7 +173,7 @@ class SystemStatusTest extends TestCase
 
     public function test_cloudflare_status_checks_are_read_only_and_report_failures_as_warning(): void
     {
-        config(['services.cloudflare.api_token' => 'cloudflare-test-token', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
+        config(['cloudflare.enabled' => true, 'services.cloudflare.api_token' => 'cloudflare-test-token', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
         $statusCode = 200;
         Http::fake(function ($request) use (&$statusCode) {
             if ($statusCode === 403) {

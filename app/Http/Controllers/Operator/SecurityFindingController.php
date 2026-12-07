@@ -8,6 +8,7 @@ use App\Models\SecurityQuarantine;
 use App\Models\SecurityScan;
 use App\Models\Website;
 use App\Operator\Refusal;
+use App\Release\ProductionOperatorConsole;
 use App\Security\FindingDecisions;
 use App\Security\FindingStatus;
 use App\Security\FindingType;
@@ -52,6 +53,10 @@ class SecurityFindingController extends Controller
 
     public function scan(Request $request, Website $website, SecurityScanService $scans): RedirectResponse
     {
+        // Production: only the websites named for the security_scan surface (the release gate already checked the path).
+        abort_if(config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'security_scan'), 404);
+
         $data = $request->validate(['type' => ['required', Rule::enum(ScanType::class)]]);
 
         try {

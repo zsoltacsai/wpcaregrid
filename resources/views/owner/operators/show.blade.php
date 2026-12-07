@@ -35,7 +35,7 @@
             @csrf
             @method('PUT')
             <x-owner.permission-checkboxes :permissions="$permissions" :sensitive="$sensitive" :granted="$operator->operatorPermissions()" />
-            @if (! config('admin_access.operator_full_admin'))
+            @if (config('admin_access.operator_full_admin') !== true)
                 <p class="text-xs [overflow-wrap:anywhere] text-muted">{{ __('owner.operators.full_admin_off') }}</p>
             @endif
             <div>
