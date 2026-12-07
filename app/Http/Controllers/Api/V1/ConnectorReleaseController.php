@@ -26,6 +26,7 @@ final class ConnectorReleaseController
         }
         abort_unless(hash_equals($package['version'], (string) $request->query('version')) && hash_equals($package['package_sha256'], (string) $request->query('sha256')), 403);
 
-        return response()->download($package['path'], 'wp-caregrid-connector-'.$package['version'].'.zip', ['Cache-Control' => 'private, no-store']);
+        // download() marks a file response public; this capability-URL package must never be.
+        return response()->download($package['path'], 'wp-caregrid-connector-'.$package['version'].'.zip', ['Cache-Control' => 'private, no-store'])->setPrivate();
     }
 }
