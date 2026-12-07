@@ -54,8 +54,11 @@ deliberately: on `production_owner` it closes with the pilot, which is the safe 
 1. entitlement known and subscription grants access, else `no_entitlement`; plan without backups → `not_included`;
    other policy refusal → `refused`;
 2. window of the current cadence (UTC `daily:YYYY-MM-DD`, `weekly:YYYY-Www`, `monthly:YYYY-MM`);
-3. **idempotency:** any backup of the window that did not fail (queued … verified, expired) → `satisfied`. The unique
-   `(website_id, schedule_window)` index remains the last line against two racing runs (`ALREADY_SCHEDULED`);
+3. **idempotency:** any backup of the window that did not fail and was not deleted (queued … verified, expired) →
+   `satisfied`. A `deleted` backup never satisfies a window: it counts as a used attempt (its window key stays taken by
+   the unique index), so the replacement uses `…#2`. The unique `(website_id, schedule_window)` index remains the last
+   line against two racing runs (`ALREADY_SCHEDULED`, which is only `satisfied` when a non-failed backup of the window
+   really exists, otherwise `refused`);
 4. **failures:** a `failed` or `corrupt` backup is a failed attempt. After one, the next attempt waits
    `failed attempts × BACKUP_SCHEDULER_RETRY_BACKOFF_MINUTES` (`backoff`) and uses window `…#2`, `…#3`. At
    `BACKUP_SCHEDULER_MAX_ATTEMPTS` (default 3) → `exhausted`;
@@ -64,7 +67,9 @@ deliberately: on `production_owner` it closes with the pilot, which is the safe 
    security-change job → `busy` (the next run looks again; pre-update backups are backups, so they count too);
 7. **evidence:** `CapabilityReadiness` must pass for the backup job *and* the evidence must still have
    `BACKUP_SCHEDULER_MIN_EVIDENCE_REMAINING_SECONDS` (default 90) of its 300 s
-   (`COMPATIBILITY_OPERATION_TTL_SECONDS`) left, because the connector re-checks it when it collects the job. Otherwise
+   (`COMPATIBILITY_OPERATION_TTL_SECONDS`) left. Delivery itself adds `compatibility.delivery_grace_seconds` (default
+   900 s) on top, so this margin is deliberately stricter than the delivery rule: a backup is queued only while its
+   evidence would still be valid without that grace. Otherwise
    the scheduler requests the same read-only refresh as the customer/operator button (`RequestCompatibilityCheck`:
    `GET_INVENTORY` + `SITE_HEALTH`, `requested_by = system:backup-scheduler`, audit `compatibility.check_requested`
    with `source: backup_scheduler`) → `refresh_requested` / `refresh_pending` (at most one per website per
@@ -141,7 +146,10 @@ Still missing / to decide (Owner or later milestone):
 - A backup window is "satisfied" by an in-progress backup; if it later fails or is corrupt, the retry rules apply, so a window is not final until the backup is verified.
 - Windows are UTC; a site that comes online late in a window is backed up when it is next seen and the window is still current.
 - Evidence timing depends on the connector collecting jobs within the five-minute evidence window.
-- The Owner system page does not show the scheduler row yet (data is in the `backup-scheduler:last-run` cache entry).
+- Owner → System shows `BACKUP_SCHEDULER_ENABLED` among the safety switches and the number of listed websites (read-only, never the ids). The last-run summary is not shown there yet (data is in the `backup-scheduler:last-run` cache entry).
+- One website raising an unexpected exception no longer stops the run: it is logged with the exception class and the website UUID only (outcome `error`) and the next website is processed.
+- The `backup.schedule_exhausted` row is written under the website row lock after re-checking for an existing row, so concurrent runs write it once. There is no unique key without a migration; the lock is the guard.
+- Max attempts is read as `max(1, …)`: a partial or stale configuration cannot produce a false "retries used up" row.
 
 ## Tests
 

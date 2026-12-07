@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Backups;
 
+use App\Backups\BackupPolicy;
 use App\Backups\BackupReason;
+use App\Backups\BackupRefused;
 use App\Backups\BackupService;
 use App\Backups\BackupStatus;
 use App\Backups\SubscriptionBackupEntitlementRecorder;
@@ -15,8 +17,11 @@ use App\Pricing\PlanTier;
 use App\Pricing\ProductType;
 use App\Release\BackupSchedulerGate;
 use App\Support\StrictBool;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesBackups;
@@ -422,6 +427,167 @@ class ScheduledBackupSchedulerTest extends TestCase
         $this->assertSame(0, $b['website']->backups()->count());
         $this->assertSame(1, $b['website']->jobs()->where('type', JobType::GetInventory)->count());
         $this->assertSame(0, $a['website']->jobs()->where('type', JobType::GetInventory)->count());
+    }
+
+    // --- follow-up hardening (PR #551 review notes) -------------------------------------------------------------------
+
+    public function test_a_deleted_backup_does_not_satisfy_the_window_and_is_replaced_once(): void
+    {
+        $this->travelTo('2026-12-07 02:00:00 UTC');
+        $site = $this->planSite();
+        $website = $site['website'];
+        $this->runScheduler();
+        $website->backups()->sole()->forceFill(['status' => BackupStatus::Deleted, 'completed_at' => now()->subHours(5)])->save();
+        $website->jobs()->delete();
+        $this->freshEvidence($website);
+
+        $this->runScheduler();
+        $this->runScheduler();
+
+        $this->assertSame(2, $website->backups()->count(), 'the deleted backup is replaced, not counted as the window\'s backup');
+        $this->assertStringEndsWith('#2', (string) $website->backups()->latest('id')->first()->schedule_window);
+        $this->assertSame(0, WebsiteEvent::where('website_id', $website->id)->where('event', 'backup.schedule_exhausted')->count());
+    }
+
+    public function test_a_verified_backup_after_a_failed_one_satisfies_the_window(): void
+    {
+        $this->travelTo('2026-12-07 02:00:00 UTC');
+        $site = $this->planSite();
+        $website = $site['website'];
+        $this->runScheduler();
+        $this->failLatest($website);
+        $this->travel(61)->minutes();
+        $this->freshEvidence($website);
+        $this->runScheduler();
+        $this->assertSame(2, $website->backups()->count());
+        $website->backups()->latest('id')->first()->forceFill(['status' => BackupStatus::Verified, 'verified_at' => now()])->save();
+        $website->jobs()->delete();
+        $this->freshEvidence($website);
+
+        $this->runScheduler();
+
+        $this->assertSame(2, $website->backups()->count());
+    }
+
+    public function test_a_missed_window_is_not_made_up_and_the_next_one_gets_its_own_backup(): void
+    {
+        $this->travelTo('2026-12-07 02:00:00 UTC');
+        $site = $this->planSite();
+        $website = $site['website'];
+        $this->runScheduler();
+        $website->backups()->sole()->forceFill(['status' => BackupStatus::Verified, 'verified_at' => now()])->save();
+        $website->jobs()->delete();
+
+        $this->travelTo('2026-12-09 02:00:00 UTC'); // 12-08 was missed entirely
+        $this->freshEvidence($website);
+        $this->runScheduler();
+
+        $this->assertEqualsCanonicalizing(['daily:2026-12-07', 'daily:2026-12-09'], $website->backups()->pluck('schedule_window')->all());
+    }
+
+    public function test_exhausted_is_not_claimed_when_max_attempts_is_missing_or_zero(): void
+    {
+        foreach ([0, null, -3] as $value) {
+            Cache::flush();
+            config(['backup.scheduler.max_attempts' => $value]);
+            $site = $this->planSite('wordpress', 'secure', 'https://m'.abs((int) $value).($value === null ? 'n' : '').'.example');
+
+            $this->runScheduler();
+
+            $this->assertSame(1, $site['website']->backups()->count(), 'one attempt is always allowed');
+            $this->assertSame(0, WebsiteEvent::where('website_id', $site['website']->id)->where('event', 'backup.schedule_exhausted')->count());
+        }
+    }
+
+    #[DataProvider('windowBoundaries')]
+    public function test_window_boundaries(string $frequency, string $at, string $zone, ?string $expected): void
+    {
+        $this->assertSame($expected, BackupPolicy::window($frequency, Carbon::parse($at, $zone)));
+    }
+
+    public static function windowBoundaries(): array
+    {
+        return [
+            'daily year end' => ['daily', '2026-12-31 23:59:59', 'UTC', 'daily:2026-12-31'],
+            'daily year start' => ['daily', '2027-01-01 00:00:00', 'UTC', 'daily:2027-01-01'],
+            'daily local time is converted to UTC (before midnight UTC)' => ['daily', '2027-01-01 00:30:00', 'Europe/Budapest', 'daily:2026-12-31'],
+            'daily local time is converted to UTC (after midnight UTC)' => ['daily', '2026-12-31 23:30:00', 'America/New_York', 'daily:2027-01-01'],
+            'weekly ISO week 53' => ['weekly', '2027-01-03 12:00:00', 'UTC', 'weekly:2026-W53'],
+            'weekly new ISO year' => ['weekly', '2027-01-04 00:00:00', 'UTC', 'weekly:2027-W01'],
+            'weekly monday start' => ['weekly', '2026-12-07 00:00:00', 'UTC', 'weekly:2026-W50'],
+            'weekly sunday end' => ['weekly', '2026-12-13 23:59:59', 'UTC', 'weekly:2026-W50'],
+            'monthly month end' => ['monthly', '2026-01-31 23:59:59', 'UTC', 'monthly:2026-01'],
+            'monthly month start' => ['monthly', '2026-02-01 00:00:00', 'UTC', 'monthly:2026-02'],
+            'monthly year end' => ['monthly', '2026-12-31 23:00:00', 'UTC', 'monthly:2026-12'],
+            'unknown cadence has no window' => ['hourly', '2026-12-07 00:00:00', 'UTC', null],
+        ];
+    }
+
+    public function test_an_unexpected_exception_for_one_website_does_not_stop_the_others(): void
+    {
+        $broken = $this->planSite('wordpress', 'secure', 'https://broken.example');
+        $other = $this->planSite('wordpress', 'secure', 'https://other.example');
+        DB::table('subscriptions')->where('id', $broken['website']->subscription_id)->update(['plan' => 'not-a-plan']);
+        Log::spy();
+
+        $this->runScheduler();
+
+        $this->assertSame(0, $broken['website']->backups()->count());
+        $this->assertSame(1, $other['website']->backups()->count(), 'the run continued');
+        Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === 'Scheduled backup run failed for a website.'
+            && ($context['website'] ?? null) === $broken['website']->uuid
+            && array_keys($context) === ['website', 'exception'])->once();
+    }
+
+    public function test_already_scheduled_is_only_satisfied_when_a_window_backup_exists(): void
+    {
+        $site = $this->planSite();
+        $this->partialMock(BackupService::class, fn ($mock) => $mock->shouldReceive('request')->once()->andThrow(new BackupRefused('ALREADY_SCHEDULED')));
+
+        $this->runScheduler();
+
+        $this->assertSame(0, $site['website']->backups()->count());
+        $this->assertSame(1, (int) (Cache::get('backup-scheduler:last-run')['counts']['refused'] ?? 0), 'not reported as satisfied');
+        $this->assertArrayNotHasKey('satisfied', Cache::get('backup-scheduler:last-run')['counts']);
+    }
+
+    // --- release profile gate branches --------------------------------------------------------------------------------
+
+    public function test_staging_active_profile_follows_its_own_switch(): void
+    {
+        $this->app['env'] = 'production';
+        config(['marketing_release.profile' => 'staging_active', 'marketing_release.staging_active_enabled' => false]);
+        $gate = app(BackupSchedulerGate::class);
+
+        $this->assertSame('release_profile_closed', $gate->denial());
+
+        config(['marketing_release.staging_active_enabled' => true]);
+        $this->assertNull($gate->denial());
+    }
+
+    #[DataProvider('closedProfiles')]
+    public function test_other_profiles_are_closed_in_production_and_open_only_locally(string $profile): void
+    {
+        config(['marketing_release.profile' => $profile]);
+        $gate = app(BackupSchedulerGate::class);
+
+        $this->app['env'] = 'production';
+        $this->assertSame('release_profile_closed', $gate->denial());
+
+        $this->app['env'] = 'testing';
+        $this->assertNull($gate->denial());
+    }
+
+    public static function closedProfiles(): array
+    {
+        return [['marketing_only'], ['invitation_beta'], ['staging_admin_qa']];
+    }
+
+    public function test_the_gate_is_closed_for_the_switch_even_on_an_open_profile(): void
+    {
+        config(['backup.scheduler.enabled' => false]);
+
+        $this->assertSame('switch_off', app(BackupSchedulerGate::class)->denial());
     }
 
     private function failLatest(Website $website): void

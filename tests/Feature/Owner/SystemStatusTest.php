@@ -43,6 +43,22 @@ class SystemStatusTest extends TestCase
         $this->assertSame(HealthStatus::Attention, $this->states()['safety']);
     }
 
+    public function test_the_backup_scheduler_switch_and_site_count_are_shown_read_only(): void
+    {
+        config(['backup.scheduler.enabled' => false, 'backup.scheduler.website_ids' => null]);
+        $off = collect(app(SystemStatus::class)->checks())->firstWhere('key', 'safety');
+        $this->assertSame(HealthStatus::Healthy, $off->status);
+        $this->assertSame('Off', $off->details['Scheduled backups']);
+        $this->assertSame('Not restricted', $off->details['Scheduled backups: listed websites']);
+
+        $id = '0f5d3a52-7a3a-4a34-9d1f-3a7a6b1c0001';
+        config(['backup.scheduler.enabled' => true, 'backup.scheduler.website_ids' => $id]);
+        $on = collect(app(SystemStatus::class)->checks())->firstWhere('key', 'safety');
+        $this->assertSame(HealthStatus::Attention, $on->status);
+        $this->assertSame('1', $on->details['Scheduled backups: listed websites']);
+        $this->assertStringNotContainsString($id, json_encode($on->details).$on->summary);
+    }
+
     public function test_every_part_is_reported_with_a_state(): void
     {
         $this->asOwner();
