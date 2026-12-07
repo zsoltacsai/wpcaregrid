@@ -206,7 +206,7 @@ The wrapper takes a nonblocking shared `flock` on `/var/lib/wpcaregrid/scheduler
 | Task | When | Purpose |
 | --- | --- | --- |
 | `connector:update-presence` | every 10 min | mark sites that stopped reporting in |
-| `backup:schedule` | hourly | queue due scheduled backups per plan |
+| `backup:schedule` | every 5 minutes | queue due scheduled backups per plan; does nothing unless `BACKUP_SCHEDULER_ENABLED` and the release gate allow it ([BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md)) |
 | `backup:monitor` | every 10 min | time out stuck uploads, hand over lost/abandoned transfers, clean staging |
 | `backup:retention` | daily 03:30 | report legacy per-plan retention candidates only; never deletes customer/provider backups |
 | `admin-access:expire` | every minute | expire unused tokens and ended sessions |

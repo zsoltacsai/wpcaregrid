@@ -21,7 +21,10 @@ Schedule::command('connector:update-presence')->everyTenMinutes()->withoutOverla
 
 // Customer backups: queue due runs and time out stuck work. Platform database
 // backups use their own persisted Owner schedule and never run retention deletes.
-Schedule::command('backup:schedule')->hourly()->withoutOverlapping()->onOneServer();
+// backup:schedule is off unless BACKUP_SCHEDULER_ENABLED and the release gate (BackupSchedulerGate) allow it; the
+// command checks the gate itself (docs/BACKUP_SCHEDULER.md). Every five minutes: a backup needs evidence younger than five minutes, so a
+// due website gets an evidence refresh first and its backup follows (also from the inventory ingest).
+Schedule::command('backup:schedule')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('backup:monitor')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('backup:retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 // Temporary encrypted privacy export artifacts only; this never touches source records.
