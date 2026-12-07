@@ -16,6 +16,9 @@
  *                                              and prints only size + SHA-256 of
  *                                              the plaintext (no file written)
  *
+ * All key files and outputs must be ABSOLUTE paths outside this repository / any
+ * Git work tree (refused with exit 3 otherwise).
+ *
  * Optional on sse-c / keyring: --expect-kcv <12 hex>.
  * Exit codes: 0 ok; 2 usage; 3 file problem/permissions; 4 invalid key format;
  *             5 KCV/hash mismatch or decryption/authentication failure.
@@ -25,8 +28,40 @@ const CHUNK = 1048576;
 
 function fail(int $code, string $message): never
 {
+    foreach (['key', 'hex'] as $name) {
+        if (isset($GLOBALS[$name]) && is_string($GLOBALS[$name])) {
+            sodium_memzero($GLOBALS[$name]);
+        }
+    }
     fwrite(STDERR, $message."\n");
     exit($code);
+}
+
+/** Key files and raw key outputs must be absolute paths OUTSIDE any Git work tree and this repository. */
+function requireOutsideRepo(string $path, bool $output = false): string
+{
+    if (preg_match('#\A(/|[A-Za-z]:[\\\\/])#', $path) !== 1) {
+        fail(3, 'Use an absolute path to a location outside the repository (relative paths are refused).');
+    }
+    $dir = $output ? dirname($path) : $path;
+    $real = realpath($dir);
+    if ($real === false) {
+        fail(3, 'Path does not exist.');
+    }
+    $repoRoot = realpath(__DIR__.'/../..');
+    $current = $real;
+    while (true) {
+        if (($repoRoot !== false && $current === $repoRoot) || file_exists($current.DIRECTORY_SEPARATOR.'.git')) {
+            fail(3, 'Refusing a path inside a Git work tree / this repository; use an offline folder outside it.');
+        }
+        $parent = dirname($current);
+        if ($parent === $current) {
+            break;
+        }
+        $current = $parent;
+    }
+
+    return $path;
 }
 
 function usage(): never
@@ -36,6 +71,7 @@ function usage(): never
 
 function readSecretFile(string $file, int $max = 65536): string
 {
+    requireOutsideRepo($file);
     if (! is_file($file) || is_link($file) || ! is_readable($file)) {
         fail(3, 'Key file is missing, a symlink or unreadable.');
     }
@@ -132,11 +168,14 @@ switch ($mode) {
     case 'sse-c-raw':
         count($positional) === 2 || usage();
         $key = hexKey($positional[0]);
+        requireOutsideRepo($positional[1], true);
         umask(0077);
         $out = @fopen($positional[1], 'x');
         $out !== false || fail(3, 'Output file must not already exist.');
-        fwrite($out, $key);
-        fclose($out);
+        if (fwrite($out, $key) !== 32 || ! fflush($out) || ! fclose($out)) {
+            @unlink($positional[1]);
+            fail(3, 'Could not write the raw key file completely.');
+        }
         echo "OK wrote 32 raw bytes (delete the file after use)\n";
         break;
 

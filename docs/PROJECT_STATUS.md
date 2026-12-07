@@ -5,7 +5,7 @@ runtime change. [OWNER_KEY_CUSTODY.md](OWNER_KEY_CUSTODY.md) covers the Connecto
 key, the platform backup key `k1` and the customer SSE-C key: encrypted offline copies,
 second recovery copy, recovery test, rotation, and what a loss means.
 `scripts/key-custody/verify-connector-key.php` and `verify-backup-key.php` check keys by
-exit code only; `scripts/tests/key-custody-test.py` runs in CI (Connector release gate step).
+exit code only and refuse relative paths and paths inside a Git work tree (also `keygen.php`); `scripts/tests/key-custody-test.py` runs in CI (Connector release gate step).
 **Not yet executed by the Owner:** the "Off-host copies of the backup encryption keys" open
 item stays open until the Owner's register shows a passed recovery test. Real Hetzner SSE-C
 canary behaviour is untested (see the runbook's 6.C caveat).

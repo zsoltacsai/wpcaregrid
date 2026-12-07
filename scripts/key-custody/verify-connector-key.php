@@ -11,13 +11,46 @@
  *             2 usage / sodium missing; 3 file unreadable or unsafe permissions;
  *             4 not a valid Ed25519 secret key; 5 not pinned / fingerprint
  *             mismatch / sign-verify failed.
+ * The key file must be an ABSOLUTE path outside this repository / any Git work tree.
  *
  * The signed message is a random throwaway string; nothing is released.
  */
 function fail(int $code, string $message): never
 {
+    foreach (['secret', 'seed', 'derivedPair'] as $name) {
+        if (isset($GLOBALS[$name]) && is_string($GLOBALS[$name])) {
+            sodium_memzero($GLOBALS[$name]);
+        }
+    }
     fwrite(STDERR, $message."\n");
     exit($code);
+}
+
+/** Key files and raw key outputs must be absolute paths OUTSIDE any Git work tree and this repository. */
+function requireOutsideRepo(string $path, bool $output = false): string
+{
+    if (preg_match('#\A(/|[A-Za-z]:[\\\\/])#', $path) !== 1) {
+        fail(3, 'Use an absolute path to a location outside the repository (relative paths are refused).');
+    }
+    $dir = $output ? dirname($path) : $path;
+    $real = realpath($dir);
+    if ($real === false) {
+        fail(3, 'Path does not exist.');
+    }
+    $repoRoot = realpath(__DIR__.'/../..');
+    $current = $real;
+    while (true) {
+        if (($repoRoot !== false && $current === $repoRoot) || file_exists($current.DIRECTORY_SEPARATOR.'.git')) {
+            fail(3, 'Refusing a path inside a Git work tree / this repository; use an offline folder outside it.');
+        }
+        $parent = dirname($current);
+        if ($parent === $current) {
+            break;
+        }
+        $current = $parent;
+    }
+
+    return $path;
 }
 
 if (! extension_loaded('sodium')) {
@@ -42,6 +75,7 @@ while ($args !== []) {
 if ($file === null) {
     fail(2, 'Usage: php verify-connector-key.php <private-key-file> [--pins update-keys.json] [--expect-fingerprint hex]');
 }
+requireOutsideRepo($file);
 if (! is_file($file) || is_link($file) || ! is_readable($file)) {
     fail(3, 'Key file is missing, a symlink or unreadable.');
 }

@@ -13,8 +13,10 @@ ENCRYPT = r'''<?php
 [$src,$dst,$keyB64]=array_slice($argv,1); $key=base64_decode($keyB64,true);
 [$s,$h]=sodium_crypto_secretstream_xchacha20poly1305_init_push($key);
 $o=fopen($dst,'wb'); fwrite($o,"WPCG-PLATFORM-BACKUP\x01\n".$h);
-$c=sodium_crypto_secretstream_xchacha20poly1305_push($s,file_get_contents($src),'',SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE);
-fwrite($o,pack('N',strlen($c)).$c);
+$in=fopen($src,'rb');
+while(!feof($in)){$p=fread($in,1048576); if($p===''||$p===false){continue;}
+$c=sodium_crypto_secretstream_xchacha20poly1305_push($s,$p,'',SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE);
+fwrite($o,pack('N',strlen($c)).$c);}
 $c=sodium_crypto_secretstream_xchacha20poly1305_push($s,'','',SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL);
 fwrite($o,pack('N',strlen($c)).$c); fclose($o);
 '''
@@ -82,8 +84,14 @@ class KeyCustodyTest(unittest.TestCase):
 
     def test_repo_pin_file_is_well_formed(self):
         pins = json.loads((ROOT / "wordpress/wp-caregrid-connector/update-keys.json").read_text())
-        self.assertEqual(len(pins["keys"]), 1)
-        self.assertEqual(len(base64.b64decode(pins["keys"][0], validate=True)), 32)
+        # 1..N so the documented dual-pin rotation release stays valid.
+        self.assertGreaterEqual(len(pins["keys"]), 1)
+        fingerprints = set()
+        for key in pins["keys"]:
+            raw = base64.b64decode(key, validate=True)
+            self.assertEqual(len(raw), 32)
+            fingerprints.add(__import__("hashlib").sha256(raw).hexdigest())
+        self.assertIn("4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2", fingerprints)
 
     # ---- backup keys
     def test_sse_c_key(self):
@@ -106,8 +114,52 @@ class KeyCustodyTest(unittest.TestCase):
         code, out = run(BACKUP, "sse-c-raw", f, raw)
         self.assertEqual(code, 0, out)
         self.assertEqual(raw.read_bytes(), bytes.fromhex(hexkey))
+        if os.name == "posix":
+            self.assertEqual(raw.stat().st_mode & 0o777, 0o600)
         self.assertNotIn(hexkey, out)
         self.assertEqual(run(BACKUP, "sse-c-raw", f, raw)[0], 3)  # never overwrites
+
+    # ---- path refusals (keys must be absolute and outside the repository/any git work tree)
+    def test_paths_inside_repo_or_git_worktree_refused(self):
+        hexkey = secrets.token_hex(32)
+        inside = ROOT / "scripts/tests/_kc_tmp_sse.key"
+        inside.write_text(hexkey)
+        inside.chmod(0o600)
+        self.addCleanup(lambda: inside.unlink(missing_ok=True))
+        self.assertEqual(run(BACKUP, "sse-c", inside)[0], 3)
+        outside = self.write("sse.key", hexkey)
+        raw_in_repo = ROOT / "scripts/tests/_kc_tmp.raw"
+        self.addCleanup(lambda: raw_in_repo.unlink(missing_ok=True))
+        self.assertEqual(run(BACKUP, "sse-c-raw", outside, raw_in_repo)[0], 3)
+        self.assertFalse(raw_in_repo.exists())
+        # any directory with a .git entry counts, even outside this repository
+        work = self.tmp / "other-checkout"
+        work.mkdir()
+        (work / ".git").mkdir()
+        self.assertEqual(run(BACKUP, "sse-c-raw", outside, work / "sse.raw")[0], 3)
+        self.assertFalse((work / "sse.raw").exists())
+        copy = work / "sse.key"
+        copy.write_text(hexkey)
+        copy.chmod(0o600)
+        self.assertEqual(run(BACKUP, "sse-c", copy)[0], 3)
+        key, pins, _ = self.connector_fixture()
+        in_work = work / "connector.key"
+        in_work.write_bytes(key.read_bytes())
+        in_work.chmod(0o600)
+        self.assertEqual(run(CONNECTOR, in_work, "--pins", pins)[0], 3)
+        self.assertEqual(run(KEYGEN, work / "new.key")[0], 1)
+        self.assertFalse((work / "new.key").exists())
+
+    def test_relative_paths_refused(self):
+        hexkey = secrets.token_hex(32)
+        f = self.write("sse.key", hexkey)
+        p = subprocess.run(["php", str(BACKUP), "sse-c", "sse.key"], cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3)
+        p = subprocess.run(["php", str(BACKUP), "sse-c-raw", str(f), "sse.raw"], cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3)
+        self.assertFalse((self.tmp / "sse.raw").exists())
+        p = subprocess.run(["php", str(KEYGEN), "rel.key"], cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1)
 
     def ring(self, key_id="k1"):
         key = os.urandom(32)
@@ -124,7 +176,7 @@ class KeyCustodyTest(unittest.TestCase):
 
     def test_platform_artifact_roundtrip(self):
         key, ring = self.ring()
-        plain = self.write("plain.bin", "synthetic test object " * 100)
+        plain = self.write("plain.bin", "synthetic test object " * 150000)  # > 3 MiB: several frames
         artifact = self.tmp / "a.enc"
         enc = self.write("enc.php", ENCRYPT)
         self.assertEqual(run("-f", enc, "--", plain, artifact, base64.b64encode(key).decode())[0], 0)
