@@ -2,6 +2,7 @@
 
 use App\Release\ProductionOwnerSurfaces;
 use App\Release\ProductionPilot;
+use App\Support\StrictBool;
 
 $configuredProfile = env('MARKETING_RELEASE_PROFILE', 'marketing_only');
 $configuredTestAppEnvironment = env('APP_ENV', 'production');
@@ -76,10 +77,26 @@ return [
     // Owner read surfaces opened on production, by name (App\Release\ProductionOwnerSurfaces). Unknown names open nothing.
     'production_owner_surfaces' => ProductionOwnerSurfaces::parse(env('PRODUCTION_OWNER_SURFACES')),
     'production_owner_db_uuid_sha256' => env('PRODUCTION_OWNER_DB_UUID_SHA256'),
+    // Owner changes opened on production, by name (App\Release\ProductionOwnerMutations, default none). Kept raw here and parsed
+    // fail-closed by the class: a malformed list or an unknown name closes every owner mutation; inert unless production_owner is
+    // eligible (the class re-checks the profile, and it is only consulted by ProductionOwnerProfile).
+    'production_owner_mutations' => env('PRODUCTION_OWNER_MUTATIONS'),
     // Controlled pilot (App\Release\ProductionPilot): customer, checkout, Stripe webhook and Connector paths for invited e-mails only,
     // and only while Stripe is in test mode. Inert unless production_owner is eligible.
     'production_pilot_enabled' => $productionOwnerEligible && filter_var(env('PRODUCTION_PILOT_ENABLED', false), FILTER_VALIDATE_BOOL),
     'production_pilot_emails' => ProductionPilot::parseEmails(env('PRODUCTION_PILOT_ALLOWED_EMAILS')),
+    // Operator console (App\Release\ProductionOperatorConsole, docs/PRODUCTION_OPERATOR_CONSOLE.md). Inert unless production_owner
+    // is eligible; default off. PRODUCTION_OPERATOR_CONSOLE_ENABLED is read strictly (only true/1/on/yes). The surface list and the
+    // pinned e-mails are kept raw here and parsed fail-closed by the class: a malformed list or an unknown name closes the console.
+    // The release helper (2.1.40) reads PRODUCTION_OPERATOR_CONSOLE_ENABLED and PRODUCTION_OPERATOR_SURFACES by these names.
+    'production_operator_console_requested' => StrictBool::env('PRODUCTION_OPERATOR_CONSOLE_ENABLED'),
+    'production_operator_console_enabled' => $productionOwnerEligible && StrictBool::env('PRODUCTION_OPERATOR_CONSOLE_ENABLED'),
+    'production_operator_surfaces' => env('PRODUCTION_OPERATOR_SURFACES'),
+    'production_operator_emails' => env('PRODUCTION_OPERATOR_EMAILS'),
+    // The only websites security_scan and backup_run may act on (UUIDs); empty or malformed keeps both closed.
+    'production_operator_website_ids' => env('PRODUCTION_OPERATOR_WEBSITE_IDS'),
+    // Bumping it (strict non-negative integer) invalidates every production operator session at its next use.
+    'production_operator_session_epoch' => env('PRODUCTION_OPERATOR_SESSION_EPOCH', '0'),
 
     // staging_active: true only when the whole staging-next identity above is proven.
     'staging_active_enabled' => $stagingActiveEligible,

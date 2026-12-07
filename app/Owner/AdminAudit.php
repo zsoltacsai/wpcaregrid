@@ -7,7 +7,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Records what owners change: content, prices, customers and operators.
+ * Records what owners change: content, prices, customers and operators,
+ * and operator sign-in events (actor_type operator).
  * Entries hold identifiers, field names and codes only, never passwords,
  * tokens, secrets or card data. Website operations are recorded in the
  * per-website audit log (App\Websites\AuditLog) by the services as usual.
@@ -37,6 +38,9 @@ final class AdminAudit
         'legal.document.published', 'legal.document.retired',
         'platform_backup.manual_requested', 'platform_backup.configuration_updated', 'platform_backup.disabled', 'platform_backup.escrow_attested', 'platform_backup.escrow_revoked', 'platform_backup.s3_connection_tested',
         'operator.invited', 'operator.invitation_resent', 'operator.permissions_changed', 'operator.disabled', 'operator.enabled',
+        'operator.sensitive_permission_refused', 'operator.invitation_refused', 'operator.invitation_accepted',
+        'operator.signed_in', 'operator.signed_out', 'operator.sign_in_failed', 'operator.mfa_enrolled', 'operator.mfa_recovery_used',
+        'operator.session_ended',
         'stripe.verified',
         'stripe_catalogue.previewed', 'stripe_catalogue.preview_failed', 'stripe_catalogue.apply_refused', 'stripe_catalogue.apply_started',
         'stripe_catalogue.object_created', 'stripe_catalogue.price_linked', 'stripe_catalogue.product_linked', 'stripe_catalogue.applied',
@@ -74,7 +78,11 @@ final class AdminAudit
 
         return AdminAuditEvent::create([
             'actor_user_id' => $actor?->id,
-            'actor_type' => $actor?->isOwner() ? 'owner' : 'system',
+            'actor_type' => match (true) {
+                $actor?->isOwner() === true => 'owner',
+                $actor?->isOperator() === true => 'operator',
+                default => 'system',
+            },
             'event' => $event,
             'subject_type' => $subjectType,
             'subject_key' => mb_substr($subjectKey, 0, 128),

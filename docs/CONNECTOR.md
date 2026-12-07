@@ -77,6 +77,22 @@ No WordPress, hosting, FTP or database password is asked for or stored at any po
 
 A website is only "connected" after this real confirmation from the connector.
 
+### Scheduling on the WordPress site (WP-Cron) — onboarding guidance
+
+The Connector has no listener: it acts only when its two WP-Cron events run (heartbeat every 15 minutes, `CONNECTOR_HEARTBEAT_INTERVAL`; job poll every 5 minutes, `CONNECTOR_POLL_INTERVAL`). Standard WP-Cron is visitor-triggered: WordPress checks for due events when a page is requested. On a quiet site, heartbeats and polls run late, and queued work (backups, updates, checks) waits for the next visit.
+
+What the server already does: when work is queued, it sends one best-effort request to the site's `wp-cron.php` (since #533; details in [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md#low-traffic-sites-and-cron-wake-nudges)). This shortens the wait for that work only. It does not run the heartbeat on schedule, it is not a delivery guarantee, and it fails when `wp-cron.php` is blocked (firewall, security plugin, host rule). After 10 minutes of undelivered work the customer's website page shows the en/hu note `connector.delivery_delayed`.
+
+Recommended setup when onboarding a site (done by the customer or their hosting provider; WP CareGrid asks for no hosting or WordPress credentials and does not change the site's configuration):
+
+1. Configure a real system cron (hosting control panel "Cron jobs", or a server crontab) that requests WordPress cron **every 5 minutes**, for example `*/5 * * * * curl -fsS -o /dev/null https://example.com/wp-cron.php` (use the site's real address; for WordPress in a subdirectory, that directory's `wp-cron.php`). Where WP-CLI is available, `wp cron event run --due-now --path=/path/to/wordpress` is an equivalent.
+2. Verify that it runs: without site visits, the website's **Last contact** in the customer area and **Last heartbeat** in the operator console keep moving forward (heartbeat at least every 15 minutes).
+3. Only then, optionally, add `define('DISABLE_WP_CRON', true);` to `wp-config.php` to stop visitor-triggered spawning. Never set it before the system cron is verified.
+
+**Sites that already have `DISABLE_WP_CRON` set to `true`:** a working system cron that requests `wp-cron.php` is **required**. Without one, the heartbeat and the scheduled polls never run: the site's heartbeat goes stale and queued work is collected only when a server nudge reaches `wp-cron.php`, which is best-effort. Ask the customer or host to confirm the system cron before pairing, and check the heartbeat after pairing. The Connector reports the setting in its inventory compatibility facts (`compatibility.cron.wp_cron_disabled`); it is stored but not currently shown in the customer area, so check it in the inventory data or ask.
+
+This is operator and onboarding guidance, not a service promise: WP CareGrid cannot guarantee polling timing on a site whose cron it does not control.
+
 ## API
 
 Base: `/api/v1/connector`. JSON in, JSON out. Errors are always `{"error": {"code": "...", "message": "..."}}` (validation errors add `fields`), never stack traces.

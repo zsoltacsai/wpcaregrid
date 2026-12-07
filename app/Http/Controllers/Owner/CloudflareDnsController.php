@@ -8,16 +8,43 @@ use App\Cloudflare\WpCareGridInfrastructureDns;
 use App\Http\Controllers\Controller;
 use App\Owner\AdminAudit;
 use App\Owner\IntegrationCredentials;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
-final class CloudflareDnsController extends Controller
+final class CloudflareDnsController extends Controller implements HasMiddleware
 {
+    /**
+     * While the integration is switched off (CLOUDFLARE_DNS_ENABLED, default off) every page except the status page
+     * answers 404 before anything runs; the status page shows a neutral notice and calls nothing.
+     */
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(static function (Request $request, Closure $next) {
+                abort_unless(CloudflareDnsService::enabled(), 404);
+
+                return $next($request);
+            }, except: ['index']),
+        ];
+    }
+
     public function index(CloudflareDnsService $dns, IntegrationCredentials $credentials): View
     {
         $configured = $credentials->configured()['cloudflare_api_token'];
+        if (! CloudflareDnsService::enabled()) {
+            return view('owner.dns.cloudflare', [
+                'disabled' => true,
+                'configured' => $configured,
+                'zones' => [],
+                'diagnostic' => null,
+                'error' => null,
+            ]);
+        }
         $diagnostic = null;
         $error = null;
         if ($configured['owner_managed'] || $configured['environment_fallback']) {
@@ -29,6 +56,7 @@ final class CloudflareDnsController extends Controller
         }
 
         return view('owner.dns.cloudflare', [
+            'disabled' => false,
             'configured' => $configured,
             'zones' => $dns->allowedZones(),
             'diagnostic' => $diagnostic,

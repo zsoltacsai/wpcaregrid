@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StrictBool;
+
 /*
 |--------------------------------------------------------------------------
 | Security & Malware Engine (docs/SECURITY_ENGINE.md)
@@ -90,11 +92,12 @@ return [
     | complete. Every change needs a verified full backup first.
     */
     'remediation' => [
-        'enabled' => (bool) env('SECURITY_REMEDIATION_ENABLED', false),
+        // Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off (App\Support\StrictBool).
+        'enabled' => StrictBool::env('SECURITY_REMEDIATION_ENABLED'),
         // A verified full backup at most this old counts; otherwise a new one is made first.
         'backup_max_age_minutes' => (int) env('SECURITY_REMEDIATION_BACKUP_MAX_AGE', 60),
         // Deactivating a plugin can break a site (checkout, forms).
-        'allow_disable_plugin' => (bool) env('SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN', false),
+        'allow_disable_plugin' => StrictBool::env('SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN'),
     ],
 
 ];

@@ -14,6 +14,12 @@ final class CloudflareDnsService
 
     public function __construct(private readonly CloudflareApiClient $client) {}
 
+    /** The integration switch (config/cloudflare.php). Compared strictly: only a real true enables it. */
+    public static function enabled(): bool
+    {
+        return config('cloudflare.enabled') === true;
+    }
+
     /** @return list<string> */
     public function allowedZones(): array
     {

@@ -16,11 +16,14 @@ use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
 use App\Privacy\RetentionSourceScanner;
+use App\Release\ProductionOperatorConsole;
+use App\Release\ProductionOwnerMutations;
 use App\Release\StagingActiveProfile;
 use App\Release\StagingSchedulePolicy;
 use App\Release\StagingWorkerQueuePolicy;
 use App\Security\ScanStatus;
 use App\Security\Vulnerabilities\VulnerabilitySource;
+use App\Support\StrictBool;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +62,8 @@ final class SystemStatus
             $this->securityScanner(),
             $this->mail(),
             $this->safetySwitches(),
+            $this->operatorConsole(),
+            $this->ownerMutations(),
             $this->privacyRetentionGate(),
             $this->privacyRestoreSafety(),
             $this->privacyExports(),
@@ -431,6 +436,13 @@ final class SystemStatus
 
     private function cloudflare(): StatusCheck
     {
+        // Switched off (the default): no probe, not even read-only.
+        if (! CloudflareDnsService::enabled()) {
+            return new StatusCheck('cloudflare', HealthStatus::Unknown, __('owner.system.summaries.cloudflare_disabled'), [
+                __('owner.system.details.dns_read') => __('owner.system.values.not_probed'),
+            ], notConfigured: true, optional: true);
+        }
+
         $token = filled(config('services.cloudflare.api_token'));
         if (! $token) {
             return new StatusCheck('cloudflare', HealthStatus::Unknown, __('owner.system.summaries.cloudflare_not_configured'), [
@@ -517,7 +529,7 @@ final class SystemStatus
             __('owner.system.details.scanner_version') => (string) config('security.scanner_version'),
             __('owner.system.details.vulnerability_source') => $vulnerabilities ? $this->vulnerabilities->name() : __('owner.system.values.not_configured'),
             __('owner.system.details.last_scan') => $last ? CarbonImmutable::parse($last)->format('Y-m-d H:i') : '—',
-            __('owner.system.details.remediation') => $this->onOff((bool) config('security.remediation.enabled')),
+            __('owner.system.details.remediation') => $this->onOff(StrictBool::parse(config('security.remediation.enabled'))),
         ]);
     }
 
@@ -548,11 +560,12 @@ final class SystemStatus
      */
     private function safetySwitches(): StatusCheck
     {
+        // The same strict reading as the configuration files (App\Support\StrictBool): "off" is shown as off.
         $switches = [
-            'remediation' => (bool) config('security.remediation.enabled'),
-            'operator_full_admin' => (bool) config('admin_access.operator_full_admin'),
-            'restore' => (bool) config('backup.restore.enabled'),
-            'plugin_deactivation' => (bool) config('security.remediation.allow_disable_plugin'),
+            'remediation' => StrictBool::parse(config('security.remediation.enabled')),
+            'operator_full_admin' => StrictBool::parse(config('admin_access.operator_full_admin')),
+            'restore' => StrictBool::parse(config('backup.restore.enabled')),
+            'plugin_deactivation' => StrictBool::parse(config('security.remediation.allow_disable_plugin')),
         ];
         $enabled = array_keys(array_filter($switches));
 
@@ -560,6 +573,75 @@ final class SystemStatus
             ? __('owner.system.summaries.safety_conservative')
             : __('owner.system.summaries.safety_enabled', ['switches' => implode(', ', array_map(fn ($s) => __('owner.system.switches.'.$s), $enabled))]),
             collect($switches)->mapWithKeys(fn ($on, $switch) => [__('owner.system.switches.'.$switch) => $this->onOff($on)])->all());
+    }
+
+    /**
+     * The production operator console gate (docs/PRODUCTION_OPERATOR_CONSOLE.md). Closed by default. When it was
+     * switched on but stays closed, the fixed reason codes are shown; never an e-mail, only how many are pinned.
+     */
+    private function operatorConsole(): StatusCheck
+    {
+        $console = app(ProductionOperatorConsole::class);
+        if (! $console->requested()) {
+            return new StatusCheck('operator_console', HealthStatus::Healthy, __('owner.system.summaries.operator_console_off'), [
+                __('owner.system.details.operator_console_state') => __('owner.system.values.closed'),
+            ]);
+        }
+        $problems = $console->featureProblems();
+        if (config('marketing_release.production_owner_enabled') !== true || config('marketing_release.profile') !== 'production_owner') {
+            array_unshift($problems, 'production_owner_not_eligible');
+        }
+        $details = [
+            __('owner.system.details.operator_console_state') => $problems === [] ? __('owner.system.values.open') : __('owner.system.values.closed'),
+            __('owner.system.details.operator_console_pinned') => (string) count($console->allowedEmails()),
+        ];
+        if ($problems !== []) {
+            return new StatusCheck('operator_console', HealthStatus::Attention,
+                __('owner.system.summaries.operator_console_refused', ['codes' => implode(', ', $problems)]),
+                $details + [__('owner.system.details.operator_console_problems') => implode(', ', $problems)]);
+        }
+
+        $details += [
+            __('owner.system.details.operator_console_surfaces') => implode(', ', $console->surfaces()),
+            __('owner.system.details.operator_console_websites') => (string) count($console->websiteIds()),
+        ];
+        $scope = $console->actionScopeProblems();
+        if ($scope !== []) {
+            return new StatusCheck('operator_console', HealthStatus::Attention,
+                __('owner.system.summaries.operator_console_actions_closed', ['surfaces' => implode(', ', $console->surfaces()), 'codes' => implode(', ', $scope)]),
+                $details + [__('owner.system.details.operator_console_problems') => implode(', ', $scope)]);
+        }
+
+        return new StatusCheck('operator_console', HealthStatus::Healthy,
+            __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]), $details);
+    }
+
+    /**
+     * The owner changes opened on the production_owner profile (App\Release\ProductionOwnerMutations). Closed by default.
+     * When some were named but stay closed, the fixed reason codes are shown, never the configured value.
+     */
+    private function ownerMutations(): StatusCheck
+    {
+        $mutations = app(ProductionOwnerMutations::class);
+        if (! $mutations->requested()) {
+            return new StatusCheck('owner_mutations', HealthStatus::Healthy, __('owner.system.summaries.owner_mutations_off'), [
+                __('owner.system.details.owner_mutations_state') => __('owner.system.values.closed'),
+            ]);
+        }
+        $problems = $mutations->problems();
+        if ($problems !== []) {
+            return new StatusCheck('owner_mutations', HealthStatus::Attention,
+                __('owner.system.summaries.owner_mutations_refused', ['codes' => implode(', ', $problems)]), [
+                    __('owner.system.details.owner_mutations_state') => __('owner.system.values.closed'),
+                    __('owner.system.details.owner_mutations_problems') => implode(', ', $problems),
+                ]);
+        }
+
+        return new StatusCheck('owner_mutations', HealthStatus::Healthy,
+            __('owner.system.summaries.owner_mutations_open', ['names' => implode(', ', $mutations->enabled())]), [
+                __('owner.system.details.owner_mutations_state') => __('owner.system.values.open'),
+                __('owner.system.details.owner_mutations_open') => implode(', ', $mutations->enabled()),
+            ]);
     }
 
     private function gib(int|float $bytes): string

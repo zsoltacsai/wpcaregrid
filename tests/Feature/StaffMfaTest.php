@@ -9,15 +9,19 @@ use App\Models\AdminAuditEvent;
 use App\Models\Customer;
 use App\Models\StaffMfaCredential;
 use App\Models\User;
+use App\Support\QrCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\Concerns\ActsAsOwner;
 use Tests\Concerns\OperatesConsole;
 use Tests\TestCase;
+use Tests\Unit\QrCodeTest;
 
 /** Mandatory second step for the owner and operator areas (docs/STAFF_MFA.md). */
 class StaffMfaTest extends TestCase
@@ -348,6 +352,55 @@ class StaffMfaTest extends TestCase
         $this->get(route('operator.dashboard'))->assertOk();
     }
 
+    public function test_operator_sign_in_events_are_durable_audit_rows_without_secrets(): void
+    {
+        $operator = $this->operator();
+        $operator->forceFill(['password' => self::PASSWORD])->save();
+        [$secret, $codes] = $this->enrol($operator, 'operator');
+        $this->assertSame(1, AdminAuditEvent::where('event', 'operator.mfa_enrolled')->where('actor_user_id', $operator->id)->count());
+
+        // Wrong password: a row without the attempted email, password or a user id.
+        $this->post(route('operator.login.store'), ['email' => $operator->email, 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $failed = AdminAuditEvent::where('event', 'operator.sign_in_failed')->sole();
+        $this->assertNull($failed->actor_user_id);
+        $this->assertSame(['stage' => 'password'], $failed->data);
+        $this->assertSame('unknown', $failed->subject_key);
+
+        // Wrong second-step code: a row for that operator.
+        $this->passwordStep($operator, 'operator');
+        $this->post(route('operator.mfa.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->assertSame(['stage' => 'mfa'], AdminAuditEvent::where('event', 'operator.sign_in_failed')->where('actor_user_id', $operator->id)->sole()->data);
+
+        // Successful sign-in with a code, sign-out, then a recovery code.
+        $this->post(route('operator.mfa.verify'), ['code' => Totp::code($secret, Totp::step(time()) + 1)])->assertRedirect(route('operator.dashboard'));
+        $this->post(route('operator.logout'));
+        $this->passwordStep($operator, 'operator');
+        $this->post(route('operator.mfa.verify'), ['code' => $codes[0]])->assertRedirect(route('operator.dashboard'));
+
+        $this->assertSame(1, AdminAuditEvent::where('event', 'operator.mfa_recovery_used')->where('actor_user_id', $operator->id)->count());
+        $this->assertGreaterThanOrEqual(2, AdminAuditEvent::where('event', 'operator.signed_in')->where('actor_user_id', $operator->id)->count());
+        $this->assertGreaterThanOrEqual(2, AdminAuditEvent::where('event', 'operator.signed_out')->where('actor_user_id', $operator->id)->count());
+
+        $rows = AdminAuditEvent::where('event', 'like', 'operator.%')->get();
+        $this->assertSame(['operator'], $rows->whereNotNull('actor_user_id')->pluck('actor_type')->unique()->values()->all());
+        $dump = $rows->toJson();
+        foreach ([self::PASSWORD, 'wrong-password', $secret, $codes[0], $operator->email] as $secretValue) {
+            $this->assertStringNotContainsString($secretValue, $dump);
+        }
+    }
+
+    public function test_operator_sign_in_without_the_second_step_is_audited_too(): void
+    {
+        config(['staff_mfa.required' => false]);
+        $operator = $this->operator();
+        $operator->forceFill(['password' => self::PASSWORD])->save();
+
+        $this->passwordStep($operator, 'operator');
+
+        $this->assertAuthenticatedAs($operator, 'operator');
+        $this->assertSame('operator', AdminAuditEvent::where('event', 'operator.signed_in')->sole()->actor_type);
+    }
+
     public function test_a_wrong_password_never_reaches_the_second_step(): void
     {
         $owner = $this->owner(['password' => self::PASSWORD]);
@@ -583,5 +636,125 @@ class StaffMfaTest extends TestCase
 
         $this->assertSame($b['epoch'], StaffMfaCredential::first()->proof_token);
         $this->assertSame(1, StaffMfa::generation($owner->id));
+    }
+
+    /** The inline QR code on a setup page, or null when the page has none. */
+    private function qrSvg(string $page): ?string
+    {
+        if (preg_match('~<figure[^>]*data-testid="mfa-qr"[^>]*>\s*(<svg\b.*?</svg>)~s', $page, $match) !== 1) {
+            return null;
+        }
+
+        return $match[1];
+    }
+
+    public function test_the_setup_page_shows_a_server_rendered_qr_code_of_the_provisioning_uri_in_both_areas(): void
+    {
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $operator = $this->operator();
+        $operator->forceFill(['password' => self::PASSWORD])->save();
+
+        foreach (['owner' => $owner, 'operator' => $operator] as $area => $user) {
+            $this->passwordStep($user, $area);
+            $response = $this->get(route("{$area}.mfa.setup"))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+            $page = $response->getContent();
+            $this->assertSame(1, preg_match('~data-testid="mfa-secret">([A-Z2-7 ]+)<~', $page, $match), $area);
+            $secret = str_replace(' ', '', $match[1]);
+
+            // The standard provisioning URI, with the same parameters the verification path uses.
+            $uri = Totp::uri($secret, $user->email, 'WP CareGrid');
+            $this->assertSame(
+                'otpauth://totp/WP%20CareGrid%3A'.rawurlencode($user->email).'?secret='.$secret
+                    .'&issuer=WP%20CareGrid&algorithm=SHA1&digits=6&period=30',
+                $uri,
+            );
+
+            // The QR code encodes exactly that URI and is inline SVG: nothing is fetched to draw it.
+            $svg = $this->qrSvg($page);
+            $this->assertNotNull($svg, "{$area}: QR code present");
+            $qr = QrCode::encode($uri);
+            $this->assertSame($qr->toMatrixString(), QrCodeTest::matrixFromSvg($svg, $qr->size(), 4), $area);
+            $this->assertStringNotContainsString($secret, $svg);
+            foreach (['<script', '<img', '<iframe', '<object', '<embed', '<image', 'href'] as $forbidden) {
+                $this->assertStringNotContainsStringIgnoringCase($forbidden, $svg, $area);
+            }
+
+            // The whole page loads nothing from anywhere else and runs no script.
+            $this->assertStringNotContainsStringIgnoringCase('<script', $page, $area);
+            $this->assertStringNotContainsStringIgnoringCase('<img', $page, $area);
+            preg_match_all('~\b(?:src|href|action)="([^"]*)"~i', $page, $urls);
+            foreach ($urls[1] as $url) {
+                $this->assertTrue(str_starts_with($url, (string) config('app.url')) || str_starts_with($url, '/') || str_starts_with($url, '#'), "{$area}: {$url}");
+            }
+
+            // The manual key stays as a fallback, and the flow is unchanged: the app's code confirms enrolment.
+            $this->post(route("{$area}.mfa.setup.store"), ['code' => Totp::code($secret, Totp::step(time()))])
+                ->assertRedirect(route("{$area}.mfa.recovery"));
+            $recovery = $this->get(route("{$area}.mfa.recovery"))->assertOk()->getContent();
+            $this->assertNull($this->qrSvg($recovery), "{$area}: no QR next to the recovery codes");
+            $this->assertStringNotContainsString($secret, $recovery);
+            $this->post(route("{$area}.logout"));
+
+            // Once the credential is confirmed the QR code is never shown again.
+            $this->passwordStep($user, $area);
+            $this->get(route("{$area}.mfa.setup"))->assertRedirect(route("{$area}.mfa.challenge"));
+            $challenge = $this->get(route("{$area}.mfa.challenge"))->assertOk()->getContent();
+            $this->assertNull($this->qrSvg($challenge), $area);
+            $this->assertStringNotContainsString('data-testid="mfa-qr"', $challenge);
+            $this->assertStringNotContainsString($secret, $challenge);
+            $this->assertStringNotContainsString('otpauth://', $challenge);
+            $this->post(route("{$area}.mfa.verify"), ['code' => Totp::code($secret, Totp::step(time()) + 1)])
+                ->assertRedirect(route("{$area}.dashboard"));
+            $this->post(route("{$area}.logout"));
+        }
+    }
+
+    public function test_the_qr_code_is_shown_only_on_a_pending_setup_step(): void
+    {
+        $this->get(route('owner.mfa.setup'))->assertRedirect(route('owner.login'));
+        $this->get(route('operator.mfa.setup'))->assertRedirect(route('operator.login'));
+
+        // A pending owner step does not open the operator setup page, and vice versa.
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $this->get(route('operator.mfa.setup'))->assertRedirect(route('operator.login'));
+        $this->assertNotNull($this->qrSvg($this->get(route('owner.mfa.setup'))->assertOk()->getContent()));
+    }
+
+    public function test_the_qr_code_keeps_the_existing_content_security_policy(): void
+    {
+        config(['http.csp.mode' => 'enforce']);
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+
+        $response = $this->get(route('owner.mfa.setup'))->assertOk();
+        $policy = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("default-src 'self'", $policy);
+        $this->assertStringContainsString("img-src 'self' data:", $policy);
+        $this->assertStringContainsString("object-src 'none'", $policy);
+        $this->assertNotNull($this->qrSvg($response->getContent()));
+    }
+
+    public function test_neither_the_setup_secret_nor_the_provisioning_uri_is_logged_or_held_in_plain_text(): void
+    {
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
+        $owner = $this->owner(['password' => self::PASSWORD]);
+        $this->passwordStep($owner);
+        $secret = $this->secretFromSetupPage();
+        $this->assertStringNotContainsString($secret, (string) session('staff_mfa.setup_secret'));
+        $this->post(route('owner.mfa.setup.store'), ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->get(route('owner.mfa.setup'))->assertOk();
+        $this->post(route('owner.mfa.setup.store'), ['code' => Totp::code($secret, Totp::step(time()))])
+            ->assertRedirect(route('owner.mfa.recovery'));
+
+        $this->assertNotEmpty($logged, 'the refused step is logged');
+        foreach ($logged as $line) {
+            $this->assertStringNotContainsString($secret, $line);
+            $this->assertStringNotContainsString('otpauth', $line);
+        }
+        $this->assertStringNotContainsString($secret, json_encode(AdminAuditEvent::all()->toArray()));
     }
 }

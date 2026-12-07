@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Localization\Locales;
 use App\Notifications\CustomerPasswordReset;
 use App\Operator\Permission;
+use App\Owner\OperatorAccounts;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -97,9 +98,17 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->role === self::ROLE_OWNER;
     }
 
-    /** Only enabled operators have permissions, and only those explicitly granted. */
+    /**
+     * Only enabled operators have permissions, and only those explicitly granted. On production
+     * (OperatorAccounts::sensitiveRefused()) a sensitive permission (restore, remediation, full admin) is never honoured,
+     * also when it was stored before that rule existed: every gate and service asks here.
+     */
     public function hasOperatorPermission(Permission $permission): bool
     {
+        if (in_array($permission, OperatorAccounts::SENSITIVE, true) && OperatorAccounts::sensitiveRefused()) {
+            return false;
+        }
+
         return $this->isOperator() && $this->operator_disabled_at === null && in_array($permission->value, $this->operator_permissions ?? [], true);
     }
 

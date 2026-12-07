@@ -116,6 +116,11 @@ final class CloudflareApiClient
     /** @return array<string, mixed> */
     private function send(string $method, string $path, array $query = [], array $body = []): array
     {
+        // Last line of defence: no request leaves while the integration is switched off, whoever asks.
+        if (! CloudflareDnsService::enabled()) {
+            throw new CloudflareDnsException('disabled');
+        }
+
         $token = config('services.cloudflare.api_token');
         if (! is_string($token) || trim($token) === '') {
             throw new CloudflareDnsException('not_configured');

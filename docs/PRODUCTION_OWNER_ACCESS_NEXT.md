@@ -9,7 +9,7 @@ Preparation only. Production remains on the deployed `ed4159dd` marketing-only r
 | Marketing | Live production acceptance completed | Keep public |
 | Owner authentication | Separate guard, verified owner role, one pinned email, session rotation, throttling and CSRF | Enable with production identity gate |
 | Owner dashboard | Local stored metrics; navigation restricted | Read only |
-| Owner business mutations | Existing routes require permissions | Remain closed |
+| Owner business mutations | Existing routes require permissions | Remain closed (since PR 3 only operator management can be opened by name, `PRODUCTION_OWNER_MUTATIONS=operators_manage`; see PRODUCTION_OPERATOR_CONSOLE.md) |
 | Operator and customer access | Existing independent guards and activation flows | Remain closed |
 | Connector, billing, backup operations | Separate operational acceptance needed | Remain closed |
 | Workers and scheduler | Production workers stopped, scheduler masked | Keep fenced |
@@ -65,5 +65,5 @@ are not surfaces.
 Rules: an unknown or misspelled name opens nothing; an empty value opens only the sign-in paths; no surface opens a
 POST/PUT/DELETE, a sibling path (`/permissions`, `/internal-plans`, `/connector-package`) or anything that calls out.
 Opening one more surface is a configuration change and an explicit decision, not a code change. The operator console
-is not a surface here: it needs its own identity pin first. The release that adds this variable changes no default:
+is not a surface here: it has its own gate and identity pin ([PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md)). The release that adds this variable changes no default:
 without it the profile behaves as before (dashboard only).

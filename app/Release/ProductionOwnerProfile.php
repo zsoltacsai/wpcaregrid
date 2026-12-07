@@ -7,7 +7,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-/** First production owner surface: fixed owner identity, local reads and auth only. */
+/**
+ * First production owner surface: fixed owner identity, local reads and auth only. The controlled pilot
+ * (ProductionPilot), the operator console (ProductionOperatorConsole) and the owner mutations
+ * (ProductionOwnerMutations) add their own exact allowlists here, so they inherit every identity, host, header,
+ * override and live database check below. The only method overrides are the pilot profile form and the owner
+ * operator permission form, each a real POST to one exact path while its allowlist is open.
+ */
 final class ProductionOwnerProfile
 {
     public function identityValid(): bool
@@ -60,7 +66,8 @@ final class ProductionOwnerProfile
             }
         }
         if ($request->method() !== strtoupper($request->getRealMethod())
-            && ! app(ProductionPilot::class)->allowsProfileFormOverride($request)) {
+            && ! app(ProductionPilot::class)->allowsProfileFormOverride($request)
+            && ! app(ProductionOwnerMutations::class)->allowsFormOverride($request)) {
             return false;
         }
         $path = $request->getPathInfo();
@@ -69,7 +76,9 @@ final class ProductionOwnerProfile
                 || app(ProductionOwnerSurfaces::class)->allowsRead($path));
         $auth = $request->method() === 'POST'
             && in_array($path, ['/owner/login', '/owner/mfa', '/owner/mfa/setup', '/owner/logout', '/staff/activate', '/forgot-password', '/reset-password'], true);
-        if (! $read && ! $auth && ! app(ProductionPilot::class)->allowsRequest($request)) {
+        if (! $read && ! $auth && ! app(ProductionPilot::class)->allowsRequest($request)
+            && ! app(ProductionOperatorConsole::class)->allowsRequest($request)
+            && ! app(ProductionOwnerMutations::class)->allowsRequest($request)) {
             return false;
         }
         try {

@@ -39,7 +39,8 @@ use Illuminate\Validation\ValidationException;
  *   - is one fixed connector job that checks the file's current hash first,
  *     so a stale or replayed request never touches a different file.
  *
- * Switched off unless security.remediation.enabled (except undoing a quarantine).
+ * Switched off unless security.remediation.enabled is exactly true. Undoing a quarantine changes files on the site
+ * too, so it is switched off with everything else.
  */
 class RemediationService
 {
@@ -128,8 +129,8 @@ class RemediationService
 
         return match (true) {
             ! $by->hasOperatorPermission(Permission::SecurityRemediate) => 'NOT_AUTHORIZED',
-            $type !== RemediationType::RestoreQuarantinedFile && ! config('security.remediation.enabled') => 'REMEDIATION_DISABLED',
-            $type === RemediationType::DisablePlugin && ! config('security.remediation.allow_disable_plugin') => 'DISABLE_PLUGIN_NOT_ALLOWED',
+            config('security.remediation.enabled') !== true => 'REMEDIATION_DISABLED',
+            $type === RemediationType::DisablePlugin && config('security.remediation.allow_disable_plugin') !== true => 'DISABLE_PLUGIN_NOT_ALLOWED',
             ($applies = $this->applies($finding, $type)) !== null => $applies,
             $website->securityRemediations()->where('finding_id', $finding->id)->whereIn('status', ['awaiting_backup', 'queued', 'running'])->exists() => 'REMEDIATION_IN_PROGRESS',
             ! $website->allowsServiceOperations() => 'SUBSCRIPTION_INACTIVE',
