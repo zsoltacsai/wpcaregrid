@@ -1,3 +1,11 @@
+# Scheduled customer backups, gated (2026-12-07)
+
+- **What:** `backup:schedule` now runs every five minutes behind `BACKUP_SCHEDULER_ENABLED` (**default off**) and `App\Release\BackupSchedulerGate` (production_owner needs the pilot and `BACKUP_SCHEDULER_WEBSITE_IDS`). Per-plan cadence from the backup entitlement/pricing catalogue, one backup per window with bounded retries (`…#2`, `…#3`), no overlap with active backup/update/restore/security jobs, evidence refreshed first (the backup follows from the inventory ingest while the evidence is fresh), `backup.schedule_exhausted` activity row and logs on failure. PROBONO still has no backups. Contract, Owner checklist and off-host storage gaps: [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md).
+- **Not enabled anywhere.** `BACKUP_RESTORE_ENABLED` and `SECURITY_REMEDIATION_ENABLED` unchanged (false). No migration.
+- **Open:** real Hetzner E2E for the customer-backup S3 path, SSE-C key escrow, bucket/credentials, retention executor, restore rehearsal, failure e-mail — see the checklist in BACKUP_SCHEDULER.md.
+
+---
+
 # Connector 0.4.11 — #538/#536 review follow-up (2026-12-06)
 
 Branch `claude/connector-update-p3-fixes` from primary `517dc648` (production runs
