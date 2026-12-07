@@ -63,6 +63,12 @@ in about 25 seconds:
 | Pairing | The real plugin pairing service over real HTTPS against Laravel (pairing code issued by the real `PairingCodes`); the credential is stored by the plugin as in production. |
 | Tamper proxy | `proxy.php` sits between `socat` and Laravel and, only when told to, alters the response (flipped/truncated/extended ZIP bytes, re-signed metadata, stripped signature, wrong size, other host, `http://`). Server metadata is otherwise honest, so these rehearse the plugin's own checks. |
 
+Notes on the harness: the listeners bind to `127.0.0.1` only; `setup.sh` unsets exported `DB_*`/`APP_*`
+variables so a developer's own database settings can never redirect the fixture; WordPress core is hosted under
+`$REPO/wordpress/vendor`, and `WP_Automatic_Updater::is_vcs_checkout()` disables background updates when
+`$REPO/.git` is a real directory (a normal clone) — the rehearsal was run from a git worktree (`.git` is a file),
+and in a normal clone scenarios B and C will report `connector_update: null` unless that check is neutralised.
+
 Versions used: PHP 8.6.0 (CLI, sodium 1.0.22, zip), WordPress 7.1.5, SQLite (wp-sqlite-db),
 OpenSSL 3.6.5, socat 1.8.1.3. Production runs a different PHP/MySQL stack; see
 [Not covered](#not-covered).

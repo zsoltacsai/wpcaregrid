@@ -7,6 +7,8 @@
 # Requires: php (sodium, zip, pdo_sqlite), composer deps installed in the repo root and wordpress/,
 # openssl, socat, git.
 set -euo pipefail
+# Never let exported DB_* / APP_* variables redirect the fixture (Laravel gives exported variables priority over .env).
+unset DB_CONNECTION DB_DATABASE DB_HOST DB_PORT DB_USERNAME DB_PASSWORD DB_URL APP_ENV APP_KEY APP_URL CAREGRID_DEPLOYMENT_ENV
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 R="${REHEARSAL_DIR:-${TMPDIR:-/tmp}/connector-update-rehearsal}"
@@ -14,6 +16,10 @@ case "$R" in *rehearsal*) ;; *) echo "REHEARSAL_DIR must contain the word 'rehea
 [ -e "$R/server" ] && { echo "$R already exists; run teardown.sh and remove it first" >&2; exit 2; }
 mkdir -p "$R"
 printf 'R=%q\nHERE=%q\nREPO=%q\n' "$R" "$HERE" "$REPO" > "$R/env.sh"
+
+# launch PIDFILE LOGFILE cmd...: detached; the pid file holds the PID of the final process (setsid forks when
+# it is a process group leader, so $! is not reliable), which teardown.sh and wpserver.sh stop.
+launch() { local pidfile="$1" log="$2"; shift 2; setsid sh -c 'echo $$ > "$0"; exec "$@"' "$pidfile" "$@" > "$log" 2>&1 < /dev/null & }
 
 installed="$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["version"];' "$REPO/wordpress/wp-caregrid-connector/release.json")"
 target="$(php -r '[$a,$b,$c]=explode(".", $argv[1]); echo "$a.$b.".($c + 1);' "$installed")"
@@ -63,14 +69,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout "$R/tls.key" -out "$R/tls.crt"
   -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
 cat "$R/tls.key" "$R/tls.crt" > "$R/tls.pem"; chmod 600 "$R/tls.key" "$R/tls.pem"
 echo pass > "$R/proxy-mode"
-REHEARSAL_SERVER="$R/server" APP_ENV=testing CAREGRID_DEPLOYMENT_ENV=testing PHP_CLI_SERVER_WORKERS=4 \
-  setsid nohup php -S 127.0.0.1:8317 -t "$R/server/public" "$HERE/router.php" > "$R/laravel.log" 2>&1 < /dev/null &
-echo $! > "$R/laravel.pid"
-REHEARSAL_DIR="$R" PHP_CLI_SERVER_WORKERS=4 \
-  setsid nohup php -S 127.0.0.1:8318 "$HERE/proxy.php" > "$R/proxy.log" 2>&1 < /dev/null &
-echo $! > "$R/proxy.pid"
-setsid nohup socat "OPENSSL-LISTEN:8443,reuseaddr,fork,cert=$R/tls.pem,verify=0" TCP:127.0.0.1:8318 > "$R/socat.log" 2>&1 < /dev/null &
-echo $! > "$R/socat.pid"
+export REHEARSAL_SERVER="$R/server" REHEARSAL_DIR="$R" PHP_CLI_SERVER_WORKERS=4
+APP_ENV=testing CAREGRID_DEPLOYMENT_ENV=testing launch "$R/laravel.pid" "$R/laravel.log" php -S 127.0.0.1:8317 -t "$R/server/public" "$HERE/router.php"
+launch "$R/proxy.pid" "$R/proxy.log" php -S 127.0.0.1:8318 "$HERE/proxy.php"
+launch "$R/socat.pid" "$R/socat.log" socat "OPENSSL-LISTEN:8443,bind=127.0.0.1,reuseaddr,fork,cert=$R/tls.pem,verify=0" TCP:127.0.0.1:8318
 
 # 4. WordPress: core from wordpress/vendor (read-only), SQLite, the *committed* Connector $installed with
 #    ONLY update-keys.json replaced by the throw-away public key, and a mu-plugin that trusts the throw-away CA.
@@ -124,11 +126,8 @@ PHP
 php -d memory_limit=512M "$W/install.php" 2>&1 | tail -1
 
 # 4b. Serve the WordPress site itself (core's post-update loopback check needs a reachable site).
-REHEARSAL_WP_DIR="$W" PHP_CLI_SERVER_WORKERS=4 \
-  setsid nohup php -S 127.0.0.1:8319 -t "$CORE" "$HERE/wp-router.php" > "$R/wpserver.log" 2>&1 < /dev/null &
-echo $! > "$R/wpserver.pid"
-setsid nohup socat "OPENSSL-LISTEN:8444,reuseaddr,fork,cert=$R/tls.pem,verify=0" TCP:127.0.0.1:8319 > "$R/socat-wp.log" 2>&1 < /dev/null &
-echo $! > "$R/socat-wp.pid"
+REHEARSAL_WP_DIR="$W" launch "$R/wpserver.pid" "$R/wpserver.log" php -S 127.0.0.1:8319 -t "$CORE" "$HERE/wp-router.php"
+launch "$R/socat-wp.pid" "$R/socat-wp.log" socat "OPENSSL-LISTEN:8444,bind=127.0.0.1,reuseaddr,fork,cert=$R/tls.pem,verify=0" TCP:127.0.0.1:8319
 
 # 5. Helper wrappers and pairing through the real plugin pairing service over real HTTPS.
 cat > "$R/s.sh" <<SH
