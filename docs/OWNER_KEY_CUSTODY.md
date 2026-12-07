@@ -4,7 +4,8 @@ Step-by-step procedure for the Owner to keep the three irreplaceable secrets saf
 and to **prove** that the saved copies work. Written in plain English on purpose
 (a short Hungarian glossary is at the end). Sections 4-5 and the Connector key test
 (6.A) use no provider access. Tests 6.B and 6.C use the Owner's **own** provider
-credentials and touch the live storage: 6.B only **reads** one platform artifact; 6.C
+credentials and touch the live storage (and fetching a key that exists only on the server is
+production access under break-glass, section 4): 6.B only **reads** one platform artifact; 6.C
 **writes one non-customer canary object** once and reads it back later. This document
 and its helper scripts contain no key material; never paste a key, passphrase or KCV
 screenshot into chat, issues, CI or Git.
@@ -79,12 +80,14 @@ checkout root, key files always by absolute path outside the checkout):
 |---|---|
 | `verify-connector-key.php <keyfile> [--expect-fingerprint hex] [--pins file]` | Checks format, matches the pinned (or `--pins`) public key, signs and verifies a throwaway message |
 | `verify-backup-key.php sse-c <hexfile> [--expect-kcv kcv]` | Validates the SSE-C key format, prints its KCV |
-| `verify-backup-key.php sse-c-raw <hexfile> <rawout>` | Writes the 32 raw bytes into a new 0600 file for `aws ... fileb://` (refuses paths inside a Git work tree) |
+| `verify-backup-key.php sse-c-raw <hexfile> <rawout>` | Writes the 32 raw bytes into a new owner-only file (0600 on Linux; restrict it with `icacls` on Windows) for `aws ... fileb://` (refuses paths inside a Git work tree) |
 | `verify-backup-key.php keyring <ringfile> <key-id> [--expect-kcv kcv]` | Validates a platform keyring entry, prints its KCV |
 | `verify-backup-key.php platform-artifact <ringfile> <key-id> <artifact> [--expect-sha256 hex]` | Decrypts and authenticates a platform backup artifact in streaming mode, prints only size and plaintext SHA-256 |
 
 Exit codes: `0` success, `2` wrong usage, `3` file missing/unsafe permissions/relative or
-repository path, `4` wrong key format, `5` mismatch or authentication failure. CI runs
+repository path, `4` wrong key format (including a malformed keyring), `5` mismatch or authentication
+failure. Usage errors (2) also cover a missing PHP `sodium` extension, and exit 3 also
+covers an output file that already exists or an unreadable artifact. CI runs
 `scripts/tests/key-custody-test.py`.
 
 Windows variables used below (PowerShell). Adjust the two paths once:
@@ -97,7 +100,8 @@ $fp   = "4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2"
 ```
 
 Restrict **every** key file (including the raw SSE-C file while it exists) to your own
-account. The helpers cannot check Windows ACLs, so this is a manual step:
+account. The helpers enforce 0600 only on Linux/macOS and cannot check Windows ACLs, so on
+Windows this is a manual step (Linux/macOS equivalent in 6.L):
 
 ```powershell
 icacls "$off\connector.key" /inheritance:r /grant:r "$($env:USERNAME):(R)"
@@ -123,7 +127,8 @@ that does not match the pinned fingerprint.
 ### B and C. Platform key `k1` and the SSE-C key
 
 These two exist in the production secret store. **Do not read them from production for
-this runbook.** The safe source is the place where they were originally generated or
+this runbook** (that includes a key held in Owner → Integrations, where the stored value is
+encrypted with `APP_KEY` and is not meant to be read back). The safe source is the place where they were originally generated or
 last stored by the Owner (offline note, sealed record). Put each into its own file in
 `$off`:
 
@@ -229,7 +234,7 @@ php "$repo\scripts\key-custody\verify-backup-key.php" keyring "$scratch\platform
 
 Then prove the key opens a real platform backup (**optional provider read**). Download
 **one recent, small platform database backup artifact** with your own read credentials
-(object key from Owner → Infrastructure → Platform Backups, or list the bucket). It is
+(the Owner → Infrastructure → Platform Backups page shows the backup UUID and date but **not** the object key: list the bucket instead. Keys have the form `<platform prefix>/YYYY/MM/DD/<uuid>.<ext>.enc`, for example `aws s3 ls --recursive s3://<platform-backup-bucket>/` and pick one small recent `.enc` object). It is
 already client-side encrypted, so holding it briefly in the scratch folder is fine:
 
 ```powershell
@@ -284,19 +289,43 @@ Storage has not had a real-provider E2E yet. If the **put** of the canary is rej
 the provider, stop and report that finding; it is a provider-compatibility question, not
 a key failure, and the KCV comparison remains the interim proof of key identity.
 
-### 6.B/6.C on Linux/macOS (bash)
+### 6.L The whole recovery test on Linux/macOS (bash, self-contained)
 
-Same steps, with `OFF=/mnt/offline`, `SCRATCH="$OFF/kc-test-$$"`, and
-`trap 'rm -rf "$SCRATCH" "$OFF/sse.raw"' EXIT` set **before** creating files:
+The PowerShell blocks above are for Windows. On Linux/macOS use this single block
+instead (it sets every variable itself; adjust the first three lines). Archives made on
+Windows lose POSIX modes on extraction, and the helpers refuse key files that group/others
+can read, so the `chmod 600` lines are **required**:
 
 ```bash
-OFF=/mnt/offline; REPO=/path/to/wpcaregrid
-SCRATCH="$(mktemp -d "$OFF/kc-test-XXXXXX")"; trap 'rm -rf "$SCRATCH"; rm -f "$OFF/sse.raw"' EXIT
-php "$REPO/scripts/key-custody/verify-backup-key.php" platform-artifact "$SCRATCH/platform-keyring.json" k1 "$SCRATCH/artifact.enc"
-php "$REPO/scripts/key-custody/verify-backup-key.php" sse-c-raw "$SCRATCH/sse-c.key" "$SCRATCH/sse.raw"
-aws s3api get-object ... --sse-customer-algorithm AES256 --sse-customer-key fileb://"$SCRATCH/sse.raw" "$SCRATCH/canary.out" >/dev/null
-sha256sum "$SCRATCH/canary.out"     # must equal the register value
+OFF=/mnt/offline                       # absolute, outside the repository, not a synced folder
+REPO=/path/to/wpcaregrid               # checkout: scripts only
+FP=4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2
+umask 077
+SCRATCH="$(mktemp -d "$OFF/kc-test-XXXXXX")"
+trap 'rm -rf "$SCRATCH"' EXIT          # also removes the raw SSE-C key below
+7z x -o"$SCRATCH" "$OFF/key-custody-2-YYYYMMDD.7z"                   # asks for the passphrase
+chmod 600 "$SCRATCH"/connector.key "$SCRATCH"/sse-c.key "$SCRATCH"/platform-keyring.json
+H="$REPO/scripts/key-custody"
+
+php "$H/verify-connector-key.php" "$SCRATCH/connector.key" --expect-fingerprint "$FP"            # 6.A
+php "$H/verify-backup-key.php" keyring "$SCRATCH/platform-keyring.json" k1 --expect-kcv <kcv>     # 6.B
+aws s3api get-object --endpoint-url https://<hetzner-endpoint> --bucket <platform-backup-bucket> \
+    --key '<artifact object key>' "$SCRATCH/artifact.enc" >/dev/null
+php "$H/verify-backup-key.php" platform-artifact "$SCRATCH/platform-keyring.json" k1 "$SCRATCH/artifact.enc"
+
+php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key" --expect-kcv <kcv>                      # 6.C
+php "$H/verify-backup-key.php" sse-c-raw "$SCRATCH/sse-c.key" "$SCRATCH/sse.raw"
+aws s3api get-object --endpoint-url https://<hetzner-endpoint> --bucket <customer-backup-bucket> \
+    --key '_key-custody/canary.txt' --sse-customer-algorithm AES256 \
+    --sse-customer-key fileb://"$SCRATCH/sse.raw" "$SCRATCH/canary.out" >/dev/null
+sha256sum "$SCRATCH/canary.out"        # must equal the register value
 ```
+
+Linux equivalent of the Windows `icacls` step for every key file in `$OFF` (also the
+originals and the archives): `chmod 600 "$OFF"/*.key "$OFF"/platform-keyring.json "$OFF"/key-custody-*.7z`
+and keep `$OFF` itself `chmod 700`. To write the canary in 6.C on Linux use the same
+`sse-c-raw` / `aws s3api put-object ... --body canary.txt` pair with
+`--sse-customer-key fileb://"$OFF/sse.raw"` and `trap 'rm -f "$OFF/sse.raw"' EXIT`.
 
 ### 6.D Finish
 
@@ -326,8 +355,14 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   *compromise* the old key is not trustworthy: set `CONNECTOR_UPDATE_ENABLED=false` first,
   then plan manual bootstrap installs of a release pinning only the new key. After the
   rotation, update the fingerprint in this runbook's commands and the register.
-* **B. Platform key.** The keyring supports several IDs. (1) Generate `k2` offline and add
-  it to the keyring file; escrow and test the **new** keyring (sections 5-6) *before*
+* **B. Platform key.** The keyring supports several IDs. (1) Generate `k2` offline **without printing it** and add it to a new keyring file
+  (bash / Git Bash; absolute paths outside the repository; the old ring stays untouched):
+  ```bash
+  php -r '$r=json_decode(file_get_contents($argv[1]),true);$r["k2"]=base64_encode(random_bytes(32));
+  umask(0077);$h=fopen($argv[2],"x");fwrite($h,json_encode($r,JSON_UNESCAPED_SLASHES)."\n");' \
+    /mnt/offline/platform-keyring.json /mnt/offline/platform-keyring-new.json
+  ```
+  then add it to the keyring; escrow and test the **new** keyring (sections 5-6) *before*
   using it; (2) set `PLATFORM_DB_BACKUP_ENCRYPTION_CURRENT_KEY_ID=k2` and the new keyring
   in the production secret store **through the approved release/config process and
   rebuild the config cache** (`php artisan config:cache`; `env()` values are only read
@@ -337,6 +372,8 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   keyring and in escrow until every artifact encrypted under `k1` has expired by retention;
   remove it only after that window and an Owner decision.
 * **C. SSE-C key.** The application reads one key (`BACKUP_S3_SSE_C_KEY`) for all objects.
+  The effective source is `BACKUP_S3_SSE_C_KEY` **or** the Owner → Integrations credential
+  `s3_sse_c` (database copy encrypted with `APP_KEY`, so `APP_KEY` must be escrowed too).
   Objects encrypted under the old key cannot be read after the configuration changes, so
   **do not change this value** unless old backups are re-encrypted first (S3 CopyObject can
   re-encrypt SSE-C to a new key) or accepted as lost. Re-keying needs its own reviewed
@@ -358,8 +395,9 @@ about recovery you have not tested.
   can be signed, so new releases cannot reach sites automatically. A release that was
   already signed can still be served or installed manually. Outdated connectors remain
   subject to the existing compatibility policy.
-* The pinned public key is compiled into every installed plugin; a new key cannot be
-  introduced through the update channel (server metadata cannot change trust roots).
+* The pinned public key ships as a file inside every installed plugin
+  (`update-keys.json`, not server-controlled); a new key cannot be introduced through the
+  update channel (server metadata cannot change trust roots).
 * Recovery: generate a new keypair offline, pin its public key in a **new Connector
   release** (version bump, reviewed), sign it with the new key, and install it **manually
   once on every site** (as was done for 0.4.11). Later releases update automatically again.
@@ -378,7 +416,8 @@ about recovery you have not tested.
 
 **C. SSE-C key lost.**
 * Every customer backup object encrypted with it is **permanently unreadable**: restore,
-  verification, customer downloads and storage reconciliation of those objects fail. The
+  verification and customer downloads of those objects fail (listing and deletion may still
+  work, reading does not). The
   provider cannot help.
 * Stop treating those objects as recovery points. Configure a new key and take new full
   backups of every site so protection resumes; tell affected customers honestly that

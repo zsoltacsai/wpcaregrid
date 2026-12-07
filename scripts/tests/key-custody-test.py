@@ -161,6 +161,14 @@ class KeyCustodyTest(unittest.TestCase):
         p = subprocess.run(["php", str(KEYGEN), "rel.key"], cwd=self.tmp, capture_output=True, text=True)
         self.assertEqual(p.returncode, 1)
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permission semantics")
+    def test_backup_helper_rejects_loose_permissions(self):
+        loose = self.write("loose-sse.key", secrets.token_hex(32), 0o644)
+        self.assertEqual(run(BACKUP, "sse-c", loose)[0], 3)
+        key, ring = self.ring()
+        ring.chmod(0o640)
+        self.assertEqual(run(BACKUP, "keyring", ring, "k1")[0], 3)
+
     def ring(self, key_id="k1"):
         key = os.urandom(32)
         return key, self.write("ring.json", json.dumps({key_id: base64.b64encode(key).decode()}))
