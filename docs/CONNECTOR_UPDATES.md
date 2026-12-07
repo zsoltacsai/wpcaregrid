@@ -1,4 +1,4 @@
-# Signed Connector updates (introduced in 0.4.10; current source 0.4.11)
+# Signed Connector updates (introduced in 0.4.10; current source 0.4.12)
 
 Connector 0.4.10 (published) introduced the updater; 0.4.11 carries the review
 follow-up fixes listed under [0.4.11 follow-up](#0411-follow-up). 0.4.10 is one package combining the standard WordPress plugin update
@@ -186,7 +186,10 @@ switch until the remaining Owner steps (4-8) are complete. Steps 1-3 are done fo
    production access or bypass deployment admission.
 7. Refresh server config cache. Initially keep `CONNECTOR_UPDATE_ENABLED=false`.
    Rehearse on an isolated paired WordPress fixture with sodium/direct filesystem,
-   including failure and version-confirmation paths. Then Owner may set
+   including failure and version-confirmation paths. The local rehearsal was run on
+   2026-12-07 and found a blocker fixed in 0.4.12 (see
+   [CONNECTOR_UPDATE_REHEARSAL.md](CONNECTOR_UPDATE_REHEARSAL.md); repeat it with
+   `scripts/connector/update-rehearsal/`). Then Owner may set
    `CONNECTOR_UPDATE_ENABLED=true` (read fail-closed: only true/1/yes/on enable it;
    off/no/disabled/empty/unknown keep it off), `CONNECTOR_UPDATE_ROLLOUT=all` and optionally
    `CONNECTOR_UPDATE_MIN_VERSION=0.4.10` (minimum **installed** version).
@@ -249,3 +252,18 @@ the 0.4.11 package and enables the rollout (steps 4-8 above).
   `ConnectorPackageArtifact::verify()`, the release metadata and `connector:sign`.
   The WordPress `ConnectorUpdaterTest` asserts the same for the shipped plugin's
   own `keys()`.
+
+## 0.4.12 follow-up (found by the local rehearsal)
+
+- WordPress's background updater turns maintenance mode on before it downloads the
+  package, so 0.4.11 deferred every cron update as `BUSY`. From 0.4.12 the download
+  ignores only core's own marker (written in cron, exactly `<?php $upgrading = <time>; ?>`,
+  younger than ten minutes); any other, stale or restore-gate marker still defers. Restore
+  state is still checked through the restore marker file and the job store.
+- **Sites on 0.4.11 cannot be updated by the background updater** (the bug is in their
+  installed code). Install 0.4.12 once by hand (the admin "Update now" path works);
+  automatic updates are possible from 0.4.12 onwards.
+- Server: the package download is `Cache-Control: no-store, private` (it was served as
+  `no-store, public`).
+- Rehearsal results, fixture description and the list of what was not covered:
+  [CONNECTOR_UPDATE_REHEARSAL.md](CONNECTOR_UPDATE_REHEARSAL.md).
