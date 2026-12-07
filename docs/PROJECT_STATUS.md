@@ -6,13 +6,20 @@ findings; details in [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md#0411-follow-up)
 Plugin files changed, so the Connector is **0.4.11** (`release.json` + plugin header);
 **pending release**, not built, signed or installed anywhere.
 
-- **Automatic updates remain OFF:** `update-keys.json` is still an empty list, the
-  kill switch defaults off and is now parsed fail-closed, rollout defaults `disabled`.
-- **Owner action before any automatic update:** generate the Ed25519 keypair offline
-  (`scripts/connector/keygen.php`), keep the private key offline, supply only the
-  public key for `update-keys.json`. The first signed release that carries that pin
-  needs **one manual bootstrap install** on every site; only later signed releases
-  can update automatically.
+- **Owner public key pinned (2026-12-07):** `update-keys.json` now ships exactly one
+  Owner Ed25519 public key, fingerprint (SHA-256 of the raw 32 bytes)
+  `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2`. The private key
+  stays offline with the Owner; no key file, signature or secret is in the repository.
+  `ConnectorUpdateKeysTest` + WordPress `ConnectorUpdaterTest` pin the format and prove
+  a package signed by any other key is refused.
+- **Automatic updates remain OFF:** the kill switch defaults off and is parsed
+  fail-closed, rollout defaults `disabled`, and no 0.4.11 package is signed yet.
+- **Owner action next:** on the offline workstation, from a clean checkout of the merged
+  release SHA, `php artisan connector:package` then
+  `php artisan connector:sign /secure/offline/connector.key` (steps 4-8 in
+  CONNECTOR_UPDATES.md). 0.4.11 is the first release carrying the pin and needs **one
+  manual bootstrap install** on every site; only later signed releases can update
+  automatically.
 - **Deployment consequence:** once a server with `latest_version` 0.4.11 is deployed,
   the existing compatibility policy treats 0.4.10 sites as outdated and **blocks
   mutating jobs (backups, updates, restores, remediation)** until 0.4.11 is installed

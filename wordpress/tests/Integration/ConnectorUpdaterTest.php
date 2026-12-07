@@ -252,6 +252,48 @@ final class ConnectorUpdaterTest extends TestCase
         $this->assertFalse($this->updater->verify_file($this->file, $this->release));
     }
 
+    public function test_shipped_pin_is_the_single_owner_key_and_refuses_other_signatures(): void
+    {
+        // The plugin as shipped (no test key override) trusts only the Owner key.
+        $shipped = new ConnectorUpdater($this->plugin()->api());
+        $keys = (new \ReflectionMethod(ConnectorUpdater::class, 'keys'))->invoke($shipped);
+        $this->assertCount(1, $keys);
+        $key = base64_decode($keys[0], true);
+        $this->assertIsString($key);
+        $this->assertSame(32, strlen($key));
+        $this->assertSame($keys[0], base64_encode($key));
+        $this->assertSame('4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2', hash('sha256', $key));
+
+        // A package signed with the ephemeral test key is valid for the test-pinned
+        // updater but refused, and never offered, by the shipped pin.
+        $this->assertTrue($this->updater->verify_file($this->file, $this->release));
+        $this->assertFalse($shipped->verify_file($this->file, $this->release));
+        $this->http->on('GET release', ['status' => 200, 'body' => ['release' => $this->release]]);
+        $this->assertFalse($shipped->check(false, [], ConnectorUpdater::PLUGIN, []));
+        $this->assertSame([], $this->http->api_requests('GET release/site/connector'));
+    }
+
+    public function test_malformed_or_wrong_length_pins_never_verify(): void
+    {
+        $public = sodium_crypto_sign_publickey_from_secretkey($this->secret);
+        $malformed = ['not base64 !!', base64_encode(substr($public, 0, 31)), base64_encode($public.'x'),
+            base64_encode($this->secret), bin2hex($public), 123, null, ['nested' => base64_encode($public)]];
+        $make = fn (array $keys) => new class($this->plugin()->api(), $keys) extends ConnectorUpdater
+        {
+            public function __construct($api, private array $pins)
+            {
+                parent::__construct($api);
+            }
+
+            protected function keys(): array
+            {
+                return $this->pins;
+            }
+        };
+        $this->assertFalse($make($malformed)->verify_file($this->file, $this->release));
+        $this->assertTrue($make([...$malformed, base64_encode($public)])->verify_file($this->file, $this->release));
+    }
+
     public function test_opt_out_job_lease_backup_and_maintenance_skip(): void
     {
         Settings::update(['automatic_updates' => false]);

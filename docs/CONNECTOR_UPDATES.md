@@ -126,10 +126,25 @@ opted-out outdated sites explicitly say automatic updates are off (EN/HU).
 
 ## Owner key custody and first enablement
 
-**No real signing key is supplied. `update-keys.json` ships with an empty list.**
-Tests generate ephemeral keypairs only in memory. An unsigned build is permitted
-for bootstrap, but no automatic update is offered without a trusted signature.
-Do not enable the kill switch until the following Owner steps are complete.
+**One Owner public key is pinned (from Connector 0.4.11).** `update-keys.json` ships
+exactly one Ed25519 public key, generated offline by the Owner (step 1 below):
+
+| | |
+|---|---|
+| Public key (base64) | `S/ciRszTFGrki0FMHf6rEbQ+rEh8Sg39XNwJgirhV0I=` |
+| Fingerprint (SHA-256 of the 32 raw public key bytes, hex) | `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2` |
+
+Check a key against the fingerprint with
+`php -r 'echo hash("sha256", base64_decode($argv[1], true)), "\n";' <base64 key>`.
+The matching private key stays offline with the Owner; it is never in this
+repository, CI, the SaaS servers or any chat/issue. Tests generate ephemeral
+keypairs only in memory and assert that a package signed by any other key is
+refused. Pinning the key activates nothing: `CONNECTOR_UPDATE_ENABLED` still
+defaults off and `CONNECTOR_UPDATE_ROLLOUT` still defaults `disabled`, and no
+package has been signed yet. An unsigned build is permitted for bootstrap, but no
+automatic update is offered without a trusted signature. Do not enable the kill
+switch until the remaining Owner steps (4-8) are complete. Steps 1-3 are done for
+0.4.11.
 
 1. On an offline Owner release workstation, outside this repository, generate a
    secret file with `php scripts/connector/keygen.php /secure/offline/connector.key`.
@@ -140,9 +155,10 @@ Do not enable the kill switch until the following Owner steps are complete.
 2. Put the **public** base64 key into `wordpress/wp-caregrid-connector/update-keys.json`:
    `{"keys":["<base64 Ed25519 public key>"]}`. Commit and review this public pin
    before building. Server config reads the same file. Pin changes require a new
-   Connector release; 0.4.10 is published, so a pin needs 0.4.11 or later. With the current empty placeholder,
-   a real enabled rollout cannot work. For a first production bootstrap, publish a
-   reviewed release with the real public pin and install that version manually.
+   Connector release; 0.4.10 is published, so the pin ships in 0.4.11 (0.4.10 and
+   earlier pin nothing, so they can never update automatically). For the first
+   production bootstrap, publish the reviewed 0.4.11 release with the real public
+   pin and install that version manually on every site.
 3. Set the canonical version in `release.json` and the plugin header together;
    server config/constants derive it. Merge the current base branch normally and
    keep the release-integrity script green. Commit **all** distributable source.
@@ -205,9 +221,10 @@ path; exact PHP/WP/database qualification remains the CI matrix's responsibility
 
 ## 0.4.11 follow-up
 
-Review follow-up to #538/#536; no new endpoint, job type or trust root, and
-`update-keys.json` is still an empty list. Automatic updates stay OFF until the
-Owner completes the key steps above.
+Review follow-up to #538/#536; no new endpoint or job type. 0.4.11 is also the
+first release that pins the Owner's public key in `update-keys.json` (see "Owner
+key custody" for the fingerprint). Automatic updates stay OFF until the Owner signs
+the 0.4.11 package and enables the rollout (steps 4-8 above).
 
 - Server: `CONNECTOR_UPDATE_ENABLED` is parsed fail-closed (see step 7). A missing
   `ext-zip` or `ext-sodium` makes package verification refuse with a clear
@@ -221,7 +238,14 @@ Owner completes the key steps above.
   before each download; deferral reports name the real reason (lost/contended
   lease = `BUSY`, no offer = `UNAVAILABLE`, opt-out/maintenance at pre-install =
   that reason, unverified package = `INTEGRITY_FAILED`).
-- Sites on 0.4.10 can only move to 0.4.11 by manual installation while no public
-  key is pinned. The first release that carries the Owner's public pin needs one
-  manual bootstrap installation on every site; later signed releases can update
-  automatically.
+- Sites on 0.4.10 pin no key, so they can only move to 0.4.11 by manual
+  installation. 0.4.11 carries the Owner's public pin and needs that one manual
+  bootstrap installation on every site; later releases signed with the Owner key
+  can update automatically.
+- Tests: `tests/Feature/Connector/ConnectorUpdateKeysTest.php` asserts the pin file
+  holds exactly one canonical 32-byte Ed25519 key with the recorded fingerprint,
+  that server config reads the same file, that malformed/wrong-length pins never
+  verify, and that a package signed by a non-pinned key is refused by
+  `ConnectorPackageArtifact::verify()`, the release metadata and `connector:sign`.
+  The WordPress `ConnectorUpdaterTest` asserts the same for the shipped plugin's
+  own `keys()`.
