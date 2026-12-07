@@ -9,8 +9,11 @@ declare(strict_types=1);
  * drives the real plugin, core upgrader and real HTTP to the rehearsal Laravel.
  */
 
+use WPCareGrid\Connector\Backups\TempDir;
+use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Core\Plugin;
 use WPCareGrid\Connector\Core\Settings;
+use WPCareGrid\Connector\Jobs\JobStore;
 use WPCareGrid\Connector\Updates\ConnectorUpdater;
 
 $dir = $argv[1] ?? '';
@@ -31,7 +34,7 @@ require_once ABSPATH.'wp-admin/includes/misc.php';
 require_once ABSPATH.'wp-admin/includes/class-wp-upgrader.php';
 require_once ABSPATH.'wp-admin/includes/update.php';
 
-$out = static fn (array $v) => print(json_encode($v, JSON_UNESCAPED_SLASHES).PHP_EOL);
+$out = static fn (array $v) => print json_encode($v, JSON_UNESCAPED_SLASHES).PHP_EOL;
 
 if ($mode === 'pair') {
     $result = Plugin::instance()->pairing()->pair((string) ($argv[3] ?? ''));
@@ -55,8 +58,8 @@ if ($mode === 'status') {
         'plugin_header_version' => get_plugin_data(WP_PLUGIN_DIR.'/'.ConnectorUpdater::PLUGIN)['Version'],
         'plugin_active' => is_plugin_active(ConnectorUpdater::PLUGIN),
         'core_maintenance_file' => file_exists(ABSPATH.'.maintenance'),
-        'lease_row_present' => \WPCareGrid\Connector\Core\Lock::inspect() !== null,
-        'download_dirs_left' => array_map('basename', glob(\WPCareGrid\Connector\Backups\TempDir::path().'/update-*') ?: []),
+        'lease_row_present' => Lock::inspect() !== null,
+        'download_dirs_left' => array_map('basename', glob(TempDir::path().'/update-*') ?: []),
     ]);
     exit(0);
 }
@@ -81,22 +84,22 @@ if ($mode === 'check') {
 if ($mode === 'hold-lease') {
     // Another poller holds the shared poll lease.
     global $wpdb;
-    $wpdb->replace($wpdb->options, ['option_name' => \WPCareGrid\Connector\Core\Lock::optionName(),
-        'option_value' => sprintf('%010d:%s', time() + \WPCareGrid\Connector\Core\Lock::TTL, str_repeat('f', 64)), 'autoload' => 'no']);
+    $wpdb->replace($wpdb->options, ['option_name' => Lock::optionName(),
+        'option_value' => sprintf('%010d:%s', time() + Lock::TTL, str_repeat('f', 64)), 'autoload' => 'no']);
     $out(['lease' => 'held by another poller']);
     exit(0);
 }
 
 if ($mode === 'drop-lease') {
     global $wpdb;
-    $wpdb->delete($wpdb->options, ['option_name' => \WPCareGrid\Connector\Core\Lock::optionName()]);
+    $wpdb->delete($wpdb->options, ['option_name' => Lock::optionName()]);
     $out(['lease' => 'dropped']);
     exit(0);
 }
 
 if ($mode === 'begin-job') {
     // A poll job still running on the site.
-    (new \WPCareGrid\Connector\Jobs\JobStore)->begin(wp_generate_uuid4(), 'BACKUP_FULL');
+    (new JobStore)->begin(wp_generate_uuid4(), 'BACKUP_FULL');
     $out(['job' => 'running']);
     exit(0);
 }
@@ -138,9 +141,11 @@ if ($mode === 'release') {
 }
 
 if ($mode === 'upgrade') {
-    // The same path WordPress takes: Plugin_Upgrader::upgrade() on the offered update.
-    delete_site_transient('update_plugins');
-    wp_update_plugins();
+    // The same path WordPress takes: Plugin_Upgrader::upgrade() on the offered update ("cached": use the stored list).
+    if (($argv[3] ?? '') !== 'cached') {
+        delete_site_transient('update_plugins');
+        wp_update_plugins();
+    }
     $skin = new Automatic_Upgrader_Skin;
     $upgrader = new Plugin_Upgrader($skin);
     $result = $upgrader->upgrade(ConnectorUpdater::PLUGIN);

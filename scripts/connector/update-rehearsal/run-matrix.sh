@@ -6,13 +6,16 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/lib.sh"
 PASS=0; FAIL=0
 step() { printf '\n## %s\n' "$*"; }
-run() { printf '$ %s\n' "$*"; "$@" 2>&1 | tail -1 | tee /tmp/.rehearsal-last >/dev/null; cat /tmp/.rehearsal-last; }
+LAST="$(mktemp)"; FULL="$(mktemp)"
+run() { printf '$ %s\n' "${*##*/}"; "$@" > "$FULL" 2>&1; tail -1 "$FULL" > "$LAST"; cat "$LAST"; }
 expect() { # expect "description" 'jq boolean expression' (JSON of the last run on stdin file)
-  if jq -e "$2" /tmp/.rehearsal-last >/dev/null 2>&1; then PASS=$((PASS+1)); echo "  PASS  $1"; else FAIL=$((FAIL+1)); echo "  FAIL  $1   [$2]"; fi
+  if jq -e "$2" "$LAST" >/dev/null 2>&1; then PASS=$((PASS+1)); echo "  PASS  $1"; else FAIL=$((FAIL+1)); echo "  FAIL  $1   [$2]"; echo "  --- last command output (tail):"; tail -5 "$FULL" | cut -c1-300 | sed 's/^/  | /'; fi
 }
 reset() { "$HERE/reset.sh" >/dev/null 2>&1; }
 cron() { run "$R/w.sh" cron-update; }
-INSTALLED="$("$R/w.sh" status | jq -r .version)"; TARGET="$(jq -r .version "$R/server/wordpress/wp-caregrid-connector/release.json")"
+reset
+INSTALLED="$(jq -r .version "$R/pristine/wordpress/wp-caregrid-connector/release.json")"; TARGET="$(jq -r .version "$R/server/wordpress/wp-caregrid-connector/release.json")"
+# (the rehearsal commands print one JSON line; the temp files above hold their full output)
 echo "# Connector update rehearsal: installed $INSTALLED, throw-away release $TARGET, $(date -u +%FT%TZ)"
 
 step "A1 kill switch OFF: no offer, no automatic update, an old capability URL stops working"
@@ -134,9 +137,14 @@ cron; expect "cron update installs nothing" ".installed_header_version==\"$INSTA
 run "$R/w.sh" heartbeat >/dev/null; run "$R/s.sh" inspect; expect "server records enabled=false" '.update_status.enabled==false'
 "$R/w.sh" set-option automatic_updates true >/dev/null; run "$R/w.sh" auto; expect "re-enabled: automatic decision true" '.auto_update_plugin==true'
 
-step "G kill switch turned OFF between metadata and download"
+step "G kill switch turned OFF after the update list was cached"
+# (WP_Automatic_Updater refreshes the update list when it finishes, so each variant starts from a fresh cache.)
 reset; run "$R/w.sh" auto; server_env CONNECTOR_UPDATE_ENABLED false
-run "$R/w.sh" cron-update cached; expect "download re-checks the kill switch: UNAVAILABLE, nothing installed" ".connector_update.result==\"UNAVAILABLE\" and .installed_header_version==\"$INSTALLED\""
+run "$R/w.sh" upgrade cached; expect "a manual upgrade on the cached offer is refused at download time (UNAVAILABLE)" ".connector_update.result==\"UNAVAILABLE\""
+run "$R/w.sh" status; expect "still $INSTALLED, lease released, no core marker" ".version==\"$INSTALLED\" and .lease_row_present==false and .core_maintenance_file==false"
+server_env CONNECTOR_UPDATE_ENABLED true
+reset; run "$R/w.sh" auto; server_env CONNECTOR_UPDATE_ENABLED false
+run "$R/w.sh" cron-update cached; expect "background updater on the cached offer installs nothing" ".installed_header_version==\"$INSTALLED\""
 server_env CONNECTOR_UPDATE_ENABLED true
 
 step "I core's post-update site check fails (site unreachable) -> core rolls the plugin back, Connector reports FAILED"

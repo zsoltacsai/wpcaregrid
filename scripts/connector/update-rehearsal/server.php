@@ -8,6 +8,9 @@ declare(strict_types=1);
  * It only touches the throw-away SQLite database of that Laravel copy.
  */
 
+use App\Connector\JobQueue;
+use App\Connector\JobStatus;
+use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Models\Connector;
 use App\Models\Customer;
@@ -57,8 +60,8 @@ if ($mode === 'inspect') {
 
 if ($mode === 'delivered-job') {
     // A job the server has handed to a poller: the server-side lease/execution state.
-    $job = app(\App\Connector\JobQueue::class)->queue($website(), \App\Connector\JobType::GetInventory, [], 'rehearsal');
-    $job->forceFill(['status' => \App\Connector\JobStatus::Delivered])->save();
+    $job = app(JobQueue::class)->queue($website(), JobType::GetInventory, [], 'rehearsal');
+    $job->forceFill(['status' => JobStatus::Delivered])->save();
     echo "delivered job {$job->uuid}\n";
     exit(0);
 }
