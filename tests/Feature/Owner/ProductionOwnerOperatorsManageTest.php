@@ -133,6 +133,19 @@ class ProductionOwnerOperatorsManageTest extends TestCase
         $this->assertSame('', $response->getContent(), $label.': the gate answers an empty 404');
     }
 
+    /**
+     * Audit data is a JSON column. MySQL's JSON type does not keep object key
+     * order (it stores keys sorted by length, then bytes), SQLite keeps the
+     * written order, so compare keys order-insensitively and values strictly.
+     */
+    private function assertAuditData(array $expected, mixed $actual): void
+    {
+        $this->assertIsArray($actual);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
     /** The pinned owner signs in with the password and enrols TOTP, every step through the gate. */
     private function signInOwner(): User
     {
@@ -187,7 +200,7 @@ class ProductionOwnerOperatorsManageTest extends TestCase
         $this->assertSame(['backups.view', 'websites.view'], $operator->operator_permissions);
         $this->assertFalse($operator->hasVerifiedEmail());
         Mail::assertQueued(StaffInvitation::class, fn (StaffInvitation $mail) => $mail->hasTo(self::PINNED));
-        $this->assertSame(['operator' => $operator->id, 'permissions' => ['backups.view', 'websites.view']], AdminAuditEvent::where('event', 'operator.invited')->sole()->data);
+        $this->assertAuditData(['operator' => $operator->id, 'permissions' => ['backups.view', 'websites.view']], AdminAuditEvent::where('event', 'operator.invited')->sole()->data);
         $this->request('GET', "/owner/operators/{$operator->id}")->assertOk()->assertSee(self::PINNED);
     }
 
@@ -198,7 +211,7 @@ class ProductionOwnerOperatorsManageTest extends TestCase
         $this->request('POST', '/owner/operators', ['name' => 'Stranger', 'email' => 'stranger@example.com', 'permissions' => ['websites.view']])
             ->assertSessionHasErrors('email');
         $refusal = AdminAuditEvent::where('event', 'operator.invitation_refused')->sole();
-        $this->assertSame(['action' => 'invite', 'reason' => 'not_pinned'], $refusal->data);
+        $this->assertAuditData(['action' => 'invite', 'reason' => 'not_pinned'], $refusal->data);
         $this->assertStringNotContainsString('stranger', json_encode($refusal->getAttributes(), JSON_THROW_ON_ERROR));
 
         Cache::flush();
@@ -228,7 +241,7 @@ class ProductionOwnerOperatorsManageTest extends TestCase
 
         $this->request('POST', $path, ['_method' => 'PUT', 'permissions' => ['websites.view', 'backups.view']])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame(['backups.view', 'websites.view'], $operator->refresh()->operator_permissions);
-        $this->assertSame(['operator' => $operator->id, 'granted' => ['backups.view'], 'revoked' => []], AdminAuditEvent::where('event', 'operator.permissions_changed')->sole()->data);
+        $this->assertAuditData(['operator' => $operator->id, 'granted' => ['backups.view'], 'revoked' => []], AdminAuditEvent::where('event', 'operator.permissions_changed')->sole()->data);
 
         // Sensitive permissions stay refused on production through the opened form.
         Cache::flush();
@@ -263,7 +276,7 @@ class ProductionOwnerOperatorsManageTest extends TestCase
         Cache::flush();
         $this->request('POST', "/owner/operators/{$operator->id}/invitation")->assertSessionHasErrors('invitation');
         Mail::assertQueued(StaffInvitation::class, 1);
-        $this->assertSame(['action' => 'resend', 'reason' => 'not_pinned'], AdminAuditEvent::where('event', 'operator.invitation_refused')->sole()->data);
+        $this->assertAuditData(['action' => 'resend', 'reason' => 'not_pinned'], AdminAuditEvent::where('event', 'operator.invitation_refused')->sole()->data);
     }
 
     public function test_only_operator_logins_can_be_targeted_and_ids_are_exact(): void
