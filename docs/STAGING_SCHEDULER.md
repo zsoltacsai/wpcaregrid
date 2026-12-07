@@ -24,7 +24,7 @@ Extra: `backup:monitor` deletes below `backup.upload.staging_path`; it is held u
 
 `system:check` (`staging_isolation` → "Scheduler tasks") lists the held tasks with a reason code: `environment_unproven`, `task_not_allowlisted`, `stripe_closed`, `mail_closed`, `connector_closed`, `external_closed`, `backup_staging_path_outside_storage`. Names and codes only.
 
-## Audit of the 21 scheduled tasks
+## Audit of the 22 scheduled tasks
 
 | # | Command | Group | Runs by default on staging-next | Possible external side effect | Existing safeguard | Fix in this change | Test evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ Code only: no migration, composer, npm or `.env` change. Backups first (`.env`, 
 ## Activation (Owner, root) — only after the checks above are green
 
 ```sh
-# 1. read-only: the units are as contracted. NOTE: schedule:list shows all 21 tasks (it does not evaluate the policy); the held tasks are shown by system:check ("Scheduler tasks")
+# 1. read-only: the units are as contracted. NOTE: schedule:list shows all 22 tasks (it does not evaluate the policy); the held tasks are shown by system:check ("Scheduler tasks")
 systemctl cat wpcg-staging-next-scheduler.service wpcg-staging-next-scheduler.timer
 systemd-analyze verify /etc/systemd/system/wpcg-staging-next-scheduler.service /etc/systemd/system/wpcg-staging-next-scheduler.timer
 sudo -u deploy /usr/bin/php8.5 /var/www/wpcaregrid-staging-new/artisan schedule:list

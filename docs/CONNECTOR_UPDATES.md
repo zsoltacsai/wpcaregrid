@@ -135,13 +135,14 @@ exactly one Ed25519 public key, generated offline by the Owner (step 1 below):
 | Fingerprint (SHA-256 of the 32 raw public key bytes, hex) | `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2` |
 
 Check a key against the fingerprint with
-`php -r 'echo hash("sha256", base64_decode($argv[1], true)), "\n";' <base64 key>`.
+`php -r 'echo hash("sha256", base64_decode($argv[1], true)), "\n";' -- '<base64 key>'`
+(replace `<base64 key>` with the key from the table above; the output must equal the fingerprint).
 The matching private key stays offline with the Owner; it is never in this
 repository, CI, the SaaS servers or any chat/issue. Tests generate ephemeral
 keypairs only in memory and assert that a package signed by any other key is
 refused. Pinning the key activates nothing: `CONNECTOR_UPDATE_ENABLED` still
-defaults off and `CONNECTOR_UPDATE_ROLLOUT` still defaults `disabled`, and no
-package has been signed yet. An unsigned build is permitted for bootstrap, but no
+defaults off and `CONNECTOR_UPDATE_ROLLOUT` still defaults `disabled`. The 0.4.11
+package has been signed (see docs/PROJECT_STATUS.md). An unsigned build is permitted for bootstrap, but no
 automatic update is offered without a trusted signature. Do not enable the kill
 switch until the remaining Owner steps (4-8) are complete. Steps 1-3 are done for
 0.4.11.
