@@ -31,6 +31,9 @@ regexes = [
   # Exact values, so any other key in the same files is still reported.
   '''cgc_Zx8Kq2Lm4Np6Rs8Tu0Vw2Xy4Za6Bc8De0Fg2Hi4Jk6Lm8Np0''',
   '''29df881a559de2edae17f5bbd0e93517f98d3e295f59d52864f795516b5ca42a''',
+  # Public: SHA-256 fingerprint of the Owner's Connector update PUBLIC key
+  # (update-keys.json, docs/CONNECTOR_UPDATES.md). Not a secret; exact value only.
+  '''4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2''',
   # Throw-away CI database password and WordPress test salts.
   '''ci-root-password''',
   '''wp-caregrid-tests-[a-z_]+''',
