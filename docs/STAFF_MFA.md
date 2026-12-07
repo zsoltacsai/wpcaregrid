@@ -84,6 +84,7 @@ The setup page (`/{area}/mfa/setup`, owner and operator alike) shows a QR code o
   challenge, and neither the challenge nor the recovery page carries it. The page stays `Cache-Control: no-store,
   private`; the secret and the URI are never logged.
 - Tests: `tests/Unit/QrCodeTest.php` compares the matrices with libqrencode (versions 1, 2, 8, 11, 29, 40), checks
-  the standard capacity table, format and version information, and decodes the SVG with zbarimg where it is
-  installed (skipped otherwise). `tests/Feature/StaffMfaTest.php` checks that the QR code decodes to the provisioning
+  the standard capacity table, format and version information and the SVG. Developer check with reference tools
+  (qrencode, zbarimg, rsvg-convert; not in CI): `php scripts/tests/qr-code-reference-check.php` compares all 40
+  versions with libqrencode and decodes the SVGs with zbarimg. `tests/Feature/StaffMfaTest.php` checks that the QR code decodes to the provisioning
   URI in both areas and appears nowhere else.
