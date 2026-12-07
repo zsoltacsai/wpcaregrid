@@ -51,8 +51,8 @@ Production runs `930f9423` (merge of #539 on the primary branch; later PRs below
   removed from the site; backup reached `verified`.
 - **Gotcha, operator allowlist:** re-running the console-open script reset `PRODUCTION_OPERATOR_EMAILS`. Always merge
   new entries into the existing value; never overwrite it, and check it after any run of that script.
-- **Pending:** offline copies of the Owner signing key and the backup encryption key; backup scheduler (still a
-  placeholder); transactional email; security remediation rehearsal (`SECURITY_REMEDIATION_ENABLED` stays false);
+- **Pending:** offline copies of the Owner signing key and the backup encryption key; scheduled customer backups (built and
+  off by default: docs/BACKUP_SCHEDULER.md; enabling needs the gate and the Owner's decision); transactional email; security remediation rehearsal (`SECURITY_REMEDIATION_ENABLED` stays false);
   idea: helper-assisted release signing/upload automation (the private key must stay offline, so only packaging and
   upload could be automated).
 

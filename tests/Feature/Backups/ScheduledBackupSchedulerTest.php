@@ -7,6 +7,7 @@ use App\Backups\BackupReason;
 use App\Backups\BackupRefused;
 use App\Backups\BackupService;
 use App\Backups\BackupStatus;
+use App\Backups\Scheduling\ScheduledBackupPlanner;
 use App\Backups\SubscriptionBackupEntitlementRecorder;
 use App\Connector\JobStatus;
 use App\Connector\JobType;
@@ -549,6 +550,26 @@ class ScheduledBackupSchedulerTest extends TestCase
         $this->assertSame(0, $site['website']->backups()->count());
         $this->assertSame(1, (int) (Cache::get('backup-scheduler:last-run')['counts']['refused'] ?? 0), 'not reported as satisfied');
         $this->assertArrayNotHasKey('satisfied', Cache::get('backup-scheduler:last-run')['counts']);
+    }
+
+    public function test_the_exhausted_row_is_checked_and_written_inside_one_transaction(): void
+    {
+        $site = $this->planSite();
+        $website = $site['website'];
+        $levels = [];
+        WebsiteEvent::creating(function (WebsiteEvent $event) use (&$levels) {
+            if ($event->event === 'backup.schedule_exhausted') {
+                $levels[] = DB::transactionLevel();
+            }
+        });
+        $baseline = DB::transactionLevel();
+        $planner = app(ScheduledBackupPlanner::class);
+        $result = ['outcome' => 'exhausted', 'detail' => 'daily:2026-12-07'];
+
+        $planner->report($website, $result);
+        $planner->report($website, $result);
+
+        $this->assertSame([$baseline + 1], $levels, 'written once, inside its own transaction (with the website row lock)');
     }
 
     // --- release profile gate branches --------------------------------------------------------------------------------

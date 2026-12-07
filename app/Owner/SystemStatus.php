@@ -16,6 +16,7 @@ use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
 use App\Privacy\RetentionSourceScanner;
+use App\Release\BackupSchedulerGate;
 use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerMutations;
 use App\Release\StagingActiveProfile;
@@ -567,16 +568,32 @@ final class SystemStatus
             'operator_full_admin' => StrictBool::parse(config('admin_access.operator_full_admin')),
             'restore' => StrictBool::parse(config('backup.restore.enabled')),
             'plugin_deactivation' => StrictBool::parse(config('security.remediation.allow_disable_plugin')),
-            // Makes platform-queued backups on customer sites (BACKUP_SCHEDULER_ENABLED, default off; docs/BACKUP_SCHEDULER.md).
-            'backup_scheduler' => StrictBool::parse(config('backup.scheduler.enabled')),
         ];
         $enabled = array_keys(array_filter($switches));
 
         return new StatusCheck('safety', $enabled === [] ? HealthStatus::Healthy : HealthStatus::Attention, $enabled === []
             ? __('owner.system.summaries.safety_conservative')
             : __('owner.system.summaries.safety_enabled', ['switches' => implode(', ', array_map(fn ($s) => __('owner.system.switches.'.$s), $enabled))]),
-            collect($switches)->mapWithKeys(fn ($on, $switch) => [__('owner.system.switches.'.$switch) => $this->onOff($on)])->all()
-            + [__('owner.system.details.backup_scheduler_websites') => $this->backupSchedulerWebsites()]);
+            collect($switches)->mapWithKeys(fn ($on, $switch) => [__('owner.system.switches.'.$switch) => $this->onOff($on)])->all() + $this->backupSchedulerDetails());
+    }
+
+    /**
+     * Detail rows only (read-only): the scheduled-backup switch (BACKUP_SCHEDULER_ENABLED, default off), its gate and the
+     * number of listed websites, never the ids. They never change the "safety" status, which scripts/deploy-staging.sh
+     * requires to be OK: this switch is closed by its own gate (docs/BACKUP_SCHEDULER.md) and is not one of the
+     * dangerous ones.
+     *
+     * @return array<string, string>
+     */
+    private function backupSchedulerDetails(): array
+    {
+        $denial = app(BackupSchedulerGate::class)->denial();
+
+        return [
+            __('owner.system.details.backup_scheduler_switch') => $this->onOff(StrictBool::parse(config('backup.scheduler.enabled'))),
+            __('owner.system.details.backup_scheduler_gate') => $denial === null ? __('owner.system.values.open') : __('owner.system.values.closed').' ('.$denial.')',
+            __('owner.system.details.backup_scheduler_websites') => $this->backupSchedulerWebsites(),
+        ];
     }
 
     /**
@@ -684,7 +701,7 @@ final class SystemStatus
     {
         $ids = ProductionOperatorConsole::parseWebsiteIds(config('backup.scheduler.website_ids'));
 
-        return $ids === null ? __('owner.system.values.invalid') : ($ids === [] ? __('owner.system.values.not_restricted') : (string) count($ids));
+        return $ids === null ? __('owner.system.values.invalid') : ($ids === [] ? __('owner.system.values.no_list') : (string) count($ids));
     }
 
     private function onOff(bool $on): string

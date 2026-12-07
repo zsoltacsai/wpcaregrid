@@ -56,10 +56,10 @@ deliberately: on `production_owner` it closes with the pilot, which is the safe 
 2. window of the current cadence (UTC `daily:YYYY-MM-DD`, `weekly:YYYY-Www`, `monthly:YYYY-MM`);
 3. **idempotency:** any backup of the window that did not fail and was not deleted (queued … verified, expired) →
    `satisfied`. A `deleted` backup never satisfies a window: it counts as a used attempt (its window key stays taken by
-   the unique index), so the replacement uses `…#2`. The unique `(website_id, schedule_window)` index remains the last
+   the unique index), so the replacement takes the next attempt number (`…#2` after a first-attempt deletion, `…#3` after a deleted `#2`). The unique `(website_id, schedule_window)` index remains the last
    line against two racing runs (`ALREADY_SCHEDULED`, which is only `satisfied` when a non-failed backup of the window
    really exists, otherwise `refused`);
-4. **failures:** a `failed` or `corrupt` backup is a failed attempt. After one, the next attempt waits
+4. **failures:** a `failed`, `corrupt` or `deleted` backup is a used attempt. After one, the next attempt waits
    `failed attempts × BACKUP_SCHEDULER_RETRY_BACKOFF_MINUTES` (`backoff`) and uses window `…#2`, `…#3`. At
    `BACKUP_SCHEDULER_MAX_ATTEMPTS` (default 3) → `exhausted`;
 5. connector not reporting in → `offline` (nothing is queued, not even a refresh);
@@ -146,7 +146,7 @@ Still missing / to decide (Owner or later milestone):
 - A backup window is "satisfied" by an in-progress backup; if it later fails or is corrupt, the retry rules apply, so a window is not final until the backup is verified.
 - Windows are UTC; a site that comes online late in a window is backed up when it is next seen and the window is still current.
 - Evidence timing depends on the connector collecting jobs within the five-minute evidence window.
-- Owner → System shows `BACKUP_SCHEDULER_ENABLED` among the safety switches and the number of listed websites (read-only, never the ids). The last-run summary is not shown there yet (data is in the `backup-scheduler:last-run` cache entry).
+- Owner → System shows three read-only detail rows on the "Safety switches" check: the switch, the gate (open, or closed with its reason code) and the number of listed websites (never the ids). They are deliberately not a status-driving switch: `scripts/deploy-staging.sh` requires `safety` to be OK, so enabling the scheduler never changes it. The last-run summary is not shown there yet (data is in the `backup-scheduler:last-run` cache entry).
 - One website raising an unexpected exception no longer stops the run: it is logged with the exception class and the website UUID only (outcome `error`) and the next website is processed.
 - The `backup.schedule_exhausted` row is written under the website row lock after re-checking for an existing row, so concurrent runs write it once. There is no unique key without a migration; the lock is the guard.
 - Max attempts is read as `max(1, …)`: a partial or stale configuration cannot produce a false "retries used up" row.
@@ -155,4 +155,4 @@ Still missing / to decide (Owner or later milestone):
 
 `tests/Feature/Backups/ScheduledBackupSchedulerTest.php`: default off and strict switch values, gate per release profile,
 cadence for all six plans, idempotency, evidence refresh and hook, busy/offline/inactive/capability skips, retry/backoff/exhaustion,
-cross-tenant allowlist. Existing coverage: `TransferAndRetentionTest` (windows, entitlement), `ProbonoPlanTest` (no backups), `StagingSchedulerPolicyTest`.
+cross-tenant allowlist; window boundaries (year/ISO-week/month rollover, timezone conversion), a missed window, a verified-after-failed mix, a deleted backup, `max_attempts` 0/null/negative, exception isolation, `ALREADY_SCHEDULED` narrowing, every release-profile branch, the exhausted row written inside one transaction (the lock itself only bites on MySQL; there is no two-connection test), and the Owner display (`tests/Feature/Owner/SystemStatusTest.php`). Existing coverage: `TransferAndRetentionTest` (windows, entitlement), `ProbonoPlanTest` (no backups), `StagingSchedulerPolicyTest`.

@@ -82,7 +82,7 @@ No seeders run in production: `migrate --force` creates empty tables only. Demo 
 | `MAIL_*` | a real mailer (SMTP), `MAIL_FROM_ADDRESS` on your domain |
 | `STRIPE_*` | see Stripe below |
 | `BACKUP_*` | see Backup storage below |
-| `BACKUP_SCHEDULER_ENABLED` | default off; only `true`/`1`/`on` enable scheduled customer backups (needs the release gate; [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md)). Shown read-only in Owner → System (Safety switches) |
+| `BACKUP_SCHEDULER_ENABLED` | default off; only `true`/`1`/`on` enable scheduled customer backups (needs the release gate; [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md)). Shown read-only in Owner → System (detail rows of the Safety switches check; they do not change its status) |
 | `BACKUP_SCHEDULER_WEBSITE_IDS` | comma-separated website UUIDs; required on `production_owner`, optional elsewhere (limits every profile to those sites). Shown in Owner → System as a count only |
 | `BACKUP_SCHEDULER_MAX_ATTEMPTS`, `_RETRY_BACKOFF_MINUTES`, `_MIN_EVIDENCE_REMAINING_SECONDS`, `_REFRESH_COOLDOWN_MINUTES`, `_MAX_REFRESHES_PER_RUN` | tuning, clamped (see `.env.example`); keep the defaults |
 | `TRUSTED_PROXIES` | only behind a load balancer / reverse proxy: its address(es) |
