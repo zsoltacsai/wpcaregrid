@@ -2,6 +2,7 @@
 
 namespace WPCareGrid\Connector\Tests\Integration;
 
+use WPCareGrid\Connector\Backups\TempDir;
 use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Core\Scheduler;
 use WPCareGrid\Connector\Core\Settings;
@@ -251,6 +252,48 @@ final class ConnectorUpdaterTest extends TestCase
         $this->assertFalse($this->updater->verify_file($this->file, $this->release));
     }
 
+    public function test_shipped_pin_is_the_single_owner_key_and_refuses_other_signatures(): void
+    {
+        // The plugin as shipped (no test key override) trusts only the Owner key.
+        $shipped = new ConnectorUpdater($this->plugin()->api());
+        $keys = (new \ReflectionMethod(ConnectorUpdater::class, 'keys'))->invoke($shipped);
+        $this->assertCount(1, $keys);
+        $key = base64_decode($keys[0], true);
+        $this->assertIsString($key);
+        $this->assertSame(32, strlen($key));
+        $this->assertSame($keys[0], base64_encode($key));
+        $this->assertSame('4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2', hash('sha256', $key));
+
+        // A package signed with the ephemeral test key is valid for the test-pinned
+        // updater but refused, and never offered, by the shipped pin.
+        $this->assertTrue($this->updater->verify_file($this->file, $this->release));
+        $this->assertFalse($shipped->verify_file($this->file, $this->release));
+        $this->http->on('GET release', ['status' => 200, 'body' => ['release' => $this->release]]);
+        $this->assertFalse($shipped->check(false, [], ConnectorUpdater::PLUGIN, []));
+        $this->assertSame([], $this->http->api_requests('GET release/site/connector'));
+    }
+
+    public function test_malformed_or_wrong_length_pins_never_verify(): void
+    {
+        $public = sodium_crypto_sign_publickey_from_secretkey($this->secret);
+        $malformed = ['not base64 !!', base64_encode(substr($public, 0, 31)), base64_encode($public.'x'),
+            base64_encode($this->secret), bin2hex($public), 123, null, ['nested' => base64_encode($public)]];
+        $make = fn (array $keys) => new class($this->plugin()->api(), $keys) extends ConnectorUpdater
+        {
+            public function __construct($api, private array $pins)
+            {
+                parent::__construct($api);
+            }
+
+            protected function keys(): array
+            {
+                return $this->pins;
+            }
+        };
+        $this->assertFalse($make($malformed)->verify_file($this->file, $this->release));
+        $this->assertTrue($make([...$malformed, base64_encode($public)])->verify_file($this->file, $this->release));
+    }
+
     public function test_opt_out_job_lease_backup_and_maintenance_skip(): void
     {
         Settings::update(['automatic_updates' => false]);
@@ -397,5 +440,204 @@ final class ConnectorUpdaterTest extends TestCase
         $this->updater->reconcile();
         $this->assertSame('INSTALLED', Settings::get('connector_update')['result']);
         $this->assertNotFalse(wp_next_scheduled(Scheduler::HEARTBEAT));
+    }
+
+    /** A verified download that leaves the updater holding the poll lease, as just before core unpacks. */
+    private function verified_download(): string
+    {
+        $this->serve(function ($request) {
+            copy($this->file, $request['args']['filename']);
+
+            return ['status' => 200, 'raw' => ''];
+        });
+        $path = $this->download();
+        $this->assertIsString($path);
+        $this->assertNotNull(Lock::inspect());
+
+        return $path;
+    }
+
+    private function foreign_lease(): void
+    {
+        global $wpdb;
+        $wpdb->replace($wpdb->options, ['option_name' => Lock::optionName(),
+            'option_value' => sprintf('%010d:%s', time() + Lock::TTL, str_repeat('f', 64)), 'autoload' => 'no']);
+        wp_cache_delete(Lock::optionName(), 'options');
+        wp_cache_delete('notoptions', 'options');
+    }
+
+    private function delete_lease_row(): void
+    {
+        global $wpdb;
+        $wpdb->delete($wpdb->options, ['option_name' => Lock::optionName()]);
+        wp_cache_delete(Lock::optionName(), 'options');
+        wp_cache_delete('notoptions', 'options');
+    }
+
+    public function test_automatic_filter_accepts_null_and_never_overrides_another_plugins_veto(): void
+    {
+        $this->http->on('GET release', ['status' => 200, 'body' => ['release' => $this->release]]);
+        $item = (object) ['plugin' => ConnectorUpdater::PLUGIN];
+        // WordPress documents bool|null; null must not raise a TypeError.
+        $this->assertTrue($this->updater->automatic(null, $item));
+        $this->assertTrue($this->updater->automatic(true, $item));
+        $requests = count($this->http->api_requests('GET release'));
+        // An earlier per-item veto (site policy or another plugin) wins.
+        $this->assertFalse($this->updater->automatic(false, $item));
+        $this->assertCount($requests, $this->http->api_requests('GET release'), 'A vetoed item is not even checked.');
+        // Other items and unexpected values pass through unchanged.
+        $this->assertNull($this->updater->automatic(null, (object) ['plugin' => 'other/other.php']));
+        $this->assertSame('kept', $this->updater->automatic('kept', 'not-an-object'));
+        $this->assertFalse($this->updater->automatic(false, (object) []));
+    }
+
+    public function test_a_crashed_backup_runs_record_stops_deferring_updates_after_the_lease_ttl(): void
+    {
+        $this->assertNull($this->updater->blocked());
+        $at = static fn (int $time): array => ['payload' => [], 'created_at' => gmdate('c', $time), 'objects' => []];
+        $uuid = wp_generate_uuid4();
+        // A run that may still be active blocks.
+        update_option('wp_caregrid_backup_runs', [$uuid => $at(time())]);
+        $this->assertSame('BUSY', $this->updater->blocked());
+        update_option('wp_caregrid_backup_runs', [$uuid => $at(time() - Lock::TTL + 60)]);
+        $this->assertSame('BUSY', $this->updater->blocked());
+        // Older than the poll-lease TTL, with no lease and no running job: the run died.
+        update_option('wp_caregrid_backup_runs', [$uuid => $at(time() - Lock::TTL - 60)]);
+        $this->assertNull($this->updater->blocked());
+        $this->assertArrayHasKey($uuid, get_option('wp_caregrid_backup_runs'), 'The record itself is left for the backup engine.');
+        // A stale record never unblocks while the job is still running or the lease is held.
+        (new JobStore)->begin(wp_generate_uuid4(), 'BACKUP_FULL');
+        $this->assertSame('BUSY', $this->updater->blocked());
+        delete_option('wp_caregrid_jobs');
+        $this->assertTrue(Lock::acquire());
+        $this->assertSame('BUSY', $this->updater->blocked());
+        Lock::release();
+        $this->assertNull($this->updater->blocked());
+        // Unknown or malformed safety state stays blocked.
+        foreach (['corrupt', [$uuid => 'x'], [$uuid => []], [$uuid => ['created_at' => 'not a date']],
+            [$uuid => ['created_at' => 1]], [$uuid => $at(time() + Lock::TTL)],
+            [$uuid => $at(time() - Lock::TTL - 60), wp_generate_uuid4() => $at(time())]] as $runs) {
+            update_option('wp_caregrid_backup_runs', $runs);
+            $this->assertSame('BUSY', $this->updater->blocked(), var_export($runs, true));
+        }
+        delete_option('wp_caregrid_backup_runs');
+        $this->assertNull($this->updater->blocked());
+    }
+
+    public function test_unrelated_upgrader_events_do_not_release_the_connector_update_lock(): void
+    {
+        $path = $this->verified_download();
+        foreach ([['type' => 'theme', 'action' => 'update', 'themes' => ['twentytwentyfive']],
+            ['type' => 'translation', 'action' => 'update', 'translations' => []],
+            ['type' => 'plugin', 'action' => 'update', 'plugin' => 'other/other.php'],
+            ['type' => 'plugin', 'action' => 'update', 'bulk' => true, 'plugins' => ['other/other.php']],
+            ['type' => 'plugin', 'action' => 'install'], 'not-an-array'] as $extra) {
+            $this->updater->complete((object) ['result' => false], $extra);
+            $this->assertNotNull(Lock::inspect(), 'Lease kept for '.var_export($extra, true));
+            $this->assertSame('STARTED', Settings::get('connector_update')['result']);
+            $this->assertFileExists($path);
+        }
+        // A bulk upgrade that includes the Connector releases it. Its result is the
+        // last plugin's, so it is not reported as FAILED; reconcile() settles it.
+        $this->updater->complete((object) ['result' => false], ['type' => 'plugin', 'action' => 'update', 'bulk' => true,
+            'plugins' => ['other/other.php', ConnectorUpdater::PLUGIN]]);
+        $this->assertNull(Lock::inspect());
+        $this->assertSame('STARTED', Settings::get('connector_update')['result']);
+        $this->assertFileDoesNotExist($path);
+        $this->assertDirectoryDoesNotExist(dirname($path));
+        // The Connector's own single upgrade reports a failed result.
+        $this->verified_download();
+        $this->updater->complete((object) ['result' => new \WP_Error('failed', 'failed')], ['plugin' => ConnectorUpdater::PLUGIN]);
+        $this->assertNull(Lock::inspect());
+        $this->assertSame('FAILED', Settings::get('connector_update')['result']);
+    }
+
+    public function test_deferral_reports_the_actual_reason(): void
+    {
+        // Another poller takes the lease between the local checks and acquisition.
+        $this->http->on('GET release', function () {
+            $this->foreign_lease();
+
+            return ['status' => 200, 'body' => ['release' => $this->release]];
+        });
+        $this->assertInstanceOf(\WP_Error::class, $this->download());
+        $this->assertSame('BUSY', Settings::get('connector_update')['result']);
+        $this->delete_lease_row();
+        // No offer at download time.
+        $this->http->on('GET release', ['status' => 200, 'body' => ['release' => null]]);
+        $this->assertInstanceOf(\WP_Error::class, $this->download());
+        $this->assertSame('UNAVAILABLE', Settings::get('connector_update')['result']);
+
+        $extra = ['plugin' => ConnectorUpdater::PLUGIN];
+        // Lease lost before install.
+        $this->verified_download();
+        $this->delete_lease_row();
+        $this->foreign_lease();
+        $this->assertInstanceOf(\WP_Error::class, $this->updater->pre_install(true, $extra));
+        $this->assertSame('BUSY', Settings::get('connector_update')['result']);
+        $this->delete_lease_row();
+        // Site opted out while the download ran.
+        $this->verified_download();
+        Settings::update(['automatic_updates' => false]);
+        $this->assertInstanceOf(\WP_Error::class, $this->updater->pre_install(true, $extra));
+        $this->assertSame('OPTED_OUT', Settings::get('connector_update')['result']);
+        $this->assertNull(Lock::inspect());
+        Settings::update(['automatic_updates' => true]);
+        // A site that became busy (maintenance) while the download ran.
+        $this->verified_download();
+        file_put_contents(TempDir::path().'/maintenance.json', '{}');
+        try {
+            $this->assertInstanceOf(\WP_Error::class, $this->updater->pre_install(true, $extra));
+            $this->assertSame('BUSY', Settings::get('connector_update')['result']);
+        } finally {
+            unlink(TempDir::path().'/maintenance.json');
+        }
+        // A package this updater did not download and verify.
+        $this->assertInstanceOf(\WP_Error::class, $this->updater->pre_install(true, $extra));
+        $this->assertSame('INTEGRITY_FAILED', Settings::get('connector_update')['result']);
+        // Nothing is installed by a successful verification alone.
+        $this->verified_download();
+        $this->assertTrue($this->updater->pre_install(true, $extra));
+    }
+
+    public function test_abandoned_update_download_directories_are_reclaimed(): void
+    {
+        $base = TempDir::ensure();
+        $make = static function (string $name, int $mtime) use ($base): string {
+            $directory = $base.'/'.$name;
+            mkdir($directory, 0700);
+            file_put_contents($directory.'/package.zip', 'partial');
+            chmod($directory.'/package.zip', 0400);
+            touch($directory, $mtime);
+
+            return $directory;
+        };
+        $old = time() - Lock::TTL - 60;
+        $abandoned = $make('update-'.bin2hex(random_bytes(16)), $old);
+        $recent = $make('update-'.bin2hex(random_bytes(16)), time());
+        $unrelated = $make('update-not-ours', $old);
+        $outside = sys_get_temp_dir().'/caregrid-outside-'.bin2hex(random_bytes(6));
+        mkdir($outside);
+        file_put_contents($outside.'/keep.txt', 'keep');
+        touch($outside, $old);
+        $this->cleanup_later($outside.'/keep.txt');
+        $this->cleanup_later($outside);
+        $link = $base.'/update-'.bin2hex(random_bytes(16));
+        $this->symlink_or_skip($outside, $link);
+        try {
+            TempDir::cleanup_stale(new JobStore);
+            $this->assertDirectoryDoesNotExist($abandoned);
+            $this->assertDirectoryExists($recent, 'A live attempt is never touched.');
+            $this->assertDirectoryExists($unrelated);
+            $this->assertFalse(is_link($link));
+            $this->assertFileExists($outside.'/keep.txt', 'A symlink is unlinked, never followed.');
+            // The updater reclaims them too, under its own lease, before downloading.
+            touch($recent, $old);
+            $this->verified_download();
+            $this->assertDirectoryDoesNotExist($recent);
+        } finally {
+            TempDir::remove($recent);
+            TempDir::remove($unrelated);
+        }
     }
 }

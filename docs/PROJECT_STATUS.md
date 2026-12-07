@@ -1,3 +1,41 @@
+# Connector 0.4.11 — #538/#536 review follow-up (2026-12-06)
+
+Branch `claude/connector-update-p3-fixes` from primary `517dc648` (production runs
+`517dc648`, Connector **0.4.10** published and installed). Fixes the non-blocking P3
+findings; details in [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md#0411-follow-up).
+Plugin files changed, so the Connector is **0.4.11** (`release.json` + plugin header);
+**pending release**, not built, signed or installed anywhere.
+
+- **Owner public key pinned (2026-12-07):** `update-keys.json` now ships exactly one
+  Owner Ed25519 public key, fingerprint (SHA-256 of the raw 32 bytes)
+  `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2`. The private key
+  stays offline with the Owner; no key file, signature or secret is in the repository.
+  `ConnectorUpdateKeysTest` + WordPress `ConnectorUpdaterTest` pin the format and prove
+  a package signed by any other key is refused.
+- **Automatic updates remain OFF:** the kill switch defaults off and is parsed
+  fail-closed, rollout defaults `disabled`, and no 0.4.11 package is signed yet.
+- **Owner action next:** on the offline workstation, from a clean checkout of the merged
+  release SHA, `php artisan connector:package` then
+  `php artisan connector:sign /secure/offline/connector.key` (steps 4-8 in
+  CONNECTOR_UPDATES.md). 0.4.11 is the first release carrying the pin and needs **one
+  manual bootstrap install** on every site; only later signed releases can update
+  automatically.
+- **Deployment consequence:** once a server with `latest_version` 0.4.11 is deployed,
+  the existing compatibility policy treats 0.4.10 sites as outdated and **blocks
+  mutating jobs (backups, updates, restores, remediation)** until 0.4.11 is installed
+  manually (policy unchanged on purpose). Plan the pilot site's manual 0.4.11
+  install together with the deployment, or the pilot's backups pause.
+- Other fixes: heartbeat ignores unknown `connector_update` members; missing
+  ext-zip/sodium refuses package verification without a 500; per-item auto-update
+  veto respected and `bool|null` accepted; crashed backup-run records stop deferring
+  updates after the 900 s lease TTL (malformed state still blocks); only the
+  Connector's own upgrade event releases its lease; stale `update-*` download
+  directories are reclaimed; deferral reasons corrected; opt-out label translatable;
+  update-status component placed below the page heading; wording regression test for
+  RESTORE_ISOLATION_UNAVAILABLE; `.env.example`/DEPLOYMENT list the update settings
+  and sodium.
+- No migrations. Tests and final head are in the PR and completion report.
+
 # Console menus, compatibility check button, scheduled compatibility refresh — 2026-12-07 (source only, default off)
 
 Branch `claude/console-menus-compat-refresh`. Nothing new is reachable on production by deploying it; each part
@@ -1461,14 +1499,20 @@ PR (draft, not merged): replaces the bare `npm audit --audit-level=high` Quality
 - **Root cause of the first failure (production infrastructure, not in the repo):** nginx answered `413` to connector chunk PUTs because `client_max_body_size` defaulted to 1 MiB. Fixed on the production vhost `/etc/nginx/sites-available/wpcaregrid-production` by setting `client_max_body_size 9m;` at **server level** of the public server block (the first attempt inside `location = /index.php` had no effect because the size is evaluated on the original request before the internal redirect). The limit must stay above `backup.upload.max_chunk_size` (8 MiB). `docs/DEPLOYMENT.md` already documents a body-size limit for backup chunks; the production vhost had missed it. Any new production host must carry it at server level.
 - **WP-Cron dependency:** the Connector polls through WP-Cron, which only runs on visits. Since #533 the server nudges the website's `/wp-cron.php` (empty `doing_wp_cron` value; a timestamp value does not wake WordPress) when a job is queued. Measured on the pilot: compatibility check completed in about 5 s instead of 5-9 min. Needs the database queue worker and atomic cache locks (both present: `QUEUE_CONNECTION=database`, `CACHE_STORE=database`). A real system cron remains the better setup for customer sites; onboarding guidance still to be written.
 - **Release flow facts:** the first helper `deploy` after `stage` consistently returns HOLD `file_mode_invalid`; repeating the same deploy op is accepted. `collect39.py` needs free `/tmp` (tmpfs quota). The Connector ZIP is not part of releases: build from a clean checkout of the release SHA with `php artisan connector:package`, install as root (www-data, 0640, dir 0750), verify with `ConnectorPackageArtifact::verify()`; repeat after every Connector version bump.
-- **Customer-facing limits still true:** restore stays unavailable (no reviewed host-isolation provider reported); the customer text for it should be simplified (open item). Owner and operator consoles remain closed in production until the end of the pilot tests (needs a separate security review and an owner decision). Privacy export/rectification routes stay closed until the production export prerequisites are verified.
-- **Open items:** persist the nginx setting in deployment automation; onboarding note for a system cron / `DISABLE_WP_CRON`; simplify the restore-unavailable wording; initial security scan and one manual Wordfence sync after cooldown; legacy supervisor programs `wpcaregrid-backups` / `wpcaregrid-default` are FATAL (out of scope, the `wpcaregrid-production-*` ones run).
+- **Customer-facing limits still true:** restore stays unavailable (no reviewed host-isolation provider reported); the customer wording was simplified by #536 (see below). Owner and operator consoles remain closed in production until the end of the pilot tests (needs a separate security review and an owner decision). Privacy export/rectification routes stay closed until the production export prerequisites are verified.
+- **Open items:** persist the nginx setting in deployment automation; onboarding note for a system cron / `DISABLE_WP_CRON`; initial security scan and one manual Wordfence sync after cooldown; legacy supervisor programs `wpcaregrid-backups` / `wpcaregrid-default` are FATAL (out of scope, the `wpcaregrid-production-*` ones run).
 - **Update (later 2026-12-06):** live release is now `b7b918ef87cf3c2aaa6e6824450ebb0d60064b91` (#537 scanner rule fixes + #538 signed automatic Connector updates, Connector 0.4.10 ZIP installed on production). Pilot site needs one manual 0.4.10 reinstall; automatic updates stay off until the Owner provisions an offline Ed25519 key (docs/CONNECTOR_UPDATES.md). Reviews for #538 were done with DeepSeek V4.1 Flash while the Codex usage limit was active.
 
 
 ## Customer restore-unavailable wording (2026-12-06)
 
-The customer-facing texts for `RESTORE_ISOLATION_UNAVAILABLE` / `backups.account.restore_isolation_unavailable` (en, hu) no longer expose the internal "reviewed host-isolation provider" wording: they say restore is not available for this website yet, that existing backups are kept (downloads are a separate, currently disabled setting, so the text does not promise them), and to contact support. The shared compatibility reason `RESTORE_ISOLATION_UNAVAILABLE` in `lang/{en,hu}/compatibility.php` uses the same neutral wording because customers see that panel; operator texts (`lang/*/operator.php`) stay technical. Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved.
+Customer-visible texts for this reason no longer expose the internal "reviewed host-isolation provider" / destructive-restore rationale and promise no downloads (downloads are a separate, currently disabled setting). Per key (en, hu):
+
+- `backups.account.restore_isolation_unavailable` (backups page): restore is not available for this website yet, existing backups are kept, contact support to have the site restored.
+- `backups.refusals.RESTORE_ISOLATION_UNAVAILABLE` (restore form and refused POST): restore is not available for this website yet, existing backups remain available. No support sentence.
+- `compatibility.reasons.RESTORE_ISOLATION_UNAVAILABLE` (shared compatibility panel): only "restore is not available for this website yet". The panel is shared, so the operator console's panel row shows this neutral text too; the technical reason stays in the operator notice/refusal (`lang/*/operator.php`) and the raw code in the operator technical-details block.
+
+Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved. `tests/Feature/Backups/RestoreIsolationWordingTest.php` pins this wording (added with Connector 0.4.11 follow-up).
 
 
 ## Production state after the pilot connector release (2026-12-06)

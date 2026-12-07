@@ -5,8 +5,7 @@
     <x-account.page-header :title="$website->host()" :lead="$website->url" />
 
     <x-connector.update-status :connector="$connector" />
-
-<x-account.onboarding-steps :states="$website->onboardingStates()" />
+    <x-account.onboarding-steps :states="$website->onboardingStates()" />
 
     @if ($deliveryDelayed)
         <p role="status" class="mt-6 border border-line bg-surface p-4 text-sm text-muted">{{ __('connector.delivery_delayed') }}</p>
