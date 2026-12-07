@@ -42,7 +42,9 @@
             @if ($website->syntheticFixture)<x-ui.status-badge tone="warning">{{ __('owner.synthetic_fixture_badge') }}</x-ui.status-badge>@endif
             <x-ui.status-badge :tone="$health->tone()">{{ $health->label() }}</x-ui.status-badge>
             <x-ui.status-badge :tone="$connectorState->tone()">{{ $connectorState->label() }}</x-ui.status-badge>
-            <a class="inline-flex h-9 items-center rounded-sm border border-line px-3 text-sm font-medium hover:border-primary" href="{{ route('operator.websites.monitoring', $website) }}">{{ __('m10.site_incidents') }}</a>
+            @if ($actions['monitoring_page'])
+                <a class="inline-flex h-9 items-center rounded-sm border border-line px-3 text-sm font-medium hover:border-primary" href="{{ route('operator.websites.monitoring', $website) }}">{{ __('m10.site_incidents') }}</a>
+            @endif
         </x-slot:actions>
     </x-operator.page-header>
 
@@ -101,7 +103,7 @@
             @endif
         </x-operator.section>
 
-        <x-compatibility.summary :website="$website" :snapshot="$capabilitySnapshot" :operator="true" :request-route="route('operator.websites.compatibility-check', $website)" />
+        <x-compatibility.summary :website="$website" :snapshot="$capabilitySnapshot" :operator="true" :actions="false" />
 
         {{-- Connector --}}
         <x-operator.section :title="__('operator.detail.sections.connector')" id="connector">
@@ -330,17 +332,59 @@
             @endif
         </x-operator.section>
 
+        {{-- Compatibility evidence: what backups and scans need, and the check that refreshes it --}}
+        @php
+            $evidenceTone = match ($evidence['state']) {
+                \App\Compatibility\EvidenceFreshness::OPERATION => 'positive',
+                \App\Compatibility\EvidenceFreshness::DYNAMIC, \App\Compatibility\EvidenceFreshness::MISSING => 'neutral',
+                default => 'warning',
+            };
+            $evidenceAge = $evidence['age_seconds'] === null ? null
+                : ($evidence['age_seconds'] < 60 ? __('operator.evidence.age_now') : __('operator.evidence.age_minutes', ['minutes' => intdiv($evidence['age_seconds'], 60)]));
+        @endphp
+        <x-operator.section :title="__('operator.evidence.title')" id="compatibility-evidence">
+            @if ($actions['compat_check'] && $connector)
+                <x-slot:action>
+                    <form method="POST" action="{{ route('operator.websites.compatibility-check', $website) }}">
+                        @csrf
+                        <x-ui.button type="submit" size="sm" variant="secondary">{{ __('compatibility.request_check') }}</x-ui.button>
+                    </form>
+                </x-slot:action>
+            @endif
+            <p class="text-xs text-muted">{{ __('operator.evidence.lead') }}</p>
+            @if ($actions['compat_check'] && session('compatibility_error'))
+                <p role="alert" class="mt-3 rounded-sm border border-danger/30 bg-danger/5 p-3 text-sm text-danger-ink">{{ session('compatibility_error') }}</p>
+            @endif
+            <dl class="mt-4 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <x-account.detail :label="__('operator.evidence.state')">
+                    <x-ui.status-badge :tone="$evidenceTone">{{ __('operator.evidence.states.'.$evidence['state']) }}</x-ui.status-badge>
+                    @if ($evidence['pending'])<span class="mt-1 block text-xs text-muted">{{ __('operator.evidence.pending') }}</span>@endif
+                </x-account.detail>
+                <x-account.detail :label="__('operator.evidence.checked')">
+                    @if ($evidence['checked_at'])<span class="font-mono">{{ $time($evidence['checked_at']) }}</span><span class="block text-xs text-muted">{{ $evidenceAge }}</span>@else{{ __('compatibility.not_checked') }}@endif
+                </x-account.detail>
+                <x-account.detail :label="__('operator.evidence.backup')">
+                    <span @class(['text-xs', 'text-warning-ink' => $evidenceRefusals['backup'], 'text-muted' => ! $evidenceRefusals['backup']])>{{ $evidenceRefusals['backup'] ?? __('operator.evidence.ready') }}</span>
+                    <span class="mt-1 block text-xs text-muted">{{ __('operator.evidence.backup_hint', ['minutes' => max(1, intdiv($evidence['operation_ttl_seconds'], 60))]) }}</span>
+                </x-account.detail>
+                <x-account.detail :label="__('operator.evidence.scan')">
+                    <span @class(['text-xs', 'text-warning-ink' => $evidenceRefusals['scan'], 'text-muted' => ! $evidenceRefusals['scan']])>{{ $evidenceRefusals['scan'] ?? __('operator.evidence.ready') }}</span>
+                    <span class="mt-1 block text-xs text-muted">{{ __('operator.evidence.scan_hint', ['minutes' => max(1, intdiv($evidence['dynamic_ttl_seconds'], 60))]) }}</span>
+                </x-account.detail>
+            </dl>
+        </x-operator.section>
+
         {{-- Backups --}}
         @can('operator.backups.view')
             <x-operator.section :title="__('operator.detail.sections.backups')" id="backups">
-                @can('operator.backups.run')
+                @if ($actions['backup_run'])
                     <x-slot:action>
                         <form method="POST" action="{{ route('operator.websites.backups.store', $website) }}">
                             @csrf
                             <x-ui.button type="submit" size="sm">{{ __('operator.backups.request') }}</x-ui.button>
                         </form>
                     </x-slot:action>
-                @endcan
+                @endif
 
                 <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                     <x-account.detail :label="__('operator.backups.schedule')">{{ $backupPolicy->frequency ? __('backups.account.frequencies.'.$backupPolicy->frequency) : '' }}</x-account.detail>
@@ -424,9 +468,11 @@
         {{-- Security: the state SecurityPosture keeps, and the way to the details --}}
         @can('operator.security.view')
             <x-operator.section :title="__('operator.detail.sections.security')" id="security">
-                <x-slot:action>
-                    <a href="{{ route('operator.websites.security', $website) }}" class="text-xs font-medium text-primary underline underline-offset-2">{{ __('operator.detail.security_details') }}</a>
-                </x-slot:action>
+                @if ($actions['security_page'])
+                    <x-slot:action>
+                        <a href="{{ route('operator.websites.security', $website) }}" class="text-xs font-medium text-primary underline underline-offset-2">{{ __('operator.detail.security_details') }}</a>
+                    </x-slot:action>
+                @endif
                 @if (! $securityConfigured)
                     <p class="text-sm font-medium text-primary">{{ __('operator.security.not_configured') }}</p>
                     <p class="mt-1 text-xs text-muted">{{ __('operator.security.not_configured_text') }}</p>
@@ -438,13 +484,13 @@
                         <x-account.detail :label="__('operator.security.severity')">@if ($security->highestSeverity)<x-ui.status-badge :tone="$security->highestSeverity->tone()">{{ $security->highestSeverity->label() }}</x-ui.status-badge>@endif</x-account.detail>
                         <x-account.detail :label="__('operator.security.last_scan')"><span class="font-mono">{{ $time($security->lastScanAt) }}</span></x-account.detail>
                     </dl>
-                    @can('operator.security.scan')
+                    @if ($actions['security_scan'])
                         <form method="POST" action="{{ route('operator.websites.security.scans.store', $website) }}" class="mt-4">
                             @csrf
                             <input type="hidden" name="type" value="full">
                             <x-ui.button type="submit" size="sm" variant="secondary">{{ __('operator.security.run_scan') }}</x-ui.button>
                         </form>
-                    @endcan
+                    @endif
                 @endif
             </x-operator.section>
         @endcan

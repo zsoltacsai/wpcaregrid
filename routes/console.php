@@ -30,6 +30,11 @@ Schedule::command('privacy:exports-expire --limit=100')->everyFifteenMinutes()->
 // invocation. A unique UTC slot row bounds catch-up and prevents duplicate dispatch.
 Schedule::command('platform:database-backup-schedule')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
 
+// Read-only compatibility evidence (GET_INVENTORY + SITE_HEALTH) for connected, serviced websites; off unless
+// COMPATIBILITY_AUTO_REFRESH_ENABLED. The command itself spaces each website by the configured interval.
+Schedule::command('compatibility:refresh')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('compatibility.auto_refresh.enabled') === true);
+
 // Admin access: unused tokens and ended sessions expire server-side.
 Schedule::command('admin-access:expire')->everyMinute()->withoutOverlapping()->onOneServer();
 

@@ -212,6 +212,7 @@ The wrapper takes a nonblocking shared `flock` on `/var/lib/wpcaregrid/scheduler
 | `admin-access:expire` | every minute | expire unused tokens and ended sessions |
 | `security:monitor` | every 10 min | time out stuck scans |
 | `security:schedule` | hourly | scheduled scans (only with `SECURITY_SCHEDULE_ENABLED=true`) |
+| `compatibility:refresh` | every 5 min | read-only compatibility evidence refresh per website at most once per interval (only with `COMPATIBILITY_AUTO_REFRESH_ENABLED=true`; [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md)) |
 | `security:vulnerabilities:sync` | daily 04:10 | refresh the vulnerability feed (only when configured) |
 | `internal-plans:sync` | hourly | start PROBONO plans at their start date, end them at their end date |
 | `offers:expire` | hourly | expire recovery offers whose validity passed, stop their unpaid Checkout Sessions |
