@@ -38,7 +38,8 @@ The `production_owner` profile (`ProductionOwnerProfile::identityValid`) refuses
 - No notification on enrolment or reset: production mail is unverified. When mail exists, notify the pinned owner on
   `owner.mfa_enrolled` and `owner.mfa_reset` (the audit rows are the only trace today).
 - A password holder can lock the real login out for the lockout window (availability, not access).
-- No QR code (no dependency added): the key and the `otpauth://` link are shown for manual entry.
+- The setup page shows a QR code of the `otpauth://` link (see "Setup QR code" below); the key and the link stay
+  visible for manual entry.
 - No self-service regeneration of recovery codes; use the console reset.
 - Owner Admin, Operator Console texts stay English.
 - Deployment: the table needs a migration, so the release carrying it is a migration-bearing release
@@ -67,3 +68,22 @@ The password step of both staff guards now uses `SessionGuard::validate()` (with
 (an unknown login and a wrong password cost the same minimum time) and still never rehashes the stored password. First enrolment honours
 the per-login lockout like the challenge: while a login is locked out, a setup submission is refused (and not counted again), so the
 password alone cannot be used to keep guessing enrolment codes.
+
+## Setup QR code
+
+The setup page (`/{area}/mfa/setup`, owner and operator alike) shows a QR code of the standard provisioning URI
+`otpauth://totp/WP%20CareGrid:<login e-mail>?secret=…&issuer=WP%20CareGrid&algorithm=SHA1&digits=6&period=30`
+(`Totp::uri()`, the same secret and parameters the verification path uses; issuer from `staff_mfa.issuer`).
+
+- The QR code is generated on the server by `App\Support\QrCode` (self-contained encoder: byte mode, error correction
+  M, versions 1–40) and inlined as SVG: one `<rect>` and one `<path>`, no script, link, image or remote request. The
+  secret never goes to a QR service or CDN, and the Content-Security-Policy is unchanged.
+- No Composer dependency was added (none of the installed packages can render QR codes), so a release needs no shared
+  vendor refresh for it.
+- It appears only on the pending setup step. After the credential is confirmed, `/mfa/setup` redirects to the
+  challenge, and neither the challenge nor the recovery page carries it. The page stays `Cache-Control: no-store,
+  private`; the secret and the URI are never logged.
+- Tests: `tests/Unit/QrCodeTest.php` compares the matrices with libqrencode (versions 1, 2, 8, 11, 29, 40), checks
+  the standard capacity table, format and version information, and decodes the SVG with zbarimg where it is
+  installed (skipped otherwise). `tests/Feature/StaffMfaTest.php` checks that the QR code decodes to the provisioning
+  URI in both areas and appears nowhere else.

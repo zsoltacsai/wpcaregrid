@@ -1,4 +1,9 @@
 <x-staff-mfa.layout :title="__('staff_mfa.setup_title')" :lead="__('staff_mfa.setup_lead')" :area="$area">
+    {{-- Server-rendered inline SVG (App\Support\QrCode): no script, no remote image, nothing but numbers and fixed markup. --}}
+    <figure class="mt-5 flex flex-col items-center gap-2" data-testid="mfa-qr">
+        {!! $qr !!}
+        <figcaption class="text-sm text-muted">{{ __('staff_mfa.setup_qr') }}</figcaption>
+    </figure>
     <dl class="mt-5 grid gap-3 text-sm">
         <div>
             <dt class="text-muted">{{ __('staff_mfa.setup_key') }}</dt>

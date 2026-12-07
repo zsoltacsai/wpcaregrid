@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Owner\AdminAudit;
 use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerProfile;
+use App\Support\QrCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -77,10 +78,13 @@ class StaffMfaController extends Controller
             return redirect()->route("{$guard}.mfa.challenge");
         }
         $secret = StaffMfa::newSetupSecret($request->session());
+        $uri = Totp::uri($secret, $user->email, (string) config('staff_mfa.issuer'));
 
         return $this->page('staff-mfa.setup', $this->view($guard) + [
             'secret' => trim(chunk_split($secret, 4, ' ')),
-            'uri' => Totp::uri($secret, $user->email, (string) config('staff_mfa.issuer')),
+            'uri' => $uri,
+            // Rendered here and inlined: the provisioning URI (it carries the secret) never leaves the server.
+            'qr' => QrCode::encode($uri)->toSvg(4, 200, __('staff_mfa.setup_qr_label')),
         ]);
     }
 

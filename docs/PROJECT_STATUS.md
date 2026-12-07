@@ -1,3 +1,11 @@
+# Staff MFA setup QR code — 2026-12-07 (source only)
+
+The owner and operator two-factor setup page now shows a scannable QR code of the `otpauth://` provisioning URI
+next to the manual key (kept as a fallback). Generated on the server by the self-contained `App\Support\QrCode`
+encoder (byte mode, ECC M, inline SVG): no external service, script or image, CSP unchanged, `Cache-Control:
+no-store` unchanged, shown only on the pending setup step. No Composer dependency, migration or configuration change;
+no shared vendor refresh needed. Details: [STAFF_MFA.md](STAFF_MFA.md), "Setup QR code".
+
 # Production owner mutations: `operators_manage` — 2026-12-07 (source only, default off)
 
 PR 3 of the console-opening plan (step O2), on top of PR #543. **Nothing is opened by deploying it.**
