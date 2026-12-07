@@ -1,0 +1,298 @@
+# Connector update rehearsal: installed 0.4.12, throw-away release 0.4.13, 2026-12-07T20:52:41Z
+
+## A1 kill switch OFF: no offer, no automatic update, an old capability URL stops working
+release metadata while ON: {"size_bytes":171088,"version":"0.4.13","sha256":"e815af97cbbcecd73f22d920a64fb7a754ab94bff3f3662d734197ed4516f38b","signature":"TW+4Uu/iCN81…","download_url":"<redacted>","requires_php":"8.1","requires_wp":"6.4","auto_update_eligible":true}
+download with the URL while ON: HTTP 200
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  not offered
+$ w.sh auto
+{"item":false,"auto_update_plugin":null}
+  PASS  no automatic decision to update
+previously issued URL after switching OFF: HTTP 403
+  PASS  old URL refused (403)
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  kill switch value 'off' keeps it off
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  kill switch value 'no' keeps it off
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  kill switch value 'disabled' keeps it off
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  kill switch value '' keeps it off
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  kill switch value 'maybe' keeps it off
+
+## A2 rollout policy and minimum installed version
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  rollout 'disabled' refuses
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  rollout 'percentage:10' refuses
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  rollout '' refuses
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  installed version below CONNECTOR_UPDATE_MIN_VERSION refuses
+$ w.sh check
+{"offered":true,"new_version":"0.4.13","autoupdate":true,"package_host":"localhost:8443"}
+  PASS  installed >= minimum offers
+
+## A3 offer and signed download route (kill switch ON, rollout all)
+$ w.sh check
+{"offered":true,"new_version":"0.4.13","autoupdate":true,"package_host":"localhost:8443"}
+  PASS  offered 0.4.13 with autoupdate flag
+download: HTTP 200; Content-Type: application/zip; Cache-Control: no-store, private
+  PASS  downloaded bytes match the signed SHA-256
+  PASS  downloaded size equals size_bytes
+  PASS  altered signature refused (403)
+  PASS  unsigned URL refused (403)
+  PASS  URL with another version refused (403)
+  PASS  release metadata refuses a bad bearer
+
+## B background auto-update (WP_Automatic_Updater in cron) -> install -> version confirmation
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":null,"enabled":true,"result":null,"target_version":null},"jobs_delivered":0}
+  PASS  server sees 0.4.12
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"STARTED","attempt_id":"60a61dac-6d3e-4a12-ad64-7d011991fa47","target_version":"0.4.13"},"installed_header_version":"0.4.13","active":true,"core_maintenance_file":false}
+  PASS  attempt STARTED recorded for 0.4.13
+  PASS  new files installed (0.4.13 header)
+  PASS  plugin still active after the cron update
+  PASS  core maintenance marker removed
+$ w.sh status
+{"version":"0.4.13","connected":true,"automatic_updates":true,"connector_update":{"result":"INSTALLED","attempt_id":"60a61dac-6d3e-4a12-ad64-7d011991fa47","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.13","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  next plugin load runs 0.4.13 and confirms INSTALLED
+  PASS  lease released, no download dir left
+$ w.sh heartbeat
+{"version":"0.4.13","heartbeat":"sent"}
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.13","update_status":{"attempt_id":"60a61dac-6d3e-4a12-ad64-7d011991fa47","enabled":true,"result":"INSTALLED","target_version":"0.4.13"},"jobs_delivered":0}
+  PASS  server heartbeat shows 0.4.13 with INSTALLED
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  no further offer once current
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  kill switch OFF again: nothing offered
+
+## B2 manual path (admin 'Update now', not cron)
+$ w.sh upgrade
+{"result":"true","skin_errors":["Unpacking the update&#8230;","Installing the latest version&#8230;","Removing the old version of the plugin&#8230;","Plugin updated successfully."],"connector_update":{"result":"STARTED","attempt_id":"300706ec-fd68-48f8-a417-e41c59724cd5","target_version":"0.4.13"},"tmp_leftovers":[]}
+  PASS  core upgrader installs it
+$ w.sh activate
+{"activated":true}
+$ w.sh status
+{"version":"0.4.13","connected":true,"automatic_updates":true,"connector_update":{"result":"INSTALLED","attempt_id":"300706ec-fd68-48f8-a417-e41c59724cd5","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.13","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  next load confirms INSTALLED at 0.4.13
+
+## C1-C3 client-side integrity refusals with HONEST server metadata (tamper proxy)
+proxy mode: tamper-zip
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"INTEGRITY_FAILED","attempt_id":"c6a293df-179e-4a6c-aebd-12d7e822df7f","target_version":"0.4.13"},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  tamper-zip: refused, status not INSTALLED
+  PASS  tamper-zip: still on 0.4.12
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"INTEGRITY_FAILED","attempt_id":"c6a293df-179e-4a6c-aebd-12d7e822df7f","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  tamper-zip: lease released, no leftover download dir
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":"c6a293df-179e-4a6c-aebd-12d7e822df7f","enabled":true,"result":"INTEGRITY_FAILED","target_version":"0.4.13"},"jobs_delivered":0}
+  PASS  tamper-zip: server reports the failure
+proxy mode: truncate-zip
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"INTEGRITY_FAILED","attempt_id":"e8f3946a-67ca-4b51-afa5-32fbe8adc5c3","target_version":"0.4.13"},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  truncate-zip: refused, status not INSTALLED
+  PASS  truncate-zip: still on 0.4.12
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"INTEGRITY_FAILED","attempt_id":"e8f3946a-67ca-4b51-afa5-32fbe8adc5c3","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  truncate-zip: lease released, no leftover download dir
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":"e8f3946a-67ca-4b51-afa5-32fbe8adc5c3","enabled":true,"result":"INTEGRITY_FAILED","target_version":"0.4.13"},"jobs_delivered":0}
+  PASS  truncate-zip: server reports the failure
+proxy mode: oversize-zip
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"INTEGRITY_FAILED","attempt_id":"6e8d7032-f83c-4c55-8e42-3ccc3ad93068","target_version":"0.4.13"},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  oversize-zip: refused, status not INSTALLED
+  PASS  oversize-zip: still on 0.4.12
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"INTEGRITY_FAILED","attempt_id":"6e8d7032-f83c-4c55-8e42-3ccc3ad93068","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  oversize-zip: lease released, no leftover download dir
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":"6e8d7032-f83c-4c55-8e42-3ccc3ad93068","enabled":true,"result":"INTEGRITY_FAILED","target_version":"0.4.13"},"jobs_delivered":0}
+  PASS  oversize-zip: server reports the failure
+
+## C4-C8 client refuses unacceptable metadata (nothing is offered, nothing is downloaded)
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  wrong-key-sig: not offered by the plugin
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":null,"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  wrong-key-sig: cron update does not install
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  strip-sig: not offered by the plugin
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":null,"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  strip-sig: cron update does not install
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  bad-size: not offered by the plugin
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":null,"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  bad-size: cron update does not install
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  redirect-host: not offered by the plugin
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":null,"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  redirect-host: cron update does not install
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  http-url: not offered by the plugin
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":null,"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  http-url: cron update does not install
+
+## C9 server-side signature gates (wrong key / missing signature / stale package)
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  signature from a key that is not pinned: no offer
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  missing .signature: no offer
+$ w.sh check
+{"offered":true,"new_version":"0.4.13","autoupdate":true,"package_host":"localhost:8443"}
+  PASS  signature restored: offered again
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  server ZIP altered after signing: no offer
+$ w.sh check
+{"offered":true,"new_version":"0.4.13","autoupdate":true,"package_host":"localhost:8443"}
+  PASS  ZIP restored: offered again
+
+## D1 lease held by another poller / job running / backup in progress / maintenance (site-side deferral)
+$ w.sh hold-lease
+{"lease":"held by another poller"}
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"BUSY","attempt_id":null,"target_version":null},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  poll lease held: deferred BUSY, not installed
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"BUSY","attempt_id":null,"target_version":null},"blocked":"BUSY","plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":true,"download_dirs_left":[]}
+  PASS  foreign lease is left alone
+$ w.sh begin-job
+{"job":"running"}
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"BUSY","attempt_id":null,"target_version":null},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  job in progress: BUSY
+$ w.sh backup-run 10
+{"backup_run_age_seconds":10}
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"BUSY","attempt_id":null,"target_version":null},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  fresh backup-run record: BUSY
+$ w.sh backup-run 1200
+{"backup_run_age_seconds":1200}
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"STARTED","attempt_id":"9d2a391d-6b6a-4a3e-afbb-10e003bcd0d6","target_version":"0.4.13"},"installed_header_version":"0.4.13","active":true,"core_maintenance_file":false}
+  PASS  backup-run record older than the 900 s lease TTL no longer defers
+
+## D2 server-side deferral (job delivered / backup running) withholds the offer
+$ s.sh delivered-job
+delivered job 01a2524c-6c63-7ab8-9419-93f931483050
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  delivered job: no offer
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  backup queued: no offer
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  backup running: no offer
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  backup uploading: no offer
+$ w.sh check
+{"offered":false,"new_version":null,"autoupdate":null,"package_host":null}
+  PASS  backup verifying: no offer
+$ w.sh check
+{"offered":true,"new_version":"0.4.13","autoupdate":true,"package_host":"localhost:8443"}
+  PASS  a verified (finished) backup does not defer
+
+## E FTP/SSH-style filesystem refuses (no credentials requested)
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":null,"blocked":"FILESYSTEM_NOT_DIRECT","plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  blocked reason FILESYSTEM_NOT_DIRECT
+$ w.sh auto
+{"item":true,"auto_update_plugin":false}
+  PASS  no automatic decision
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"FILESYSTEM_NOT_DIRECT","attempt_id":null,"target_version":null},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  cron update refuses and installs nothing
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"FILESYSTEM_NOT_DIRECT","attempt_id":null,"target_version":null},"blocked":"FILESYSTEM_NOT_DIRECT","plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  manual updater path also refused
+
+## F opt-out preference
+$ w.sh set-option automatic_updates false
+{"set":"automatic_updates"}
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":false,"connector_update":null,"blocked":"OPTED_OUT","plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  blocked reason OPTED_OUT
+$ w.sh auto
+{"item":true,"auto_update_plugin":false}
+  PASS  no automatic decision
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"OPTED_OUT","attempt_id":null,"target_version":null},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  cron update installs nothing
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":null,"enabled":false,"result":"OPTED_OUT","target_version":null},"jobs_delivered":0}
+  PASS  server records enabled=false
+$ w.sh auto
+{"item":true,"auto_update_plugin":true}
+  PASS  re-enabled: automatic decision true
+
+## G kill switch turned OFF after the update list was cached
+$ w.sh auto
+{"item":true,"auto_update_plugin":true}
+$ w.sh upgrade cached
+{"result":"NULL","skin_errors":["WP CareGrid Connector update deferred (UNAVAILABLE)."],"connector_update":{"result":"UNAVAILABLE","attempt_id":null,"target_version":null},"tmp_leftovers":[]}
+  PASS  a manual upgrade on the cached offer is refused at download time (UNAVAILABLE)
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"UNAVAILABLE","attempt_id":null,"target_version":null},"blocked":null,"plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  still 0.4.12, lease released, no core marker
+$ w.sh auto
+{"item":true,"auto_update_plugin":true}
+$ w.sh cron-update cached
+{"ran":"wp_maybe_auto_update","connector_update":null,"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  background updater on the cached offer installs nothing
+
+## I core's post-update site check fails (site unreachable) -> core rolls the plugin back, Connector reports FAILED
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"STARTED","attempt_id":"ceb543ac-48b6-4a0a-afc6-4359fdd2bcd0","target_version":"0.4.13"},"installed_header_version":"0.4.12","active":true,"core_maintenance_file":false}
+  PASS  update attempted
+$ w.sh status
+{"version":"0.4.12","connected":true,"automatic_updates":true,"connector_update":{"result":"FAILED","attempt_id":"ceb543ac-48b6-4a0a-afc6-4359fdd2bcd0","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.12","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  core restored 0.4.12; next load reports FAILED, plugin active, lease released
+$ s.sh inspect
+{"connector_status":"active","connector_version":"0.4.12","update_status":{"attempt_id":"ceb543ac-48b6-4a0a-afc6-4359fdd2bcd0","enabled":true,"result":"FAILED","target_version":"0.4.13"},"jobs_delivered":0}
+  PASS  server shows FAILED for 0.4.13
+$ w.sh check
+{"offered":true,"new_version":"0.4.13","autoupdate":true,"package_host":"localhost:8443"}
+  PASS  still offered; the next attempt can succeed
+$ w.sh cron-update
+{"ran":"wp_maybe_auto_update","connector_update":{"result":"STARTED","attempt_id":"c2557b49-d4df-4d5e-b7e9-4def7ac26feb","target_version":"0.4.13"},"installed_header_version":"0.4.13","active":true,"core_maintenance_file":false}
+$ w.sh status
+{"version":"0.4.13","connected":true,"automatic_updates":true,"connector_update":{"result":"INSTALLED","attempt_id":"c2557b49-d4df-4d5e-b7e9-4def7ac26feb","target_version":"0.4.13"},"blocked":null,"plugin_header_version":"0.4.13","plugin_active":true,"core_maintenance_file":false,"lease_row_present":false,"download_dirs_left":[]}
+  PASS  retry succeeds
+
+## H another plugin's explicit veto is respected
+$ w.sh veto
+{"item":true,"auto_update_plugin":false}
+  PASS  auto_update_plugin=false from another filter stays false
+
+# RESULT: 88 passed, 0 failed

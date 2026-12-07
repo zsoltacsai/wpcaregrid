@@ -600,6 +600,53 @@ final class ConnectorUpdaterTest extends TestCase
         $this->assertTrue($this->updater->pre_install(true, $extra));
     }
 
+    public function test_background_updater_own_maintenance_marker_does_not_block_the_download(): void
+    {
+        // WP_Automatic_Updater writes ABSPATH/.maintenance before it downloads anything.
+        $marker = ABSPATH.'.maintenance';
+        $cron = static fn () => true;
+        add_filter('wp_doing_cron', $cron);
+        try {
+            file_put_contents($marker, '<?php $upgrading = '.time().'; ?>');
+            $this->verified_download();
+            $this->updater->release_lock();
+
+            // Not in cron (a manual or foreign marker), a stale marker, a foreign
+            // marker or the far-future restore gate still defer the update.
+            $cases = [
+                'not cron' => ['<?php $upgrading = '.time().'; ?>', false],
+                'stale' => ['<?php $upgrading = '.(time() - 601).'; ?>', true],
+                'restore gate' => ['<?php $upgrading = 2147483647; /* wp-caregrid:abc */', true],
+                'foreign' => ['<?php $upgrading = '.time().'; echo 1; ?>', true],
+            ];
+            foreach ($cases as $name => [$content, $doingCron]) {
+                file_put_contents($marker, $content);
+                remove_filter('wp_doing_cron', $cron);
+                if ($doingCron) {
+                    add_filter('wp_doing_cron', $cron);
+                }
+                $this->http->on('GET release', ['status' => 200, 'body' => ['release' => $this->release]]);
+                $this->assertInstanceOf(\WP_Error::class, $this->download(), $name);
+                $this->assertSame('BUSY', Settings::get('connector_update')['result'], $name);
+            }
+
+            // The restore state checked separately still blocks next to a genuine core marker.
+            remove_filter('wp_doing_cron', $cron);
+            add_filter('wp_doing_cron', $cron);
+            file_put_contents($marker, '<?php $upgrading = '.time().'; ?>');
+            file_put_contents(TempDir::path().'/maintenance.json', '{}');
+            try {
+                $this->assertInstanceOf(\WP_Error::class, $this->download());
+                $this->assertSame('BUSY', Settings::get('connector_update')['result']);
+            } finally {
+                unlink(TempDir::path().'/maintenance.json');
+            }
+        } finally {
+            remove_filter('wp_doing_cron', $cron);
+            @unlink($marker);
+        }
+    }
+
     public function test_abandoned_update_download_directories_are_reclaimed(): void
     {
         $base = TempDir::ensure();
