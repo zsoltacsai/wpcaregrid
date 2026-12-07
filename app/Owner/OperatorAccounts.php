@@ -6,6 +6,7 @@ use App\Mail\StaffInvitation;
 use App\Models\User;
 use App\Operator\Permission;
 use App\Release\ProductionEnvironment;
+use App\Release\ProductionOperatorConsole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -21,8 +22,14 @@ use Illuminate\Validation\ValidationException;
  * keeps working alongside.
  *
  * On production (App\Release\ProductionEnvironment) the SENSITIVE permissions can never be granted from here:
- * not by an invitation, a permission change (even confirmed), a resent invitation or re-enabling an operator who
- * already holds one. The refusal is fixed code, not a flag, and is audited without changing anything.
+ * not by an invitation, a permission change (even confirmed), a resent invitation, any invitation e-mail
+ * (sendInvitation()) or re-enabling an operator who already holds one. The refusal is fixed code, not a flag, and is
+ * audited without changing anything. One already held from before is not honoured on production either
+ * (User::hasOperatorPermission()); saving the operator's permissions without it removes it for good.
+ *
+ * On the production_owner profile an invitation is sent only to an e-mail pinned in PRODUCTION_OPERATOR_EMAILS
+ * (the only addresses that could activate it), whether the operator console is open or not. The refusal is audited
+ * without the address.
  */
 final class OperatorAccounts
 {
@@ -38,6 +45,7 @@ final class OperatorAccounts
     {
         $email = mb_strtolower(trim($email));
         $this->refuseSensitiveOnProduction($permissions, $owner, 'invite', null);
+        $this->refuseUnpinnedOnProduction($email, $owner, 'invite', null, 'email');
 
         if (User::where('email', $email)->exists()) {
             // Customer, owner or existing operator: operators always get a login of their own.
@@ -58,7 +66,7 @@ final class OperatorAccounts
             return $operator;
         });
 
-        $this->sendInvitation($operator);
+        $this->sendInvitation($operator, $owner);
 
         return $operator;
     }
@@ -71,8 +79,9 @@ final class OperatorAccounts
         }
         // Accepting the invitation would activate whatever the operator holds.
         $this->refuseSensitiveOnProduction($operator->operatorPermissions(), $owner, 'resend', $operator, 'invitation');
+        $this->refuseUnpinnedOnProduction($operator->email, $owner, 'resend', $operator, 'invitation');
 
-        $this->sendInvitation($operator);
+        $this->sendInvitation($operator, $owner);
         AdminAudit::record($owner, 'operator.invitation_resent', 'operator', (string) $operator->id, ['operator' => $operator->id]);
     }
 
@@ -127,9 +136,21 @@ final class OperatorAccounts
         });
     }
 
-    /** A new single-use link (an earlier one stops working), emailed to the operator. */
-    public function sendInvitation(User $user): void
+    /**
+     * A new single-use link (an earlier one stops working), emailed to the operator. It checks production itself, not
+     * only through its callers: an operator invitation on production never carries a sensitive permission, and on the
+     * production_owner profile it only goes to a pinned e-mail.
+     *
+     * @throws ValidationException
+     */
+    public function sendInvitation(User $user, ?User $owner = null): void
     {
+        if (! $user->isOperator() || $user->operator_disabled_at !== null) {
+            throw ValidationException::withMessages(['invitation' => __('owner.operators.errors.not_invitable')]);
+        }
+        $this->refuseSensitiveOnProduction($user->operatorPermissions(), $owner, 'send', $user, 'invitation');
+        $this->refuseUnpinnedOnProduction($user->email, $owner, 'send', $user, 'invitation');
+
         $token = Password::broker('staff_invitations')->createToken($user);
         Mail::to($user->email)->queue(new StaffInvitation($user, $token));
     }
@@ -145,7 +166,7 @@ final class OperatorAccounts
      *
      * @throws ValidationException
      */
-    private function refuseSensitiveOnProduction(array $permissions, User $owner, string $action, ?User $operator, string $field = 'permissions'): void
+    private function refuseSensitiveOnProduction(array $permissions, ?User $owner, string $action, ?User $operator, string $field = 'permissions'): void
     {
         if (! self::sensitiveRefused()) {
             return;
@@ -160,6 +181,26 @@ final class OperatorAccounts
         ]);
 
         throw ValidationException::withMessages([$field => __('owner.operators.errors.sensitive_production')]);
+    }
+
+    /**
+     * On the production_owner profile only a pinned e-mail (PRODUCTION_OPERATOR_EMAILS) can activate an operator
+     * invitation, so nothing is sent anywhere else. The audit row names the action and a fixed reason, never the address.
+     *
+     * @throws ValidationException
+     */
+    private function refuseUnpinnedOnProduction(string $email, ?User $owner, string $action, ?User $operator, string $field): void
+    {
+        if (config('marketing_release.profile') !== 'production_owner'
+            || in_array(mb_strtolower(trim($email)), app(ProductionOperatorConsole::class)->allowedEmails(), true)) {
+            return;
+        }
+
+        AdminAudit::record($owner, 'operator.invitation_refused', 'operator', $operator ? (string) $operator->id : 'new', [
+            'action' => $action, 'reason' => 'not_pinned',
+        ]);
+
+        throw ValidationException::withMessages([$field => __('owner.operators.errors.not_pinned_production')]);
     }
 
     /**

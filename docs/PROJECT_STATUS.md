@@ -1,3 +1,33 @@
+# Production owner mutations: `operators_manage` — 2026-12-07 (source only, default off)
+
+PR 3 of the console-opening plan (step O2), on top of PR #543. **Nothing is opened by deploying it.**
+`App\Release\ProductionOwnerMutations` is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot
+and the operator console, so it inherits the identity, MFA, host, header, override and live-database checks. See
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), "Owner mutations".
+
+- Switch: `PRODUCTION_OWNER_MUTATIONS` (default empty = every owner change answers 404 on production). Strict list:
+  lowercase names, single commas, no blanks/quotes/repeats; a malformed list or an unknown name closes every owner
+  mutation. Only name: `operators_manage` = `POST /owner/operators`, `PUT /owner/operators/{id}/permissions` (only as
+  a real POST with the body field `_method=PUT`, i.e. the Blade form; a real PUT, a query-string or header override
+  stays 404) and `POST /owner/operators/{id}/{disable,enable,invitation}`. `{id}` is canonical digits. A route-matrix
+  test proves that opening it changes exactly these five (method, path) pairs among every application route ×
+  method × override, and that the class adds nothing while unset. Pair it with `operators_read` in
+  `PRODUCTION_OWNER_SURFACES` (the invite redirects to the operator page).
+- `OperatorAccounts` on production: sensitive permissions stay refused (invite, save, resend, enable and now
+  `sendInvitation()` itself); on the `production_owner` profile an invitation goes only to an e-mail in
+  `PRODUCTION_OPERATOR_EMAILS` (works while the console is still closed; refusal audited as
+  `operator.invitation_refused` without the address). A sensitive permission stored before the rule is **not
+  honoured** on production (`User::hasOperatorPermission()`, so every gate and service); saving the operator's
+  permissions without it removes it.
+- AppSec P3 follow-ups (#541/#543): failed operator password steps write at most one `operator.sign_in_failed` row per
+  address per 10 minutes and 30 per hour (every failure still logged); `operator.invitation_accepted` row on
+  activation; `operator.session_ended` row with a fixed reason (`lifetime_expired`, `configuration_changed`,
+  `stamp_missing`, `not_pinned`, `not_active_operator`, `customer_account`, `mfa_proof_invalid`) whenever
+  `EnsureOperator` ends a session; the synthetic fixture switches read with `StrictBool`.
+- `system:check` has a new row **Owner changes (production)** (fixed codes, never the value).
+- Rollback: empty `PRODUCTION_OWNER_MUTATIONS` + configuration cache rebuild. Migrations: none. Tests, head and CI: in
+  the PR. Not yet decided/done: Owner GO for O2, helper 2.1.40, nginx tailnet allowlist.
+
 # Production operator console gate — 2026-12-06 (source only, default off)
 
 PR 2 of the console-opening plan, on top of PR #541. **Nothing is opened by deploying it.** `App\Release\ProductionOperatorConsole`

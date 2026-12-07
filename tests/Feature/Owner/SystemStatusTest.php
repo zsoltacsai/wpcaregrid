@@ -51,7 +51,8 @@ class SystemStatusTest extends TestCase
         foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Privacy restore safety', 'Operator console (production)'] as $name) {
             $response->assertSee($name);
         }
-        $this->assertCount(15, $this->states());
+        $this->assertCount(16, $this->states());
+        $this->assertSame(HealthStatus::Healthy, $this->states()['owner_mutations'], 'owner changes closed by default');
         $this->assertSame(HealthStatus::Healthy, $this->states()['operator_console'], 'closed by default');
         $this->assertSame(HealthStatus::Healthy, $this->states()['privacy_retention']);
         $this->assertSame(HealthStatus::Healthy, $this->states()['privacy_exports']);

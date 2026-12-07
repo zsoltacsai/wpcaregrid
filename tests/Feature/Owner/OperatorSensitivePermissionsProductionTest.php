@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Owner;
 
+use App\Mail\StaffInvitation;
 use App\Models\AdminAuditEvent;
 use App\Models\User;
 use App\Operator\Permission;
 use App\Owner\OperatorAccounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\ActsAsOwner;
@@ -158,6 +160,68 @@ class OperatorSensitivePermissionsProductionTest extends TestCase
 
         $this->assertNotNull($operator->refresh()->operator_disabled_at);
         $this->assertSame(0, AdminAuditEvent::where('event', 'operator.enabled')->count());
+    }
+
+    public function test_a_sensitive_permission_held_from_before_is_not_honoured_on_production(): void
+    {
+        $legacy = User::factory()->operator(Permission::cases())->create();
+        foreach (self::productionIdentities() as $label => $config) {
+            $this->production($config);
+            foreach (Permission::cases() as $permission) {
+                $sensitive = in_array($permission, OperatorAccounts::SENSITIVE, true);
+                $this->assertSame(! $sensitive, $legacy->hasOperatorPermission($permission), "{$label}: {$permission->value}");
+                $this->assertSame(! $sensitive, Gate::forUser($legacy)->allows($permission->gate()), "{$label}: gate {$permission->value}");
+            }
+            // The stored value is untouched (the owner sees it and removes it with a permission save).
+            $this->assertEqualsCanonicalizing(Permission::values(), $legacy->refresh()->operator_permissions);
+        }
+
+        config(['marketing_release.profile' => 'marketing_only', 'app.deployment_environment' => 'testing']);
+        foreach (Permission::cases() as $permission) {
+            $this->assertTrue($legacy->hasOperatorPermission($permission), "non-production: {$permission->value}");
+        }
+    }
+
+    public function test_send_invitation_checks_production_itself(): void
+    {
+        $owner = $this->production(['app.deployment_environment' => 'production']);
+        $accounts = app(OperatorAccounts::class);
+        $legacy = User::factory()->operator([Permission::WebsitesView, Permission::AdminAccessFull])->create();
+        $legacy->forceFill(['email_verified_at' => null])->save();
+        $disabled = User::factory()->operator([Permission::WebsitesView])->create();
+        $disabled->forceFill(['email_verified_at' => null, 'operator_disabled_at' => now()])->save();
+        $customerLogin = User::factory()->create();
+
+        foreach ([[$legacy, $owner], [$legacy, null], [$disabled, $owner], [$customerLogin, $owner], [$owner, $owner]] as $i => [$user, $actor]) {
+            try {
+                $accounts->sendInvitation($user, $actor);
+                $this->fail("case {$i}: an invitation was sent");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('invitation', $e->errors(), "case {$i}");
+            }
+        }
+        Mail::assertNothingQueued();
+        $refusals = AdminAuditEvent::where('event', 'operator.sensitive_permission_refused')->orderBy('id')->get();
+        $this->assertSame([['action' => 'send', 'permissions' => ['admin_access.full']], ['action' => 'send', 'permissions' => ['admin_access.full']]], $refusals->pluck('data')->all());
+        $this->assertSame(['owner', 'system'], $refusals->pluck('actor_type')->all());
+
+        // On the production_owner profile only a pinned e-mail receives one; the refusal row has no address.
+        config(['marketing_release.profile' => 'production_owner', 'marketing_release.production_operator_emails' => 'pinned@wpcaregrid.test']);
+        $unpinned = User::factory()->operator([Permission::WebsitesView])->create(['email' => 'stranger@wpcaregrid.test', 'email_verified_at' => null]);
+        try {
+            $accounts->sendInvitation($unpinned, $owner);
+            $this->fail('an unpinned e-mail received an invitation');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('invitation', $e->errors());
+        }
+        $refused = AdminAuditEvent::where('event', 'operator.invitation_refused')->sole();
+        $this->assertSame(['action' => 'send', 'reason' => 'not_pinned'], $refused->data);
+        $this->assertStringNotContainsString('stranger', json_encode($refused->getAttributes(), JSON_THROW_ON_ERROR));
+        Mail::assertNothingQueued();
+
+        $pinned = User::factory()->operator([Permission::WebsitesView])->create(['email' => 'pinned@wpcaregrid.test', 'email_verified_at' => null]);
+        $accounts->sendInvitation($pinned, $owner);
+        Mail::assertQueued(StaffInvitation::class, fn (StaffInvitation $mail) => $mail->hasTo('pinned@wpcaregrid.test'));
     }
 
     public function test_non_production_behaviour_is_unchanged(): void

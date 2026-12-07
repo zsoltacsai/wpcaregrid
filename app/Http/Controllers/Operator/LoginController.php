@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,6 +24,12 @@ use Illuminate\Validation\ValidationException;
  */
 class LoginController extends Controller
 {
+    /** A failed password step writes at most one audit row per source address in this many seconds. */
+    public const FAILURE_AUDIT_PER_ADDRESS_SECONDS = 600;
+
+    /** …and at most this many such rows per hour in total, whatever the number of addresses. */
+    public const FAILURE_AUDIT_PER_HOUR = 30;
+
     public function show(): View
     {
         return view('operator.auth.login');
@@ -52,8 +59,7 @@ class LoginController extends Controller
 
         if (! $passwordOk) {
             Log::notice('Operator sign-in refused.', ['ip' => $request->ip()]);
-            // Durable row: no email, password or user id (the attempt may name anyone); the IP is stored with the row.
-            AdminAudit::record(null, 'operator.sign_in_failed', 'operator', 'unknown', ['stage' => 'password']);
+            $this->recordFailure($request);
 
             throw ValidationException::withMessages(['email' => __('operator.auth.failed')]);
         }
@@ -78,6 +84,25 @@ class LoginController extends Controller
         $console = route('operator.dashboard');
 
         return redirect()->to(str_starts_with($intended, $console) ? $intended : $console);
+    }
+
+    /**
+     * Durable row for a failed password step: no email, password or user id (the attempt may name anyone); the IP is
+     * stored with the row. The step is unauthenticated, so the rows are rate limited (the first per address per
+     * FAILURE_AUDIT_PER_ADDRESS_SECONDS, at most FAILURE_AUDIT_PER_HOUR in total): an attacker cannot flood the audit
+     * table or push the Owner's events off the dashboard. Every failure is still in the application log.
+     */
+    private function recordFailure(Request $request): void
+    {
+        $address = 'operator-sign-in-failed-audit:'.hash('sha256', (string) $request->ip());
+        if (RateLimiter::tooManyAttempts($address, 1)
+            || RateLimiter::tooManyAttempts('operator-sign-in-failed-audit', self::FAILURE_AUDIT_PER_HOUR)) {
+            return;
+        }
+        RateLimiter::hit($address, self::FAILURE_AUDIT_PER_ADDRESS_SECONDS);
+        RateLimiter::hit('operator-sign-in-failed-audit', 3600);
+
+        AdminAudit::record(null, 'operator.sign_in_failed', 'operator', 'unknown', ['stage' => 'password']);
     }
 
     public function destroy(Request $request): RedirectResponse

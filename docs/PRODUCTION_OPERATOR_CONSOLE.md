@@ -17,8 +17,10 @@ Related: [OPERATOR_CONSOLE.md](OPERATOR_CONSOLE.md) (the console itself), [STAFF
 ```text
 MarketingOnlyReleaseGate (global, before the router and the session)
   └─ production_owner: ProductionOwnerProfile::allowsRequest()
-       identity + MFA required + HTTPS + Host wpcaregrid.com + no Forwarded/X-Forwarded-* + no method override
+       identity + MFA required + HTTPS + Host wpcaregrid.com + no Forwarded/X-Forwarded-*
+       + no method override (except the pilot profile form and the owner operator permission form)
        └─ owner auth paths | owner read surfaces | ProductionPilot | ProductionOperatorConsole   ← this gate
+          | ProductionOwnerMutations (owner changes, see "Owner mutations")
             └─ live database probe (server UUID digest, wpcg_prod_main, port 3308)
 ```
 
@@ -150,6 +152,67 @@ Unchanged from PR #541: `operator:user` refuses everything except `--disable` on
 refuses the sensitive permissions (`backups.restore`, `security.remediate`, `admin_access.full`) on production. Owner
 password reset stays owner-only, so an operator who loses a password is re-invited.
 
+Since PR 3 a sensitive permission stored **before** that rule (an old grant, a restored database) is not honoured on
+production either: `User::hasOperatorPermission()` answers no for it, and every operator gate (`can:operator.*`) and
+service (`AdminAccessService`, `RemediationService`, …) asks there. The stored value stays visible to the Owner on the
+operator page; saving the permissions without it removes it for good (re-enabling or re-inviting such an operator is
+refused until then).
+
+## Owner mutations (`PRODUCTION_OWNER_MUTATIONS`)
+
+`App\Release\ProductionOwnerMutations` decides which owner **changes** the `production_owner` profile lets through.
+Owner reads stay `PRODUCTION_OWNER_SURFACES`. **Closed by default**: with the variable absent or empty every owner
+POST/PUT/DELETE except sign-in answers the empty 404, exactly as before this code existed (a test proves the class
+answers no for every route, method and override while unset).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PRODUCTION_OWNER_MUTATIONS` | empty | Lowercase names joined by single commas, no blanks, no quotes, no repeats. A malformed list or an unknown name closes **every** owner mutation (never a guessed subset). Inert unless the `production_owner` profile is eligible. |
+
+| Name | Method | Path | Route ability / service |
+|---|---|---|---|
+| `operators_manage` | POST | `/owner/operators` (invite) | `owner.operators.manage`, `throttle:staff-invitation`, `OperatorAccounts::invite` |
+| | PUT (form) | `/owner/operators/{id}/permissions` | `owner.operators.manage`, `throttle:owner-sensitive`, `OperatorAccounts::setPermissions` |
+| | POST | `/owner/operators/{id}/disable`, `/owner/operators/{id}/enable` | `owner.operators.manage`, `throttle:owner-sensitive` |
+| | POST | `/owner/operators/{id}/invitation` (send again) | `owner.operators.manage`, `throttle:staff-invitation` |
+
+- `{id}` is the operator login's id in canonical digits (no leading zero, sign or dot). The route binding accepts only
+  operator logins, so an owner or customer id is a 404 from the router.
+- The **only** method override is the permission form: a real POST whose body carries `_method=PUT` (what Blade's
+  `@method('PUT')` sends), on exactly that path, while `operators_manage` is open. A real PUT, a query-string
+  `_method`, an override header, `PATCH`/`DELETE` or the override on any other path stays a 404. The pilot's
+  `/account/profile` override is unchanged and independent.
+- Pair it with `operators_read` in `PRODUCTION_OWNER_SURFACES`: after an invite the Owner is sent to the operator page,
+  which is a read.
+- Behind the gate everything still applies: owner guard, mandatory MFA, the owner pin, `can:owner.operators.manage`,
+  CSRF, the route throttles and `OperatorAccounts`.
+- On the `production_owner` profile `OperatorAccounts` sends an invitation (new or again) **only to an e-mail in
+  `PRODUCTION_OPERATOR_EMAILS`**, the only addresses that could activate it. This works while the operator console is
+  still closed (step O2 before P1); the activation link then waits for P1 within its 72-hour lifetime. A refusal is a
+  form error and an `operator.invitation_refused` audit row without the address. The sensitive permissions are refused
+  as before, now also inside `sendInvitation()` itself.
+- `php artisan system:check` shows a row **Owner changes (production)**: closed (default), named but closed with fixed
+  codes (`production_owner_not_eligible`, `owner_mutations_malformed`, `owner_mutation_unknown`), or open with the
+  names. Never the raw value.
+- Not tied to the safety switches on purpose: disabling an operator must keep working whatever else is wrong.
+
+Every other owner change (pricing, Stripe, coupons, offers, PROBONO, customers, websites, CMS, SEO, legal, settings,
+integrations, AI, Cloudflare DNS, platform backups, privacy, billing) stays a 404 whatever this list says. Opening any
+of them needs a new name in code, a review and its own Owner decision.
+
+## Audit rows
+
+All in `admin_audit_events`, identifiers and fixed codes only (never an e-mail, token, password or secret):
+
+| Event | When |
+|---|---|
+| `operator.invited`, `operator.permissions_changed`, `operator.disabled`, `operator.enabled`, `operator.invitation_resent` | Owner changes (actor: the Owner) |
+| `operator.sensitive_permission_refused`, `operator.invitation_refused` | a production refusal, with the action and a reason code |
+| `operator.invitation_accepted` | the operator set a password from the invitation |
+| `operator.signed_in`, `operator.signed_out`, `operator.mfa_enrolled`, `operator.mfa_recovery_used` | operator sign-in events |
+| `operator.sign_in_failed` | `stage: mfa` for a known operator; `stage: password` without any identity, **rate limited**: the first per source address per 10 minutes and at most 30 per hour in total (`Operator\LoginController::FAILURE_AUDIT_*`). Every failure is still in the application log with the address. |
+| `operator.session_ended` | `EnsureOperator` ended a session, `reason`: `lifetime_expired`, `configuration_changed`, `stamp_missing`, `not_pinned`, `not_active_operator`, `customer_account` or `mfa_proof_invalid`. A closed console (404 before the session starts) ends nothing and writes nothing. |
+
 ## Release helper contract
 
 Helper 2.1.40 (PR #542) expects anonymous `GET /operator` to answer one 302 with
@@ -193,9 +256,23 @@ Each step needs its own Owner GO, recorded in the decision ledger in `PROJECT_ST
 1. This code is deployed and inert.
 2. Helper 2.1.40 is installed and enabled.
 3. The nginx tailnet allowlist is in place and verified.
-4. Operators can be provisioned. **Today no production path creates an operator**: the Owner invite route is closed
-   by the owner profile and `operator:user` refuses on production. That needs PR 3 (`operators_manage`) or an
-   operator `--link-only` companion op first.
+4. Operators can be provisioned: step O2 below (`operators_manage`). `operator:user` still refuses on production.
+
+**O2 (owner manages operators; the console may still be closed):**
+
+1. Close the jobs fence; back up `.env` and `bootstrap/cache/config.php`.
+2. Set `PRODUCTION_OPERATOR_EMAILS=<1–2 people>` (if not yet set), `PRODUCTION_OWNER_MUTATIONS=operators_manage` and
+   make sure `PRODUCTION_OWNER_SURFACES` contains `operators_read` (unquoted, no blanks).
+3. Rebuild the configuration cache as `www-data` under the build profile; reopen the fence.
+4. `php artisan system:check --json`: the `owner_mutations` row is `OK` and lists `operators_manage`.
+5. Curl matrix: anonymous `POST /owner/operators` answers 419 (no CSRF token: it reached the application, not the
+   gate's empty 404); a real `PUT /owner/operators/1/permissions`, `POST /owner/operators/01/disable` and
+   `POST /owner/pricing/verify-stripe` answer the empty 404.
+6. The Owner invites each pinned operator from Owner → Operators with the permissions for P1 (no sensitive ones can
+   be chosen on production). Check `operator.invited` in the audit and the mail delivery.
+
+Rollback for O2: empty `PRODUCTION_OWNER_MUTATIONS` and rebuild the configuration cache; already invited operators
+can still be disabled with `operator:user <email> --disable`.
 
 **P1 (read only):**
 
@@ -251,5 +328,9 @@ A code redeploy is needed only if the default-off path itself is wrong.
   closed. Such a button answers 404 on production. The sensitive permissions cannot be granted on production, so
   restore, remediation and full admin buttons do not appear.
 - Scan cancel is closed (only the scan start is a surface). A scan that has started runs to its time budget.
-- Operator sign-in and MFA events are durable audit rows (PR #541). There is no notification to the Owner yet.
+- Operator sign-in, MFA, invitation acceptance and forced session ends are durable audit rows (see "Audit rows").
+  There is no notification to the Owner yet.
+- Failed password steps are rate limited in the audit (not in the log): a burst from many addresses beyond 30 per
+  hour is visible only in the application log.
+- Invitation tokens travel through the database queue (and `failed_jobs` if delivery fails) for up to 72 hours.
 - First MFA enrolment is protected only by the password (see [STAFF_MFA.md](STAFF_MFA.md)).

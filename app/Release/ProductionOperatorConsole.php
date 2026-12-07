@@ -219,14 +219,27 @@ final class ProductionOperatorConsole
     /** The session was signed in under the current configuration less than SESSION_MAX_MINUTES ago. */
     public function sessionValid(Session $session): bool
     {
+        return $this->sessionProblem($session) === null;
+    }
+
+    /**
+     * Why the session may not continue, as a fixed code for the audit row (never a value), or null when it may:
+     * stamp_missing (no or malformed stamp, or no valid epoch now), configuration_changed (signed in under another
+     * console configuration or epoch) or lifetime_expired (SESSION_MAX_MINUTES since sign-in, or a stamp from the future).
+     */
+    public function sessionProblem(Session $session): ?string
+    {
         $stamp = $session->get(self::SESSION_KEY);
         $epoch = $this->sessionEpoch();
         if ($epoch === null || ! is_array($stamp) || ! is_int($stamp['at'] ?? null) || ! is_string($stamp['epoch'] ?? null)) {
-            return false;
+            return 'stamp_missing';
+        }
+        if (! hash_equals($epoch, $stamp['epoch'])) {
+            return 'configuration_changed';
         }
         $age = now()->getTimestamp() - $stamp['at'];
 
-        return hash_equals($epoch, $stamp['epoch']) && $age >= 0 && $age < self::SESSION_MAX_MINUTES * 60;
+        return $age >= 0 && $age < self::SESSION_MAX_MINUTES * 60 ? null : 'lifetime_expired';
     }
 
     /** @return list<string> the pinned operator e-mails (lowercase); empty when the list is missing or invalid */
