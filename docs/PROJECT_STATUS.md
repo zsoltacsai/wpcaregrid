@@ -57,7 +57,8 @@ override and live-database checks. It is inert unless `production_owner` is elig
 - Helper 2.1.40 contract (PR #542): the names `PRODUCTION_OPERATOR_CONSOLE_ENABLED`, `PRODUCTION_OPERATOR_SURFACES` and
   `websites_read` (opens `~^/operator$~D`) are pinned by a test; anonymous `/operator` answers one 302 to
   `https://wpcaregrid.com/operator/login` when the console is open with `websites_read`.
-- Before P1: helper 2.1.40 installed, nginx tailnet-only allowlist for `/operator` (host step, not code), and an
+- Before P1: helper 2.1.40 installed, nginx tailnet-only allowlist for `/operator` plus the host's own public address
+  (the helper's acceptance probe hairpins; host step, not code), and an
   operator provisioning path (PR 3 `operators_manage` or a `--link-only` op). **No production path creates an
   operator today.**
 - Migrations: none. Tests, head and CI: in the PR.
@@ -503,6 +504,36 @@ Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.1
   procedure applies. First upgraded feed sync is a full validated download because the previous sidecar has
   no generation binding; rate-limit cooldown remains in cache (see PRODUCTION_RUNTIME_JOBS.md).
 - Next: independent PR review and production release acceptance before opening the controlled pilot.
+
+## Helper 2.1.40 — operator-console-aware acceptance (2026-12-06, source only)
+
+PR 4 of the console-opening plan. Source, tests and docs only. Nothing is installed or deployed, and production keeps helper
+2.1.39 enabled.
+
+Anonymous `/operator` expects one exact 302 to `https://wpcaregrid.com/operator/login` only when the shared `.env` pins each of
+these exactly once and canonically:
+
+- `MARKETING_RELEASE_PROFILE=production_owner`
+- `PRODUCTION_OPERATOR_CONSOLE_ENABLED=true`
+- `PRODUCTION_OPERATOR_SURFACES` containing `websites_read`
+
+Otherwise the table is byte-identical to 2.1.39. The rows are unchanged, the pilot and owner overrides are unchanged and every
+other route stays 404. Companion provisioning 1.0.7 binds this helper.
+
+**Predecessor pinned (2026-12-07):** one exact 2.1.39-built release, measured read-only on the host, is pinned as
+`_PRED_2139_*` (application `8b63f36a`, artifact `17d6436d…`, building helper 2.1.39 `5174ab78…`, sealed PASS receipt
+`be8bb38b…`). Any other 2.1.39-built release stays refused; no general fallback. Re-pinned: backend `cef98a66…`, helper
+artifact `e9e51808…`, controller `320afe2e…`, root installer `58924e48…`; companion loader 1.0.7 unchanged (`a56fbad6…`). The
+pin procedure reproduces every 2.1.39 pin.
+
+**Probe source measured:** the host resolves `wpcaregrid.com` to its own public address (hairpin), so nginx sees the host's
+own public address as the acceptance probe source. The `/operator` `geo` allowlist must include it next to the Owner's
+tailnet addresses (supplied privately, never committed).
+
+**Before install:** review of the new head, CI green, signed release evidence, the active release still `8b63f36a`, the
+`geo` allowlist in place, then a separate Owner GO (installed disabled first).
+
+See [PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md).
 
 ## Helper 2.1.39 — source preparation (2026-12-05)
 
