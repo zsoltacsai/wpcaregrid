@@ -97,7 +97,12 @@ final class ConnectorReleaseTest extends TestCase
     {
         $site = $this->site();
         $url = $this->metadata($site)->json('release.download_url');
-        $this->get($url)->assertOk();
+        $response = $this->get($url)->assertOk();
+        // A capability URL's package is never shared-cacheable: no-store and private, not public.
+        $cache = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cache);
+        $this->assertStringContainsString('private', $cache);
+        $this->assertStringNotContainsString('public', $cache);
         $this->get(str_replace($site['website']->uuid, 'another-site', $url))->assertForbidden();
         $this->travel(6)->minutes();
         $this->get($url)->assertForbidden();

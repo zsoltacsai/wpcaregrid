@@ -166,6 +166,32 @@ class ConnectorUpdater
     }
 
     /**
+     * True only for the marker WordPress core's own background updater writes
+     * (`<?php $upgrading = <time>; ?>`, created in cron before the download and
+     * younger than core's ten-minute staleness window). Anything else (a manual
+     * or foreign marker, or the far-future restore gate from Backups\Maintenance)
+     * is not core's and keeps deferring the update; restore state is also checked
+     * separately through the restore marker and job store.
+     */
+    private function own_core_marker(): bool
+    {
+        if (! wp_doing_cron()) {
+            return false;
+        }
+        $file = ABSPATH.'.maintenance';
+        if (! is_file($file) || is_link($file) || filesize($file) > 64) {
+            return false;
+        }
+        $content = (string) @file_get_contents($file);
+        if (! preg_match('/\A<\?php \$upgrading = (\d{10}); \?>\z/', $content, $m)) {
+            return false;
+        }
+        $age = time() - (int) $m[1];
+
+        return $age >= -60 && $age <= 600;
+    }
+
+    /**
      * A backup run's local record blocks updates while it may still be active.
      * Active work holds and refreshes the poll lease (Lock::TTL) and keeps its
      * job RUNNING, both checked separately in blocked(). A record older than
@@ -201,7 +227,9 @@ class ConnectorUpdater
         if ($reply !== false) {
             return $this->failure('INTEGRITY_FAILED');
         }
-        $reason = $this->blocked();
+        // WordPress's background updater switches maintenance mode on *before* it
+        // downloads the package, so its own fresh marker must not block this download.
+        $reason = $this->blocked($this->own_core_marker());
         if ($reason !== null) {
             return $this->failure($reason);
         }
