@@ -118,6 +118,8 @@ Prerequisites: independently stored verified platform backup, matching encryptio
 
 ### 3. Full VPS loss
 
+Drill notes (2026-12-08, [record](PLATFORM_DR_DRILL_2026-12-08.md)): the `mysql-apt-config` package may ship an expired repository key (`EXPKEYSIG B7B3B788A8D3785C`); install the current key from `https://repo.mysql.com/RPM-GPG-KEY-mysql-2023` into `/usr/share/keyrings/mysql-apt-config.gpg` before `apt-get update`. The profile switches the application needs are listed in [PRODUCTION_ENV_TEMPLATE.md](PRODUCTION_ENV_TEMPLATE.md); `APP_KEY` must come from escrow (key D in OWNER_KEY_CUSTODY.md). The backup manifest now records the release SHA from the release directory name.
+
 Provision a clean supported host with approved network controls; deploy reviewed release; reconstruct non-secret config from templates; retrieve secrets and APP_KEY from independent escrow; restore/verify DB; quarantine queues and enable recovery mode; check storage without mutating objects; restore TLS/web server/supervisor/scheduler definitions; keep scheduler/workers disabled until DB, queue, and storage checks pass. Then start one worker at a time and observe. DNS cutover is a separately approved change. Roll back by keeping old endpoint/DNS until the new host passes health and connector checks.
 
 ### 4. Object-storage outage

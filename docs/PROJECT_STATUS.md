@@ -1,3 +1,8 @@
+# DR drill follow-ups (2026-12-08)
+
+- Platform backup manifests now record the release SHA (explicit `APP_RELEASE_SHA`, else the 40-hex release directory name the deployment helper installs under); new `ReleaseIdentity` + unit test, no migration. Takes effect with the next release.
+- `docs/PRODUCTION_ENV_TEMPLATE.md` lists the release-profile settings (names only, no values) and `PLATFORM_DISASTER_RECOVERY.md` notes the MySQL APT key fix for the full-VPS-loss runbook.
+
 # APP_KEY custody (2026-12-08)
 
 - `OWNER_KEY_CUSTODY.md` now lists the Laravel `APP_KEY` as key D with an escrow procedure, and `verify-backup-key.php app-key <file>` checks its format and prints a KCV without showing the key. The Owner still has to put the real key into both custody archives and record the KCV (the key does not pass through Claude).
