@@ -16,8 +16,8 @@ Logs: [docs/evidence/remediation-rehearsal/](evidence/remediation-rehearsal/) (p
 
 ## Result
 
-Final evidence run on 2026-12-08: `all.sh` for instance 2 (matrix and row 9), then instance 1 re-run (rows 8 and 6)
-after a harness fix (see "Harness corrections"). Each row's checks are in the linked log.
+Final evidence run on 2026-12-08 (after the harness isolation fix, see "Harness isolation"): one `all.sh` run from scratch: instance 1
+(rows 8 and 6), then instance 2 (rows 7, 1-5, 2-4, then row 9). Each row's checks are in the linked log.
 
 | Row | What | Result | Checks | Log |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ the fixture (`VULNERABILITY_SOURCE_NOT_CONFIGURED`), so R4 says nothing about vu
 
 | | Version / value |
 |---|---|
-| Laravel source | `b300b935` (instance 2) and `e1bcf04c` (instance 1), detached `git worktree`s of the branch; application code identical to `8ebe681c` (only the harness differs), Laravel framework v13.44.1 |
+| Laravel source | the committed head the run started from (`07fc4e1f`, shown in each log header), detached `git worktree`s of the branch; application code identical to `8ebe681c` (only the harness differs), Laravel framework v13.44.1 |
 | PHP | 8.5.13 (CLI, `php -S` behind `socat` TLS; not PHP-FPM) |
 | Database | Laravel: SQLite. WordPress: MariaDB 11.4.9 (bintar, unix socket only) |
 | WordPress | 7.1.5 (the locked `johnpbloch/wordpress-core` in `wordpress/composer.lock`), default themes |
@@ -112,7 +112,7 @@ After the fix the whole matrix was run again from scratch (`all.sh`): rows 1-5 a
 unchanged), row 8 3/3, row 9 4/4. The committed logs are from that run. A first re-run showed one failure in row 5j because the new guard
 rejected the deliberately blanked `BACKUP_STORAGE`; the guard now accepts "unset" but still refuses every real driver.
 
-Review P3s not changed: readiness still hides the `FINDING_NOT_CONFIRMED` / `REMEDIATION_IN_PROGRESS` audit reasons, `confirm=` is
+Review P3s not changed: `APP_ENV` / `CAREGRID_DEPLOYMENT_ENV` stay on the allowlist and reach `artisan`, so the fixture's `system:check` can reflect the operator's shell (set them explicitly in `artisan()` next time); the self-test's two leak checks need a positive control (`PATH=` set) to rule out vacuous passes; readiness still hides the `FINDING_NOT_CONFIRMED` / `REMEDIATION_IN_PROGRESS` audit reasons, `confirm=` is
 only enforced at the HTTP layer, the "outside web root" check in `wp.php` does not resolve symlinks, `RestoreService` uses the same
 ordering pattern as the fixed `RemediationService::refusal()`, and the earlier row 6 log (before the correction) is described in prose only.
 
@@ -145,20 +145,21 @@ page and the REST API, and WordPress answers both with 503 "Briefly unavailable 
 ### B. A failed live restore cannot recover automatically (not fixed, follows from A)
 
 After `RESTORED_CHECKS_FAILED` with a destructive mutation, the server tries to queue a compensating recovery restore.
-Two runs gave the two possible outcomes, and neither recovers the site:
+Across the runs two outcomes were seen, and neither recovers the site:
 
-1. **Recovery not queued** (evidence run, [row6-restore.txt](evidence/remediation-rehearsal/row6-restore.txt)): the
-   safety backup plus the restore took 324 s, longer than `COMPATIBILITY_OPERATION_TTL_SECONDS` (300 s) after the
-   last site check. The `RESTORE` capability is then refused (`RESTORE_ISOLATION_UNAVAILABLE`, snapshot 343 s old), so
-   the result is `RECOVERY_QUEUE_FAILED` → `manual_recovery_required`.
-2. **Recovery queued but never fetched** (first evidence run, restore finished inside 300 s; that log was
-   replaced by the re-run, its outcome is quoted here): restore `recovery_queued` (audit `restore.failed
-   RESTORED_CHECKS_FAILED`, `restore.recovery_requested`), and the recovery `RESTORE` job was still `queued` after
-   90 poll rounds (about 10 minutes). The Connector polls only from WP-Cron, and WordPress
-   runs `wp_maintenance()` in `wp-settings.php` before any plugin loads. The Connector's own durable `.maintenance`
-   (`$upgrading = 2147483647`) therefore stops every poll, so the Connector cannot fetch the recovery job it is
-   waiting for. Step 6.5 shows this: a poll booted like WP-Cron ends in WordPress's maintenance page and the server
-   jobs are unchanged.
+1. **Recovery queued but never fetched** (the committed evidence, [row6-restore.txt](evidence/remediation-rehearsal/row6-restore.txt)):
+   the restore ended `recovery_queued` (audit `restore.failed RESTORED_CHECKS_FAILED`, `restore.recovery_requested`) after
+   666 s for the safety backup plus the restore, and the recovery `RESTORE` job was still `queued` after 70 poll rounds.
+   The Connector polls only from WP-Cron, and WordPress runs `wp_maintenance()` in `wp-settings.php` before any plugin
+   loads. The Connector's own durable `.maintenance` (`$upgrading = 2147483647`) therefore stops every poll, so the
+   Connector cannot fetch the recovery job it is waiting for. Step 6.5 shows this: a poll booted like WP-Cron ends in
+   WordPress's maintenance page and the server jobs are unchanged. A *new* restore request at that point is refused
+   (`RESTORE_ISOLATION_UNAVAILABLE`, snapshot 690 s old against a 300 s `COMPATIBILITY_OPERATION_TTL_SECONDS`).
+2. **Recovery not queued** (an earlier evidence run whose log was replaced by the re-runs, so it is quoted, not committed):
+   after a 324 s restore the result was `RECOVERY_QUEUE_FAILED` → `manual_recovery_required`. The cause was **not
+   isolated**. The 300 s TTL was the working hypothesis, but the committed run queued a recovery after 666 s, and
+   `RestoreService::beginCompensatingRecovery()` has no TTL check of its own, so run duration alone does not decide the outcome.
+   Treat the cause of this branch as open.
 
 Both outcomes fail closed: nothing runs on stale evidence and nothing is changed blindly. But the site stays in
 maintenance (public 503) until someone acts on the host, and the automatic recovery path is unreachable
