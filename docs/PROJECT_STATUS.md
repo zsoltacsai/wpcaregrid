@@ -1,3 +1,10 @@
+# Mail theme moved out of a "vendor" path (2026-12-08)
+
+The release helper refuses archive paths with a `vendor` element (`archive_forbidden_path`), and #557 had put the
+mail theme under `resources/views/vendor/mail`, so `main` could not be released. The theme now lives in
+`resources/views/markdown-mail` (`config('mail.markdown.paths')`); a unit test (`ReleaseArchivePathsTest`) fails if any
+tracked application path uses `.git`, `node_modules`, `storage` or `vendor`. No behaviour change.
+
 # Customer backups: new bucket, key custody, scheduler on for the pilot (2026-12-08)
 
 Production operations and a docs note; no application change, no migration.
@@ -823,7 +830,7 @@ Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor
 ## Update — 2026-12-08 (Transactional email polish)
 
 - **Branch:** `claude/transactional-email-polish`, base `64e1bdd5`. Inventory of every mail, trigger, recipient and language plus the gaps: [TRANSACTIONAL_EMAIL.md](TRANSACTIONAL_EMAIL.md). Customer language from `users.locale` (en/hu) was already implemented for the customer mails; the stale "stay English" note is corrected.
-- **Shared layout:** `config('mail.markdown')` theme `caregrid` (`resources/views/vendor/mail/html`, CLAUDE.md §3 palette, IBM Plex Sans first, no gradients/shadows/logo).
+- **Shared layout:** `config('mail.markdown')` theme `caregrid` (`resources/views/markdown-mail/html`, CLAUDE.md §3 palette, IBM Plex Sans first, no gradients/shadows/logo).
 - **New:** `ScheduledBackupExhausted` (customer, own website only, saved language) and `ScheduledBackupExhaustedOwner` (English), queued by `ExhaustedBackupNotifier` right after the single `backup.schedule_exhausted` row is written (once per website and window, plus an 8-day cache guard). **Off by default:** `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` (StrictBool). No migration, no pricing change.
 - **Tests:** `tests/Feature/Backups/ExhaustedBackupMailTest.php` (8). Backups/localization/email suites green except `StorageProviderTest` "local" (disk quota in this sandbox's temp dir, unrelated).
 - **To enable on production:** set `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED=true`, rebuild the config cache; needs working `MAIL_*`, the `default` worker, a verified Owner login, and the scheduler enabled.
