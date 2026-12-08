@@ -109,25 +109,32 @@ final class InvoiceIntentTaxApprovalTest extends TestCase
         $this->assertSame(0, AdminAuditEvent::query()->where('event', 'billing_tax.tax_decision_approved')->count());
     }
 
-    public function test_a_foreign_currency_intent_passes_the_local_dry_run_only_under_the_preserve_source_policy(): void
+    public function test_a_foreign_currency_intent_passes_the_local_dry_run_under_the_preserve_source_policy(): void
+    {
+        $this->assertTrue($this->foreignDryRun('preserve_source'));
+    }
+
+    public function test_a_foreign_currency_intent_stays_blocked_in_the_local_dry_run_under_the_block_policy(): void
+    {
+        $this->assertFalse($this->foreignDryRun('block_foreign_without_fx'));
+    }
+
+    private function foreignDryRun(string $policy): bool
     {
         Queue::fake();
         Http::preventStrayRequests();
-        foreach (['preserve_source' => true, 'block_foreign_without_fx' => false] as $policy => $expected) {
-            $owner = $this->asOwner();
-            $intent = $this->fixtures($owner, 'AAM', 'EUR', $policy)['intent'];
-            $this->post(route('owner.billing.invoice-intents.tax-review', $intent), [
-                'provider_tax_code' => 'AAM', 'proposed_treatment' => 'seller_exemption',
-                'justification' => 'Accountant-approved AAM mapping for a synthetic EUR invoice.', 'basis_reference' => 'x',
-            ])->assertRedirect();
-            $proposal = InvoiceIntentTaxReview::query()->where('invoice_intent_id', $intent->id)->where('status', 'proposed_pending_accountant')->sole();
-            $this->post(route('owner.billing.invoice-intents.tax-review.approve', [$intent, $proposal]), [
-                'approval_authority' => 'accountant', 'approval_reference' => 'REF-EUR-'.$policy, 'confirm_approved_decision' => '1',
-            ])->assertRedirect();
+        $owner = $this->asOwner();
+        $intent = $this->fixtures($owner, 'AAM', 'EUR', $policy)['intent'];
+        $this->post(route('owner.billing.invoice-intents.tax-review', $intent), [
+            'provider_tax_code' => 'AAM', 'proposed_treatment' => 'seller_exemption',
+            'justification' => 'Accountant-approved AAM mapping for a synthetic EUR invoice.', 'basis_reference' => 'x',
+        ])->assertRedirect();
+        $proposal = InvoiceIntentTaxReview::query()->where('invoice_intent_id', $intent->id)->where('status', 'proposed_pending_accountant')->sole();
+        $this->post(route('owner.billing.invoice-intents.tax-review.approve', [$intent, $proposal]), [
+            'approval_authority' => 'accountant', 'approval_reference' => 'REF-EUR-'.$policy, 'confirm_approved_decision' => '1',
+        ])->assertRedirect();
 
-            $passed = app(InvoiceIntentLocalDryRun::class)->run($intent->id, $owner);
-            $this->assertSame($expected, $passed, $policy.' '.json_encode($intent->fresh()->dry_run_result));
-        }
+        return app(InvoiceIntentLocalDryRun::class)->run($intent->id, $owner);
     }
 
     private function fixtures($owner, string $code = 'AAM', string $currency = 'HUF', string $policy = 'block_foreign_without_fx'): array
