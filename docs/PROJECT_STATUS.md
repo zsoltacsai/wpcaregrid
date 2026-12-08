@@ -743,6 +743,15 @@ Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor
 
 # WP CareGrid — Project Status
 
+## Update — 2026-12-08 (Transactional email polish)
+
+- **Branch:** `claude/transactional-email-polish`, base `64e1bdd5`. Inventory of every mail, trigger, recipient and language plus the gaps: [TRANSACTIONAL_EMAIL.md](TRANSACTIONAL_EMAIL.md). Customer language from `users.locale` (en/hu) was already implemented for the customer mails; the stale "stay English" note is corrected.
+- **Shared layout:** `config('mail.markdown')` theme `caregrid` (`resources/views/vendor/mail/html`, CLAUDE.md §3 palette, IBM Plex Sans first, no gradients/shadows/logo).
+- **New:** `ScheduledBackupExhausted` (customer, own website only, saved language) and `ScheduledBackupExhaustedOwner` (English), queued by `ExhaustedBackupNotifier` right after the single `backup.schedule_exhausted` row is written (once per website and window, plus an 8-day cache guard). **Off by default:** `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` (StrictBool). No migration, no pricing change.
+- **Tests:** `tests/Feature/Backups/ExhaustedBackupMailTest.php` (8). Backups/localization/email suites green except `StorageProviderTest` "local" (disk quota in this sandbox's temp dir, unrelated).
+- **To enable on production:** set `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED=true`, rebuild the config cache; needs working `MAIL_*`, the `default` worker, a verified Owner login, and the scheduler enabled.
+- **Open gaps:** DMARC still `p=none`; no mail for single failed backup / license / security incident / failed update; two owner mails still plain views; no bounce handling.
+
 ## Transactional email is live (2026-12-05, production)
 
 Resend over SMTP, domain verified, test mail delivered through the app. See `docs/TRANSACTIONAL_EMAIL.md`. Next on the roadmap: controlled pilot onboarding.

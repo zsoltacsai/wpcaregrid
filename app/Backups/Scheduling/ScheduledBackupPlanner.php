@@ -209,6 +209,7 @@ final class ScheduledBackupPlanner
             });
             if ($recorded) {
                 Log::error('Scheduled backup retries used up.', ['website' => $website->uuid, 'window' => $window]);
+                app(ExhaustedBackupNotifier::class)->notify($website, $window, $this->maxAttempts());
             }
         } elseif (in_array($outcome, [self::CAPABILITY_BLOCKED, self::REFRESH_REFUSED, self::MISMATCH, self::REFUSED], true)) {
             $key = 'backup-scheduler:warned:'.$website->uuid.':'.$outcome.':'.($result['detail'] ?? '');

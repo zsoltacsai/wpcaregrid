@@ -38,6 +38,21 @@ return [
         'body' => 'A Stripe megpróbálja újra levonni az összeget. A szolgáltatás megszakadásának elkerüléséhez ellenőrizze, hogy érvényes-e a fizetési módja.',
         'action' => 'Előfizetés megtekintése',
     ],
+    'backup_exhausted' => [
+        'subject' => 'Az ütemezett mentés nem fejeződött be',
+        'intro' => 'A(z) :host ütemezett mentése :attempts próbálkozás után sem fejeződött be.',
+        'period' => 'Mentési időszak: :period (UTC).',
+        'body' => 'Erre az időszakra nincs ellenőrzött mentés. A következő mentési időszakban új próbálkozás indul. A mentéseit és azok állapotát a fiókjában találja.',
+        'action' => 'Mentések megtekintése',
+    ],
+
+    'backup_exhausted_owner' => [
+        'subject' => 'Scheduled backup retries used up',
+        'intro' => 'The scheduled backup of :host used up its :attempts attempts without a verified backup.',
+        'detail' => 'Website :uuid, period :period (UTC).',
+        'action' => 'Open website',
+    ],
+
     'subscription_activated' => [
         'subject' => 'Az előfizetése aktív',
         'intro' => 'A(z) :plan előfizetése aktív.',

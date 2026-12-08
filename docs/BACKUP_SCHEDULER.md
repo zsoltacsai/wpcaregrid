@@ -95,7 +95,7 @@ does not block updates by itself; an update still needs its own verified pre-upd
   `error` log line (`website` UUID and window only).
 - `capability_blocked`, `refresh_refused`, `entitlement_mismatch` and `refused` produce one `warning` log line per website, outcome and code
   per six hours. Logs carry UUIDs and fixed codes only, never domains, paths or credentials.
-- Not done here (see limitations): no e-mail to the customer or Owner about a failed scheduled backup.
+- E-mail for `backup.schedule_exhausted` (customer in their language, Owner in English), once per website and window, off unless `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` is on: [TRANSACTIONAL_EMAIL.md](TRANSACTIONAL_EMAIL.md). A single failed attempt is not mailed.
 
 ## Enabling it for the pilot
 
@@ -142,7 +142,7 @@ Still missing / to decide (Owner or later milestone):
 
 ## Known limitations
 
-- No customer or Owner e-mail for failed scheduled backups yet (item 9); the activity timeline and logs carry it.
+- E-mail exists only for the exhausted case and only when switched on (item 9, first half); a missing-backup-age alert is still open.
 - A backup window is "satisfied" by an in-progress backup; if it later fails or is corrupt, the retry rules apply, so a window is not final until the backup is verified.
 - Windows are UTC; a site that comes online late in a window is backed up when it is next seen and the window is still current.
 - Evidence timing depends on the connector collecting jobs within the five-minute evidence window.
