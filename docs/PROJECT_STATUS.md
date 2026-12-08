@@ -1,3 +1,8 @@
+# Platform DB full-VPS-loss drill (2026-12-08)
+
+- First timed drill on a disposable Hetzner VPS: newest platform backup fetched, HMAC/SHA-256 verified, decrypted, imported in 7 s, app boots, recovery quarantine works; about 7 min 45 s T0 to `/up` (lower bound, see docs/PLATFORM_DR_DRILL_2026-12-08.md).
+- Findings: production `APP_KEY` is not escrowed (Owner action); MySQL APT repo key expired; backup manifest `release_sha` empty; no template for the production release profile env. Production untouched.
+
 # USD/GBP TEST invoices and reconciliation lookup (2026-12-08)
 
 - USD (A-2026-6) and GBP (A-2026-7) invoices issued in the Számlázz.hu TEST account via bank `MNB`, no rate; PDFs checked (currency, AAM, 0 HUF VAT, MNB rate printed). The read-only reconciliation lookup returned `found` for both and `unresolved` for an unknown reference. Details in docs/SZAMLAZZ_HU_INTEGRATION.md. No code change, gates unchanged.
