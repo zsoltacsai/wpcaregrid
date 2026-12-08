@@ -7,6 +7,7 @@ use App\Models\Website;
 use App\Release\BackupSchedulerGate;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Queues the scheduled backups that are due (docs/BACKUP_SCHEDULER.md). Off unless BACKUP_SCHEDULER_ENABLED and the
@@ -49,12 +50,18 @@ class ScheduleBackups extends Command
 
         $query->chunkById(100, function ($websites) use ($planner, $at, $maxRefreshes, &$counts, &$refreshes) {
             foreach ($websites as $website) {
-                $result = $planner->consider($website, $at, mayRefresh: $refreshes < $maxRefreshes);
+                try {
+                    $result = $planner->consider($website, $at, mayRefresh: $refreshes < $maxRefreshes);
+                    $planner->report($website, $result);
+                } catch (\Throwable $e) {
+                    // One website must not stop the others. Code and UUID only: no message, no payload.
+                    $result = ['outcome' => 'error', 'detail' => $e::class];
+                    Log::error('Scheduled backup run failed for a website.', ['website' => $website->uuid, 'exception' => $e::class]);
+                }
                 if ($result['outcome'] === ScheduledBackupPlanner::REFRESH_REQUESTED) {
                     $refreshes++;
                 }
                 $counts[$result['outcome']] = ($counts[$result['outcome']] ?? 0) + 1;
-                $planner->report($website, $result);
                 if (! in_array($result['outcome'], [ScheduledBackupPlanner::SATISFIED, ScheduledBackupPlanner::QUEUED, ScheduledBackupPlanner::NO_ENTITLEMENT, ScheduledBackupPlanner::NOT_INCLUDED, ScheduledBackupPlanner::NOT_DUE], true)) {
                     $this->components->twoColumnDetail($website->uuid, $result['outcome'].(isset($result['detail']) ? " ({$result['detail']})" : ''));
                 }

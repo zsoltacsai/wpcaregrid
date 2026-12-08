@@ -43,6 +43,32 @@ class SystemStatusTest extends TestCase
         $this->assertSame(HealthStatus::Attention, $this->states()['safety']);
     }
 
+    public function test_the_backup_scheduler_is_shown_as_detail_rows_and_never_changes_the_safety_check(): void
+    {
+        $row = fn (string $key) => collect(app(SystemStatus::class)->checks())->firstWhere('key', $key);
+        config(['backup.scheduler.enabled' => false, 'backup.scheduler.website_ids' => null]);
+        $this->assertSame('Off', $row('safety')->details['Scheduled backups switch']);
+        $this->assertSame('No list', $row('safety')->details['Scheduled backups: listed websites']);
+
+        // On, but the gate is closed (production_owner without pilot/list): "safety" stays OK, which the staging deploy requires.
+        $id = '0f5d3a52-7a3a-4a34-9d1f-3a7a6b1c0001';
+        $this->app['env'] = 'production';
+        config(['backup.scheduler.enabled' => true, 'backup.scheduler.website_ids' => $id, 'marketing_release.profile' => 'marketing_only']);
+        $this->assertSame(HealthStatus::Healthy, $this->states()['safety']);
+        $this->assertSame('OK', $row('safety')->level());
+        $details = $row('safety')->details;
+        $this->assertSame('On', $details['Scheduled backups switch']);
+        $this->assertSame('Closed (release_profile_closed)', $details['Scheduled backups gate']);
+        $this->assertSame('1', $details['Scheduled backups: listed websites']);
+        $this->assertStringNotContainsString($id, json_encode($details).$row('safety')->summary);
+
+        // Gate open (local/testing profile fallback): reported as open; the safety check is still untouched.
+        $this->app['env'] = 'testing';
+        $this->assertSame('Open', $row('safety')->details['Scheduled backups gate']);
+        $this->assertSame(HealthStatus::Healthy, $this->states()['safety']);
+        $this->assertStringNotContainsString('Scheduled', $row('safety')->summary);
+    }
+
     public function test_every_part_is_reported_with_a_state(): void
     {
         $this->asOwner();
