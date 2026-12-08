@@ -1,3 +1,35 @@
+# Customer backups: new bucket, key custody, scheduler on for the pilot (2026-12-08)
+
+Production operations and a docs note; no application change, no migration.
+
+- **Key custody executed (Owner):** the Connector update key, the platform key `k1` and a **new SSE-C key** are
+  escrowed in two independently encrypted archives (own passphrases, two sticks). The recovery test from the stick
+  passed for all three (exit 0, KCVs match). Non-secret register values: SSE-C KCV `322007a61915`, `k1` KCV
+  `191c197d63db`, Connector fingerprint `4eed4592…37bd2`.
+- **New customer-backup bucket:** `wpcaregrid-customer-backups-01` (Hetzner nbg1, private, own access key pair),
+  `BACKUP_S3_ENCRYPTION_MODE=sse-c` with the escrowed key, `BACKUP_S3_PATH_STYLE=false`. The earlier pilot backups
+  (bucket `wpcaregrid-customer-backups`, fsn1, a key that was **never escrowed**) stay where they are; the old
+  `.env` copy with that key is root-only under `/root/bkcust.bak/` on the host. Nothing reads the old bucket any more.
+- **Real E2E against Hetzner, through `App\Backups\Storage\S3Storage`:** single PUT (64 KiB) and multipart
+  (12 MiB, 5 MiB parts): put, verify (checksum / readback), range read, streamed hash, delete, wrong SSE-C key refused,
+  no incomplete uploads left. 13/13 checks passed. This closes the SSE-C caveat in BACKUP_ENGINE.md for Hetzner.
+- **Pilot site:** a manual backup of the pilot website is `verified` in the new bucket (72.7 MB: database, files,
+  manifest); `backup:admin verify` re-read all three objects with SSE-C and the SHA-256 values match (2 s).
+- **Backup scheduler ON for the pilot website only:** `BACKUP_SCHEDULER_ENABLED=true`,
+  `BACKUP_SCHEDULER_WEBSITE_IDS=<pilot UUID>`. Gate, cadence and rollback: [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md).
+  `BACKUP_RESTORE_ENABLED`, `SECURITY_REMEDIATION_ENABLED` and `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` stay false.
+- **Merged today:** #555 (key-custody / scheduler exit code P3s), #556 (production readiness review), #557
+  (transactional e-mail: inventory, shared theme, exhausted-backup notice, **off** by default). Production release
+  `64e1bdd5` does not contain them yet; none changes behaviour while the switches stay off.
+- **Not done / open:** an isolated restore rehearsal of a real pilot backup (database import and file tree on a
+  disposable destination, timed against 8 h RTO / 7 d RPO); `backup:admin` runs only under the `runtime` AppArmor
+  profile (`wpcaregrid-php-cli-production-runtime`), the `build` profile cannot reach the database; offline copies
+  of `APP_KEY` are still the Owner's task; DMARC `p=none`; retention executor off; no failure e-mail until
+  `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` is set. Ranked blockers for paying customers:
+  [PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md).
+- **Operations gotchas:** re-open SSH with the one-week ControlMaster command (passphrase via secret card); a
+  production `.env` diagnostic must mask `*PASSWORD*` as well as `*KEY*`/`*SECRET*`.
+
 # Production readiness review (2026-12-08, docs only)
 
 [PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md): repository-only go/no-go checklist (security switches,
