@@ -1,3 +1,8 @@
+# Foreign-currency invoices via MNB (2026-12-08)
+
+- Validation, the issuance gate and the local dry run accept a non-HUF invoice with bank `MNB` and no explicit rate (Számlázz.hu prints its MNB rate; confirmed on a TEST EUR invoice). The dry run sends bank MNB only under the Owner policy `preserve_source`; the default `block_foreign_without_fx` keeps non-HUF blocked. An explicit zero rate is invalid. Tests: `SzamlazzForeignCurrencyReferenceTest`, `InvoiceIntentTaxApprovalTest`. Gates unchanged and closed; no migration.
+- Still open: USD/GBP TEST invoices, the accountant's non-HU answers (OSS/SME, place of supply), the reconciliation lookup test.
+
 # Launch scope: all currencies; Számlázz.hu state check (2026-12-08)
 
 - Owner decisions: launch in **all currencies** (HUF, EUR, USD, GBP); invoicing by **Számlázz.hu** with the AAM wording; provider stays replaceable (own product "Vendolum" later).
