@@ -1,3 +1,7 @@
+# APP_KEY custody (2026-12-08)
+
+- `OWNER_KEY_CUSTODY.md` now lists the Laravel `APP_KEY` as key D with an escrow procedure, and `verify-backup-key.php app-key <file>` checks its format and prints a KCV without showing the key. The Owner still has to put the real key into both custody archives and record the KCV (the key does not pass through Claude).
+
 # Platform DB full-VPS-loss drill (2026-12-08)
 
 - First timed drill on a disposable Hetzner VPS: newest platform backup fetched, HMAC/SHA-256 verified, decrypted, imported in 7 s, app boots, recovery quarantine works; about 7 min 45 s T0 to `/up` (lower bound, see docs/PLATFORM_DR_DRILL_2026-12-08.md).

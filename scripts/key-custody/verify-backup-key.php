@@ -10,6 +10,9 @@
  *                                              file) for `aws ... fileb://`
  *   keyring <keyring.json> <key-id>            platform keyring: JSON map
  *                                              id => base64 32-byte key
+ *   app-key <file>                             Laravel APP_KEY: a file holding the line
+ *                                              `APP_KEY=base64:...` or just `base64:...`
+ *                                              (32 raw bytes after decoding)
  *   platform-artifact <keyring.json> <key-id> <artifact-file> [--expect-sha256 hex]
  *                                              decrypts a platform DB backup
  *                                              artifact in memory-bounded chunks
@@ -69,7 +72,7 @@ function requireOutsideRepo(string $path, bool $output = false): string
 
 function usage(): never
 {
-    fail(2, 'Usage: php verify-backup-key.php sse-c|sse-c-raw|keyring|platform-artifact ... (see header of this file)');
+    fail(2, 'Usage: php verify-backup-key.php sse-c|sse-c-raw|keyring|app-key|platform-artifact ... (see header of this file)');
 }
 
 function readSecretFile(string $file, int $max = 65536): string
@@ -166,6 +169,21 @@ switch ($mode) {
         $key = hexKey($positional[0]);
         checkKcv($key, $expectKcv);
         echo 'OK SSE-C key format valid (32 bytes); KCV '.kcv($key)."\n";
+        break;
+
+    case 'app-key':
+        count($positional) === 1 || usage();
+        $line = trim(readSecretFile($positional[0], 512));
+        $line = preg_replace('/\AAPP_KEY=/', '', $line);
+        if (! is_string($line) || ! str_starts_with($line, 'base64:')) {
+            fail(4, 'APP_KEY file must contain "base64:<key>" (optionally as APP_KEY=base64:<key>).');
+        }
+        $key = base64_decode(substr($line, 7), true);
+        if (! is_string($key) || strlen($key) !== 32) {
+            fail(4, 'APP_KEY is not base64 of exactly 32 bytes (AES-256).');
+        }
+        checkKcv($key, $expectKcv);
+        echo 'OK APP_KEY format valid (32 bytes); KCV '.kcv($key)."\n";
         break;
 
     case 'sse-c-raw':
