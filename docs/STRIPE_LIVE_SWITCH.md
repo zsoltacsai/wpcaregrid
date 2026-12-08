@@ -19,7 +19,7 @@ Connector) is open. It always requires **one consistent mode**:
   secret each close the whole pilot surface (404). Reason codes are fixed (`stripe_secret_not_live`, `stripe_live_mode_not_allowed`, ...), never values.
 - The invited-e-mail restriction is unchanged: with live money only an invited billing e-mail can start a checkout.
   Opening checkout to the public is a **different, later decision** (a new release profile), not this switch.
-- A restricted live key (`rk_live_`) is refused on purpose: the billing gateways behind the pilot only accept `sk_live_`.
+- A restricted live key (`rk_live_`) is refused on purpose: this gate accepts only `sk_live_` (stricter than some gateways).
 - Lower layers already refuse a key/mode mismatch: webhook (`AcceptStripeWebhook`: signature, `livemode`, key mode),
   price verifier (stored prices of the other mode), catalogue guard (separate `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED`).
 
@@ -46,11 +46,13 @@ and `system:check`.
 ## Rollback
 
 - Fast close: `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=false`, rebuild config. The whole pilot surface, **including `/stripe/webhook`**, returns 404. Stripe retries failed deliveries for a few days, so events during a short close are delivered after reopening; a long close means missed events, which are replayed from the Stripe dashboard (Resend).
+- If the live catalogue was changed, `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED` must be back to `false`.
 - Back to test mode: also restore the saved test values (`STRIPE_*`, mode, `STRIPE_ALLOW_LIVE_MODE=false`).
 - **Live subscriptions stay in Stripe.** Decide the customer handling (cancel and refund, or keep) before the first real customer exists. Owner decision, open.
 
 ## Open items before a live GO
 
+- The webhook secret is only checked for presence: a test `whsec_` with live keys would pass the gate and live events would then be rejected by signature. `pricing:verify-stripe` and the real purchase in step 9 are the proof.
 - Release helper: confirm the production release helper's environment checks accept the live set (it validated test-mode values until now). Check on a rehearsal release, not on the day.
 - Refunds and disputes are handled in the Stripe dashboard only; `charge.refunded` and `charge.dispute.*` are not among the nine events. Owner process or a later milestone.
 - Dunning grace period (when service stops after failed payments) is an Owner decision.

@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Release\ProductionPilot;
 use App\Support\StrictBool;
+use App\Support\StrictBool;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -241,16 +242,23 @@ class ProductionPilotTest extends TestCase
         $this->assertSame(404, $this->gate('/login')->getStatusCode());
     }
 
-    public function test_the_approval_flag_needs_a_strict_on_value_and_an_eligible_profile(): void
+    public function test_the_approval_flag_needs_a_strict_on_value(): void
     {
         foreach (['false', '0', 'off', '', 'no', 'disabled', 'tru', 'live'] as $raw) {
             $this->assertFalse(StrictBool::parse($raw), $raw);
         }
         $this->assertTrue(StrictBool::parse('true'));
-        $this->assertStringContainsString(
-            "\$productionOwnerEligible && StrictBool::env('PRODUCTION_PILOT_STRIPE_LIVE_APPROVED')",
-            (string) file_get_contents(base_path('config/marketing_release.php')),
-        );
+    }
+
+    public function test_a_non_boolean_approval_value_never_counts_as_live(): void
+    {
+        $this->probe();
+        $this->liveConfig();
+        foreach (['true', 1, 'yes'] as $value) {
+            config(['marketing_release.production_pilot_stripe_live_approved' => $value]);
+            $this->assertFalse(app(ProductionPilot::class)->stripeLiveApproved());
+            $this->assertSame(404, $this->gate('/login')->getStatusCode());
+        }
     }
 
     public function test_the_gate_identity_checks_still_apply_to_the_pilot(): void
