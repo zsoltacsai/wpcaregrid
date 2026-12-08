@@ -162,7 +162,7 @@ Official provider references reviewed 2026-10-08: [test-account setup](https://d
 
 One synthetic invoice was issued in the Owner's Számlázz.hu **TEST** account through the existing synthetic path
 (`SyntheticSzamlazzTestWorkflow`: `prepare` then `submit`, tax code `AAM`, HUF 1000, fixed non-customer seller and buyer, no e-mail,
-invoice prefix `A`). Result: status `issued`, provider invoice number present, no error category.
+invoice prefix `A`). Result: provider status `issued`, invoice number present, no error category. **The issued document did not match the request:** the XML sent `afakulcs=AAM`, `afaErtek=0.00`, net = gross = 1000.00 (reproduced locally, key redacted), but the Owner reports the invoice in the TEST account shows a **27 % VAT rate**. Cause not established (suspects: the TEST account or the invoice block `A` is not set up as AAM / has a 27 % default that overrides the line, or the Agent applies the account's tax status). Until this is explained and a run issues an AAM invoice, the adapter is **not** accepted for tax codes; the earlier "AAM test passed" reading was wrong, only the transport and response parsing worked.
 
 - Run locally on a throw-away Laravel instance (SQLite, `APP_ENV=production`, `APP_URL` and request host `staging.wpcaregrid.com` because the guard
   is bound to that host). Nothing ran on the production host; its gates (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`) did not change.
