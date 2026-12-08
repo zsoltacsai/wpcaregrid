@@ -19,10 +19,27 @@ class ScheduledBackupExhausted extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
+    /** The customer the website belonged to when the mail was queued. */
+    public readonly int $customerId;
+
     public function __construct(public readonly Website $website, public readonly string $period, public readonly int $attempts)
     {
+        $this->customerId = (int) $website->customer_id;
         $this->locale($website->customer->mailLocale());
         $this->afterCommit();
+    }
+
+    /**
+     * Resolved at send time: the website is reloaded by the queue. If it was transferred to another customer in the
+     * meantime, the previous customer is not greeted with the new customer's name and nothing is sent.
+     */
+    public function send($mailer)
+    {
+        if ((int) $this->website->customer_id !== $this->customerId) {
+            return null;
+        }
+
+        return parent::send($mailer);
     }
 
     public function envelope(): Envelope

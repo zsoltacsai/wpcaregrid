@@ -39,6 +39,7 @@
              Laravel reads $_SERVER before $_ENV, so both are forced (StripeTestIsolationTest). -->
         <env name="APP_URL" value="http://localhost" force="true"/>
         <env name="APP_LOCALE" value="en" force="true"/>
+        <env name="MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED" value="false" force="true"/>
         <env name="STAFF_MFA_REQUIRED" value="off" force="true"/>
         <env name="TRUSTED_PROXIES" value="" force="true"/>
         <env name="STRIPE_KEY" value="" force="true"/>

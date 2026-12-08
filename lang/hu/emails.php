@@ -40,7 +40,7 @@ return [
     ],
     'backup_exhausted' => [
         'subject' => 'Az ütemezett mentés nem fejeződött be',
-        'intro' => 'A(z) :host ütemezett mentése :attempts próbálkozás után sem fejeződött be.',
+        'intro' => '{1} A(z) :host ütemezett mentése :attempts próbálkozás után sem fejeződött be.|[2,*] A(z) :host ütemezett mentése :attempts próbálkozás után sem fejeződött be.',
         'period' => 'Mentési időszak: :period (UTC).',
         'body' => 'Erre az időszakra nincs ellenőrzött mentés. A következő mentési időszakban új próbálkozás indul. A mentéseit és azok állapotát a fiókjában találja.',
         'action' => 'Mentések megtekintése',
@@ -48,7 +48,7 @@ return [
 
     'backup_exhausted_owner' => [
         'subject' => 'Scheduled backup retries used up',
-        'intro' => 'The scheduled backup of :host used up its :attempts attempts without a verified backup.',
+        'intro' => '{1} The scheduled backup of :host used up its :attempts attempt without a verified backup.|[2,*] The scheduled backup of :host used up its :attempts attempts without a verified backup.',
         'detail' => 'Website :uuid, period :period (UTC).',
         'action' => 'Open website',
     ],
