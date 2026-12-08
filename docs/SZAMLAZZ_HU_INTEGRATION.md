@@ -158,15 +158,37 @@ The run table migration is additive and does not modify existing billing tables 
 
 Official provider references reviewed 2026-10-08: [test-account setup](https://docs.szamlazz.hu/third-party-invoicing/testing), [English test-account / Agent-key guidance](https://tudastar.szamlazz.hu/en/gyik/how-do-i-establish-a-test-connection-with-invoice-agent), [Agent-key authority](https://tudastar.szamlazz.hu/en/gyik/kulcs), [invoice request](https://docs.szamlazz.hu/agent/generating_invoice/request), [invoice XML and PDF request field](https://docs.szamlazz.hu/agent/generating_invoice/xml), [read-only query request](https://docs.szamlazz.hu/agent/querying_xml/request), and [read-only query XML](https://docs.szamlazz.hu/hu/agent/querying_xml/xml). These sources describe the test-account workflow and API operations, but do not offer independent mode attestation through a non-mutating endpoint.
 
-## Foreign-currency invoices: rate from Számlázz.hu (2026-12-08)
+## Provider TEST run (2026-12-08)
 
-Prices are fixed per currency (EUR/USD/GBP, no conversion), so no rate decides what is charged. For the invoice, the Owner states that
-Számlázz.hu prints the conversion rate and its date itself. Per the Agent XSD comment on `arfolyam` (docs.szamlazz.hu, `generating_invoice/xml`):
-with `arfolyamBank=MNB` and no `arfolyam`, the current MNB rate is used. The adapter now accepts a non-HUF invoice with bank `MNB` and no
-explicit rate and omits `<arfolyam>`; any other bank still needs an explicit rate, a missing bank is refused. An explicit rate is still sent as before.
+One synthetic invoice was issued in the Owner's Számlázz.hu **TEST** account through the existing synthetic path
+(`SyntheticSzamlazzTestWorkflow`: `prepare` then `submit`, tax code `AAM`, HUF 1000, fixed non-customer seller and buyer, no e-mail,
+invoice prefix `A`). Result: provider status `issued`, invoice number present, no error category. The Owner checked the invoice in the TEST account: **AAM, as requested** (an earlier report of 27 % came from looking at a different test invoice). The XML sent `afakulcs=AAM`, `afaErtek=0.00`, net = gross = 1000.00.
 
-- The docs' currency page also says the rate and bank "must" be provided; the XSD marks both optional. **Verify on a TEST invoice** (EUR) that the issued
-  document shows the MNB rate and date before relying on it. The synthetic test contract is HUF only; a foreign-currency TEST run needs its own,
-  separately confirmed run.
-- Not changed: foreign-currency issuance is still unreachable in practice, because the approved TaxDecision workflow (accountant approval, versioned) does not exist yet;
-  the non-HU tax treatment (OSS/SME, place of supply) stays an accountant decision.
+- Run locally on a throw-away Laravel instance (SQLite, `APP_ENV=production`, `APP_URL` and request host `staging.wpcaregrid.com` because the guard
+  is bound to that host). Nothing ran on the production host; its gates (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`) did not change.
+- The Agent key came by one-time card, was read from a file, never printed, and the file was shredded afterwards.
+- Not covered: the read-only reconciliation lookup (the throw-away instance used a random `APP_KEY` per run, so the stored credential could not be
+  decrypted for a second run), foreign-currency invoices (blocked until an approved FX decision), real tax codes beyond the mechanical `AAM` test.
+- Buyer tax number: the Owner states Számlázz.hu manages it; no separate XML mapping was added. Revisit if a real B2B invoice requires the field.
+
+### Foreign-currency TEST run (2026-12-08)
+
+A second synthetic invoice went to the TEST account through the real adapter XML for a non-HUF invoice: EUR, 20.00, tax code `AAM`, fixed
+non-customer buyer in DE, no e-mail, `arfolyamBank=MNB`, **no `<arfolyam>`** (local throw-away run, production gates untouched, key by one-time card and shredded).
+Result: HTTP 200, invoice number and PDF returned, no error. The issued PDF shows `20 EUR`, `AAM`, `Áfa összege: 0 HUF`, **`MNB árfolyam <rate> HUF`** and the
+HUF gross amount, filled by Számlázz.hu itself, matching the Owner's manual invoice. The rate date is not printed separately; the issue date is on the invoice.
+So the Agent path with bank `MNB` and no explicit rate works. Not covered: USD/GBP (same mechanism, not run), reconciliation lookup, a non-AAM tax code.
+
+## Foreign-currency invoices: bank MNB without an explicit rate
+
+Prices are fixed per currency (EUR/USD/GBP, no conversion), so no rate decides what is charged. For the invoice, Számlázz.hu applies and prints its own MNB
+rate: per the Agent XSD comment on `arfolyam` (docs.szamlazz.hu, `generating_invoice/xml`), with `arfolyamBank=MNB` and no `arfolyam` the current MNB rate is used.
+The EUR TEST run above confirmed it through the Agent XML (rate and HUF gross printed, the rate date is not printed separately).
+
+- Validation (`SzamlazzDryRunProvider`) and the issuance gate (`InvoiceIssuanceWorkflow`, `approved_fx_data_required`) accept a non-HUF invoice with bank `MNB`
+  (exact, case-sensitive) and no rate; `<arfolyam>` is then omitted. Any other bank needs an explicit rate, a missing bank is refused, an explicit rate must be a positive
+  number (a literal `0` is invalid) and is sent as before.
+- Local dry run (`InvoiceIntentLocalDryRun`): under the Owner billing policy `preserve_source` a non-HUF intent carries bank `MNB`; under `block_foreign_without_fx`
+  (the default) it carries no FX data, so a non-HUF invoice stays blocked. Before this change no non-HUF intent could reach `DryRunValidated`.
+- Not changed: gates stay closed (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`); the non-HU tax treatment (OSS/SME, place of supply) is the accountant's decision;
+  USD/GBP were not run against the TEST account (same mechanism).
