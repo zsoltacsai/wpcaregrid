@@ -18,7 +18,7 @@ production `vendor/` does not contain `resend/resend-php`, and Laravel's SMTP ma
 ## Layout
 
 Every markdown mailable (`resources/views/mail/*`) renders through one theme: `config('mail.markdown')` →
-`resources/views/vendor/mail/html/*` and `themes/caregrid.css`. Palette and typeface are those of CLAUDE.md §3 (text `#27313A`,
+`resources/views/markdown-mail/html/*` and `themes/caregrid.css`. Palette and typeface are those of CLAUDE.md §3 (text `#27313A`,
 primary `#17212B`, background `#F6F6F2`, border `#D9DDD8`, accent `#5B8C72`, danger `#C84735`; IBM Plex Sans first in the font stack,
 system fonts as the e-mail client's fallback). No gradients, shadows or logo image; header is the app name, footer is
 `WP CareGrid · wpcaregrid.com`. The plain-text part keeps Laravel's default. Two older owner mails are plain HTML views

@@ -122,7 +122,7 @@ return [
     | Markdown mail theme
     |--------------------------------------------------------------------------
     |
-    | One branded layout for every markdown email: resources/views/vendor/mail/html
+    | One branded layout for every markdown email: resources/views/markdown-mail/html (not under a "vendor" path: the release archive refuses those)
     | and themes/caregrid.css (palette and typeface of CLAUDE.md section 3).
     |
     */
@@ -130,7 +130,7 @@ return [
     'markdown' => [
         'theme' => 'caregrid',
         'paths' => [
-            resource_path('views/vendor/mail'),
+            resource_path('views/markdown-mail'),
         ],
     ],
 
