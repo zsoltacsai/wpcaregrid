@@ -177,7 +177,21 @@ A second synthetic invoice went to the TEST account through the real adapter XML
 non-customer buyer in DE, no e-mail, `arfolyamBank=MNB`, **no `<arfolyam>`** (local throw-away run, production gates untouched, key by one-time card and shredded).
 Result: HTTP 200, invoice number and PDF returned, no error. The issued PDF shows `20 EUR`, `AAM`, `Áfa összege: 0 HUF`, **`MNB árfolyam <rate> HUF`** and the
 HUF gross amount, filled by Számlázz.hu itself, matching the Owner's manual invoice. The rate date is not printed separately; the issue date is on the invoice.
-So the Agent path with bank `MNB` and no explicit rate works. Not covered: USD/GBP (same mechanism, not run), reconciliation lookup, a non-AAM tax code.
+So the Agent path with bank `MNB` and no explicit rate works. Not covered: a non-AAM tax code.
+
+### USD, GBP and reconciliation lookup TEST run (2026-12-08)
+
+Same Agent XML path as the EUR run (`ApprovedTaxDecision` with bank `MNB`, no rate; AAM, 20.00, fixed non-customer buyer in DE, no e-mail, prefix `A`), run from a throw-away
+local script against the TEST account (production gates untouched, key by one-time card and shredded; the script is not part of the repository).
+
+| Currency | Result | Invoice | PDF |
+|---|---|---|---|
+| USD | HTTP 200, no error | A-2026-6 | `20 USD`, AAM, `Áfa összege: 0 HUF`, `MNB árfolyam 339,79 HUF` |
+| GBP | HTTP 200, no error | A-2026-7 | `20 GBP`, AAM, `Áfa összege: 0 HUF`, `MNB árfolyam 441,39 HUF` |
+
+**Reconciliation lookup** (`lookupByExternalReference`, read-only `szamlaKulsoAzon` query through the real adapter): for both invoices just issued the lookup returned `found` with the
+same invoice number; for a reference that was never submitted it returned `unresolved` (not "not issued": an unresolved lookup is never proof that creation did not happen, as designed).
+Not covered: the lookup after an actually ambiguous submit (timeout), a non-AAM tax code, and the rate date, which the PDF does not print separately.
 
 ## Foreign-currency invoices: bank MNB without an explicit rate
 

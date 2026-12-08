@@ -1,3 +1,8 @@
+# USD/GBP TEST invoices and reconciliation lookup (2026-12-08)
+
+- USD (A-2026-6) and GBP (A-2026-7) invoices issued in the Számlázz.hu TEST account via bank `MNB`, no rate; PDFs checked (currency, AAM, 0 HUF VAT, MNB rate printed). The read-only reconciliation lookup returned `found` for both and `unresolved` for an unknown reference. Details in docs/SZAMLAZZ_HU_INTEGRATION.md. No code change, gates unchanged.
+- Still open here: lookup after a real ambiguous submit, non-AAM codes (deferred to the Kft switch).
+
 # Tax code switch (AAM to a VAT rate) (2026-12-08)
 
 - Seller-profile switch: the registry overlap check now ignores versions a later correction superseded, so an open-ended AAM profile can be ended by a correction and a Kft profile can follow (tested). No migration.
