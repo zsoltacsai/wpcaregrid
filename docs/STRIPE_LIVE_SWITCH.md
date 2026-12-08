@@ -30,6 +30,7 @@ Owner decision 2026-12-08: **launch in all currencies** (HUF, EUR, USD, GBP), no
 EUR, USD or GBP. Consequences for this checklist:
 
 - Step 3 creates 12 prices per currency (48 in total) and `pricing:verify-stripe` must print `ok` for all of them in live mode.
+- The amounts are fixed per currency (EUR/USD/GBP prices are not HUF amounts converted), so no conversion decides what is charged. A foreign-currency *invoice* still carries an exchange rate and the publishing bank in the Számlázz.hu header (their Agent documentation); which rate source the invoice uses is only a documentation question for the accountant, not a price. The code keeps foreign-currency issuance blocked until that rate source is decided and approved.
 - Selling outside Hungary needs the accountant's answers on place of supply, OSS/SME, VAT treatment and the invoice exchange rate
   ([docs/tax/WPCareGrid_Accountant_Decision_Pack_HU.md](tax/WPCareGrid_Accountant_Decision_Pack_HU.md)). Non-HU `tax_treatment` is
   `undetermined` today, and foreign-currency invoices stay blocked until an approved FX decision exists

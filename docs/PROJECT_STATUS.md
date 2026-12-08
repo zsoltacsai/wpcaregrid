@@ -2,7 +2,7 @@
 
 - Owner decisions: launch in **all currencies** (HUF, EUR, USD, GBP); invoicing by **Számlázz.hu** with the AAM wording; provider stays replaceable (own product "Vendolum" later).
 - The Számlázz.hu adapter already exists (`SzamlazzAgentProvider`, dry-run provider, issuance workflow, reconciliation, FX fields, synthetic TEST path), all gates closed. What blocks live invoices is not code: accountant decisions (docs/tax pack: AAM wording, place of supply, OSS/SME, FX rate source), an approved TaxDecision workflow, buyer tax-id XML mapping and a dedicated Számlázz.hu TEST account run.
-- Számlázz.hu TEST run: one synthetic invoice was issued in the TEST account (local run, production gates untouched) but it shows **27 % VAT, not AAM**, although the request sent `afakulcs=AAM`. Open: cause unknown; see SZAMLAZZ_HU_INTEGRATION.md. Adapter not accepted for tax codes until fixed.
+- Számlázz.hu TEST run done: one synthetic AAM invoice issued in the TEST account (local run, production gates untouched), checked by the Owner (AAM, as requested); see SZAMLAZZ_HU_INTEGRATION.md. Not covered: foreign-currency invoices, reconciliation lookup.
 - Non-HU live payments wait for those answers; the first live purchase is Hungarian (STRIPE_LIVE_SWITCH.md).
 
 # Stripe live switch: code and procedure (2026-12-08)
