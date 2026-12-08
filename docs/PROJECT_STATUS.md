@@ -1,3 +1,14 @@
+# Production readiness review (2026-12-08, docs only)
+
+[PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md): repository-only go/no-go checklist (security switches,
+tenant isolation, secrets, backup/restore, monitoring, e-mail/DMARC, Stripe test to live, legal/privacy, Connector
+signing, deployment/rollback, incident runbook, capacity), each item with status, evidence and next step (Owner or
+Claude). **Verdict: controlled pilot GO as it runs; paying customers NO-GO.** Ranked blockers: live Stripe path, live
+invoicing, legal texts and GDPR handling, key custody execution, customer backup path (E2E, retention, scheduler),
+external monitoring, restore/RTO drill, incident and support process, capacity, Connector rollout scope. It also
+lists the remediation rehearsal prerequisites as a plan only: `SECURITY_REMEDIATION_ENABLED` stays `false`.
+No production access, no configuration change, no code, no migration.
+
 # P3 cleanup: key custody, helper guards, backup scheduler exit code (2026-12-08)
 
 No production access, no runtime behaviour change beyond these. `OWNER_KEY_CUSTODY.md`: 7.A rotation archives include
