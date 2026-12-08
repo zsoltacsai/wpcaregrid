@@ -36,7 +36,15 @@ require_once ABSPATH.'wp-admin/includes/plugin.php';
 require_once ABSPATH.'wp-admin/includes/file.php';
 
 $out = static fn (array $v) => print json_encode($v, JSON_UNESCAPED_SLASHES).PHP_EOL;
-$abs = static fn (string $relative) => str_starts_with($relative, 'wp-content/') ? WP_CONTENT_DIR.'/'.substr($relative, 11) : ABSPATH.$relative;
+$abs = static function (string $relative): string {
+    // Harness input only, but never let a relative name leave the site: no absolute paths, no '..' segments, no NUL.
+    if ($relative === '' || $relative[0] === '/' || str_contains($relative, "\0") || in_array('..', explode('/', $relative), true)) {
+        fwrite(STDERR, "Refusing a path outside the fixture site: {$relative}\n");
+        exit(2);
+    }
+
+    return str_starts_with($relative, 'wp-content/') ? WP_CONTENT_DIR.'/'.substr($relative, 11) : ABSPATH.$relative;
+};
 $hash = static fn (string $relative) => is_file($abs($relative)) ? hash_file('sha256', $abs($relative)) : null;
 
 if ($mode === 'install') {

@@ -1,5 +1,7 @@
 # Security remediation rehearsal on a local fixture (2026-12-08)
 
+AppSec P2 fixed: the fixture processes now start from an empty environment (`env -i` + allowlist), the fixture refuses non-local storage/cache/queue/mail/session, `selftest-env.sh` proves it, and the full matrix was re-run (75/75, row 6 still 9/13).
+
 **Production remediation stays disabled.** `SECURITY_REMEDIATION_ENABLED=false` everywhere; it was `true` only in a
 throw-away local fixture `.env`, and the exit step turned it back off. No production, staging, pilot, SSH or Owner key
 was involved. Report: [REMEDIATION_REHEARSAL.md](REMEDIATION_REHEARSAL.md); harness:

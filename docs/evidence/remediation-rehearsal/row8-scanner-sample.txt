@@ -1,4 +1,4 @@
-# Remediation rehearsal row 8 (scanner false-positive sample, remediation OFF), 2026-12-08T13:32:14Z
+# Remediation rehearsal row 8 (scanner false-positive sample, remediation OFF), 2026-12-08T16:04:03Z
 # PHP 8.5.13, WordPress 7.1.5, Connector 0.4.12
 # sample: core + index.php twentytwentyfive twentytwentyfour twentytwentythree themes; plugins: classic-editor 1.7.0;akismet 5.7.2;contact-form-7 6.2.6;wordpress-seo 29.0;woocommerce 11.3.1;elementor 4.4.2;wpforms-lite 2.0.5.3;wordfence 9.2.0;updraftplus 1.26.16;
 $ $R/s.sh config
@@ -6,13 +6,13 @@ $ $R/s.sh config
   PASS  remediation OFF for the sample
 
 ## 8.1 full scan
-$ POST /operator/websites/01a255da-a9ae-73eb-bcfc-f924f4b458f2/security/scans type=full
+$ POST /operator/websites/01a25665-a5ec-7aac-95f6-2ea81b6f4da3/security/scans type=full
 302 Security scan queued. The site scans itself and reports findings only.
-   scan took 48s
+   scan took 32s
 $ $R/s.sh scan
-{"id":1,"type":"full","status":"completed","coverage":{"vulnerability":{"status":"unavailable","reason":"VULNERABILITY_SOURCE_NOT_CONFIGURED","source":"none"},"integrity":{"status":"completed","core":"verified","verified":21935,"modified":0,"missing":0,"extra":0,"unavailable":2},"malware":{"status":"completed","files_scanned":22448,"bytes_scanned":982390,"skipped":0,"database":"completed"}},"findings_reported":null,"error":null}
+{"id":1,"type":"full","status":"completed","coverage":{"vulnerability":{"status":"unavailable","reason":"VULNERABILITY_SOURCE_NOT_CONFIGURED","source":"none"},"integrity":{"status":"completed","core":"verified","verified":21935,"modified":0,"missing":0,"extra":0,"unavailable":2},"malware":{"status":"completed","files_scanned":22448,"bytes_scanned":982308,"skipped":0,"database":"completed"}},"findings_reported":null,"error":null}
   PASS  full scan completed
-{"vulnerability":{"status":"unavailable","reason":"VULNERABILITY_SOURCE_NOT_CONFIGURED","source":"none"},"integrity":{"status":"completed","core":"verified","verified":21935,"modified":0,"missing":0,"extra":0,"unavailable":2},"malware":{"status":"completed","files_scanned":22448,"bytes_scanned":982390,"skipped":0,"database":"completed"}}
+{"vulnerability":{"status":"unavailable","reason":"VULNERABILITY_SOURCE_NOT_CONFIGURED","source":"none"},"integrity":{"status":"completed","core":"verified","verified":21935,"modified":0,"missing":0,"extra":0,"unavailable":2},"malware":{"status":"completed","files_scanned":22448,"bytes_scanned":982308,"skipped":0,"database":"completed"}}
 
 ## 8.2 every finding at medium, high or critical severity (clean sample: each one is a false positive)
    all findings by severity: low: 1

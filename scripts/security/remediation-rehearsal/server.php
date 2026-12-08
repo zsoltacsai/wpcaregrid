@@ -51,6 +51,25 @@ if (! str_contains((string) config('database.connections.sqlite.database'), 'reh
     fwrite(STDERR, "Refusing to run: not the rehearsal SQLite database in the testing environment.\n");
     exit(2);
 }
+// Everything the fixture can write to or send through must be local: refuse (before any mode runs) when an inherited or
+// misconfigured setting points backups, cache, queue, mail or sessions at a real target.
+$fixtureRoot = dirname($root);
+$local = [
+    // 'local' inside the fixture, or unset/empty (row 5j blanks it on purpose to make the required backup fail); never a real driver.
+    'backup storage' => [in_array(config('backup.storage'), [null, ''], true)
+        || (config('backup.storage') === 'local' && str_starts_with((string) config('backup.providers.local.root'), $fixtureRoot.'/'))],
+    'cache' => [in_array(config('cache.default'), ['file', 'array', 'database'], true)],
+    'queue' => [in_array(config('queue.default'), ['sync', 'database'], true)],
+    'mail' => [in_array(config('mail.default'), ['array', 'log'], true)],
+    'session' => [in_array(config('session.driver'), ['file', 'array', 'database'], true)],
+    'database' => [config('database.default') === 'sqlite'],
+];
+foreach ($local as $what => [$ok]) {
+    if (! $ok) {
+        fwrite(STDERR, "Refusing to run: the fixture's {$what} is not local (is a production or developer setting leaking in?).\n");
+        exit(2);
+    }
+}
 
 $out = static fn (array $v) => print json_encode($v, JSON_UNESCAPED_SLASHES).PHP_EOL;
 $fixture = dirname($root);

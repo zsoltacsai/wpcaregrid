@@ -1,7 +1,7 @@
 # Security remediation rehearsal (local fixture, 2026-12-08)
 
 **Production remediation stays disabled.** `SECURITY_REMEDIATION_ENABLED` is `false` in `.env.example`, in
-`config/security.php` and on every deployed environment; this work changed no committed default. The switch was
+`config/security.php` and in the committed deployment examples (the live host values are the Owner's to confirm with `system:check`); this work changed no committed default. The switch was
 `true` only inside a throw-away fixture `.env` under `$REHEARSAL_DIR`, and row 9 turned it back off.
 
 This rehearsal attempted R2/R3 (not met, see row 6) and covers R4 (fixture sample only), R7 (fixture only), R9, R10 (without the
@@ -92,6 +92,29 @@ checks it against the official checksums (core MD5 from `api.wordpress.org`, plu
 `downloads.wordpress.org`), moves the current file to quarantine (reversible) and writes the clean copy. The verified
 FULL backup is a **precondition** (the rollback point), not the repair source. Premium or custom plugins without
 WordPress.org checksums cannot be repaired this way.
+
+## Harness isolation (AppSec review of #562)
+
+The first run let fixture processes inherit the operator's shell. Laravel's dotenv never overrides an existing
+variable, so an exported `BACKUP_S3_*`, `BACKUP_SFTP_*`, `CACHE_STORE`, `REDIS_*`, `QUEUE_CONNECTION`, `MAIL_*`,
+`STRIPE_*` or `AWS_*` could have sent fixture backups to a real target or made the per-row `cache:clear` flush a
+non-fixture cache. Fixed in the harness only (no product code):
+
+- Every fixture process (Laravel and WordPress servers, `artisan`, `s.sh`, `w.sh`, the WordPress install, MariaDB)
+  starts through `env -i` plus an explicit allowlist (`fx` / `launch` in `lib.sh`; `HOME` and `TMPDIR` inside `$REHEARSAL_DIR`).
+- `server.php` refuses to run unless backup storage is local inside the fixture (or deliberately unset, row 5j),
+  cache is file/array/database, queue sync/database, mail array/log, sessions file/array/database and the database is SQLite.
+- `selftest-env.sh` exports hostile values, builds the fixture and asserts nothing leaked and that the guard refuses
+  `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `MAIL_MAILER=smtp`, `SESSION_DRIVER=redis` and `BACKUP_STORAGE=s3` (all pass).
+- Also: `wp.php` refuses absolute, `..` and NUL paths; `teardown.sh --purge` only removes a directory the harness built.
+
+After the fix the whole matrix was run again from scratch (`all.sh`): rows 1-5 and 7 75/75, row 6 9/13 (findings A and B,
+unchanged), row 8 3/3, row 9 4/4. The committed logs are from that run. A first re-run showed one failure in row 5j because the new guard
+rejected the deliberately blanked `BACKUP_STORAGE`; the guard now accepts "unset" but still refuses every real driver.
+
+Review P3s not changed: readiness still hides the `FINDING_NOT_CONFIRMED` / `REMEDIATION_IN_PROGRESS` audit reasons, `confirm=` is
+only enforced at the HTTP layer, the "outside web root" check in `wp.php` does not resolve symlinks, `RestoreService` uses the same
+ordering pattern as the fixed `RemediationService::refusal()`, and the earlier row 6 log (before the correction) is described in prose only.
 
 ## Product findings
 

@@ -11,17 +11,30 @@ API_HTTP_PORT=8427 # php -S Laravel
 WP_PORT=8544       # TLS (socat) in front of WordPress
 WP_HTTP_PORT=8429  # php -S WordPress
 
+# Every fixture process starts from an EMPTY environment plus this explicit allowlist (never the operator's shell):
+# Laravel's dotenv does not override variables that already exist, so an exported BACKUP_S3_*, BACKUP_SFTP_*,
+# CACHE_STORE, REDIS_*, QUEUE_CONNECTION, MAIL_*, STRIPE_*, AWS_* ... would otherwise win over the fixture .env.
+# Only these names pass through (the fixture's own wiring); HOME and TMPDIR point inside $R.
+FX_PASS="REHEARSAL_SERVER REHEARSAL_SITE REHEARSAL_GATE_DIR PHP_CLI_SERVER_WORKERS APP_ENV CAREGRID_DEPLOYMENT_ENV"
+_fx_build() {
+  local n; FXA=(PATH="$PATH" HOME="$R/home" LANG=C.UTF-8 TMPDIR="$R/tmp")
+  [ -n "${LD_LIBRARY_PATH:-}" ] && FXA+=(LD_LIBRARY_PATH="$LD_LIBRARY_PATH")
+  for n in $FX_PASS; do [ -n "${!n:-}" ] && FXA+=("$n=${!n}"); done
+  mkdir -p "$R/home" "$R/tmp"
+}
+fx() { _fx_build; env -i "${FXA[@]}" "$@"; }
+
 # set/replace KEY=VALUE in the Laravel fixture .env (each request reloads it while no config cache exists)
 server_env() {
   if grep -q "^$1=" "$R/server/.env"; then sed -i "s|^$1=.*|$1=$2|" "$R/server/.env"; else echo "$1=$2" >> "$R/server/.env"; fi
 }
 server_env_unset() { sed -i "/^$1=/d" "$R/server/.env"; }
 
-# Run a command with the fixture's Laravel environment only (never a developer's exported DB_*/APP_*).
-artisan() { (cd "$R/server" && env -u DB_CONNECTION -u DB_DATABASE -u DB_HOST -u DB_URL -u APP_ENV -u APP_KEY -u APP_URL "$PHP" artisan "$@"); }
+# Run a command with the fixture's Laravel environment only (empty environment + allowlist, see fx).
+artisan() { (cd "$R/server" && fx "$PHP" artisan "$@"); }
 
 # launch PIDFILE LOGFILE cmd...: detached; the pid file holds the PID of the final process.
-launch() { local pidfile="$1" log="$2"; shift 2; setsid sh -c 'echo $$ > "$0"; exec "$@"' "$pidfile" "$@" > "$log" 2>&1 < /dev/null & }
+launch() { local pidfile="$1" log="$2"; shift 2; _fx_build; setsid sh -c 'echo $$ > "$0"; exec "$@"' "$pidfile" env -i "${FXA[@]}" "$@" > "$log" 2>&1 < /dev/null & }
 stop_pid() { [ -f "$1" ] && { pkill -P "$(cat "$1")" 2>/dev/null; kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }; return 0; }
 
 # --- Operator console over HTTPS (real login: password + TOTP; real CSRF; real routes and middleware) ---

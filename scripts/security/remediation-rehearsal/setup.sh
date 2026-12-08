@@ -16,6 +16,7 @@
 # Outbound HTTPS to api.wordpress.org / downloads.wordpress.org / *.svn.wordpress.org is required: the product's
 # repair source and integrity checksums are WordPress.org.
 set -euo pipefail
+# Nothing from the operator's shell reaches a fixture process: lib.sh starts each one through `env -i` + an allowlist (fx / launch).
 unset DB_CONNECTION DB_DATABASE DB_HOST DB_PORT DB_USERNAME DB_PASSWORD DB_URL APP_ENV APP_KEY APP_URL CAREGRID_DEPLOYMENT_ENV
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
@@ -42,7 +43,7 @@ launch "$R/mariadb.pid" "$R/mariadb.log" env LD_LIBRARY_PATH="${LD_LIBRARY_PATH:
   --socket="$R/mariadb.sock" --skip-networking --pid-file="$R/mariadb/mariadbd.pid" --log-error="$R/mariadb/error.log"
 for _ in $(seq 1 360); do "$MDB/bin/mariadb-admin" --no-defaults -S "$R/mariadb.sock" -uroot ping > /dev/null 2>&1 && break; sleep 0.5; done
 "$MDB/bin/mariadb-admin" --no-defaults -S "$R/mariadb.sock" -uroot ping > /dev/null 2>&1 || { echo "MariaDB did not become ready (see $R/mariadb/error.log)" >&2; exit 1; }
-DBPW="$(php -r 'echo bin2hex(random_bytes(16));')"
+DBPW="$("$PHP" -r 'echo bin2hex(random_bytes(16));')"
 "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uroot -e "CREATE DATABASE wordpress CHARACTER SET utf8mb4; CREATE USER 'wp'@'localhost' IDENTIFIED BY '$DBPW'; GRANT ALL ON wordpress.* TO 'wp'@'localhost';"
 echo "MariaDB $("$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uroot -N -e 'SELECT VERSION()') on $R/mariadb.sock (no TCP)"
 
@@ -56,7 +57,7 @@ APP_NAME=rehearsal
 APP_ENV=testing
 CAREGRID_DEPLOYMENT_ENV=testing
 MARKETING_RELEASE_ENFORCEMENT_MODE=testing
-APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')
+APP_KEY=base64:$("$PHP" -r 'echo base64_encode(random_bytes(32));')
 APP_DEBUG=false
 APP_URL=https://localhost:$API_PORT
 DB_CONNECTION=sqlite
@@ -66,6 +67,8 @@ SESSION_SECURE_COOKIE=true
 CACHE_STORE=file
 QUEUE_CONNECTION=database
 MAIL_MAILER=array
+BROADCAST_CONNECTION=log
+FILESYSTEM_DISK=local
 LOG_CHANNEL=single
 CONNECTOR_REQUIRE_HTTPS=true
 CONNECTOR_UPDATE_ENABLED=false
@@ -105,7 +108,7 @@ while read -r slug version; do
   zip="$CACHE/plugins/$slug.$version.zip"
   [ -s "$zip" ] || curl -sfL --max-time 300 -o "$zip" "https://downloads.wordpress.org/plugin/$slug.$version.zip"
   unzip -q -o "$zip" -d "$S/wp-content/plugins/"
-  "$PHP" "$HERE/verify-plugin.php" "$S/wp-content/plugins/$slug" "$slug" "$version"
+  fx "$PHP" "$HERE/verify-plugin.php" "$S/wp-content/plugins/$slug" "$slug" "$version"
 done < "$HERE/plugins.txt"
 cat > "$S/wp-config.php" <<PHP
 <?php
@@ -139,7 +142,7 @@ add_filter('pre_wp_mail', '__return_false');
 define('REHEARSAL_GATE_DIR', '$R/gate');
 require_once '$HERE/fixture-gate.php';
 PHP
-"$PHP" -d memory_limit=512M "$HERE/wp.php" "$S" install
+fx "$PHP" -d memory_limit=512M "$HERE/wp.php" "$S" install
 
 # 4b. Serve the site (health checks and core's loopback requests need a reachable site).
 REHEARSAL_SITE="$S" REHEARSAL_GATE_DIR="$R/gate" PHP_CLI_SERVER_WORKERS=4 \
@@ -149,11 +152,11 @@ launch "$R/socat-wp.pid" "$R/socat-wp.log" socat "OPENSSL-LISTEN:$WP_PORT,bind=1
 # 5. Wrappers, seed (customers, website, operators with MFA), pairing through the real plugin pairing service.
 cat > "$R/s.sh" <<SH
 #!/usr/bin/env bash
-cd "$R/server" && exec env -u DB_CONNECTION -u DB_DATABASE -u APP_ENV -u APP_KEY -u APP_URL "$PHP" "$HERE/server.php" "$R/server" "\$@"
+cd "$R/server" && exec env -i PATH="\$PATH" HOME="$R/home" LANG=C.UTF-8 TMPDIR="$R/tmp" \${LD_LIBRARY_PATH:+LD_LIBRARY_PATH="\$LD_LIBRARY_PATH"} "$PHP" "$HERE/server.php" "$R/server" "\$@"
 SH
 cat > "$R/w.sh" <<SH
 #!/usr/bin/env bash
-exec "$PHP" -d memory_limit=1024M "$HERE/wp.php" "$S" "\$@" 2> >(grep -v -E 'Deprecated|^\$' >&2)
+exec env -i PATH="\$PATH" HOME="$R/home" LANG=C.UTF-8 TMPDIR="$R/tmp" \${LD_LIBRARY_PATH:+LD_LIBRARY_PATH="\$LD_LIBRARY_PATH"} "$PHP" -d memory_limit=1024M "$HERE/wp.php" "$S" "\$@" 2> >(grep -v -E 'Deprecated|^\$' >&2)
 SH
 chmod +x "$R/s.sh" "$R/w.sh"
 sleep 2
