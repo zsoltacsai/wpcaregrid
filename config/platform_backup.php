@@ -1,5 +1,7 @@
 <?php
 
+use App\Platform\DisasterRecovery\ReleaseIdentity;
+
 return [
     'enabled' => (bool) env('PLATFORM_DB_BACKUP_ENABLED', false),
     'disk' => env('PLATFORM_DB_BACKUP_DISK', 'platform_backups'),
@@ -13,7 +15,8 @@ return [
     'verification_connection' => env('PLATFORM_DB_BACKUP_VERIFY_CONNECTION'),
     'verification_database_prefix' => env('PLATFORM_DB_BACKUP_VERIFY_DATABASE_PREFIX', ''),
     'verification_isolated' => (bool) env('PLATFORM_DB_BACKUP_VERIFY_ISOLATED', false),
-    'release_sha' => env('APP_RELEASE_SHA'),
+    // Explicit APP_RELEASE_SHA, else the 40-hex release directory name the deployment helper installs under.
+    'release_sha' => ReleaseIdentity::detect(env('APP_RELEASE_SHA'), base_path()),
     'retention' => [
         'daily' => (int) env('PLATFORM_DB_BACKUP_RETAIN_DAILY', 7),
         'weekly' => (int) env('PLATFORM_DB_BACKUP_RETAIN_WEEKLY', 4),

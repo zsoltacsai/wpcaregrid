@@ -1,3 +1,8 @@
+# DR drill follow-ups (2026-12-08)
+
+- Platform backup manifests now record the release SHA (explicit `APP_RELEASE_SHA`, else the 40-hex release directory name the deployment helper installs under); new `ReleaseIdentity` + unit test, no migration. Takes effect with the next release.
+- `docs/PRODUCTION_ENV_TEMPLATE.md` lists the release-profile settings (names only, no values) and `PLATFORM_DISASTER_RECOVERY.md` notes the MySQL APT key fix for the full-VPS-loss runbook.
+
 # Operator support download of backups (2026-12-08)
 
 - Owner decision: launch has **no customer-facing restore promise**; staff give technical help on a restore instead. New explicit operator permission `backups.download` (never in `Permission::standard()`, not in `OperatorAccounts::SENSITIVE`) lets an operator download the stored objects (files archive, database dump, manifest) of a **verified** backup from the website page of the Operator Console. Internal only: no customer route, view, text, mail or `website_events` row; the customer download machinery and `BACKUP_CUSTOMER_DOWNLOADS_ENABLED` (off) are untouched.
