@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Billing\SzamlazzBillingSettings;
 use App\Invoicing\InvoiceIntentLocalDryRun;
-use App\Invoicing\TaxLineCalculator;
 use App\Invoicing\InvoiceIntentStatus;
+use App\Invoicing\TaxLineCalculator;
 use App\Models\AdminAuditEvent;
 use App\Models\BillingInvoice;
 use App\Models\Customer;
