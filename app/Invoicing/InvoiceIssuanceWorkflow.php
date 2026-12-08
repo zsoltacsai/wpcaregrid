@@ -2,9 +2,9 @@
 
 namespace App\Invoicing;
 
-use App\Invoicing\Providers\SzamlazzDryRunProvider;
 use App\Billing\SzamlazzBillingSettings;
 use App\Invoicing\Providers\InvoiceSubmissionProvider;
+use App\Invoicing\Providers\SzamlazzDryRunProvider;
 use App\Models\BillingTaxConfigurationVersion;
 use App\Models\InvoiceIntent;
 use App\Models\InvoiceIntentEvent;
