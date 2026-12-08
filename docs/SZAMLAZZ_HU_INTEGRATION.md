@@ -168,7 +168,7 @@ invoice prefix `A`). Result: provider status `issued`, invoice number present, n
   is bound to that host). Nothing ran on the production host; its gates (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`) did not change.
 - The Agent key came by one-time card, was read from a file, never printed, and the file was shredded afterwards.
 - Not covered: the read-only reconciliation lookup (the throw-away instance used a random `APP_KEY` per run, so the stored credential could not be
-  decrypted for a second run), foreign-currency invoices (blocked until an approved FX decision), real tax codes beyond the mechanical `AAM` test.
+  decrypted for a second run), USD/GBP TEST invoices (EUR was verified with the MNB rate applied by the provider), real tax codes beyond the mechanical `AAM` test.
 - Buyer tax number: the Owner states Számlázz.hu manages it; no separate XML mapping was added. Revisit if a real B2B invoice requires the field.
 
 ### Foreign-currency TEST run (2026-12-08)
