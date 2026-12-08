@@ -9,7 +9,7 @@ use InvalidArgumentException;
  *
  * A text code (AAM, TAM, ...) carries no VAT: tax is 0 and net equals gross. A numeric rate code extracts the VAT from the gross
  * amount: tax = gross x rate / (100 + rate), net = gross - tax. Rounding is half up, to the invoice currency's invoice precision
- * (`pricing.currencies.X.display_decimals`: HUF whole forint, EUR/USD/GBP two decimals), so gross is never changed. The rounding
+ * (HUF whole forint; other currencies their minor units), so gross is never changed. The rounding
  * rule is a bookkeeping assumption to be confirmed by the accountant (docs/TAX_RATE_SWITCH.md); it is not a tax decision.
  */
 final class TaxLineCalculator
@@ -27,7 +27,8 @@ final class TaxLineCalculator
 
         $currency = strtoupper($currency);
         $minorUnits = (int) config("pricing.currencies.{$currency}.minor_units", 2);
-        $decimals = min($minorUnits, max(0, (int) config("pricing.currencies.{$currency}.display_decimals", $minorUnits)));
+        // invoice precision: whole forint for HUF, the currency's minor units otherwise (not the storefront display precision)
+        $decimals = $currency === 'HUF' ? 0 : $minorUnits;
         $step = 10 ** ($minorUnits - $decimals);
         // rate in tenths of a percent ("4.8" -> 48, "25.5" -> 255); every listed rate has at most one decimal
         $tenths = (int) round(((float) $rate) * 10);

@@ -82,7 +82,7 @@ final class TaxRateSwitchTest extends TestCase
     {
         $provider = app(SzamlazzDryRunProvider::class);
         $ok27 = TaxLineCalculator::forGross(12700, '27', 'EUR');
-        $this->assertTrue($provider->validate($this->request($ok27))->valid);
+        $this->assertSame([], $provider->validate($this->request($ok27))->errors);
         $this->assertStringContainsString('<afakulcs>27</afakulcs>', (string) $provider->validate($this->request($ok27))->xml);
         $this->assertTrue($provider->validate($this->request(TaxLineCalculator::forGross(12700, 'AAM', 'EUR')))->valid);
 
