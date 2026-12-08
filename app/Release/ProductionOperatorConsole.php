@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
  * Any problem closes the whole console (every operator path 404), it never narrows it to a guessed subset.
  *
  * Only the pinned e-mails can sign in, finish MFA, activate an invitation or keep a session (allowsUser()).
- * The action surfaces (security_scan, backup_run, compat_check) act only on the websites listed in
+ * The action surfaces (security_scan, backup_run, compat_check, backup_download) act only on the websites listed in
  * PRODUCTION_OPERATOR_WEBSITE_IDS; an empty or malformed list keeps all three closed.
  *
  * Sessions: the global gate answers 404 before the session starts, so closing the console blocks operators but signs
@@ -50,7 +50,7 @@ final class ProductionOperatorConsole
     public const AUTH = 'auth';
 
     /** Surfaces that queue connector work for one website: only for the websites in PRODUCTION_OPERATOR_WEBSITE_IDS. */
-    public const ACTION_SURFACES = ['security_scan', 'backup_run', 'compat_check'];
+    public const ACTION_SURFACES = ['security_scan', 'backup_run', 'compat_check', 'backup_download'];
 
     /** Hard absolute lifetime of a production operator session, counted from sign-in (not from the last request). */
     public const SESSION_MAX_MINUTES = 60;
@@ -101,6 +101,11 @@ final class ProductionOperatorConsole
         'backup_run' => [
             'GET' => [],
             'POST' => ['~^/operator/websites/'.self::UUID.'/backups$~D'],
+        ],
+        // Internal support download of one stored backup object (OperatorBackupDownloads); needs operator backups.download.
+        'backup_download' => [
+            'GET' => [],
+            'POST' => ['~^/operator/websites/'.self::UUID.'/backups/'.self::UUID.'/download/(?:files|database|manifest)$~D'],
         ],
         // Read-only evidence refresh (GET_INVENTORY + SITE_HEALTH through RequestCompatibilityCheck), nothing else.
         'compat_check' => [

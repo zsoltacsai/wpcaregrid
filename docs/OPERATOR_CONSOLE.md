@@ -64,6 +64,7 @@ Being an operator grants nothing by itself: an operator with no permissions can 
 | `backups.view` | Backup history (per website and `/operator/backups`), restores, retention |
 | `backups.run` | Request a backup |
 | `backups.restore` | Restore a verified backup |
+| `backups.download` | Download the stored objects of a verified backup, for internal technical support (not in the standard set; every attempt is audited; see [BACKUP_ENGINE.md](BACKUP_ENGINE.md#operator-support-download-internal-owner-decision-2026-12-08)) |
 | `updates.view` | Update history and last result |
 | `updates.run` | Queue a plugin, theme or core update |
 | `security.view` | Security section and `/operator/security` |
@@ -101,6 +102,7 @@ Maintenance access needs `admin_access.request`, checked by the route and again 
 | POST | `/operator/websites/{uuid}/updates` | `….updates.store` | `updates.run` | `operator-update` |
 | POST | `/operator/websites/{uuid}/backups` | `….backups.store` | `backups.run` | `operator-backup` |
 | GET/POST | `/operator/websites/{uuid}/backups/{uuid}/restore` | `….backups.restore(.store)` | `backups.restore` | `operator-restore` |
+| POST | `/operator/websites/{uuid}/backups/{uuid}/download/{files\|database\|manifest}` | `….backups.download` | `backups.download` | `operator-download` |
 | POST | `/operator/websites/{uuid}/admin-access` | `….admin-access.maintenance` | `admin_access.request` | `admin-access` |
 | GET/POST | `/operator/websites/{uuid}/admin-access/full-admin` | `….admin-access.full-admin(.store)` | `admin_access.full` | `admin-access`, `admin-access-full` |
 | POST | `/operator/websites/{uuid}/admin-access/{uuid}/revoke` | `….admin-access.revoke` | `admin_access.request` | `operator-action` |

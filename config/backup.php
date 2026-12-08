@@ -107,6 +107,14 @@ return [
         'max_range_size' => 8 * $mib,
     ],
 
+    // Internal support download of stored backup objects from the operator console (never shown to
+    // customers; permission operator backups.download; docs/BACKUP_ENGINE.md). A kill switch, not a grant.
+    'operator_downloads' => [
+        'enabled' => (bool) env('BACKUP_OPERATOR_DOWNLOADS_ENABLED', true),
+        // Bytes read from storage and hashed per step (1 MiB to 8 MiB); at most two steps are held in memory.
+        'block_size' => (int) env('BACKUP_OPERATOR_DOWNLOAD_BLOCK_SIZE', 4 * $mib),
+    ],
+
     // A backup that has not finished uploading after this long has failed.
     'stale_after_hours' => (int) env('BACKUP_STALE_AFTER_HOURS', 6),
     // Staged data of failed backups is removed after this long.

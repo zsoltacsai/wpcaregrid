@@ -281,6 +281,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(6)->by('operator-backup:'.$request->user()?->id),
             Limit::perHour(10)->by('operator-backup:website:'.$operatorWebsite($request)),
         ]);
+        // Internal backup downloads move whole customer archives: few, per operator and per website.
+        RateLimiter::for('operator-download', fn (Request $request) => [
+            Limit::perMinute(2)->by('operator-download:'.$request->user()?->id),
+            Limit::perHour(10)->by('operator-download:'.$request->user()?->id),
+            Limit::perHour(20)->by('operator-download:website:'.$operatorWebsite($request)),
+        ]);
         RateLimiter::for('operator-update', fn (Request $request) => [
             Limit::perMinute(10)->by('operator-update:'.$request->user()?->id),
             Limit::perHour(30)->by('operator-update:website:'.$operatorWebsite($request)),
