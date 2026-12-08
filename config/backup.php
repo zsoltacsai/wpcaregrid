@@ -108,9 +108,14 @@ return [
     ],
 
     // Internal support download of stored backup objects from the operator console (never shown to
-    // customers; permission operator backups.download; docs/BACKUP_ENGINE.md). A kill switch, not a grant.
+    // customers; permission operator backups.download; docs/BACKUP_ENGINE.md). The switch alone grants nothing.
     'operator_downloads' => [
-        'enabled' => (bool) env('BACKUP_OPERATOR_DOWNLOADS_ENABLED', true),
+        // Off until switched on explicitly, like customer downloads (BACKUP_CUSTOMER_DOWNLOADS_ENABLED).
+        'enabled' => (bool) env('BACKUP_OPERATOR_DOWNLOADS_ENABLED', false),
+        // Concurrent streams: one per operator and this many in total (each holds a PHP-FPM worker for the whole
+        // transfer). The cache locks carry a safety TTL, released when the stream ends.
+        'max_concurrent' => (int) env('BACKUP_OPERATOR_DOWNLOAD_MAX_CONCURRENT', 2),
+        'lock_seconds' => 7200,
         // Bytes read from storage and hashed per step (1 MiB to 8 MiB); at most two steps are held in memory.
         'block_size' => (int) env('BACKUP_OPERATOR_DOWNLOAD_BLOCK_SIZE', 4 * $mib),
     ],

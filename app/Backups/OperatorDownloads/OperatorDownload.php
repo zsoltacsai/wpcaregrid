@@ -21,5 +21,7 @@ final readonly class OperatorDownload
         public int $size,
         public string $sha256,
         public string $filename,
+        /** @var array<string, string> concurrency lock name => owner token, released when the stream ends */
+        public array $locks = [],
     ) {}
 }

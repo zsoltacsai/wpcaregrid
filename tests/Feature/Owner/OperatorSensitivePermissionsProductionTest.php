@@ -79,6 +79,25 @@ class OperatorSensitivePermissionsProductionTest extends TestCase
         $this->assertSame(0, AdminAuditEvent::where('event', 'operator.invited')->count());
     }
 
+    public function test_backup_download_needs_the_confirmation_on_production_and_can_then_be_granted(): void
+    {
+        foreach (self::productionIdentities() as $label => $config) {
+            $this->production($config);
+            $operator = User::factory()->operator([Permission::WebsitesView])->create();
+            Cache::flush();
+
+            $this->put(route('owner.operators.permissions', $operator), ['permissions' => ['websites.view', 'backups.download']])
+                ->assertSessionHasErrors('confirm_sensitive');
+            $this->assertSame(['websites.view'], $operator->refresh()->operator_permissions, $label);
+
+            Cache::flush();
+            $this->put(route('owner.operators.permissions', $operator), ['permissions' => ['websites.view', 'backups.download'], 'confirm_sensitive' => '1'])
+                ->assertSessionHasNoErrors();
+            $this->assertEqualsCanonicalizing(['backups.download', 'websites.view'], $operator->refresh()->operator_permissions, $label);
+            $this->assertTrue($operator->hasOperatorPermission(Permission::BackupsDownload), $label.': honoured on production');
+        }
+    }
+
     public function test_an_invitation_without_sensitive_permissions_still_works_on_production(): void
     {
         $this->production(['app.deployment_environment' => 'production']);

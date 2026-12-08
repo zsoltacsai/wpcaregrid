@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\AiProviders\GuzzleProviderHealthTransport;
 use App\AiProviders\ProviderHealthTransport;
 use App\AiProviders\ProviderRegistry;
+use App\Backups\OperatorDownloads\OperatorBackupDownloads;
 use App\Backups\Storage\StorageManager;
 use App\Billing\PaymentMethodPortalGateway;
 use App\Billing\StripeApiSubscriptionReader;
@@ -241,6 +242,17 @@ class AppServiceProvider extends ServiceProvider
         foreach (Permission::cases() as $permission) {
             Gate::define($permission->gate(), fn (User $user) => $user->hasOperatorPermission($permission));
         }
+
+        // The internal backup download audits what its route gate turns away (the service never runs for those).
+        Gate::after(function (?User $user, string $ability, ?bool $result): void {
+            if ($user !== null && $result !== true && $ability === Permission::BackupsDownload->gate() && request()->routeIs('operator.websites.backups.download')) {
+                try {
+                    app(OperatorBackupDownloads::class)->auditGateRefusal($user);
+                } catch (\Throwable) {
+                    // The refusal itself stands whatever happens to its audit row.
+                }
+            }
+        });
 
         // Owner area: every route names one of these; only owners pass.
         foreach (OwnerAbility::cases() as $ability) {

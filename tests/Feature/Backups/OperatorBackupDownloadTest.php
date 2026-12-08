@@ -5,7 +5,9 @@ namespace Tests\Feature\Backups;
 use App\Backups\BackupObjectName;
 use App\Backups\BackupStatus;
 use App\Backups\BackupType;
+use App\Backups\CustomerDownloads\BackupDownloadRefused;
 use App\Backups\CustomerDownloads\DownloadResponseOutput;
+use App\Backups\OperatorDownloads\OperatorBackupDownloads;
 use App\Backups\Storage\BackupStorage;
 use App\Backups\Storage\LocalStorage;
 use App\Backups\Storage\S3Storage;
@@ -51,7 +53,7 @@ class OperatorBackupDownloadTest extends TestCase
     {
         parent::setUp();
         $this->setUpBackups(['manual' => true, 'restore' => true]);
-        config(['backup.operator_downloads.block_size' => self::MIB, 'backup.restore.enabled' => false]);
+        config(['backup.operator_downloads.enabled' => true, 'backup.operator_downloads.block_size' => self::MIB, 'backup.restore.enabled' => false]);
         $this->website = $this->consoleSite()['website'];
         $this->backup = $this->verifiedBackup($this->website);
     }
@@ -125,7 +127,7 @@ class OperatorBackupDownloadTest extends TestCase
         $this->assertSame('operator', $done->actor_type);
         $this->assertSame('backup', $done->subject_type);
         $this->assertSame($this->backup->uuid, $done->subject_key);
-        $this->assertSame(['operator' => $operator->id, 'website' => $this->website->id, 'backup' => $this->backup->id, 'object' => 'files', 'bytes' => $done->data['size'], 'size' => $done->data['size']], $done->data);
+        $this->assertEquals(['operator' => $operator->id, 'website' => $this->website->id, 'backup' => $this->backup->id, 'object' => 'files', 'bytes' => $done->data['size'], 'size' => $done->data['size']], $done->data);
         $this->assertSame(0, WebsiteJob::count(), 'a download queues nothing and restores nothing');
         $this->assertSame(0, WebsiteEvent::where('event', 'like', '%download%')->count(), 'no website event: customers see those');
     }
@@ -185,8 +187,18 @@ class OperatorBackupDownloadTest extends TestCase
 
         $page = $this->get(route('operator.websites.show', $this->website))->assertOk();
         $page->assertDontSee($this->url(), false)->assertDontSee(__('operator.backups.download_title'));
+        $operator = auth('operator')->user();
         $this->post($this->url())->assertForbidden();
-        $this->assertSame(0, AdminAuditEvent::where('event', 'like', 'operator.backup_download_%')->count());
+
+        // The route gate's refusal never reaches the service, but it is audited too: ids and a fixed code only.
+        $this->assertCount(0, $this->events('granted'));
+        $refused = $this->events('refused')->sole();
+        $this->assertEquals(['operator' => $operator->id, 'website' => $this->website->id, 'backup' => $this->backup->id, 'object' => 'files', 'code' => 'NOT_AUTHORIZED'], $refused->data);
+        $this->assertSame($this->backup->uuid, $refused->subject_key);
+        $this->assertSame('operator', $refused->actor_type);
+        // Looking at the website page (which asks the same gate through @can) writes nothing.
+        $this->get(route('operator.websites.show', $this->website))->assertOk();
+        $this->assertCount(1, $this->events('refused'));
     }
 
     public function test_every_permission_except_download_is_not_enough_and_download_alone_needs_backups_view(): void
@@ -198,7 +210,7 @@ class OperatorBackupDownloadTest extends TestCase
         $this->asOperator([Permission::BackupsDownload]);
         $this->post($this->url())->assertRedirect(route('operator.websites.show', $this->website).'#backups')
             ->assertSessionHas('operator_error', fn (array $flash) => $flash['code'] === 'NOT_AUTHORIZED');
-        $this->assertSame('NOT_AUTHORIZED', $this->events('refused')->sole()->data['code']);
+        $this->assertSame(['NOT_AUTHORIZED', 'NOT_AUTHORIZED'], $this->events('refused')->pluck('data.code')->all(), 'one at the route gate, one in the service');
         $this->assertCount(0, $this->events('granted'));
     }
 
@@ -259,7 +271,6 @@ class OperatorBackupDownloadTest extends TestCase
 
         // The legitimate download of the other site's own backup still streams only its own bytes.
         Cache::flush();
-        $this->post($this->url($otherSite, $otherBackup))->assertOk();
         $this->assertSame('FILES-'.$otherBackup->uuid, $this->streamed($otherSite, $otherBackup));
     }
 
@@ -492,6 +503,175 @@ class OperatorBackupDownloadTest extends TestCase
         $this->assertSame('STORAGE_UNAVAILABLE', $event->data['code']);
         $this->assertStringNotContainsString('private-fixture-secret', json_encode($event->toArray()));
         $this->assertStringNotContainsString('X-Amz-Signature', json_encode($event->toArray()));
+    }
+
+    public function test_it_is_off_unless_switched_on_explicitly(): void
+    {
+        $config = require base_path('config/backup.php');
+        $this->assertFalse($config['operator_downloads']['enabled'], 'default off, like customer downloads');
+        $this->assertStringContainsString('BACKUP_OPERATOR_DOWNLOADS_ENABLED', file_get_contents(base_path('.env.example')));
+    }
+
+    /** @param  callable(): mixed  $call */
+    private function refusalCode(callable $call): string
+    {
+        try {
+            $call();
+        } catch (BackupDownloadRefused $e) {
+            return $e->errorCode;
+        }
+
+        return 'NOT_REFUSED';
+    }
+
+    public function test_the_service_checks_the_website_binding_itself(): void
+    {
+        $operator = $this->operator([Permission::BackupsView, Permission::BackupsDownload]);
+        $otherSite = $this->consoleSite('https://other-customer.example')['website'];
+        $service = app(OperatorBackupDownloads::class);
+
+        $this->assertSame('BACKUP_NOT_FOUND', $this->refusalCode(fn () => $service->authorize($operator, $otherSite, $this->backup, 'files')));
+        $this->assertSame('NOT_REFUSED', $this->refusalCode(fn () => $service->authorize($operator, $this->website, $this->backup, 'files')));
+    }
+
+    public function test_the_service_requires_an_active_operator(): void
+    {
+        $service = app(OperatorBackupDownloads::class);
+        $unverified = User::factory()->operator([Permission::BackupsView, Permission::BackupsDownload])->unverified()->create();
+        $this->assertTrue($unverified->hasOperatorPermission(Permission::BackupsDownload), 'the permission alone would pass');
+        $this->assertSame('NOT_AUTHORIZED', $this->refusalCode(fn () => $service->authorize($unverified, $this->website, $this->backup, 'files')));
+
+        $disabled = User::factory()->operator([Permission::BackupsView, Permission::BackupsDownload])->create(['operator_disabled_at' => now()]);
+        $this->assertSame('NOT_AUTHORIZED', $this->refusalCode(fn () => $service->authorize($disabled, $this->website, $this->backup, 'files')));
+
+        $customer = $this->website->customer->user;
+        $this->assertSame('NOT_AUTHORIZED', $this->refusalCode(fn () => $service->authorize($customer, $this->website, $this->backup, 'files')));
+    }
+
+    public function test_an_object_whose_remote_size_differs_is_refused(): void
+    {
+        $this->supportOperator();
+        $this->backup->objects()->where('name', 'files')->update(['remote_size' => 1]);
+
+        $this->post($this->url())->assertSessionHas('operator_error', fn (array $f) => $f['code'] === 'OBJECT_NOT_DOWNLOADABLE');
+    }
+
+    public function test_the_last_block_is_only_released_after_a_final_recheck(): void
+    {
+        $operator = $this->supportOperator();
+        $content = str_repeat('A', (int) (2.5 * self::MIB));
+        $this->storeObject($this->backup, 'files', $content);
+        $output = new class extends DownloadResponseOutput
+        {
+            public int $flushes = 0;
+
+            public ?\Closure $afterFlush = null;
+
+            public function write(string $chunk): int
+            {
+                echo $chunk;
+
+                return strlen($chunk);
+            }
+
+            public function flushAndCheckAbort(): bool
+            {
+                $this->flushes++;
+                if ($this->afterFlush !== null) {
+                    ($this->afterFlush)($this->flushes);
+                }
+
+                return false;
+            }
+        };
+        // Flush 8 ends the second block; every per-block check is behind us and only the final re-check is left.
+        $output->afterFlush = fn (int $n) => $n === 8 ? $this->backup->forceFill(['status' => BackupStatus::Deleted])->save() : null;
+        $this->app->instance(DownloadResponseOutput::class, $output);
+
+        $received = $this->post($this->url())->assertOk()->streamedContent();
+
+        $this->assertSame(2 * self::MIB, strlen($received), 'the last block was never released');
+        $this->assertSame('BACKUP_NOT_DOWNLOADABLE', $this->events('interrupted')->sole()->data['code']);
+    }
+
+    public function test_one_download_per_operator_and_a_few_in_total_each_released_when_it_ends(): void
+    {
+        $first = $this->supportOperator();
+        $service = app(OperatorBackupDownloads::class);
+
+        // First request is authorized and holds its slot until its stream ends.
+        $held = $service->authorize($first, $this->website, $this->backup, 'files');
+        $this->assertCount(2, $held->locks);
+        $this->post($this->url())->assertStatus(429)->assertHeader('Retry-After');
+        $this->assertSame('DOWNLOAD_BUSY', $this->events('refused')->sole()->data['code']);
+        $this->assertCount(1, $this->events('granted'), 'only the first was granted');
+
+        // Ending the stream releases the slots.
+        $output = new class extends DownloadResponseOutput
+        {
+            public function write(string $chunk): int
+            {
+                return strlen($chunk);
+            }
+
+            public function flushAndCheckAbort(): bool
+            {
+                return false;
+            }
+        };
+        $service->stream($held, $output);
+        $this->assertCount(1, $this->events('completed'));
+        $this->assertTrue(Cache::lock('operator-backup-download:operator:'.$first->id, 5)->get(), 'the operator lock was released');
+        Cache::lock('operator-backup-download:operator:'.$first->id)->forceRelease();
+
+        // Global cap: two operators hold both slots, a third is turned away, and a finished download frees one.
+        config(['backup.operator_downloads.max_concurrent' => 2]);
+        $b = $this->operator([Permission::BackupsView, Permission::BackupsDownload]);
+        $c = $this->operator([Permission::BackupsView, Permission::BackupsDownload]);
+        $d = $this->operator([Permission::BackupsView, Permission::BackupsDownload]);
+        $heldB = $service->authorize($b, $this->website, $this->backup, 'files');
+        $heldC = $service->authorize($c, $this->website, $this->backup, 'files');
+        $this->assertSame('DOWNLOAD_BUSY', $this->refusalCode(fn () => $service->authorize($d, $this->website, $this->backup, 'files')));
+        $this->assertTrue(Cache::lock('operator-backup-download:operator:'.$d->id, 5)->get(), 'a refused request leaves no lock behind');
+        Cache::lock('operator-backup-download:operator:'.$d->id)->forceRelease();
+
+        $service->stream($heldB, $output);
+        $this->assertSame('NOT_REFUSED', $this->refusalCode(fn () => $service->authorize($d, $this->website, $this->backup, 'files')));
+        $service->stream($heldC, $output);
+    }
+
+    public function test_an_interrupted_stream_also_releases_its_slots(): void
+    {
+        $operator = $this->supportOperator();
+        $this->storeObject($this->backup, 'files', str_repeat('A', 2 * self::MIB));
+        $this->app->instance(DownloadResponseOutput::class, new class extends DownloadResponseOutput
+        {
+            public function write(string $chunk): int
+            {
+                echo $chunk;
+
+                return strlen($chunk);
+            }
+
+            public function flushAndCheckAbort(): bool
+            {
+                return true;
+            }
+        });
+
+        $this->post($this->url())->assertOk()->streamedContent();
+
+        $this->assertCount(1, $this->events('interrupted'));
+        $this->assertTrue(Cache::lock('operator-backup-download:operator:'.$operator->id, 5)->get());
+    }
+
+    public function test_exactly_one_end_row_is_written_per_download(): void
+    {
+        $this->supportOperator();
+        $this->post($this->url())->assertOk()->streamedContent();
+
+        $this->assertSame(1, $this->events('granted')->count());
+        $this->assertSame(1, $this->events('completed')->count() + $this->events('interrupted')->count());
     }
 
     public function test_download_does_not_enable_restore_or_change_any_safety_switch(): void

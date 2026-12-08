@@ -35,6 +35,9 @@ class BackupDownloadController extends Controller
         try {
             $download = $downloads->authorize($operator, $website, $backup, $object);
         } catch (BackupDownloadRefused $e) {
+            // A download is already running (per operator or in total): a 429, not a redirect, so it reads as "try later".
+            abort_if($e->errorCode === 'DOWNLOAD_BUSY', 429, Refusal::message('DOWNLOAD_BUSY'), ['Retry-After' => '60']);
+
             return redirect()->to(route('operator.websites.show', $website).'#backups')->with('operator_error', Refusal::flash($e->errorCode));
         }
 

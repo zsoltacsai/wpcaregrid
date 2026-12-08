@@ -107,7 +107,7 @@ It is closed by default and **not** part of the production surface list: it open
 granted per operator by the Owner (it is not in `OperatorAccounts::SENSITIVE`, so it can be granted on production, and
 not in `Permission::standard()`). Production data leaves the server through this path: before naming the surface, confirm
 the staff who hold it, the proxy settings (long unbuffered responses) and that the Owner audit entries (`operator.backup_download_*` in `admin_audit_events`) are reviewed.
-It never enables restore. The website scope of the four action surfaces is checked twice: by the gate on the path (case-insensitive, like the
+It never enables restore. It also needs `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` (default off) and the pool sizing described in BACKUP_ENGINE.md; the console gate is re-asked before every block of a running download. The website scope of the four action surfaces is checked twice: by the gate on the path (case-insensitive, like the
 route binding; any other website is the same empty 404 as a closed path) and again in `Operator\BackupController::store`,
 `Operator\SecurityFindingController::scan`, `Operator\WebsiteController::requestCompatibilityCheck` and
 `Operator\BackupDownloadController::store` on the bound website (404, nothing queued or served). Read pages of other websites stay open; operators are cross-tenant staff by design.

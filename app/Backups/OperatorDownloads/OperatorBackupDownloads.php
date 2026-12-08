@@ -14,6 +14,9 @@ use App\Models\User;
 use App\Models\Website;
 use App\Operator\Permission;
 use App\Owner\AdminAudit;
+use App\Release\ProductionOperatorConsole;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -45,9 +48,10 @@ final class OperatorBackupDownloads
 
     public function __construct(private readonly StorageManager $storages) {}
 
+    /** Off unless BACKUP_OPERATOR_DOWNLOADS_ENABLED is set: like customer downloads, an explicit rollout. */
     public function enabled(): bool
     {
-        return (bool) config('backup.operator_downloads.enabled', true);
+        return (bool) config('backup.operator_downloads.enabled', false);
     }
 
     /**
@@ -57,11 +61,13 @@ final class OperatorBackupDownloads
      */
     public function authorize(User $operator, Website $website, Backup $backup, string $object): OperatorDownload
     {
+        $locks = [];
         try {
             [$current, $backupObject, $name] = $this->resolve($operator->id, $website->id, $backup->id, $object);
             if ($this->storages->isConfigured((string) $current->storage_provider) === false) {
                 throw new BackupDownloadRefused('STORAGE_NOT_CONFIGURED');
             }
+            $locks = $this->acquireSlots($operator->id);
         } catch (BackupDownloadRefused $e) {
             $this->audit('refused', $operator->id, $website->id, $backup, BackupObjectName::tryFrom($object)?->value, $e->errorCode);
 
@@ -79,7 +85,28 @@ final class OperatorBackupDownloads
             size: (int) $backupObject->size,
             sha256: strtolower((string) $backupObject->sha256),
             filename: 'backup-'.$backup->uuid.'-'.$name->filename(),
+            locks: $locks,
         );
+    }
+
+    /**
+     * A request the route gate (can:operator.backups.download) turned away never reaches authorize(); this records it.
+     * Called from a Gate::after hook, only while that route is being handled. Ids and a fixed code only.
+     */
+    public function auditGateRefusal(User $operator): void
+    {
+        $route = request()->route();
+        $website = $route?->parameter('website');
+        $backup = $route?->parameter('backup');
+        $uuid = is_object($backup) ? (string) $backup->uuid : (string) $backup;
+
+        AdminAudit::record($operator, 'operator.backup_download_refused', 'backup', preg_match('/\A[0-9a-f-]{36}\z/i', $uuid) === 1 ? $uuid : 'unknown', array_filter([
+            'operator' => $operator->id,
+            'website' => is_object($website) ? $website->id : null,
+            'backup' => is_object($backup) ? $backup->id : null,
+            'object' => BackupObjectName::tryFrom((string) $route?->parameter('object'))?->value ?? 'unknown',
+            'code' => 'NOT_AUTHORIZED',
+        ], static fn ($value) => $value !== null));
     }
 
     /** Write the object to the response, block by block. Always records how it ended. */
@@ -88,12 +115,28 @@ final class OperatorBackupDownloads
         $submitted = 0;
         $failure = null;
         $completed = false;
+        $recorded = false;
         $previousIgnoreUserAbort = ignore_user_abort(true);
-        if (function_exists('set_time_limit')) {
-            @set_time_limit(0);
-        }
+
+        // A fatal error (the pool's max_execution_time cannot be lifted from here, a killed worker, a reload) skips
+        // `finally`; shutdown functions still run, so the audit trail does not end at "granted".
+        register_shutdown_function(function () use ($download, &$recorded, &$submitted): void {
+            if ($recorded === false) {
+                $recorded = true;
+                $this->release($download);
+                try {
+                    $this->recordEnd($download, false, 'PROCESS_ENDED', $submitted);
+                } catch (Throwable) {
+                    // Nothing left to do at shutdown; the log line of the grant remains.
+                }
+            }
+        });
 
         try {
+            if (function_exists('set_time_limit') && @set_time_limit(0) === false) {
+                // The limit stays as configured; the shutdown audit above covers a run that hits it.
+                Log::notice('Operator backup download runs under the configured PHP time limit.');
+            }
             $failure = $this->copy($download, $output, $submitted);
             $completed = $failure === null && $submitted === $download->size;
             $failure ??= $completed ? null : 'STREAM_INCOMPLETE';
@@ -104,9 +147,69 @@ final class OperatorBackupDownloads
             $failure = 'STORAGE_UNAVAILABLE';
         } finally {
             try {
-                $this->recordEnd($download, $completed, $failure, $submitted);
+                if ($recorded === false) {
+                    $recorded = true;
+                    $this->release($download);
+                    $this->recordEnd($download, $completed, $failure, $submitted);
+                }
             } finally {
                 ignore_user_abort($previousIgnoreUserAbort);
+            }
+        }
+    }
+
+    /**
+     * One download per operator and a small number in total: each stream holds a PHP-FPM worker for its whole
+     * transfer, and the production pool is small. The slots are cache locks with a TTL safety release; they are
+     * released when the stream ends.
+     *
+     * @return array<string, string> lock name => owner token
+     *
+     * @throws BackupDownloadRefused DOWNLOAD_BUSY
+     */
+    private function acquireSlots(int $operatorId): array
+    {
+        $ttl = max(60, (int) config('backup.operator_downloads.lock_seconds', 7200));
+        $held = [];
+        $candidates = ['operator-backup-download:operator:'.$operatorId];
+        $slots = [];
+        for ($i = 0, $max = max(1, (int) config('backup.operator_downloads.max_concurrent', 2)); $i < $max; $i++) {
+            $slots[] = 'operator-backup-download:slot:'.$i;
+        }
+
+        $acquire = function (string $name) use ($ttl, &$held): bool {
+            $lock = Cache::lock($name, $ttl);
+            if ($lock->get()) {
+                $held[$name] = $lock->owner();
+
+                return true;
+            }
+
+            return false;
+        };
+
+        if ($acquire($candidates[0]) === false) {
+            throw new BackupDownloadRefused('DOWNLOAD_BUSY');
+        }
+        foreach ($slots as $slot) {
+            if ($acquire($slot)) {
+                return $held;
+            }
+        }
+        foreach ($held as $name => $owner) {
+            Cache::restoreLock($name, $owner)->release();
+        }
+
+        throw new BackupDownloadRefused('DOWNLOAD_BUSY');
+    }
+
+    private function release(OperatorDownload $download): void
+    {
+        foreach ($download->locks as $name => $owner) {
+            try {
+                Cache::restoreLock($name, $owner)->release();
+            } catch (Throwable) {
+                // The TTL releases it.
             }
         }
     }
@@ -197,11 +300,19 @@ final class OperatorBackupDownloads
             throw new BackupDownloadRefused('NOT_AUTHORIZED');
         }
 
-        $backup = Website::query()->whereKey($websiteId)->exists()
-            ? Backup::query()->whereKey($backupId)->where('website_id', $websiteId)->first()
-            : null;
+        $website = Website::query()->find($websiteId);
+        $backup = $website !== null ? Backup::query()->whereKey($backupId)->where('website_id', $websiteId)->first() : null;
         if ($backup === null) {
             throw new BackupDownloadRefused('BACKUP_NOT_FOUND');
+        }
+
+        // Production: the console's own gate is asked again on every block (pinned operator, surface still named, website
+        // still listed), so closing the console or unpinning an e-mail also ends a running download.
+        if (config('marketing_release.profile') === 'production_owner') {
+            $console = app(ProductionOperatorConsole::class);
+            if ($console->allowsUser($operator) === false || $console->allowsWebsiteAction($website, 'backup_download') === false) {
+                throw new BackupDownloadRefused('NOT_AUTHORIZED');
+            }
         }
         if ($backup->status !== BackupStatus::Verified || $backup->isRestorable() === false) {
             throw new BackupDownloadRefused('BACKUP_NOT_DOWNLOADABLE');

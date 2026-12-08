@@ -50,6 +50,7 @@ class ProductionOperatorBackupDownloadTest extends TestCase
         $this->other = $this->consoleSite('https://other-customer.example')['website'];
         $this->listedBackup = $this->verifiedBackup($this->listed);
         $this->otherBackup = $this->verifiedBackup($this->other);
+        config(['backup.operator_downloads.enabled' => true]);
         $this->configureProductionOwner([
             'marketing_release.production_operator_console_requested' => true,
             'marketing_release.production_operator_console_enabled' => true,
