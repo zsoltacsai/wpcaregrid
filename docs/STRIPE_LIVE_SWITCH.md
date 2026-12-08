@@ -25,7 +25,18 @@ Connector) is open. It always requires **one consistent mode**:
 
 ## Currency scope
 
-Launch is HUF / Hungary only (CLAUDE.md section 5 and 22). Do not create EUR/USD/GBP prices in live; non-HU billing countries stay refused. **Owner to confirm.**
+Owner decision 2026-12-08: **launch in all currencies** (HUF, EUR, USD, GBP), not HUF only. The fixed prices already exist in
+`config/pricing.php` (no conversion, no exchange rates, no IP-based choice); Hungary stays HUF, every other billing country picks
+EUR, USD or GBP. Consequences for this checklist:
+
+- Step 3 creates 12 prices per currency (48 in total) and `pricing:verify-stripe` must print `ok` for all of them in live mode.
+- The amounts are fixed per currency (EUR/USD/GBP prices are not HUF amounts converted), so no conversion decides what is charged. A foreign-currency *invoice* still carries an exchange rate and the publishing bank in the Számlázz.hu header (their Agent documentation); which rate source the invoice uses is only a documentation question for the accountant, not a price. The code keeps foreign-currency issuance blocked until that rate source is decided and approved.
+- Selling outside Hungary needs the accountant's answers on place of supply, OSS/SME, VAT treatment and the invoice exchange rate
+  ([docs/tax/WPCareGrid_Accountant_Decision_Pack_HU.md](tax/WPCareGrid_Accountant_Decision_Pack_HU.md)). Non-HU `tax_treatment` is
+  `undetermined` today, and foreign-currency invoices stay blocked until an approved FX decision exists
+  ([SZAMLAZZ_HU_INTEGRATION.md](SZAMLAZZ_HU_INTEGRATION.md)). **Taking a real non-HU payment before those answers exist would create
+  an invoice and tax problem, so the first live purchase (step 9) is Hungarian, in HUF.** Opening non-HU checkout in live mode needs the
+  accountant's written answers first (Owner).
 
 ## Checklist (Owner unless marked)
 
@@ -37,7 +48,7 @@ and `system:check`.
 3. **Live Products and Prices:** two Products (WordPress, WooCommerce) and 12 HUF Prices matching `config/pricing.php` (amounts, monthly/annual). Via Owner > Pricing > Stripe Catalogue (needs `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED=true` for the apply, then back to `false`) or by hand in the dashboard.
 4. **Live webhook endpoint:** `https://wpcaregrid.com/stripe/webhook`, exactly the nine events in STRIPE_TEST_MODE.md. Note the signing secret.
 5. **Keys by card, never chat or repo:** Claude requests `sk_live_...`, `pk_live_...` and the live `whsec_...`. Old test values go to `/root/*.bak` (keep for rollback).
-6. **Price IDs:** put the live Product/Price IDs into the `STRIPE_PRODUCT_*` / `STRIPE_PRICE_*` variables (HUF only).
+6. **Price IDs:** put the live Product/Price IDs into the `STRIPE_PRODUCT_*` / `STRIPE_PRICE_*` variables (all enabled currencies, each Price in its own currency).
 7. **Last two changes, in this order:** `STRIPE_ALLOW_LIVE_MODE=true` and `STRIPE_MODE=live`, then `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`. Rebuild config, jobs reopened. The pilot is closed (404) in between, which is the intended safe state.
 8. **Verify (Claude):** `php artisan pricing:verify-stripe` prints `ok` for all HUF prices in live mode; `system:check`; the Owner System page shows Stripe `live`; `/login` answers as before; external `/operator` stays 404.
 9. **One real low-value purchase by the Owner (invited e-mail)**, observed end to end: Stripe payment, signed webhook, account and activation mail, subscription row, invoice; then **refund it** in Stripe and check the resulting state. Record the result in PROJECT_STATUS.md.
