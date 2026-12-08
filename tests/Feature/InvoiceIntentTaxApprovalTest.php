@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Billing\SzamlazzBillingSettings;
 use App\Invoicing\InvoiceIntentLocalDryRun;
 use App\Invoicing\InvoiceIntentStatus;
+use App\Invoicing\TaxLineCalculator;
 use App\Models\AdminAuditEvent;
 use App\Models\BillingInvoice;
 use App\Models\Customer;
@@ -137,6 +138,48 @@ final class InvoiceIntentTaxApprovalTest extends TestCase
         return app(InvoiceIntentLocalDryRun::class)->run($intent->id, $owner);
     }
 
+    public function test_after_the_switch_to_a_vat_rate_the_approved_line_extracts_the_vat_from_the_final_price(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        $owner = $this->asOwner();
+        $intent = $this->fixtures($owner, '27')['intent'];
+
+        $this->post(route('owner.billing.invoice-intents.tax-review', $intent), [
+            'provider_tax_code' => '27',
+            'proposed_treatment' => 'standard_rate',
+            'justification' => 'Accountant-approved switch to the standard rate after the move to a company.',
+            'basis_reference' => 'Owner recorded proposal basis.',
+        ])->assertRedirect();
+        $proposal = InvoiceIntentTaxReview::query()->where('status', 'proposed_pending_accountant')->sole();
+        $this->post(route('owner.billing.invoice-intents.tax-review.approve', [$intent, $proposal]), [
+            'approval_authority' => 'accountant', 'approval_reference' => 'REF-SWITCH-27', 'confirm_approved_decision' => '1',
+        ])->assertRedirect()->assertSessionHas('status');
+
+        $line = $intent->fresh()->commercial_snapshot['approved_tax_decision']['line'];
+        $this->assertSame(TaxLineCalculator::forGross(8990, '27', 'HUF'), $line);
+        $this->assertSame('27', $line['tax_code']);
+        $this->assertGreaterThan(0, $line['tax']);
+        $this->assertSame(8990, $line['net'] + $line['tax']);
+    }
+
+    public function test_a_stripe_side_tax_amount_is_not_accepted_on_top_of_the_derived_line(): void
+    {
+        $owner = $this->asOwner();
+        $fixtures = $this->fixtures($owner, '27');
+        $fixtures['invoice']->forceFill(['tax_total' => 1900])->save();
+        $this->post(route('owner.billing.invoice-intents.tax-review', $fixtures['intent']), [
+            'provider_tax_code' => '27', 'proposed_treatment' => 'standard_rate',
+            'justification' => 'Accountant-approved switch to the standard rate after the move.', 'basis_reference' => 'x',
+        ])->assertRedirect();
+        $proposal = InvoiceIntentTaxReview::query()->where('status', 'proposed_pending_accountant')->sole();
+        $this->post(route('owner.billing.invoice-intents.tax-review.approve', [$fixtures['intent'], $proposal]), [
+            'approval_authority' => 'accountant', 'approval_reference' => 'REF-SWITCH-27', 'confirm_approved_decision' => '1',
+        ]);
+        $this->assertSame(InvoiceIntentStatus::BlockedTaxReview, $fixtures['intent']->fresh()->status);
+        $this->assertNull($fixtures['intent']->fresh()->tax_decision_reference);
+    }
+
     private function fixtures($owner, string $code = 'AAM', string $currency = 'HUF', string $policy = 'block_foreign_without_fx'): array
     {
         $customer = Customer::factory()->create();
@@ -158,7 +201,7 @@ final class InvoiceIntentTaxApprovalTest extends TestCase
             'seller_profile_id' => $seller->id, 'invoice_language' => 'hu', 'default_payment_method' => 'bank_card',
             'payment_deadline_policy' => 'same_day', 'fulfillment_date_policy' => 'payment_date', 'invoice_prefix' => 'A',
             'notify_customer' => false, 'currency_policy' => $policy,
-            'tax_configuration_mode' => 'manual_review', 'default_tax_code' => 'AAM', 'effective_at' => now()->toDateString(),
+            'tax_configuration_mode' => 'manual_review', 'default_tax_code' => $code, 'effective_at' => now()->toDateString(),
         ], $owner);
         $invoice = BillingInvoice::query()->create([
             'customer_id' => $customer->id, 'stripe_invoice_id' => 'in_m11_tax_approval_fixture', 'invoice_status' => 'paid',
@@ -175,7 +218,7 @@ final class InvoiceIntentTaxApprovalTest extends TestCase
                 'stripe_invoice' => ['id' => $invoice->stripe_invoice_id, 'status' => 'paid', 'total' => 8990, 'tax_total' => 0, 'currency' => $currency, 'paid_at' => now()->toIso8601String()],
                 'billing_identity' => ['id' => $identity->id, 'version' => 1, 'customer_type' => 'individual', 'legal_name' => 'M11 Synthetic Test', 'country_code' => 'HU', 'address_line1' => 'Synthetic Street 2', 'postal_code' => '1011', 'city' => 'Budapest'],
                 'seller_tax_profile' => ['id' => $seller->id, 'version' => 1, 'legal_name' => 'Synthetic Seller Kft.', 'establishment_country' => 'HU', 'seller_address' => $seller->seller_address, 'aam_status' => 'confirmed', 'verification_status' => 'verified', 'effective_from' => now()->toDateString(), 'evidence_reference' => 'synthetic-profile-evidence', 'aam_evidence_reference' => 'synthetic-aam-evidence'],
-                'billing_tax_configuration' => ['version_id' => $configuration->id, 'version' => $configuration->version, 'tax_configuration_mode' => 'manual_review', 'default_tax_code' => 'AAM', 'configuration' => $configuration->configuration],
+                'billing_tax_configuration' => ['version_id' => $configuration->id, 'version' => $configuration->version, 'tax_configuration_mode' => 'manual_review', 'default_tax_code' => $code, 'configuration' => $configuration->configuration],
             ],
         ]);
 

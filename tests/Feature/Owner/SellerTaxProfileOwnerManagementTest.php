@@ -61,6 +61,35 @@ final class SellerTaxProfileOwnerManagementTest extends TestCase
         $this->assertSame(2, AdminAuditEvent::query()->where('event', 'billing_tax.seller_profile_published')->count());
     }
 
+    public function test_an_open_ended_profile_can_be_ended_by_a_correction_and_a_successor_company_can_follow(): void
+    {
+        $this->asOwner();
+        $aam = $this->profileValues();
+        $aam['effective_from'] = '2026-12-01';
+        $this->post(route('owner.settings.seller-profiles.store'), $aam)->assertRedirect();
+        $open = SellerTaxProfile::query()->sole();
+        $this->assertNull($open->effective_to);
+
+        $successor = $this->profileValues();
+        $successor['effective_from'] = '2027-03-01';
+        $successor['legal_name'] = 'Example Synthetic Company Kft.';
+        $this->post(route('owner.settings.seller-profiles.store'), $successor)->assertSessionHasErrors('effective_from');
+
+        $this->post(route('owner.settings.seller-profiles.store'), [
+            'aam_status' => 'confirmed',
+            'effective_from' => '2026-12-01',
+            'effective_to' => '2027-02-28',
+            'aam_evidence_reference' => 'REF-AAM-END',
+            'supersedes_profile_id' => $open->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('owner.settings.seller-profiles.store'), $successor)->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(3, SellerTaxProfile::query()->count());
+        $this->assertNull($open->fresh()->effective_to);
+        $this->assertSame('2027-02-28', SellerTaxProfile::query()->where('version', 2)->sole()->effective_to->toDateString());
+        $this->assertSame('Example Synthetic Company Kft.', SellerTaxProfile::query()->where('version', 3)->value('legal_name'));
+    }
+
     public function test_owner_can_publish_an_explicit_same_day_correction_without_rewriting_the_prior_profile(): void
     {
         $this->asOwner();

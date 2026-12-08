@@ -5,6 +5,8 @@ namespace App\Invoicing\Providers;
 use App\Invoicing\ApprovedTaxDecision;
 use App\Invoicing\InvoiceValidationResult;
 use App\Invoicing\NormalizedInvoiceRequest;
+use App\Invoicing\SzamlazzTaxCodeRegistry;
+use App\Invoicing\TaxLineCalculator;
 use DOMDocument;
 
 final class SzamlazzDryRunProvider implements InvoiceProvider
@@ -38,6 +40,10 @@ final class SzamlazzDryRunProvider implements InvoiceProvider
             || $line['net'] > PHP_INT_MAX - $line['tax']
             || $line['gross'] !== $line['net'] + $line['tax']) {
             $errors[] = 'line_amounts_inconsistent';
+        }
+        if ($lineShapeIsValid && ! in_array('line_amounts_inconsistent', $errors, true)
+            && SzamlazzTaxCodeRegistry::supports($line['tax_code']) && ! TaxLineCalculator::matches($line, $currency)) {
+            $errors[] = 'tax_amount_does_not_match_tax_code';
         }
         if ($request->amountMinor < 0 || ! $lineShapeIsValid || $request->amountMinor !== $line['gross']) {
             $errors[] = 'invoice_total_mismatch';

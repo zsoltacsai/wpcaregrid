@@ -110,18 +110,15 @@ final class InvoiceIntentTaxReviewService
                 || $invoice->invoice_status !== 'paid' || $invoice->stripe_invoice_id !== $locked->stripe_invoice_id
                 || ! is_int($invoice->total) || ! is_int($invoice->tax_total)
                 || $invoice->total !== (int) $locked->amount || $invoice->amount_paid !== (int) $locked->amount
-                || $invoice->tax_total < 0 || $invoice->tax_total > $invoice->total) {
+                // The charged amount is the final, VAT-inclusive price and Stripe computes no tax on it; a Stripe-side tax amount would be
+                // a second, conflicting VAT calculation, so it is not accepted. The line is derived from the approved code (TaxLineCalculator).
+                || $invoice->tax_total !== 0) {
                 throw ValidationException::withMessages(['tax_review' => __('owner.invoice_intents.approval_snapshot_mismatch')]);
             }
 
             $reference = 'wpcg-tax-intent-'.$locked->id.'-v1';
             $version = 1;
-            $line = [
-                'net' => $invoice->total - $invoice->tax_total,
-                'tax' => $invoice->tax_total,
-                'gross' => $invoice->total,
-                'tax_code' => $source->provider_tax_code,
-            ];
+            $line = TaxLineCalculator::forGross($invoice->total, $source->provider_tax_code, (string) $locked->currency);
             $approved = InvoiceIntentTaxReview::query()->create([
                 'invoice_intent_id' => $locked->id,
                 'configuration_version_id' => $configuration->id,
