@@ -1,3 +1,9 @@
+# Launch scope: all currencies; Számlázz.hu state check (2026-12-08)
+
+- Owner decisions: launch in **all currencies** (HUF, EUR, USD, GBP); invoicing by **Számlázz.hu** with the AAM wording; provider stays replaceable (own product "Vendolum" later).
+- The Számlázz.hu adapter already exists (`SzamlazzAgentProvider`, dry-run provider, issuance workflow, reconciliation, FX fields, synthetic TEST path), all gates closed. What blocks live invoices is not code: accountant decisions (docs/tax pack: AAM wording, place of supply, OSS/SME, FX rate source), an approved TaxDecision workflow, buyer tax-id XML mapping and a dedicated Számlázz.hu TEST account run.
+- Non-HU live payments wait for those answers; the first live purchase is Hungarian (STRIPE_LIVE_SWITCH.md).
+
 # Stripe live switch: code and procedure (2026-12-08)
 
 - `ProductionPilot::stripeProblems()` now accepts a complete live Stripe set only with the new strict switch `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED` (default off, inert outside an eligible `production_owner` profile). Mixed or incomplete sets close the pilot (404). Invited-e-mail restriction unchanged. Procedure and rollback: [STRIPE_LIVE_SWITCH.md](STRIPE_LIVE_SWITCH.md).
