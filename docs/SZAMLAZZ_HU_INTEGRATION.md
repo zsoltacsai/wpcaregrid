@@ -157,3 +157,16 @@ If the TEST provider response includes a PDF, only a response beginning `%PDF-` 
 The run table migration is additive and does not modify existing billing tables or backfill historical records. The multi-run concurrency migration adds a singleton control row for serialized run preparation; it does not alter any run row. Rollback of either synthetic evidence migration is inappropriate after provider testing because it would remove audit evidence. A pre-existing rejected run with the legacy `szamlazz-phase6-one-shot` slot is retained unchanged; its terminal rejection permits a new run with a different slot and external reference after fresh Owner attestations. No provider POST is part of the multi-run authorization change. Before a later controlled provider test, confirm the deployed SHA/health, protected database backup, migration state, and credential presence without reading its value, and obtain fresh Owner confirmation that the key remains associated with the separate TEST account and has not been switched to LIVE. Keep normal issuance gates closed before and after; a new POST requires its own explicit Owner submission confirmation.
 
 Official provider references reviewed 2026-10-08: [test-account setup](https://docs.szamlazz.hu/third-party-invoicing/testing), [English test-account / Agent-key guidance](https://tudastar.szamlazz.hu/en/gyik/how-do-i-establish-a-test-connection-with-invoice-agent), [Agent-key authority](https://tudastar.szamlazz.hu/en/gyik/kulcs), [invoice request](https://docs.szamlazz.hu/agent/generating_invoice/request), [invoice XML and PDF request field](https://docs.szamlazz.hu/agent/generating_invoice/xml), [read-only query request](https://docs.szamlazz.hu/agent/querying_xml/request), and [read-only query XML](https://docs.szamlazz.hu/hu/agent/querying_xml/xml). These sources describe the test-account workflow and API operations, but do not offer independent mode attestation through a non-mutating endpoint.
+
+## Foreign-currency invoices: rate from Számlázz.hu (2026-12-08)
+
+Prices are fixed per currency (EUR/USD/GBP, no conversion), so no rate decides what is charged. For the invoice, the Owner states that
+Számlázz.hu prints the conversion rate and its date itself. Per the Agent XSD comment on `arfolyam` (docs.szamlazz.hu, `generating_invoice/xml`):
+with `arfolyamBank=MNB` and no `arfolyam`, the current MNB rate is used. The adapter now accepts a non-HUF invoice with bank `MNB` and no
+explicit rate and omits `<arfolyam>`; any other bank still needs an explicit rate, a missing bank is refused. An explicit rate is still sent as before.
+
+- The docs' currency page also says the rate and bank "must" be provided; the XSD marks both optional. **Verify on a TEST invoice** (EUR) that the issued
+  document shows the MNB rate and date before relying on it. The synthetic test contract is HUF only; a foreign-currency TEST run needs its own,
+  separately confirmed run.
+- Not changed: foreign-currency issuance is still unreachable in practice, because the approved TaxDecision workflow (accountant approval, versioned) does not exist yet;
+  the non-HU tax treatment (OSS/SME, place of supply) stays an accountant decision.
