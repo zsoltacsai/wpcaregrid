@@ -7,7 +7,6 @@ use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Release\ProductionPilot;
 use App\Support\StrictBool;
-use App\Support\StrictBool;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
