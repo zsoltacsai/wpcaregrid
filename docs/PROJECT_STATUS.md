@@ -1,3 +1,9 @@
+# Remediation removed from rollout plan; restore findings A/B designed (2026-12-08)
+
+- Owner decision: security remediation is **removed from the current rollout plan** (not "done"). `SECURITY_REMEDIATION_ENABLED` and `BACKUP_RESTORE_ENABLED` stay false.
+- Findings A (post-restore health inside maintenance) and B (failed restore cannot recover) are decided as a design in [RESTORE_HEALTH_RECOVERY_DESIGN.md](RESTORE_HEALTH_RECOVERY_DESIGN.md): HTTP health runs after ingress reopens, recovery is owned by the broker/HMR and reuses the failed restore's authorization. No Connector code changed: the M15 ADR retires the Connector-run restore path, and the host provider does not exist yet.
+- Docs only, no migration, no release needed.
+
 # Security remediation rehearsal on a local fixture (2026-12-08)
 
 AppSec P2 fixed: the fixture processes now start from an empty environment (`env -i` + allowlist), the fixture refuses non-local storage/cache/queue/mail/session, `selftest-env.sh` proves it, and the full matrix was re-run (75/75, row 6 still 9/13).

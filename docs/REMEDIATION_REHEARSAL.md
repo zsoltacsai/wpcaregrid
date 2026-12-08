@@ -214,6 +214,13 @@ snapshot was older than 300 s. The real reason (`NOT_AUTHORIZED`, `REMEDIATION_D
   the customer portal's view of remediations.
 - **Owner prerequisites:** R1 (consent and named staging target), R5, R6 (operator procedure), R8 (customer terms).
 
+## Decisions made (Owner, 2026-12-08)
+
+- **Remediation is removed from the current rollout plan.** It returns only as a new, separate decision after R1 to R3
+  and R5, R6, R8 are met. It is not marked done.
+- **Findings A and B are decided as a design**, not patched in the Connector: [RESTORE_HEALTH_RECOVERY_DESIGN.md](RESTORE_HEALTH_RECOVERY_DESIGN.md).
+  Implementation waits for the host provider (broker/HMR) from the M15 ADR.
+
 ## Decisions that remain with the Owner
 
 1. **Production enablement stays a separate decision.** Nothing here enables remediation anywhere but the fixture.
