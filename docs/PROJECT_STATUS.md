@@ -1,3 +1,14 @@
+# Key custody runbook: review follow-ups (2026-12-08)
+
+Docs, `keygen.php` own-checkout check, test and `.gitignore` only; no application change.
+PowerShell recovery test is one flow with an explicit cleanup step (6.D); the bash block
+(now "Linux", macOS tool notes) has `set -euo pipefail`, scratch validation and a
+placeholder guard; `chmod`/`icacls` steps sit where key files are created; rotation names the
+new key/keyring files for escrow and lists the exact `ConnectorUpdateKeysTest` change a
+rotation release needs; the key-custody test no longer pins the old fingerprint and no
+longer writes into the working tree. Not changed (still open, low): `sse-c-raw` cleanup on a
+failed write, `platform-artifact` path guard.
+
 # Owner key custody runbook (2026-12-07)
 
 Docs and offline helper scripts only; no production access, no key material, no

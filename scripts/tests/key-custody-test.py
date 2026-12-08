@@ -91,7 +91,10 @@ class KeyCustodyTest(unittest.TestCase):
             raw = base64.b64decode(key, validate=True)
             self.assertEqual(len(raw), 32)
             fingerprints.add(__import__("hashlib").sha256(raw).hexdigest())
-        self.assertIn("4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2", fingerprints)
+        # The exact production pin (and its fingerprint) is asserted by
+        # tests/Feature/Connector/ConnectorUpdateKeysTest.php; this helper test deliberately
+        # does not hard-code it, so a rotation release only changes that one test.
+        self.assertEqual(len(fingerprints), len(pins["keys"]), "duplicate pin")
 
     # ---- backup keys
     def test_sse_c_key(self):
@@ -120,18 +123,32 @@ class KeyCustodyTest(unittest.TestCase):
         self.assertEqual(run(BACKUP, "sse-c-raw", f, raw)[0], 3)  # never overwrites
 
     # ---- path refusals (keys must be absolute and outside the repository/any git work tree)
+    def fake_checkout(self):
+        """A copy of the helper scripts in a throw-away tree, so refusals of the repository
+        root can be tested without ever writing a file into the real working tree."""
+        fake = self.tmp / "fake-repo"
+        for rel in ("scripts/key-custody/verify-backup-key.php", "scripts/key-custody/verify-connector-key.php", "scripts/connector/keygen.php"):
+            (fake / rel).parent.mkdir(parents=True, exist_ok=True)
+            (fake / rel).write_bytes((ROOT / rel).read_bytes())
+        return fake
+
     def test_paths_inside_repo_or_git_worktree_refused(self):
         hexkey = secrets.token_hex(32)
-        inside = ROOT / "scripts/tests/_kc_tmp_sse.key"
+        outside = self.write("sse.key", hexkey)
+        # the helper's own checkout (no .git here: only the script location identifies it)
+        fake = self.fake_checkout()
+        fake_backup = fake / "scripts/key-custody/verify-backup-key.php"
+        fake_connector = fake / "scripts/key-custody/verify-connector-key.php"
+        fake_keygen = fake / "scripts/connector/keygen.php"
+        inside = fake / "sse.key"
         inside.write_text(hexkey)
         inside.chmod(0o600)
-        self.addCleanup(lambda: inside.unlink(missing_ok=True))
-        self.assertEqual(run(BACKUP, "sse-c", inside)[0], 3)
-        outside = self.write("sse.key", hexkey)
-        raw_in_repo = ROOT / "scripts/tests/_kc_tmp.raw"
-        self.addCleanup(lambda: raw_in_repo.unlink(missing_ok=True))
-        self.assertEqual(run(BACKUP, "sse-c-raw", outside, raw_in_repo)[0], 3)
-        self.assertFalse(raw_in_repo.exists())
+        self.assertEqual(run(fake_backup, "sse-c", inside)[0], 3)
+        self.assertEqual(run(fake_backup, "sse-c-raw", outside, fake / "sse.raw")[0], 3)
+        self.assertFalse((fake / "sse.raw").exists())
+        self.assertEqual(run(fake_keygen, fake / "new.key")[0], 1)
+        self.assertFalse((fake / "new.key").exists())
+        self.assertEqual(run(fake_keygen, self.tmp / "ok.key")[0], 0)  # outside it still works
         # any directory with a .git entry counts, even outside this repository
         work = self.tmp / "other-checkout"
         work.mkdir()
@@ -147,6 +164,7 @@ class KeyCustodyTest(unittest.TestCase):
         in_work.write_bytes(key.read_bytes())
         in_work.chmod(0o600)
         self.assertEqual(run(CONNECTOR, in_work, "--pins", pins)[0], 3)
+        self.assertEqual(run(fake_connector, in_work, "--pins", pins)[0], 3)
         self.assertEqual(run(KEYGEN, work / "new.key")[0], 1)
         self.assertFalse((work / "new.key").exists())
 

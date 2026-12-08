@@ -22,10 +22,12 @@
 connector.key
 sse-c.key
 sse.raw
-*.raw
 platform-keyring.json
+connector-new.key
+platform-keyring-new.json
 key-custody-*.7z
-canary.*
+canary.txt
+canary.out
 /storage/pail
 /vendor
 _ide_helper.php
