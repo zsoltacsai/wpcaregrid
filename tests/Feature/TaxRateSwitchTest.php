@@ -74,7 +74,7 @@ final class TaxRateSwitchTest extends TestCase
             ['name' => 'Seller', 'country' => 'HU', 'postal_code' => '1111', 'city' => 'Budapest', 'address' => 'Test street 1'],
             ['name' => 'Buyer', 'country' => 'HU', 'postal_code' => '1111', 'city' => 'Budapest', 'address' => 'Example street 1'],
             'Maintenance subscription',
-            new ApprovedTaxDecision('approved-test-decision', 1, $line, 'hu', null, 'MNB'),
+            new ApprovedTaxDecision('approved-test-decision', 1, $line, 'hu', '395.5', 'MNB'),
         );
     }
 
