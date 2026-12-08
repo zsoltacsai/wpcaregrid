@@ -6,8 +6,11 @@ PowerShell recovery test is one flow with an explicit cleanup step (6.D); the ba
 placeholder guard; `chmod`/`icacls` steps sit where key files are created; rotation names the
 new key/keyring files for escrow and lists the exact `ConnectorUpdateKeysTest` change a
 rotation release needs; the key-custody test no longer pins the old fingerprint and no
-longer writes into the working tree. Not changed (still open, low): `sse-c-raw` cleanup on a
-failed write, `platform-artifact` path guard.
+longer writes into the working tree. Second review round: every rotation archive now
+contains all current keys (listing checked with `7z l`), 6.L can test rotation archives, symlinked
+`OFF` is resolved in the scratch check, dual-pin test instructions cover `ConnectorUpdaterTest`
+and `CONNECTOR_UPDATES.md`. Not changed (still open, low): `sse-c-raw` cleanup on a
+failed write, `platform-artifact` path guard, unanchored custody names in `.gitignore`.
 
 # Owner key custody runbook (2026-12-07)
 

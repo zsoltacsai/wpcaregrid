@@ -220,20 +220,23 @@ folder **outside the repository** on an offline machine or an encrypted/RAM disk
 never in a synced folder. Deleting a file on an SSD does not guarantee erasure; prefer
 a RAM/encrypted volume. Alternate archive 1 and archive 2 between tests.
 
-Use **one PowerShell window for the whole of section 6** (the variables below must stay
-defined until 6.D). The scratch folder is removed in the explicit last step, 6.D; do not
-skip it.
+Use **one PowerShell window for the whole of section 6**. First define the variables of
+section 3 in it (`$repo`, `$off`, `$7z`, `$fp`; they are **not** remembered from earlier
+windows). They must stay defined until 6.D. The scratch folder is removed in the explicit
+last step, 6.D; do not skip it.
 
 ```powershell
+$me = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $scratch = "$off\kc-test-$(Get-Random)"
 New-Item -ItemType Directory $scratch | Out-Null
+icacls "$scratch" /inheritance:r /grant:r "${me}:(OI)(CI)(F)"
 & $7z x "-o$scratch" E:\key-custody-2-YYYYMMDD.7z -p     # E: = the stick under test; asks for the passphrase
-icacls "$scratch" /inheritance:r /grant:r "${me}:(OI)(CI)(F)"   # $me from section 3
 ```
 
 Then run 6.A, then (optionally) 6.B and 6.C, then **6.D (cleanup)**. If the window was
-closed, recreate `$scratch` with the existing folder name (`Get-ChildItem $off kc-test-*`)
-and run 6.D.
+closed, define `$off` again and set `$scratch` from the folder that is left over
+(`Get-ChildItem $off -Directory -Filter 'kc-test-*'` lists them; if there is exactly one:
+`$scratch = (Get-ChildItem $off -Directory -Filter 'kc-test-*').FullName`), then run 6.D.
 
 ### 6.A Connector key: sign and verify a throwaway message against the pin
 
@@ -325,8 +328,13 @@ line is **required**.
 are always needed. The provider tests are off by default (`PROVIDER=no` leaves the key
 "format-checked only", rule 1); set `PROVIDER=yes` and replace **all** of `KCV_B`, `KCV_C`,
 `ENDPOINT`, `PLATFORM_BUCKET`, `ARTIFACT_KEY`, `CUSTOMER_BUCKET` (the block refuses to
-continue while any still contains `<`). `KCV_B`/`KCV_C` are also used for the format checks
-when set.
+continue while any still contains `<`). With `PROVIDER=no` the KCVs are **not** compared:
+the format checks print them and you compare them with the register by eye.
+
+*Testing a rotation archive (section 7):* the block checks whichever of the standard files
+are in the archive. Set `CONNECTOR_FILE=connector-new.key` and `PINS=/abs/new-pins.json`
+(with `FP` = the new fingerprint) for 7.A, and `KEYRING_FILE=platform-keyring-new.json`
+with `KEY_ID=k2` for 7.B.
 
 *macOS:* the block works unchanged apart from tools: it uses `7zz` (`brew install sevenzip`)
 when `7z` is absent and `shasum -a 256` when `sha256sum` is absent. `aws` and `php` must be
@@ -339,6 +347,10 @@ REPO=/path/to/wpcaregrid               # checkout: scripts only
 FP=4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2
 ARCHIVE="/media/usb2/key-custody-2-YYYYMMDD.7z"   # the stick under test
 PROVIDER=no                            # yes = also run the optional provider tests
+CONNECTOR_FILE=connector.key           # rotation 7.A: connector-new.key (and set PINS)
+PINS=                                  # rotation 7.A: absolute path of the temporary pin file
+KEYRING_FILE=platform-keyring.json     # rotation 7.B: platform-keyring-new.json
+KEY_ID=k1                              # rotation 7.B: k2
 KCV_B='<kcv of platform key from register>'
 KCV_C='<kcv of SSE-C key from register>'
 ENDPOINT='<hetzner-endpoint>'
@@ -359,17 +371,22 @@ umask 077
 SCRATCH="$(mktemp -d "$OFF/kc-test-XXXXXX")"
 [ -n "$SCRATCH" ] && [ -d "$SCRATCH" ] || { echo "no scratch folder" >&2; exit 1; }
 trap 'rm -rf "$SCRATCH"' EXIT          # also removes the raw SSE-C key below
-case "$SCRATCH" in "$REPO"|"$REPO"/*) echo "scratch is inside the repository" >&2; exit 1;; esac
+REAL_SCRATCH="$(cd "$SCRATCH" && pwd -P)"; REAL_REPO="$(cd "$REPO" && pwd -P)"   # resolves symlinks
+case "$REAL_SCRATCH" in "$REAL_REPO"|"$REAL_REPO"/*) echo "scratch is inside the repository" >&2; exit 1;; esac
 "$SEVENZ" x -o"$SCRATCH" "$ARCHIVE"    # asks for the passphrase
-chmod 600 "$SCRATCH"/connector.key "$SCRATCH"/sse-c.key "$SCRATCH"/platform-keyring.json
+for f in connector.key connector-new.key sse-c.key platform-keyring.json platform-keyring-new.json; do
+    [ -f "$SCRATCH/$f" ] && chmod 600 "$SCRATCH/$f"
+done
+ls "$SCRATCH"                          # the archive must hold every key you expect
 H="$REPO/scripts/key-custody"
 
-php "$H/verify-connector-key.php" "$SCRATCH/connector.key" --expect-fingerprint "$FP"            # 6.A
+PIN_ARGS=(); [ -z "$PINS" ] || PIN_ARGS=(--pins "$PINS")
+[ ! -f "$SCRATCH/$CONNECTOR_FILE" ] || php "$H/verify-connector-key.php" "$SCRATCH/$CONNECTOR_FILE" ${PIN_ARGS[@]+"${PIN_ARGS[@]}"} --expect-fingerprint "$FP"   # 6.A
 if [ "$PROVIDER" = yes ]; then
-    php "$H/verify-backup-key.php" keyring "$SCRATCH/platform-keyring.json" k1 --expect-kcv "$KCV_B"   # 6.B
+    php "$H/verify-backup-key.php" keyring "$SCRATCH/$KEYRING_FILE" "$KEY_ID" --expect-kcv "$KCV_B"   # 6.B
     aws s3api get-object --endpoint-url "https://$ENDPOINT" --bucket "$PLATFORM_BUCKET" \
         --key "$ARTIFACT_KEY" "$SCRATCH/artifact.enc" >/dev/null
-    php "$H/verify-backup-key.php" platform-artifact "$SCRATCH/platform-keyring.json" k1 "$SCRATCH/artifact.enc"
+    php "$H/verify-backup-key.php" platform-artifact "$SCRATCH/$KEYRING_FILE" "$KEY_ID" "$SCRATCH/artifact.enc"
 
     php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key" --expect-kcv "$KCV_C"                    # 6.C
     php "$H/verify-backup-key.php" sse-c-raw "$SCRATCH/sse-c.key" "$SCRATCH/sse.raw"
@@ -378,8 +395,9 @@ if [ "$PROVIDER" = yes ]; then
         --sse-customer-key fileb://"$SCRATCH/sse.raw" "$SCRATCH/canary.out" >/dev/null
     SHA256 "$SCRATCH/canary.out"       # must equal the register value
 else
-    php "$H/verify-backup-key.php" keyring "$SCRATCH/platform-keyring.json" k1    # format-checked only
-    php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key"
+    # format-checked only; compare the printed KCVs with the register by eye
+    [ ! -f "$SCRATCH/$KEYRING_FILE" ] || php "$H/verify-backup-key.php" keyring "$SCRATCH/$KEYRING_FILE" "$KEY_ID"
+    [ ! -f "$SCRATCH/sse-c.key" ] || php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key"
 fi
 echo "recovery test finished; scratch folder is removed on exit"
 ```
@@ -412,17 +430,23 @@ an Owner-approved schedule. Rotation never deletes the old material first.
 * **A. Connector key.** Per [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md): (1) generate the
   new key offline in `$off` (`php "$repo\scripts\connector\keygen.php" "$off\connector-new.key"`
   prints its public key; the script refuses relative paths and anything inside a checkout);
-  (2) escrow it: the section 5 command archives only `connector.key`, so make **new**
-  archives that name the new file explicitly (keep the old archives until the new ones are
-  tested):
+  (2) escrow it. **Every new rotation archive must contain ALL current keys**, not only the
+  rotated one: the old and new Connector keys (both stay valid while the dual pin lasts),
+  `sse-c.key` and the keyring. Otherwise destroying the superseded archives would drop the
+  unchanged keys from escrow. Build the list from what exists, and **list the result**
+  (keep the old archives until the new ones are tested and listed):
   ```powershell
-  & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-1-YYYYMMDD-rot.7z" "$off\connector-new.key"
-  & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-2-YYYYMMDD-rot.7z" "$off\connector-new.key"
+  $set = 'connector.key','connector-new.key','sse-c.key','platform-keyring.json','platform-keyring-new.json' |
+      ForEach-Object { "$off\$_" } | Where-Object { Test-Path $_ }
+  & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-1-YYYYMMDD-rot.7z" $set
+  & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-2-YYYYMMDD-rot.7z" $set
+  & $7z l -p "$off\key-custody-1-YYYYMMDD-rot.7z"     # must list every file of $set; same for archive 2
   ```
   with two new passphrases and the same placement rules as section 5, then **test the
   restored copy before pinning** against a temporary pin file and its own fingerprint
-  (in section 6, replace `connector.key` with `connector-new.key` and `--expect-fingerprint $fp`
-  with the new fingerprint):
+  (in section 6, test `connector-new.key` with the temporary pin file and the new fingerprint
+  instead of `$fp`; on Linux use the `CONNECTOR_FILE`/`PINS`/`FP` lines of 6.L, which also
+  format-check `sse-c.key` and the keyring from the same archive):
   ```powershell
   '{"keys":["<new public key base64>"]}' | Set-Content "$off\new-pins.json"
   php "$repo\scripts\key-custody\verify-connector-key.php" "$off\connector-new.key" --pins "$off\new-pins.json" --expect-fingerprint <new fingerprint>
@@ -438,7 +462,14 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   old pin is dropped (step 7) change it back to `assertCount(1, ...)` with the **new**
   fingerprint. Update the same fingerprint in `docs/CONNECTOR_UPDATES.md` (the test checks
   it), `wordpress/tests/Integration/ConnectorUpdaterTest.php`, the `.gitleaks.toml`
-  allowlist and this runbook's `$fp`/`FP` lines. `scripts/tests/key-custody-test.py` accepts
+  allowlist and this runbook's `$fp`/`FP` lines. Also in
+  `wordpress/tests/Integration/ConnectorUpdaterTest.php`,
+  `test_shipped_pin_is_the_single_owner_key_and_refuses_other_signatures` has
+  `assertCount(1, $keys)` and hashes `$keys[0]`: for the dual-pin release assert 2 pins
+  whose fingerprints are exactly `{old, new}`, later 1 pin with the new fingerprint. In
+  `docs/CONNECTOR_UPDATES.md` the "One Owner public key is pinned ... exactly one" wording and
+  fingerprint table (lines around "Owner key custody and first enablement") must describe the
+  dual pin during the transition. `scripts/tests/key-custody-test.py` accepts
   any number of well-formed pins and needs no change; (4) sign a release
   with the **old** key whose `update-keys.json` pins **both** public keys; (5) wait until
   the sites run it; (6) sign later releases with the new key; (7) drop the old pin in a
@@ -451,14 +482,17 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   `/d/offline` in Git Bash; outside the repository; the old ring stays untouched):
   ```bash
   OFF=/mnt/offline
-  php -r '$r=json_decode(file_get_contents($argv[1]),true);$r["k2"]=base64_encode(random_bytes(32));
+  php -r '$r=json_decode(file_get_contents($argv[1]),true);is_array($r)&&isset($r["k1"])||exit(1);$r["k2"]=base64_encode(random_bytes(32));
   umask(0077);$h=fopen($argv[2],"x");fwrite($h,json_encode($r,JSON_UNESCAPED_SLASHES)."\n");' \
     "$OFF/platform-keyring.json" "$OFF/platform-keyring-new.json"
   ```
-  (the new file holds `k1` **and** `k2`); escrow it: section 5 archives only
-  `platform-keyring.json`, so archive `platform-keyring-new.json` explicitly, as in 7.A
-  (new `-rot` archives, two new passphrases), then test the **restored** new keyring
-  (section 6 with `platform-keyring-new.json`, key IDs `k1` and `k2`) *before* using it; (2) set `PLATFORM_DB_BACKUP_ENCRYPTION_CURRENT_KEY_ID=k2` and the new keyring
+  (the new file holds `k1` **and** `k2`). The command refuses to overwrite: run it **once**;
+  a second run stops with a PHP error and leaves the file untouched (delete the new file
+  yourself only if it was never used or escrowed). Escrow it with the same "all current
+  keys" `$set` archives as 7.A (they include `platform-keyring-new.json` next to the
+  connector keys and `sse-c.key`; `7z l` must list every file), then test the **restored**
+  new keyring (section 6 with `platform-keyring-new.json`, key IDs `k1` and `k2`; on Linux
+  `KEYRING_FILE`/`KEY_ID` in 6.L) *before* using it; (2) set `PLATFORM_DB_BACKUP_ENCRYPTION_CURRENT_KEY_ID=k2` and the new keyring
   in the production secret store **through the approved release/config process and
   rebuild the config cache** (`php artisan config:cache`; `env()` values are only read
   from the cache after that, so without it new backups still use `k1`); (3) take a fresh
@@ -476,7 +510,10 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   escrow tested.
 
 After any rotation: new archives, new copies, new KCVs/fingerprints in the register, fresh
-recovery test. Destroy superseded archives only after the new ones are tested.
+recovery test. Destroy superseded archives only after the new ones are tested **and**
+`7z l` shows that they hold every key still in use (all rotation archives follow the
+"all current keys" rule above). When the old Connector pin is finally dropped, make fresh
+standard archives (section 5) of the then-current files.
 
 ## 8. If a key is lost
 
