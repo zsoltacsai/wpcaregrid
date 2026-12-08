@@ -5,6 +5,16 @@ if ($argc !== 2 || ! extension_loaded('sodium')) {
     fwrite(STDERR, "Usage: php keygen.php /offline/secure/private-key\n");
     exit(1);
 }
+if (preg_match('#\A(/|[A-Za-z]:[\\\\/])#', $argv[1]) !== 1) {
+    fwrite(STDERR, "Use an absolute path outside the repository.\n");
+    exit(1);
+}
+for ($dir = realpath(dirname($argv[1])); $dir !== false; $dir = dirname($dir) === $dir ? false : dirname($dir)) {
+    if (file_exists($dir.DIRECTORY_SEPARATOR.'.git')) {
+        fwrite(STDERR, "Refusing a path inside a Git work tree.\n");
+        exit(1);
+    }
+}
 umask(0077);
 $file = fopen($argv[1], 'x');
 if (! $file) {

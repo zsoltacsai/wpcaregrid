@@ -527,6 +527,7 @@ jobs:
           fi
           php scripts/check-connector-release.php "$base"
           bash scripts/tests/connector-release-version-gate-test.sh
+          python3 -B scripts/tests/key-custody-test.py
 
       - name: Code style (Pint)
         run: vendor/bin/pint --test -v
