@@ -122,6 +122,38 @@ class KeyCustodyTest(unittest.TestCase):
         self.assertNotIn(hexkey, out)
         self.assertEqual(run(BACKUP, "sse-c-raw", f, raw)[0], 3)  # never overwrites
 
+    @unittest.skipUnless(os.name == "posix", "RLIMIT_FSIZE")
+    def test_sse_c_raw_removed_when_write_fails(self):
+        import resource, signal
+        f = self.write("sse.key", secrets.token_hex(32))
+        raw = self.tmp / "raw.bin"
+
+        def limit():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+
+        p = subprocess.run(["php", str(BACKUP), "sse-c-raw", str(f), str(raw)], preexec_fn=limit, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
+        self.assertFalse(raw.exists(), "a failed write must not leave a raw key file")
+
+    def test_platform_artifact_path_guard(self):
+        key, ring = self.ring()
+        fake = self.fake_checkout()
+        fake_backup = fake / "scripts/key-custody/verify-backup-key.php"
+        inside = fake / "a.enc"
+        inside.write_bytes(b"x")
+        self.assertEqual(run(fake_backup, "platform-artifact", ring, "k1", inside)[0], 3)  # inside the checkout
+        work = self.tmp / "other-checkout"
+        (work / ".git").mkdir(parents=True)
+        (work / "a.enc").write_bytes(b"x")
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", work / "a.enc")[0], 3)  # inside any git work tree
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", "a.enc")[0], 3)  # relative
+        (self.tmp / "sub").mkdir()
+        (self.tmp / "a.enc").write_bytes(b"x")
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", f"{self.tmp}/sub/../a.enc")[0], 3)  # traversal
+        # an outside artifact still reaches the format check (bad magic = 5), not the guard
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", self.tmp / "a.enc")[0], 5)
+
     # ---- path refusals (keys must be absolute and outside the repository/any git work tree)
     def fake_checkout(self):
         """A copy of the helper scripts in a throw-away tree, so refusals of the repository
@@ -212,7 +244,7 @@ class KeyCustodyTest(unittest.TestCase):
         (full / "platform-keyring.json").write_text(json.dumps({"k1": base64.b64encode(os.urandom(32)).decode()}))
         code, out = self.run_block(block, fake, off, bindir, fp, full)
         self.assertEqual(code, 0, out)
-        self.assertIn("3 checks passed", out)
+        self.assertIn("3 FORMAT checks passed", out)  # PROVIDER=no must not read as a full test
         # an archive without the keys (for example only the canary) must FAIL, not pass with zero checks
         canary = self.tmp / "canary"
         canary.mkdir()

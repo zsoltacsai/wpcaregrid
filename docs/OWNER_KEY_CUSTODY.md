@@ -108,10 +108,13 @@ first clears explicit entries a copy may have carried over:
 
 ```powershell
 $me = "$($env:USERDOMAIN)\$($env:USERNAME)"
-icacls "$off" /inheritance:r /grant:r "${me}:(OI)(CI)(F)"      # the folder, once
-icacls "$off\connector.key" /reset
-icacls "$off\connector.key" /inheritance:r /grant:r "${me}:(R)"
-# repeat /reset + /inheritance:r for sse-c.key, platform-keyring.json, sse.raw and the archives
+function Restrict-Custody($path, $grant) {                      # stops on the first icacls failure
+    icacls "$path" /reset | Out-Null;                                   if ($LASTEXITCODE -ne 0) { throw "icacls /reset failed: $path" }
+    icacls "$path" /inheritance:r /grant:r "${me}:$grant" | Out-Null;   if ($LASTEXITCODE -ne 0) { throw "icacls grant failed: $path" }
+}
+Restrict-Custody $off "(OI)(CI)(F)"                             # the folder, once
+Restrict-Custody "$off\connector.key" "(R)"
+# repeat Restrict-Custody for sse-c.key, platform-keyring.json, sse.raw and the archives
 icacls "$off\connector.key"                                    # check: only your account is listed
 ```
 
@@ -236,6 +239,7 @@ $me = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $scratch = "$off\kc-test-$(Get-Random)"
 New-Item -ItemType Directory $scratch | Out-Null
 icacls "$scratch" /inheritance:r /grant:r "${me}:(OI)(CI)(F)"
+if ($LASTEXITCODE -ne 0) { throw "icacls failed on the scratch folder: do not extract" }
 & $7z x "-o$scratch" E:\key-custody-2-YYYYMMDD.7z     # E: = the stick under test; asks for the passphrase (no -p)
 ```
 
@@ -337,10 +341,11 @@ are always needed. The provider tests are off by default (`PROVIDER=no` leaves t
 continue while any still contains `<`). With `PROVIDER=no` the KCVs are **not** compared:
 the format checks print them and you compare them with the register by eye.
 
-*Testing a rotation archive (section 7):* the block checks whichever of the standard files
-are in the archive. Set `CONNECTOR_FILE=connector-new.key` and `PINS=/abs/new-pins.json`
+*Testing a rotation archive (section 7):* the block REQUIRES the files named by
+`CONNECTOR_FILE`, `KEYRING_FILE` and `sse-c.key`, and ignores the other files in the archive
+(check those with `7z l`, see section 7). Set `CONNECTOR_FILE=connector-new.key` and `PINS=/abs/new-pins.json`
 (with `FP` = the new fingerprint) for 7.A, and `KEYRING_FILE=platform-keyring-new.json`
-with `KEY_ID=k2` for 7.B.
+with `KEY_ID=k1` and then again with `KEY_ID=k2` for 7.B (both IDs live in the new keyring).
 
 *macOS:* the block works unchanged apart from tools: it uses `7zz` (`brew install sevenzip`)
 when `7z` is absent and `shasum -a 256` when `sha256sum` is absent. `aws` and `php` must be
@@ -419,7 +424,11 @@ else
     php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key"; CHECKS=$((CHECKS+1))
 fi
 [ "$CHECKS" -ge 3 ] || { echo "too few checks ran ($CHECKS): the test FAILED" >&2; exit 1; }
-echo "recovery test finished: $CHECKS checks passed; scratch folder is removed on exit"
+if [ "$PROVIDER" = yes ]; then
+    echo "recovery test finished: $CHECKS checks passed; scratch folder is removed on exit"
+else
+    echo "recovery test finished: $CHECKS FORMAT checks passed (KCVs not compared, no provider test); compare the printed KCVs with the register; scratch folder is removed on exit"
+fi
 ```
 
 Linux equivalent of the Windows `icacls` step for every key file in `$OFF` (also the
@@ -457,16 +466,31 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   never silently disappear from an archive), then lists the result (keep the old archives
   until the new ones are tested and listed):
   ```powershell
-  # 7.B: add 'platform-keyring-new.json' to the list once it exists
+  # 7.B: set $withNewRing = $true once platform-keyring-new.json exists, so the archives contain it
+  $withNewRing = $false
   $names = 'connector.key','connector-new.key','sse-c.key','platform-keyring.json'
+  if ($withNewRing) { $names += 'platform-keyring-new.json' }
   $set = $names | ForEach-Object { "$off\$_" }
   $missing = @($set | Where-Object { -not (Test-Path $_) })
   if ($missing.Count -eq 0) {
       & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-1-YYYYMMDD-rot.7z" $set   # type passphrase 1; never press Enter alone
       & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-2-YYYYMMDD-rot.7z" $set   # type passphrase 2
       & $7z l "$off\key-custody-1-YYYYMMDD-rot.7z"   # no -p: prompts; must list all of $names; repeat for archive 2
-  } else { "STOP: missing key file(s): $missing" }
+  } else { throw "STOP: missing key file(s): $missing" }   # non-zero outcome: nothing was archived
   # negative check, each archive: 7z l, press Enter at the prompt: must fail (empty passphrase otherwise)
+  ```
+  On Linux/macOS the same step (`NEW_RING=yes` for 7.B; `7z` asks for the passphrase, never pass it as an argument):
+  ```bash
+  set -euo pipefail
+  OFF=/mnt/offline; NEW_RING=no; STAMP=YYYYMMDD
+  names=(connector.key connector-new.key sse-c.key platform-keyring.json)
+  [ "$NEW_RING" = yes ] && names+=(platform-keyring-new.json)
+  for f in "${names[@]}"; do [ -f "$OFF/$f" ] || { echo "STOP: missing key file: $f" >&2; exit 1; }; done
+  cd "$OFF"
+  SEVENZ="$(command -v 7z || command -v 7zz)"
+  "$SEVENZ" a -t7z -m0=lzma2 -mx=1 -mhe=on -p "key-custody-1-$STAMP-rot.7z" "${names[@]}"   # passphrase 1
+  "$SEVENZ" a -t7z -m0=lzma2 -mx=1 -mhe=on -p "key-custody-2-$STAMP-rot.7z" "${names[@]}"   # passphrase 2
+  "$SEVENZ" l "key-custody-1-$STAMP-rot.7z"   # must list every name; repeat for archive 2
   ```
   with two new passphrases and the same placement rules as section 5, then **test the
   restored copy before pinning** against a temporary pin file and its own fingerprint

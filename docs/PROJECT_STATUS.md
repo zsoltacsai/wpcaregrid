@@ -1,3 +1,26 @@
+# Production readiness review (2026-12-08, docs only)
+
+[PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md): repository-only go/no-go checklist (security switches,
+tenant isolation, secrets, backup/restore, monitoring, e-mail/DMARC, Stripe test to live, legal/privacy, Connector
+signing, deployment/rollback, incident runbook, capacity), each item with status, evidence and next step (Owner or
+Claude). **Verdict: controlled pilot GO as it runs; paying customers NO-GO.** Ranked blockers: live Stripe path, live
+invoicing, legal texts and GDPR handling, key custody execution, customer backup path (E2E, retention, scheduler),
+external monitoring, restore/RTO drill, incident and support process, capacity, Connector rollout scope. It also
+lists the remediation rehearsal prerequisites as a plan only: `SECURITY_REMEDIATION_ENABLED` stays `false`.
+No production access, no configuration change, no code, no migration.
+
+# P3 cleanup: key custody, helper guards, backup scheduler exit code (2026-12-08)
+
+No production access, no runtime behaviour change beyond these. `OWNER_KEY_CUSTODY.md`: 7.A rotation archives include
+`platform-keyring-new.json` via `$withNewRing` (PowerShell) and a matching bash block (`NEW_RING=yes`); the missing-file STOP now
+throws (non-zero) instead of printing; `icacls` calls are checked (`Restrict-Custody`, scratch folder); 6.L rotation wording
+(files under test are required, `KEY_ID=k1` then `k2`); with `PROVIDER=no` the block prints "N FORMAT checks passed" so it is not
+mistaken for a full test. `.gitignore` lists `connector-retired.key` (same unanchored style as the other custody names, which also
+catches it in any folder; a root-anchored name would be weaker). `verify-backup-key.php`: `sse-c-raw` removes its output on any failed
+write/flush/close, `platform-artifact` refuses relative, `..` and Git-work-tree artifact paths (tests in `key-custody-test.py`).
+`backup:schedule` exits 1 when every attempted website errored (partial errors still 0); the row lock stays untested (SQLite no-op,
+needs two MySQL connections; documented in `BACKUP_SCHEDULER.md`). Tests: key-custody 15 OK, `ScheduledBackupSchedulerTest` 61 OK, Pint clean.
+
 # Key custody runbook: review follow-ups (2026-12-08)
 
 Docs, `keygen.php` own-checkout check, test and `.gitignore` only; no application change.

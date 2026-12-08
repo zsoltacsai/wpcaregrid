@@ -24,6 +24,7 @@ sse-c.key
 sse.raw
 platform-keyring.json
 connector-new.key
+connector-retired.key
 platform-keyring-new.json
 key-custody-*.7z
 canary.txt
