@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\Account\ProfileController;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
+use App\Release\ProductionPilot;
+use App\Support\StrictBool;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -183,6 +185,79 @@ class ProductionPilotTest extends TestCase
             config([$key => $original]);
         }
         $this->assertSame(204, $this->gate('/login')->getStatusCode());
+    }
+
+    private function liveConfig(): void
+    {
+        config([
+            'marketing_release.production_pilot_stripe_live_approved' => true,
+            'services.stripe.secret' => 'sk_live_abc', 'services.stripe.key' => 'pk_live_abc',
+            'services.stripe.allow_live_mode' => true, 'services.stripe.mode' => 'live',
+            'services.stripe.webhook_secret' => 'whsec_live',
+        ]);
+    }
+
+    public function test_live_keys_alone_never_open_the_pilot_without_the_separate_approval(): void
+    {
+        $this->probe();
+        $this->liveConfig();
+        config(['marketing_release.production_pilot_stripe_live_approved' => false]);
+        $this->assertSame(404, $this->gate('/login')->getStatusCode());
+        $this->assertContains('stripe_secret_not_test', app(ProductionPilot::class)->stripeProblems());
+    }
+
+    public function test_the_approval_with_a_complete_live_set_opens_the_pilot_for_live_money(): void
+    {
+        $this->probe();
+        $this->liveConfig();
+        $this->assertSame([], app(ProductionPilot::class)->stripeProblems());
+        $this->assertSame(204, $this->gate('/login')->getStatusCode());
+        $this->assertSame(204, $this->gate('/stripe/webhook', 'POST')->getStatusCode());
+        // the invited-e-mail restriction is unchanged
+        config(['marketing_release.production_pilot_emails' => []]);
+        $this->assertSame(404, $this->gate('/login')->getStatusCode());
+    }
+
+    public function test_the_approval_with_any_mixed_or_incomplete_set_closes_the_pilot(): void
+    {
+        $this->probe();
+        foreach ([
+            'services.stripe.secret' => 'sk_test_abc',
+            'services.stripe.key' => 'pk_test_abc',
+            'services.stripe.allow_live_mode' => false,
+            'services.stripe.mode' => 'test',
+            'services.stripe.webhook_secret' => '',
+        ] as $key => $value) {
+            $this->liveConfig();
+            config([$key => $value]);
+            $this->assertSame(404, $this->gate('/login')->getStatusCode(), $key);
+            $this->assertSame(404, $this->gate('/stripe/webhook', 'POST')->getStatusCode(), $key);
+        }
+        $this->liveConfig();
+        config(['services.stripe.secret' => 'rk_live_abc']);
+        $this->assertContains('stripe_secret_not_live', app(ProductionPilot::class)->stripeProblems());
+        $this->liveConfig();
+        config(['services.stripe.mode' => 'LIVE']);
+        $this->assertSame(404, $this->gate('/login')->getStatusCode());
+    }
+
+    public function test_the_approval_flag_needs_a_strict_on_value(): void
+    {
+        foreach (['false', '0', 'off', '', 'no', 'disabled', 'tru', 'live'] as $raw) {
+            $this->assertFalse(StrictBool::parse($raw), $raw);
+        }
+        $this->assertTrue(StrictBool::parse('true'));
+    }
+
+    public function test_a_non_boolean_approval_value_never_counts_as_live(): void
+    {
+        $this->probe();
+        $this->liveConfig();
+        foreach (['true', 1, 'yes'] as $value) {
+            config(['marketing_release.production_pilot_stripe_live_approved' => $value]);
+            $this->assertFalse(app(ProductionPilot::class)->stripeLiveApproved());
+            $this->assertSame(404, $this->gate('/login')->getStatusCode());
+        }
     }
 
     public function test_the_gate_identity_checks_still_apply_to_the_pilot(): void

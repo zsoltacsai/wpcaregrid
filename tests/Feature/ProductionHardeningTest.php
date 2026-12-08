@@ -360,15 +360,15 @@ class ProductionHardeningTest extends TestCase
 
     public function test_conservative_defaults_ship_in_the_configuration(): void
     {
-        foreach (['SECURITY_REMEDIATION_ENABLED', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN', 'BACKUP_RESTORE_ENABLED', 'SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN', 'PLATFORM_UPDATES_ENABLED'] as $switch) {
+        foreach (['SECURITY_REMEDIATION_ENABLED', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN', 'BACKUP_RESTORE_ENABLED', 'SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN', 'PLATFORM_UPDATES_ENABLED', 'PRODUCTION_PILOT_STRIPE_LIVE_APPROVED'] as $switch) {
             $this->assertMatchesRegularExpression("/^{$switch}=false$/m", (string) file_get_contents(base_path('.env.example')), "{$switch} is off in .env.example");
         }
 
         // Read fail-closed with no "on" default (App\Support\StrictBool; values covered in SafetySwitchParsingTest).
-        foreach (['SECURITY_REMEDIATION_ENABLED' => 'config/security.php', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN' => 'config/admin_access.php', 'BACKUP_RESTORE_ENABLED' => 'config/backup.php'] as $switch => $file) {
+        foreach (['SECURITY_REMEDIATION_ENABLED' => 'config/security.php', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN' => 'config/admin_access.php', 'BACKUP_RESTORE_ENABLED' => 'config/backup.php', 'PRODUCTION_PILOT_STRIPE_LIVE_APPROVED' => 'config/marketing_release.php'] as $switch => $file) {
             $this->assertStringContainsString("StrictBool::env('{$switch}')", (string) file_get_contents(base_path($file)), "{$switch} is read strictly");
         }
-        foreach (['security.remediation.enabled', 'admin_access.operator_full_admin', 'backup.restore.enabled'] as $key) {
+        foreach (['security.remediation.enabled', 'admin_access.operator_full_admin', 'backup.restore.enabled', 'marketing_release.production_pilot_stripe_live_approved'] as $key) {
             $this->assertFalse(config($key), "{$key} is off in the test environment");
         }
     }

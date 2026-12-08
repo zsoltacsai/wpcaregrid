@@ -11,7 +11,9 @@ use Illuminate\Http\Request;
  * database checks of ProductionOwnerProfile still run first. This class only adds a fixed, method-exact
  * allowlist of the customer, checkout, Stripe webhook and Connector paths, and only while
  *  - PRODUCTION_PILOT_ENABLED is true,
- *  - Stripe is provably in test mode (sandbox keys, live mode off, mode "test", webhook secret present), and
+ *  - Stripe is provably in one consistent mode: test (sandbox keys, live mode off, mode "test") by default, or live only
+ *    with the separate PRODUCTION_PILOT_STRIPE_LIVE_APPROVED switch (live keys, live mode allowed, mode "live"); the webhook secret
+ *    must be present in both, and
  *  - at least one invited billing e-mail is configured.
  * A checkout may only be started with an invited e-mail. Routes keep their own guards, roles and CSRF.
  * Every path that is not listed here, including /register, the public API root and the bare /checkout, stays a 404.
@@ -81,23 +83,37 @@ final class ProductionPilot
         return is_array($emails) ? array_values(array_filter($emails, 'is_string')) : [];
     }
 
+    /**
+     * Stripe live money is a separate, explicit approval (docs/STRIPE_LIVE_SWITCH.md): the pilot stays in test mode
+     * unless PRODUCTION_PILOT_STRIPE_LIVE_APPROVED is strictly on. The approval alone opens nothing: the keys, the
+     * mode and the live-mode permission must then agree on live and the webhook secret must be present (presence only), and a mixed set of keys closes the pilot.
+     * Live accepts only a standard secret key (sk_live_): this gate is deliberately stricter than some gateways, so a restricted live key never reaches them.
+     * The invited-e-mail restriction is unchanged, so live money can only be paid by an invited identity.
+     */
+    public function stripeLiveApproved(): bool
+    {
+        return config('marketing_release.production_pilot_stripe_live_approved') === true;
+    }
+
     /** @return list<string> fixed reason codes, never values */
     public function stripeProblems(): array
     {
+        $live = $this->stripeLiveApproved();
+        $prefix = $live ? 'live' : 'test';
         $problems = [];
         $secret = config('services.stripe.secret');
-        if (! is_string($secret) || preg_match('/^(?:sk|rk)_test_/', $secret) !== 1) {
-            $problems[] = 'stripe_secret_not_test';
+        if (! is_string($secret) || preg_match($live ? '/^sk_live_/' : '/^(?:sk|rk)_test_/', $secret) !== 1) {
+            $problems[] = $live ? 'stripe_secret_not_live' : 'stripe_secret_not_test';
         }
         $publishable = config('services.stripe.key');
-        if (is_string($publishable) && $publishable !== '' && ! str_starts_with($publishable, 'pk_test_')) {
-            $problems[] = 'stripe_publishable_not_test';
+        if (is_string($publishable) && $publishable !== '' && ! str_starts_with($publishable, 'pk_'.$prefix.'_')) {
+            $problems[] = $live ? 'stripe_publishable_not_live' : 'stripe_publishable_not_test';
         }
-        if (config('services.stripe.allow_live_mode') !== false) {
-            $problems[] = 'stripe_live_mode_allowed';
+        if (config('services.stripe.allow_live_mode') !== $live) {
+            $problems[] = $live ? 'stripe_live_mode_not_allowed' : 'stripe_live_mode_allowed';
         }
-        if (config('services.stripe.mode') !== 'test') {
-            $problems[] = 'stripe_mode_not_test';
+        if (config('services.stripe.mode') !== $prefix) {
+            $problems[] = $live ? 'stripe_mode_not_live' : 'stripe_mode_not_test';
         }
         $webhook = config('services.stripe.webhook_secret');
         if (! is_string($webhook) || $webhook === '') {

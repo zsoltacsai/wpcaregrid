@@ -1,3 +1,9 @@
+# Stripe live switch: code and procedure (2026-12-08)
+
+- `ProductionPilot::stripeProblems()` now accepts a complete live Stripe set only with the new strict switch `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED` (default off, inert outside an eligible `production_owner` profile). Mixed or incomplete sets close the pilot (404). Invited-e-mail restriction unchanged. Procedure and rollback: [STRIPE_LIVE_SWITCH.md](STRIPE_LIVE_SWITCH.md).
+- Production stays in test mode; no key, no `.env` change, no migration. Reaches production only with the next release, with the switch off.
+- Open: Owner GO, Stripe account activation, invoice path, HUF-only confirmation, release-helper check of the live set, refund/dispute process, customer handling on rollback.
+
 # Remediation removed from rollout plan; restore findings A/B designed (2026-12-08)
 
 - Owner decision: security remediation is **removed from the current rollout plan** (not "done"). `SECURITY_REMEDIATION_ENABLED` and `BACKUP_RESTORE_ENABLED` stay false.
