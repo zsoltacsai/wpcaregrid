@@ -1,0 +1,56 @@
+# Stripe live switch (production pilot)
+
+Status 2026-12-08: **code ready, live not enabled.** Production stays in Stripe test mode until the Owner gives an
+explicit GO and completes the checklist below. Nothing here needs a live key to build or test.
+
+## What the code does
+
+`ProductionPilot::stripeProblems()` decides whether the pilot surface (customer area, checkout, Stripe webhook,
+Connector) is open. It always requires **one consistent mode**:
+
+| Mode | Switch | Secret key | Publishable key (if set) | `STRIPE_ALLOW_LIVE_MODE` | `STRIPE_MODE` |
+|---|---|---|---|---|---|
+| test (default) | none | `sk_test_` or `rk_test_` | `pk_test_` | `false` | `test` |
+| live | `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` | `sk_live_` only | `pk_live_` | `true` | `live` |
+
+- The live approval is read strictly (`StrictBool`: only `true/1/on/yes`), defaults off and is inert unless the
+  `production_owner` profile is eligible.
+- Live keys **without** the approval, the approval **with** test keys, a mixed key set, a wrong mode or an empty webhook
+  secret each close the whole pilot surface (404). Reason codes are fixed (`stripe_secret_not_live`, `stripe_live_mode_not_allowed`, ...), never values.
+- The invited-e-mail restriction is unchanged: with live money only an invited billing e-mail can start a checkout.
+  Opening checkout to the public is a **different, later decision** (a new release profile), not this switch.
+- A restricted live key (`rk_live_`) is refused on purpose: the billing gateways behind the pilot only accept `sk_live_`.
+- Lower layers already refuse a key/mode mismatch: webhook (`AcceptStripeWebhook`: signature, `livemode`, key mode),
+  price verifier (stored prices of the other mode), catalogue guard (separate `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED`).
+
+## Currency scope
+
+Launch is HUF / Hungary only (CLAUDE.md section 5 and 22). Do not create EUR/USD/GBP prices in live; non-HU billing countries stay refused. **Owner to confirm.**
+
+## Checklist (Owner unless marked)
+
+Do not skip a step or change the order. Every config change is one line in the production `.env`, then a config-cache rebuild
+and `system:check`.
+
+1. **GO and prerequisites:** Stripe account activated (business details, bank account, payout), Radar, receipts and the notification e-mail monitored. Invoice path decided (blocker 2): a paid subscription needs a compliant invoice before any real customer pays.
+2. **Rehearse on test keys first (Claude):** one purchase on the exact release, decline, replay, cancellation (STRIPE_TEST_MODE.md).
+3. **Live Products and Prices:** two Products (WordPress, WooCommerce) and 12 HUF Prices matching `config/pricing.php` (amounts, monthly/annual). Via Owner > Pricing > Stripe Catalogue (needs `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED=true` for the apply, then back to `false`) or by hand in the dashboard.
+4. **Live webhook endpoint:** `https://wpcaregrid.com/stripe/webhook`, exactly the nine events in STRIPE_TEST_MODE.md. Note the signing secret.
+5. **Keys by card, never chat or repo:** Claude requests `sk_live_...`, `pk_live_...` and the live `whsec_...`. Old test values go to `/root/*.bak` (keep for rollback).
+6. **Price IDs:** put the live Product/Price IDs into the `STRIPE_PRODUCT_*` / `STRIPE_PRICE_*` variables (HUF only).
+7. **Last two changes, in this order:** `STRIPE_ALLOW_LIVE_MODE=true` and `STRIPE_MODE=live`, then `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`. Rebuild config, jobs reopened. The pilot is closed (404) in between, which is the intended safe state.
+8. **Verify (Claude):** `php artisan pricing:verify-stripe` prints `ok` for all HUF prices in live mode; `system:check`; the Owner System page shows Stripe `live`; `/login` answers as before; external `/operator` stays 404.
+9. **One real low-value purchase by the Owner (invited e-mail)**, observed end to end: Stripe payment, signed webhook, account and activation mail, subscription row, invoice; then **refund it** in Stripe and check the resulting state. Record the result in PROJECT_STATUS.md.
+10. **Only then** is a paying customer possible, and only after the separate decision that opens checkout beyond invited e-mails.
+
+## Rollback
+
+- Fast close: `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=false`, rebuild config. The whole pilot surface, **including `/stripe/webhook`**, returns 404. Stripe retries failed deliveries for a few days, so events during a short close are delivered after reopening; a long close means missed events, which are replayed from the Stripe dashboard (Resend).
+- Back to test mode: also restore the saved test values (`STRIPE_*`, mode, `STRIPE_ALLOW_LIVE_MODE=false`).
+- **Live subscriptions stay in Stripe.** Decide the customer handling (cancel and refund, or keep) before the first real customer exists. Owner decision, open.
+
+## Open items before a live GO
+
+- Release helper: confirm the production release helper's environment checks accept the live set (it validated test-mode values until now). Check on a rehearsal release, not on the day.
+- Refunds and disputes are handled in the Stripe dashboard only; `charge.refunded` and `charge.dispute.*` are not among the nine events. Owner process or a later milestone.
+- Dunning grace period (when service stops after failed payments) is an Owner decision.
