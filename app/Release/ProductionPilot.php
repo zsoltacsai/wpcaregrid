@@ -85,8 +85,8 @@ final class ProductionPilot
 
     /**
      * Stripe live money is a separate, explicit approval (docs/STRIPE_LIVE_SWITCH.md): the pilot stays in test mode
-     * unless PRODUCTION_PILOT_STRIPE_LIVE_APPROVED is strictly on. The approval alone opens nothing: every key, the
-     * mode and the live-mode permission must then agree on live, and a mixed set of keys closes the pilot.
+     * unless PRODUCTION_PILOT_STRIPE_LIVE_APPROVED is strictly on. The approval alone opens nothing: the keys, the
+     * mode and the live-mode permission must then agree on live and the webhook secret must be present (presence only), and a mixed set of keys closes the pilot.
      * Live accepts only a standard secret key (sk_live_): the billing gateways behind the pilot refuse restricted live keys.
      * The invited-e-mail restriction is unchanged, so live money can only be paid by an invited identity.
      */

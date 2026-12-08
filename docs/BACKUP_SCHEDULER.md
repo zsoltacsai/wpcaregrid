@@ -33,7 +33,7 @@ Every condition must hold (`App\Release\BackupSchedulerGate`, fixed reason codes
 | `BACKUP_SCHEDULER_ENABLED` is exactly `true`/`1`/`on`/`yes` (`StrictBool`; **default off**) | `switch_off` |
 | platform recovery mode is off | `platform_recovery_mode` |
 | `BACKUP_SCHEDULER_WEBSITE_IDS`, when set, is a valid UUID list | `website_ids_invalid` |
-| profile `production_owner`: the controlled pilot is enabled (`ProductionPilot::enabled()`: pilot switch, invited e-mail, Stripe in test mode) | `pilot_closed` |
+| profile `production_owner`: the controlled pilot is enabled (`ProductionPilot::enabled()`: pilot switch, invited e-mail, a consistent Stripe set: test mode, or live with the separate approval) | `pilot_closed` |
 | profile `production_owner`: `BACKUP_SCHEDULER_WEBSITE_IDS` lists at least one website | `website_ids_missing` |
 | profile `staging_active`: allowed here; `StagingSchedulePolicy` still holds `backup:schedule` until the connector opt-in | – |
 | `marketing_only`, `invitation_beta`, `staging_admin_qa` (outside local/testing) | `release_profile_closed` |
@@ -44,7 +44,7 @@ action — queueing, evidence refresh and the hook — is limited to those websi
 touched).
 
 The scheduler does not depend on, and never changes, `BACKUP_RESTORE_ENABLED` and `SECURITY_REMEDIATION_ENABLED`; both
-stay `false`. When the pilot ends (Stripe leaves test mode, or the profile changes) the gate has to be revisited
+stay `false`. When the pilot ends (Stripe mode changes, or the profile changes) the gate has to be revisited
 deliberately: on `production_owner` it closes with the pilot, which is the safe direction.
 
 ## One run, per website
