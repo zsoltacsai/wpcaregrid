@@ -162,6 +162,44 @@ class RemediationTest extends TestCase
         $this->assertSame(0, WebsiteJob::where('type', 'SECURITY_QUARANTINE')->count());
     }
 
+    /**
+     * Found in the remediation rehearsal (docs/REMEDIATION_REHEARSAL.md): with a stale compatibility snapshot, an
+     * operator without security.remediate, or any request while remediation is switched off, was refused and audited as
+     * COMPATIBILITY_UNKNOWN_OR_STALE. Permission and the switches decide first; readiness is still enforced after them.
+     */
+    public function test_permission_and_switches_are_decided_before_compatibility_readiness(): void
+    {
+        $site = $this->securitySite();
+        $finding = $this->confirmedFinding($site);
+        $site['website']->capabilitySnapshot->forceFill(['checked_at' => now()->subHour()])->save();
+        $finding = $finding->refresh();
+        $service = app(RemediationService::class);
+        $refusal = function (callable $request): string {
+            try {
+                $request();
+            } catch (SecurityRefused $e) {
+                return $e->errorCode;
+            }
+            $this->fail('The request was accepted.');
+        };
+
+        $this->assertSame('NOT_AUTHORIZED', $refusal(fn () => $service->request($finding, RemediationType::QuarantineFile, $this->operator([Permission::SecurityManage, Permission::SecurityView]))));
+
+        config(['security.remediation.enabled' => false]);
+        $this->assertSame('REMEDIATION_DISABLED', $refusal(fn () => $service->request($finding, RemediationType::QuarantineFile, $this->remediator())));
+        config(['security.remediation.enabled' => true]);
+
+        $this->assertSame('DISABLE_PLUGIN_NOT_ALLOWED', $refusal(fn () => $service->request($finding, RemediationType::DisablePlugin, $this->remediator())));
+
+        // Allowed and switched on: the stale snapshot still refuses the change.
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $refusal(fn () => $service->request($finding, RemediationType::QuarantineFile, $this->remediator())));
+
+        $this->assertSame(['NOT_AUTHORIZED', 'REMEDIATION_DISABLED', 'DISABLE_PLUGIN_NOT_ALLOWED', 'COMPATIBILITY_UNKNOWN_OR_STALE'],
+            WebsiteEvent::where('event', 'security.remediation_refused')->orderBy('id')->get()->map(fn ($e) => $e->data['code'])->all());
+        $this->assertSame(0, SecurityRemediation::count());
+        $this->assertSame(0, WebsiteJob::where('type', 'like', 'SECURITY_%')->where('type', '!=', 'SECURITY_SCAN')->count());
+    }
+
     public function test_refusals(): void
     {
         $site = $this->securitySite();
