@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Backups;
 
+use App\Backups\Scheduling\ExhaustedBackupNotifier;
 use App\Backups\Scheduling\ScheduledBackupPlanner;
 use App\Mail\ScheduledBackupExhausted;
 use App\Mail\ScheduledBackupExhaustedOwner;
 use App\Models\User;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
+use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -148,6 +150,62 @@ class ExhaustedBackupMailTest extends TestCase
             return $message === 'Scheduled backup notice not queued.'
                 && $context === ['website' => $website->uuid, 'exception' => \RuntimeException::class];
         })->once();
+    }
+
+    public function test_a_single_attempt_is_not_worded_as_one_attempts_in_either_language(): void
+    {
+        $website = $this->backupReadySite()['website'];
+
+        foreach (['en' => ['1 attempt.', '1 attempts'], 'hu' => ['1 próbálkozás után', null]] as $locale => [$expected, $forbidden]) {
+            $website->customer->user->forceFill(['locale' => $locale])->save();
+            $html = (new ScheduledBackupExhausted($website->fresh(), 'daily:2026-12-07', 1))->render();
+            $this->assertStringContainsString($expected, $html);
+            $forbidden === null || $this->assertStringNotContainsString($forbidden, $html);
+        }
+        $owner = (new ScheduledBackupExhaustedOwner($website, 'daily:2026-12-07', 1))->render();
+        $this->assertStringContainsString('its 1 attempt without', $owner);
+        $this->assertStringContainsString('its 3 attempts without', (new ScheduledBackupExhaustedOwner($website, 'daily:2026-12-07', 3))->render());
+    }
+
+    public function test_one_failing_recipient_does_not_stop_the_other_notices_and_does_not_mark_the_window(): void
+    {
+        config(['mail.notices.backup_exhausted' => true]);
+        $this->owner();
+        $website = $this->backupReadySite()['website'];
+        $pending = \Mockery::mock();
+        $pending->shouldReceive('queue')->once();
+        Mail::shouldReceive('to')->with($website->customer->email)->once()->andThrow(new \RuntimeException('smtp rejected '.$website->customer->email));
+        Mail::shouldReceive('to')->with('owner@owner.example')->once()->andReturn($pending);
+        Log::spy();
+
+        app(ExhaustedBackupNotifier::class)->notify($website, self::WINDOW, 3);
+
+        Log::shouldHaveReceived('warning')->withArgs(fn ($m, $c) => $c === ['website' => $website->uuid, 'exception' => \RuntimeException::class])->once();
+        $this->assertFalse(Cache::has('backup-exhausted-mail:'.$website->uuid.':'.sha1(self::WINDOW)), 'a queue failure must not suppress the window\'s notice');
+    }
+
+    public function test_the_window_is_marked_once_everything_was_queued(): void
+    {
+        config(['mail.notices.backup_exhausted' => true]);
+        $website = $this->backupReadySite()['website'];
+
+        app(ExhaustedBackupNotifier::class)->notify($website, self::WINDOW, 3);
+
+        $this->assertTrue(Cache::has('backup-exhausted-mail:'.$website->uuid.':'.sha1(self::WINDOW)));
+    }
+
+    public function test_a_queued_customer_mail_is_dropped_when_the_website_moved_to_another_customer(): void
+    {
+        $a = $this->backupReadySite('https://alpha-company.example')['website'];
+        $b = $this->backupReadySite('https://beta-company.example')['website'];
+        $mail = new ScheduledBackupExhausted($a, 'daily:2026-12-07', 3);
+        $queued = unserialize(serialize($mail));
+
+        $a->forceFill(['customer_id' => $b->customer_id])->save(); // transferred before the queue worker ran
+
+        $mailer = \Mockery::mock(Mailer::class);
+        $mailer->shouldNotReceive('send');
+        $this->assertNull(unserialize(serialize($queued))->send($mailer));
     }
 
     public function test_the_branded_theme_is_configured(): void

@@ -1,7 +1,7 @@
 <x-mail::message>
 {{ __('emails.greeting', ['name' => $name]) }}
 
-{{ __('emails.backup_exhausted.intro', ['host' => $host, 'attempts' => $attempts]) }}
+{{ trans_choice('emails.backup_exhausted.intro', $attempts, ['host' => $host, 'attempts' => $attempts]) }}
 
 {{ __('emails.backup_exhausted.period', ['period' => $period]) }}
 

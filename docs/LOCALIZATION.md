@@ -13,7 +13,7 @@ How the public site, the customer login and the customer portal are shown in Eng
 | Customer login: log in, activation link, forgot / reset password, logout, errors (validation, authentication, 404, 403, 419, 429) | Magyar, English |
 | Customer portal: dashboard, websites and onboarding, connection, backups and restore, WordPress admin access, security, subscription, billing, profile | Magyar, English |
 | Owner area, operator console, staff invitations | English only, always (`english_only` paths) |
-| Emails | Customer activation, welcome, payment, subscription and recovery-offer emails: English and Hungarian; see the saved-language and outbox rules below |
+| Emails | Customer activation, welcome, payment, subscription, recovery-offer and scheduled-backup-exhausted emails: English and Hungarian (the Owner copy of the backup notice is English); see the saved-language and outbox rules below |
 
 ## How a language is chosen
 
@@ -60,6 +60,8 @@ Laravel's own structure (no package): `lang/en`, `lang/hu`.
 Customer activation, welcome, and password-reset emails use the saved customer login language (`users.locale`) when available, otherwise the configured default. Password resets retain Laravel's password broker and reset URL callback; only a non-internal user with a persisted Customer receives customer-localized reset copy. Owner and Operator reset notifications are always rendered in English, even if a legacy or invalid user locale or the application default is Hungarian. The expiry copy reads the configured default password broker lifetime. For a newly provisioned login, the supported language captured on its `CheckoutIntent` is saved before the activation email is queued. An existing login's saved language is never overwritten by checkout.
 
 Billing lifecycle emails use the immutable locale snapshot recorded on each billing-email outbox row. The outbox worker applies that locale while rendering/sending and restores the worker's previous application locale in a `finally` block, so a reused queue worker does not leak one customer's language into another job. Recovery-offer emails continue to use the customer's saved language (`Customer::mailLocale()`), from `lang/{en,hu}/offers.php`.
+
+The scheduled-backup-exhausted customer mail (`ScheduledBackupExhausted`, `emails.backup_exhausted.*`) uses `Customer::mailLocale()`; its Owner copy (`emails.backup_exhausted_owner.*`) is always rendered in English, and its Hungarian catalog entry deliberately repeats the English text. The attempt count uses `trans_choice` ("1 attempt" / "3 attempts"). Both are in the parity key list. Customer mail is dropped silently if the website changed customer between queueing and sending.
 
 The Hungarian and English customer-email catalogs are `lang/{hu,en}/emails.php`; their key and placeholder parity is covered by `CustomerTransactionEmailLocalizationTest`. Locale controls translated copy only and does not select or change billing currency, amounts, tax treatment or Stripe price configuration.
 

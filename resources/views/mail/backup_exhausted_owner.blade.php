@@ -1,5 +1,5 @@
 <x-mail::message>
-{{ __('emails.backup_exhausted_owner.intro', ['host' => $host, 'attempts' => $attempts]) }}
+{{ trans_choice('emails.backup_exhausted_owner.intro', $attempts, ['host' => $host, 'attempts' => $attempts]) }}
 
 {{ __('emails.backup_exhausted_owner.detail', ['uuid' => $uuid, 'period' => $period]) }}
 

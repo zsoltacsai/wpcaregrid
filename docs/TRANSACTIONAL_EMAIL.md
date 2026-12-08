@@ -36,7 +36,7 @@ All mail goes through the one configured mailer (`MAIL_*`). "Q" = queued (`defau
 | `CustomerPasswordReset` (notification) | "forgot password" | that customer | `users.locale`; staff always English | Q | live |
 | `RecoveryOfferSent`, `RecoveryOfferPaid` | Owner sends an offer / signed webhook confirms payment | the offer's customer | `mailLocale()` | Q | live |
 | `StaffInvitation` | Owner creates an Owner/Operator login | that staff user | English | Q | live |
-| `MonitoringIncidentMail` | `monitoring:deliver` for an incident | Owner/Operator recipients of the delivery | English | now | live (plain view) |
+| `MonitoringIncidentMail` | `monitoring:deliver-alerts` for an incident | Owner/Operator recipients of the delivery | English | now | live (plain view) |
 | `PlatformUpdateNotice` | platform update scanner | verified Owner logins, one claim per recipient | English | now | live (plain view) |
 | Owner settings test mail | Owner → Settings → mail test | the address entered by the Owner | English | now | live |
 | `ScheduledBackupExhausted` | scheduled backup retries used up (`backup.schedule_exhausted`) | the website's own customer, if active | `mailLocale()` | Q | **new, off by default** |

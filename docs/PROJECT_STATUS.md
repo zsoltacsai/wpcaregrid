@@ -811,6 +811,15 @@ Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor
 
 # WP CareGrid — Project Status
 
+## Update — 2026-12-08 (Email review P3 follow-ups)
+
+- **Branch:** `claude/email-p3-followups` (review P3s of #555/#557; no behaviour change beyond these, `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` stays off).
+- `.env.example` lists the switch (false); `phpunit.xml` forces it off; docs fixed (`monitoring:deliver-alerts`, LOCALIZATION email inventory); `backup_exhausted*` keys are in the en/hu parity list; "1 attempt" via `trans_choice`.
+- `ExhaustedBackupNotifier`: per-recipient try/catch (log website UUID + exception class only); the 8-day cache key is set only after everything was queued (the activity row stays the once-per-window guard).
+- `ScheduledBackupExhausted` is dropped silently at send time if the website moved to another customer since queueing.
+- Key-custody rotation bash block stops with a clear error when 7-Zip is missing.
+- **Tests:** `ExhaustedBackupMailTest` (+4). No migration.
+
 ## Update — 2026-12-08 (Transactional email polish)
 
 - **Branch:** `claude/transactional-email-polish`, base `64e1bdd5`. Inventory of every mail, trigger, recipient and language plus the gaps: [TRANSACTIONAL_EMAIL.md](TRANSACTIONAL_EMAIL.md). Customer language from `users.locale` (en/hu) was already implemented for the customer mails; the stale "stay English" note is corrected.

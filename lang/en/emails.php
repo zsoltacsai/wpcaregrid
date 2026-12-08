@@ -59,7 +59,7 @@ return [
 
     'backup_exhausted' => [
         'subject' => 'Scheduled backup did not complete',
-        'intro' => 'The scheduled backup of :host did not complete after :attempts attempts.',
+        'intro' => '{1} The scheduled backup of :host did not complete after :attempts attempt.|[2,*] The scheduled backup of :host did not complete after :attempts attempts.',
         'period' => 'Backup period: :period (UTC).',
         'body' => 'No verified backup exists for this period. A new attempt is made in the next backup period. Your backups and their status are listed in your account.',
         'action' => 'View backups',
@@ -67,7 +67,7 @@ return [
 
     'backup_exhausted_owner' => [
         'subject' => 'Scheduled backup retries used up',
-        'intro' => 'The scheduled backup of :host used up its :attempts attempts without a verified backup.',
+        'intro' => '{1} The scheduled backup of :host used up its :attempts attempt without a verified backup.|[2,*] The scheduled backup of :host used up its :attempts attempts without a verified backup.',
         'detail' => 'Website :uuid, period :period (UTC).',
         'action' => 'Open website',
     ],

@@ -487,7 +487,7 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   [ "$NEW_RING" = yes ] && names+=(platform-keyring-new.json)
   for f in "${names[@]}"; do [ -f "$OFF/$f" ] || { echo "STOP: missing key file: $f" >&2; exit 1; }; done
   cd "$OFF"
-  SEVENZ="$(command -v 7z || command -v 7zz)"
+  SEVENZ="$(command -v 7z || command -v 7zz)" || { echo "STOP: 7-Zip (7z or 7zz) not found" >&2; exit 1; }
   "$SEVENZ" a -t7z -m0=lzma2 -mx=1 -mhe=on -p "key-custody-1-$STAMP-rot.7z" "${names[@]}"   # passphrase 1
   "$SEVENZ" a -t7z -m0=lzma2 -mx=1 -mhe=on -p "key-custody-2-$STAMP-rot.7z" "${names[@]}"   # passphrase 2
   "$SEVENZ" l "key-custody-1-$STAMP-rot.7z"   # must list every name; repeat for archive 2
