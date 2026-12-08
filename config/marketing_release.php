@@ -84,6 +84,8 @@ return [
     // Controlled pilot (App\Release\ProductionPilot): customer, checkout, Stripe webhook and Connector paths for invited e-mails only,
     // and only while Stripe is in test mode. Inert unless production_owner is eligible.
     'production_pilot_enabled' => $productionOwnerEligible && filter_var(env('PRODUCTION_PILOT_ENABLED', false), FILTER_VALIDATE_BOOL),
+    // Stripe live money for the pilot is a separate approval (docs/STRIPE_LIVE_SWITCH.md); strict, default off, inert unless the pilot is.
+    'production_pilot_stripe_live_approved' => $productionOwnerEligible && StrictBool::env('PRODUCTION_PILOT_STRIPE_LIVE_APPROVED'),
     'production_pilot_emails' => ProductionPilot::parseEmails(env('PRODUCTION_PILOT_ALLOWED_EMAILS')),
     // Operator console (App\Release\ProductionOperatorConsole, docs/PRODUCTION_OPERATOR_CONSOLE.md). Inert unless production_owner
     // is eligible; default off. PRODUCTION_OPERATOR_CONSOLE_ENABLED is read strictly (only true/1/on/yes). The surface list and the
