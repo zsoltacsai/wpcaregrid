@@ -1,3 +1,7 @@
+# Launch preparation for the Owner (2026-12-08)
+
+- `docs/LAUNCH_OWNER_PREP.md`: live Stripe account worksheet (what must be true, what Claude needs by card, order of technical steps, decisions that shape live money) and a legal fact sheet for counsel (product facts the terms must match, processing map for the privacy notice/DPA, questions for counsel and the accountant). No legal text was drafted; no value, key or setting changed.
+
 # DR drill follow-ups (2026-12-08)
 
 - Platform backup manifests now record the release SHA (explicit `APP_RELEASE_SHA`, else the 40-hex release directory name the deployment helper installs under); new `ReleaseIdentity` + unit test, no migration. Takes effect with the next release.
