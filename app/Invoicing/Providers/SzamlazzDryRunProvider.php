@@ -79,7 +79,7 @@ final class SzamlazzDryRunProvider implements InvoiceProvider
             // any other bank needs an explicit rate. The prices are fixed per currency: this is only the invoice's reference rate.
             if (! $bank || (! $rate && $bank !== self::PROVIDER_MNB_BANK)) {
                 $errors[] = 'foreign_currency_exchange_reference_missing';
-            } elseif (($rate && preg_match('/^\d{1,12}(?:[.,]\d{1,8})?$/', $rate) !== 1) || mb_strlen($bank) > 100) {
+            } elseif (($rate !== null && $rate !== '' && (preg_match('/^\d{1,12}(?:[.,]\d{1,8})?$/', $rate) !== 1 || (float) str_replace(',', '.', $rate) <= 0)) || mb_strlen($bank) > 100) {
                 $errors[] = 'invalid_foreign_currency_exchange_reference';
             }
         }

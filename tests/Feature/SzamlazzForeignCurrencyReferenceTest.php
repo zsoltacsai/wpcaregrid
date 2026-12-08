@@ -48,6 +48,9 @@ final class SzamlazzForeignCurrencyReferenceTest extends TestCase
         $this->assertContains('foreign_currency_exchange_reference_missing', $provider->validate($this->request('EUR', '395.5', null))->errors);
         $this->assertContains('foreign_currency_exchange_reference_missing', $provider->validate($this->request('EUR', null, null))->errors);
         $this->assertContains('invalid_foreign_currency_exchange_reference', $provider->validate($this->request('EUR', 'abc', 'MNB'))->errors);
+        foreach (['0', '0.0', '0,00'] as $zero) {
+            $this->assertContains('invalid_foreign_currency_exchange_reference', $provider->validate($this->request('EUR', $zero, 'MNB'))->errors, $zero);
+        }
     }
 
     public function test_huf_needs_no_reference(): void
