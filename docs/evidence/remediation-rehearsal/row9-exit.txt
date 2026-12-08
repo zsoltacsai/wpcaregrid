@@ -1,0 +1,38 @@
+# Remediation rehearsal row 9 (exit), 2026-12-08T13:30:02Z
+
+## 9.0 system:check while the fixture still has remediation on (it must say so)
+{"check":"safety","level":"WARNING","summary":"Enabled: Security remediation, Live restore. Make sure the documented rehearsal and approval happened.","remediation":"On"}
+  PASS  system:check flags the enabled switch
+
+## 9.1 fixture .env back to the committed defaults
+   fixture .env: BACKUP_RESTORE_ENABLED=false
+   fixture .env: SECURITY_REMEDIATION_ENABLED=false
+   fixture .env: SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN=false
+   fixture .env: SECURITY_REMEDIATION_BACKUP_MAX_AGE=60
+   committed .env.example: SECURITY_REMEDIATION_ENABLED=false
+   committed .env.example: SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN=false
+
+## 9.2 rebuild the configuration cache
+
+   INFO  Configuration cached successfully.  
+
+$ $R/s.sh config
+{"remediation_enabled":false,"allow_disable_plugin":false,"backup_max_age_minutes":60,"restore_enabled":false,"config_cached":true}
+  PASS  cached config: remediation off, plugin deactivation off, live restore off
+
+## 9.3 system:check
+   system:check exit code: 0
+{"check":"security_scanner","level":"WARNING","summary":"Vulnerability scanner not configured.","details":{"Scanner version":"1.1.0","Vulnerability data":"Not configured","Last scan":"2026-12-08 13:28","Remediation":"Off"}}
+{"check":"safety","level":"OK","summary":"Conservative defaults: nothing changes customer sites without the documented approval.","details":{"Security remediation":"Off","Operator full admin":"Off","Live restore":"Off","Plugin deactivation":"Off","Scheduled backups switch":"Off","Scheduled backups gate":"Closed (switch_off)","Scheduled backups: listed websites":"No list"}}
+  PASS  system:check safety switches: none enabled
+   | Cloudflare DNS                | NOT CONFIGURED | The Cloudflare DNS integration is switched off; Cloudflare is not contacted.                                         |
+   | Safety switches               | OK             | Conservative defaults: nothing changes customer sites without the documented approval.                               |
+   | Privacy retention safety      | OK             | SAFE / DISABLED BY POLICY. No destructive retention execution is available in this release.                          |
+   | Privacy restore safety        | WARNING        | Platform recovery must remain quarantined until independent tombstone replay is verified.                            |
+
+## 9.4 a remediation request is refused with the rebuilt configuration
+$ $R/s.sh request remediator 5 quarantine_file
+{"refused":"REMEDIATION_DISABLED"}
+  PASS  REMEDIATION_DISABLED
+
+# row 9 result: 4 passed, 0 failed

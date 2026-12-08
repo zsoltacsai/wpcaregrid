@@ -218,16 +218,16 @@ From [SECURITY_INCIDENTS.md](SECURITY_INCIDENTS.md) "Before remediation is enabl
 | # | Prerequisite | Status today | Who |
 |---|---|---|---|
 | R1 | Written site-owner consent and a named target: a staging copy or a disposable WordPress site, exact version, exact Connector (currently 0.4.12; the text says 0.4.0, refresh it) | gap | Owner |
-| R2 | Verified **FULL** backup no older than 60 minutes (`SECURITY_REMEDIATION_BACKUP_MAX_AGE`) restorable on that target | gap: customer restore is unavailable | Owner + Claude |
-| R3 | Restore of the pre-remediation backup rehearsed on staging **first**, including post-restore health checks (section 4) | gap | Claude |
-| R4 | Rule review: scanner run across a representative set of real sites with remediation off, every medium/high finding reviewed, false positives fixed (the pilot's `ip-geo-api` and image-tag noise cases are the starting examples) | gap (one site only) | Claude + Owner |
+| R2 | Verified **FULL** backup no older than 60 minutes (`SECURITY_REMEDIATION_BACKUP_MAX_AGE`) restorable on that target | gap: customer restore is unavailable. Fixture (2026-12-08, [REMEDIATION_REHEARSAL.md](REMEDIATION_REHEARSAL.md)): verified FULL backup and its restore rehearsed; the restore fails its own post-restore health check (finding A) | Owner + Claude |
+| R3 | Restore of the pre-remediation backup rehearsed on staging **first**, including post-restore health checks (section 4) | gap. Fixture: **fails**: post-restore health runs inside the Connector's own maintenance (finding A); compensating recovery cannot run (finding B). Needs a design decision before staging | Claude |
+| R4 | Rule review: scanner run across a representative set of real sites with remediation off, every medium/high finding reviewed, false positives fixed (the pilot's `ip-geo-api` and image-tag noise cases are the starting examples) | gap (one site only). Fixture: clean WordPress 7.1.5 + 9 WordPress.org plugins, 0 medium/high findings; real sites still open | Claude + Owner |
 | R5 | Vulnerability feed decision (licensed Wordfence feed active, key rotated) or "not included" wording | gap | Owner |
 | R6 | Operator procedure: who may hold `security.remediate`, when the customer is called, when customer-confirmed full admin is used. Permission stays refused on production by code until a separate change | gap | Owner decision |
-| R7 | `WP_CAREGRID_QUARANTINE_DIR` outside the web root where the host allows it; quarantine storage monitored | gap | Owner + Claude |
+| R7 | `WP_CAREGRID_QUARANTINE_DIR` outside the web root where the host allows it; quarantine storage monitored | gap. Fixture: outside the web root, dir 0700, files 0600, undo restores the hash; real host and monitoring open | Owner + Claude |
 | R8 | Customer terms cover changes made to the site during an incident (section 8) | gap | Owner with counsel |
-| R9 | Matrix to run, one finding at a time: quarantine, undo, core repair, plugin repair, deactivation (only with `SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN` on the fixture), refused paths (stale backup, changed file hash `FILE_CHANGED`, double request) | planned | Claude |
-| R10 | Evidence: audit rows (`security.remediation_requested` through `quarantine_restored`), rescan, health check, functional check recorded by a named person | planned | Claude + Owner |
-| R11 | Exit: switch back to `false`, config rebuilt, `system:check` shows it, record in PROJECT_STATUS; production enablement remains a separate decision after review | planned | Claude |
+| R9 | Matrix to run, one finding at a time: quarantine, undo, core repair, plugin repair, deactivation (only with `SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN` on the fixture), refused paths (stale backup, changed file hash `FILE_CHANGED`, double request) | done on the local fixture (75/75 checks); real hosting not covered | Claude |
+| R10 | Evidence: audit rows (`security.remediation_requested` through `quarantine_restored`), rescan, health check, functional check recorded by a named person | fixture: audit rows, rescans and health checks recorded; **no functional check** (health check only) | Claude + Owner |
+| R11 | Exit: switch back to `false`, config rebuilt, `system:check` shows it, record in PROJECT_STATUS; production enablement remains a separate decision after review | done on the fixture (`system:check` safety On → OK); production was never switched on | Claude |
 
 ## Next documents Claude can write without production access
 

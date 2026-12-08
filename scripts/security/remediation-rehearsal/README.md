@@ -27,7 +27,7 @@ site or an Owner key. `SECURITY_REMEDIATION_ENABLED=true` is written only into t
 ```bash
 export TMPDIR=$HOME/.cache/rr-tmp REHEARSAL_DIR=$HOME/.cache/rr-tmp/remediation-rehearsal
 export REHEARSAL_PHP=/path/to/php8.5
-./all.sh            # two fixture instances, logs into docs/evidence/remediation-rehearsal/, about 40 minutes
+./all.sh            # two fixture instances, logs into docs/evidence/remediation-rehearsal/, about 45 minutes
 ```
 
 `all.sh` runs everything in the order the report needs:

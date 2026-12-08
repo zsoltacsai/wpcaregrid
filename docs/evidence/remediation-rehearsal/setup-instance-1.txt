@@ -1,0 +1,15 @@
+MariaDB 11.4.9-MariaDB on $R/mariadb.sock (no TCP)
+Laravel fixture at e1bcf04c (detached, unchanged), SQLite $R/laravel.sqlite
+plugin classic-editor 1.7.0: 6 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin akismet 5.7.2: 47 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin contact-form-7 6.2.6: 218 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin wordpress-seo 29.0: 1993 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin woocommerce 11.3.1: 5454 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin elementor 4.4.2: 3710 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin wpforms-lite 2.0.5.3: 4927 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin wordfence 9.2.0: 638 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin updraftplus 1.26.16: 1604 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+{"wordpress":"7.1.5","db_server":"11.4.9-MariaDB","plugins":{"wp-caregrid-connector/wp-caregrid-connector.php":"active","classic-editor/classic-editor.php":"active"}}
+{"result":{"ok":true,"code":null,"message":"Connected to WP CareGrid."},"connected":true}
+{"heartbeat":"sent","version":"0.4.12","last_error":null}
+fixture ready in $R (remediation ON in the fixture .env only; quarantine dir $R/quarantine, outside the web root $R/site)
