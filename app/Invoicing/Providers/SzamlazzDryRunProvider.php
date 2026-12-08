@@ -9,6 +9,9 @@ use DOMDocument;
 
 final class SzamlazzDryRunProvider implements InvoiceProvider
 {
+    /** Bank value for which Számlázz.hu fills the current rate itself when `arfolyam` is omitted. */
+    public const PROVIDER_MNB_BANK = 'MNB';
+
     public function __construct(private readonly SzamlazzResponseParser $parser) {}
 
     public function identifier(): string
@@ -70,10 +73,13 @@ final class SzamlazzDryRunProvider implements InvoiceProvider
             $errors[] = 'invalid_description';
         }
         if ($currency !== 'HUF') {
-            if (! $request->taxDecision->exchangeRate || ! $request->taxDecision->exchangeRateBank) {
+            $rate = $request->taxDecision->exchangeRate;
+            $bank = $request->taxDecision->exchangeRateBank;
+            // Sending the bank "MNB" without a rate lets Számlázz.hu apply its own current MNB rate (Agent XSD comment on `arfolyam`);
+            // any other bank needs an explicit rate. The prices are fixed per currency: this is only the invoice's reference rate.
+            if (! $bank || (! $rate && $bank !== self::PROVIDER_MNB_BANK)) {
                 $errors[] = 'foreign_currency_exchange_reference_missing';
-            } elseif (preg_match('/^\d{1,12}(?:[.,]\d{1,8})?$/', $request->taxDecision->exchangeRate) !== 1
-                || mb_strlen($request->taxDecision->exchangeRateBank) > 100) {
+            } elseif (($rate !== null && $rate !== '' && (preg_match('/^\d{1,12}(?:[.,]\d{1,8})?$/', $rate) !== 1 || (float) str_replace(',', '.', $rate) <= 0)) || mb_strlen($bank) > 100) {
                 $errors[] = 'invalid_foreign_currency_exchange_reference';
             }
         }
