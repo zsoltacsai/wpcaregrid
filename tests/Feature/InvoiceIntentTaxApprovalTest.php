@@ -138,7 +138,6 @@ final class InvoiceIntentTaxApprovalTest extends TestCase
         return app(InvoiceIntentLocalDryRun::class)->run($intent->id, $owner);
     }
 
-
     public function test_after_the_switch_to_a_vat_rate_the_approved_line_extracts_the_vat_from_the_final_price(): void
     {
         Queue::fake();
