@@ -170,3 +170,11 @@ invoice prefix `A`). Result: provider status `issued`, invoice number present, n
 - Not covered: the read-only reconciliation lookup (the throw-away instance used a random `APP_KEY` per run, so the stored credential could not be
   decrypted for a second run), foreign-currency invoices (blocked until an approved FX decision), real tax codes beyond the mechanical `AAM` test.
 - Buyer tax number: the Owner states Számlázz.hu manages it; no separate XML mapping was added. Revisit if a real B2B invoice requires the field.
+
+### Foreign-currency TEST run (2026-12-08)
+
+A second synthetic invoice went to the TEST account through the real adapter XML for a non-HUF invoice: EUR, 20.00, tax code `AAM`, fixed
+non-customer buyer in DE, no e-mail, `arfolyamBank=MNB`, **no `<arfolyam>`** (local throw-away run, production gates untouched, key by one-time card and shredded).
+Result: HTTP 200, invoice number and PDF returned, no error. The issued PDF shows `20 EUR`, `AAM`, `Áfa összege: 0 HUF`, **`MNB árfolyam <rate> HUF`** and the
+HUF gross amount, filled by Számlázz.hu itself, matching the Owner's manual invoice. The rate date is not printed separately; the issue date is on the invoice.
+So the Agent path with bank `MNB` and no explicit rate works. Not covered: USD/GBP (same mechanism, not run), reconciliation lookup, a non-AAM tax code.
