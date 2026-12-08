@@ -624,6 +624,7 @@ Operator permissions include:
 - backups.view
 - backups.run
 - backups.restore
+- backups.download (internal support download of verified backup objects; explicit, never in the standard set, not customer-visible)
 - updates.view
 - updates.run
 - security.view

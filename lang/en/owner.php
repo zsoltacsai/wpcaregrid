@@ -672,6 +672,7 @@ return [
         ],
         'sensitive' => [
             'backups.restore' => 'Can overwrite a website with a backup.',
+            'backups.download' => 'Can download the stored backup files of any website, for internal technical support. Every download is audited.',
             'security.remediate' => 'Can quarantine, repair or deactivate on customer sites (when remediation is enabled).',
             'admin_access.full' => 'Full WordPress administrator access. Still refused while operator full admin is switched off.',
         ],

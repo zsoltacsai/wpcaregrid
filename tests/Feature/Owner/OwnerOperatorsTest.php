@@ -7,6 +7,7 @@ use App\Models\AdminAuditEvent;
 use App\Models\Customer;
 use App\Models\User;
 use App\Operator\Permission;
+use App\Owner\OperatorAccounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
@@ -113,6 +114,29 @@ class OwnerOperatorsTest extends TestCase
         // Keeping an already granted sensitive permission does not ask again.
         $this->put(route('owner.operators.permissions', $operator), ['permissions' => ['admin_access.full', 'backups.view']])->assertSessionHasNoErrors();
         $this->assertSame(['admin_access.full', 'backups.view'], $operator->refresh()->operator_permissions);
+    }
+
+    public function test_backup_download_is_warned_about_and_needs_the_confirmation_but_is_not_a_production_refused_permission(): void
+    {
+        $this->asOwner();
+        $operator = User::factory()->operator([Permission::WebsitesView])->create();
+
+        $page = $this->get(route('owner.operators.show', $operator))->assertOk();
+        $page->assertSee('Can download the stored backup files of any website');
+        $this->assertContains(Permission::BackupsDownload, OperatorAccounts::CONFIRM_REQUIRED);
+        $this->assertNotContains(Permission::BackupsDownload, OperatorAccounts::SENSITIVE);
+
+        $this->post(route('owner.operators.store'), ['name' => 'X', 'email' => 'x@wpcaregrid.example', 'permissions' => ['backups.download']])->assertSessionHasErrors('confirm_sensitive');
+        $this->assertSame(0, User::where('email', 'x@wpcaregrid.example')->count());
+
+        $this->put(route('owner.operators.permissions', $operator), ['permissions' => ['websites.view', 'backups.download']])->assertSessionHasErrors('confirm_sensitive');
+        $this->assertSame(['websites.view'], $operator->refresh()->operator_permissions);
+
+        $this->put(route('owner.operators.permissions', $operator), ['permissions' => ['websites.view', 'backups.download'], 'confirm_sensitive' => '1'])->assertSessionHas('status');
+        $this->assertEqualsCanonicalizing(['backups.download', 'websites.view'], $operator->refresh()->operator_permissions);
+
+        // Keeping it does not ask again.
+        $this->put(route('owner.operators.permissions', $operator), ['permissions' => ['backups.download', 'backups.view']])->assertSessionHasNoErrors();
     }
 
     public function test_permission_changes_are_audited_with_what_was_granted_and_revoked(): void

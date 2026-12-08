@@ -37,7 +37,7 @@ All are read from the shared `.env` and take effect only after the configuration
 | `PRODUCTION_OPERATOR_CONSOLE_ENABLED` | `false` | Strict boolean (`App\Support\StrictBool`): only `true`, `1`, `on`, `yes` enable it. The release helper 2.1.40 only recognises the exact value `true`; use that. |
 | `PRODUCTION_OPERATOR_SURFACES` | empty | Lowercase surface names joined by single commas, no blanks, no empty items, no repeats. Empty: sign-in pages only. |
 | `PRODUCTION_OPERATOR_EMAILS` | empty | The operators allowed to use the console, comma separated. Never committed; kept only in the host's `.env`. |
-| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run` and `compat_check` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
+| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run`, `compat_check` and `backup_download` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
 | `PRODUCTION_OPERATOR_SESSION_EPOCH` | `0` | A non-negative integer (`0`, `1`, `2`, …; no sign, blank or leading zero). Increase it to invalidate every operator session (see Sessions). |
 
 **`.env` syntax.** Write every value unquoted and without blanks, for example
@@ -96,12 +96,21 @@ in the never-open list.
 | `security_read` | GET | `/operator/security`, `/operator/websites/{uuid}/security`, `/operator/websites/{uuid}/security/incidents/{uuid}` | `security.view` |
 | `security_scan` | POST | `/operator/websites/{uuid}/security/scans` (start a scan), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `security.scan` |
 | `backup_run` | POST | `/operator/websites/{uuid}/backups` (request a backup), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.run` |
+| `backup_download` | POST | `/operator/websites/{uuid}/backups/{uuid}/download/{files\|database\|manifest}` (internal support download of one stored backup object), `{uuid}` of the website in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.download` |
 | `compat_check` | POST | `/operator/websites/{uuid}/compatibility-check` (read-only compatibility check), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `websites.view` |
 
-The website scope of the three action surfaces is checked twice: by the gate on the path (case-insensitive, like the
+**`backup_download`** (Owner decision 2026-12-08: no customer restore promise at launch, staff help instead) is the internal
+support download of one stored backup object ([BACKUP_ENGINE.md](BACKUP_ENGINE.md#operator-support-download-internal-owner-decision-2026-12-08)).
+It is closed by default and **not** part of the production surface list: it opens only when the name is added to
+`PRODUCTION_OPERATOR_SURFACES` (its own change, review and cache rebuild) and only for the websites in
+`PRODUCTION_OPERATOR_WEBSITE_IDS`. Besides the surface the operator needs the explicit `backups.download` permission,
+granted per operator by the Owner (it is not in `OperatorAccounts::SENSITIVE`, so it can be granted on production, and
+not in `Permission::standard()`). Production data leaves the server through this path: before naming the surface, confirm
+the staff who hold it, the proxy settings (long unbuffered responses) and that the Owner audit entries (`operator.backup_download_*` in `admin_audit_events`) are reviewed.
+It never enables restore. It also needs `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` (default off) and the pool sizing described in BACKUP_ENGINE.md; the console gate is re-asked before every block of a running download. The website scope of the four action surfaces is checked twice: by the gate on the path (case-insensitive, like the
 route binding; any other website is the same empty 404 as a closed path) and again in `Operator\BackupController::store`,
-`Operator\SecurityFindingController::scan` and `Operator\WebsiteController::requestCompatibilityCheck` on the bound
-website (404, nothing queued). Read pages of other websites stay open; operators are cross-tenant staff by design.
+`Operator\SecurityFindingController::scan`, `Operator\WebsiteController::requestCompatibilityCheck` and
+`Operator\BackupDownloadController::store` on the bound website (404, nothing queued or served). Read pages of other websites stay open; operators are cross-tenant staff by design.
 
 **`compat_check`** (since the console-menus PR) is the compatibility check button of the website page. It calls the
 customer portal's own service (`RequestCompatibilityCheck` → `JobQueue::refreshCompatibility`), which queues only the

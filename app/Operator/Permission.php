@@ -17,6 +17,8 @@ enum Permission: string
     case BackupsView = 'backups.view';
     case BackupsRun = 'backups.run';
     case BackupsRestore = 'backups.restore';
+    // Internal support download of a verified backup object (docs/BACKUP_ENGINE.md, operator support download). Never part of standard().
+    case BackupsDownload = 'backups.download';
     case UpdatesView = 'updates.view';
     case UpdatesRun = 'updates.run';
     case SecurityView = 'security.view';
@@ -49,12 +51,13 @@ enum Permission: string
 
     /**
      * A sensible set for a day-to-day operator: everything except full
-     * admin and changing files on sites (remediation).
+     * admin, changing files on sites (remediation) and taking a copy of a
+     * customer's backup (backups.download).
      *
      * @return list<self>
      */
     public static function standard(): array
     {
-        return array_values(array_filter(self::cases(), fn (self $p) => ! in_array($p, [self::AdminAccessFull, self::SecurityRemediate], true)));
+        return array_values(array_filter(self::cases(), fn (self $p) => ! in_array($p, [self::AdminAccessFull, self::SecurityRemediate, self::BackupsDownload], true)));
     }
 }
