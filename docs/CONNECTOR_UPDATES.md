@@ -249,7 +249,9 @@ the 0.4.11 package and enables the rollout (steps 4-8 above).
   bootstrap installation on every site; later releases signed with the Owner key
   can update automatically.
 - Tests: `tests/Feature/Connector/ConnectorUpdateKeysTest.php` asserts the pin file
-  holds exactly one canonical 32-byte Ed25519 key with the recorded fingerprint,
+  holds exactly one canonical 32-byte Ed25519 key with the recorded fingerprint (a key
+  rotation temporarily changes this to exactly two pins; the exact test changes are in
+  [OWNER_KEY_CUSTODY.md](OWNER_KEY_CUSTODY.md) section 7),
   that server config reads the same file, that malformed/wrong-length pins never
   verify, and that a package signed by a non-pinned key is refused by
   `ConnectorPackageArtifact::verify()`, the release metadata and `connector:sign`.

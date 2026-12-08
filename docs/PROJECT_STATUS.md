@@ -1,3 +1,21 @@
+# Key custody runbook: review follow-ups (2026-12-08)
+
+Docs, `keygen.php` own-checkout check, test and `.gitignore` only; no application change.
+PowerShell recovery test is one flow with an explicit cleanup step (6.D); the bash block
+(now "Linux", macOS tool notes) has `set -euo pipefail`, scratch validation and a
+placeholder guard; `chmod`/`icacls` steps sit where key files are created; rotation names the
+new key/keyring files for escrow and lists the exact `ConnectorUpdateKeysTest` change a
+rotation release needs; the key-custody test no longer pins the old fingerprint and no
+longer writes into the working tree. Second review round: every rotation archive now
+contains all current keys (listing checked with `7z l`), 6.L can test rotation archives, symlinked
+`OFF` is resolved in the scratch check, dual-pin test instructions cover `ConnectorUpdaterTest`
+and `CONNECTOR_UPDATES.md`. Third round: 6.L now requires the files under test and at least three passed checks (a
+canary-only archive fails; covered by `key-custody-test.py`), refuses a scratch inside any Git work
+tree and file names with `..`; `7z l/t/x` are documented without `-p` (7-Zip 26 treats bare `-p` as an
+empty password) plus an empty-passphrase negative check; rotation archives require every expected
+file and the runbook describes promoting `connector-new.key`. Not changed (still open, low): `sse-c-raw` cleanup on a
+failed write, `platform-artifact` path guard, unanchored custody names in `.gitignore`.
+
 # Owner key custody runbook (2026-12-07)
 
 Docs and offline helper scripts only; no production access, no key material, no
