@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StrictBool;
+
 return [
 
     /*
@@ -113,6 +115,37 @@ return [
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Markdown mail theme
+    |--------------------------------------------------------------------------
+    |
+    | One branded layout for every markdown email: resources/views/vendor/mail/html
+    | and themes/caregrid.css (palette and typeface of CLAUDE.md section 3).
+    |
+    */
+
+    'markdown' => [
+        'theme' => 'caregrid',
+        'paths' => [
+            resource_path('views/vendor/mail'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Operational notices
+    |--------------------------------------------------------------------------
+    |
+    | Off unless explicitly switched on: nothing is sent until the environment says so.
+    |
+    */
+
+    'notices' => [
+        // Customer and Owner e-mail when the scheduled backup of a website has used up its retries.
+        'backup_exhausted' => StrictBool::env('MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED'),
     ],
 
 ];
