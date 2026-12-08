@@ -252,6 +252,7 @@ class OperatorBackupDownloadTest extends TestCase
         $this->post($this->url($otherSite, $this->backup))->assertNotFound();
         // Names that are not manifest objects, and traversal attempts, never reach the service.
         foreach (['../files', '..%2Ffiles', 'files.tar.gz', 'secrets', 'FILES', 'files/../../x'] as $object) {
+            Cache::flush();
             $this->post('/operator/websites/'.$this->website->uuid.'/backups/'.$this->backup->uuid.'/download/'.$object)->assertNotFound();
         }
         $this->assertSame(0, AdminAuditEvent::where('event', 'operator.backup_download_granted')->count());
