@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\ProfileController;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Release\ProductionPilot;
+use App\Support\StrictBool;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -243,9 +244,9 @@ class ProductionPilotTest extends TestCase
     public function test_the_approval_flag_needs_a_strict_on_value_and_an_eligible_profile(): void
     {
         foreach (['false', '0', 'off', '', 'no', 'disabled', 'tru', 'live'] as $raw) {
-            $this->assertFalse(\App\Support\StrictBool::parse($raw), $raw);
+            $this->assertFalse(StrictBool::parse($raw), $raw);
         }
-        $this->assertTrue(\App\Support\StrictBool::parse('true'));
+        $this->assertTrue(StrictBool::parse('true'));
         $this->assertStringContainsString(
             "\$productionOwnerEligible && StrictBool::env('PRODUCTION_PILOT_STRIPE_LIVE_APPROVED')",
             (string) file_get_contents(base_path('config/marketing_release.php')),
