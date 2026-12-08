@@ -1,3 +1,27 @@
+# Security remediation rehearsal on a local fixture (2026-12-08)
+
+AppSec P2 fixed: the fixture processes now start from an empty environment (`env -i` + allowlist), the fixture refuses non-local storage/cache/queue/mail/session, `selftest-env.sh` proves it, and the full matrix was re-run (75/75, row 6 still 9/13).
+
+**Production remediation stays disabled.** `SECURITY_REMEDIATION_ENABLED=false` everywhere; it was `true` only in a
+throw-away local fixture `.env`, and the exit step turned it back off. No production, staging, pilot, SSH or Owner key
+was involved. Report: [REMEDIATION_REHEARSAL.md](REMEDIATION_REHEARSAL.md); harness:
+`scripts/security/remediation-rehearsal/`; logs: `docs/evidence/remediation-rehearsal/`.
+
+- **Passed on the fixture (health check only, no functional check):** quarantine + undo (hash equal), core file
+  repair, plugin file repair, plugin deactivation (switch on only in the fixture), every refused case (not confirmed,
+  missing `security.remediate`, unauthenticated, wrong tenant, switch off, double request, replay, `FILE_CHANGED`,
+  stale backup, `BACKUP_REQUIRED_FAILED`, rate limit), quarantine outside the web root, 0 medium/high findings on a
+  clean WordPress + 9 plugins, exit with `system:check`. Matrix 75/75, row 8 3/3, row 9 4/4.
+- **Failed: restore of the pre-remediation backup (R3).** The Connector runs its post-restore health check while
+  its own maintenance is active (home/REST 503 → `RESTORED_CHECKS_FAILED`), and a failed live restore cannot
+  recover automatically: the recovery is refused after 300 s, or is queued but the Connector cannot poll while in
+  maintenance. Fail-closed; `BACKUP_RESTORE_ENABLED=false` in production. Findings A and B need a design decision.
+- **Fixed:** `RemediationService::refusal()` reported a stale compatibility check before a missing permission or a
+  switch that is off (`8ebe681c`, with a test).
+- **Owner decisions remaining:** production enablement (separate GO), the restore health-check/recovery design
+  (A/B) before R3 can pass, R1 (consented staging target on real hosting), R4 on real sites, R5 vulnerability feed,
+  R6 operator procedure, R8 customer terms.
+
 # Mail theme moved out of a "vendor" path (2026-12-08)
 
 The release helper refuses archive paths with a `vendor` element (`archive_forbidden_path`), and #557 had put the

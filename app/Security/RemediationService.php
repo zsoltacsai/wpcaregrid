@@ -123,14 +123,23 @@ class RemediationService
         $connector = $website->activeConnector;
         $capability = $type === RemediationType::QuarantineFile || $type === RemediationType::RestoreQuarantinedFile ? Capability::SecurityQuarantine : Capability::SecurityRemediate;
 
+        // Who may ask and whether remediation is switched on are decided first: a missing permission or a switch
+        // that is off must never be reported (or audited) as a stale compatibility check.
+        $policy = match (true) {
+            ! $by->hasOperatorPermission(Permission::SecurityRemediate) => 'NOT_AUTHORIZED',
+            config('security.remediation.enabled') !== true => 'REMEDIATION_DISABLED',
+            $type === RemediationType::DisablePlugin && config('security.remediation.allow_disable_plugin') !== true => 'DISABLE_PLUGIN_NOT_ALLOWED',
+            default => null,
+        };
+        if ($policy !== null) {
+            return $policy;
+        }
+
         if ($readiness = app(CapabilityReadiness::class)->refusal($website, $type->jobType())) {
             return $readiness;
         }
 
         return match (true) {
-            ! $by->hasOperatorPermission(Permission::SecurityRemediate) => 'NOT_AUTHORIZED',
-            config('security.remediation.enabled') !== true => 'REMEDIATION_DISABLED',
-            $type === RemediationType::DisablePlugin && config('security.remediation.allow_disable_plugin') !== true => 'DISABLE_PLUGIN_NOT_ALLOWED',
             ($applies = $this->applies($finding, $type)) !== null => $applies,
             $website->securityRemediations()->where('finding_id', $finding->id)->whereIn('status', ['awaiting_backup', 'queued', 'running'])->exists() => 'REMEDIATION_IN_PROGRESS',
             ! $website->allowsServiceOperations() => 'SUBSCRIPTION_INACTIVE',

@@ -1,0 +1,326 @@
+# Remediation rehearsal matrix, 2026-12-08T16:21:18Z
+# PHP 8.5.13, MariaDB 11.4.9-MariaDB, Laravel source 07fc4e1f, Connector 0.4.12
+
+## 0 sign in (password + TOTP) as the two fixture operators; site check
+$ op_login remediator
+302 https://localhost:8543/operator
+$ op_login reviewer
+302 https://localhost:8543/operator
+$ $R/s.sh health
+{"overall":"attention","dimensions":{"connector":"healthy","wordpress":"attention","backups":"attention","updates":"healthy","security":"unknown","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:21:41+00:00"}}
+  PASS  site check ran (SITE_HEALTH success)
+$ $R/s.sh config
+{"remediation_enabled":true,"allow_disable_plugin":false,"backup_max_age_minutes":60,"restore_enabled":true,"config_cached":false}
+  PASS  fixture .env: remediation ON, plugin deactivation OFF, max backup age 60 min
+
+## 7 (R7) quarantine directory outside the web root
+$ $R/w.sh quarantine
+{"dir":"$R/quarantine","outside_web_root":true,"dir_mode":"0755","items":[]}
+  PASS  WP_CAREGRID_QUARANTINE_DIR is outside ABSPATH (the web root)
+   web root: $R/site; quarantine: $R/quarantine (sibling directory; the fixture web server serves only the web root)
+
+## 6a pre-remediation FULL backup through the console, verified (the restore of such a backup is row 6, run-restore.sh)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/backups 
+302 Backup queued through the backup service.
+  PASS  backup accepted
+$ $R/s.sh backups 1
+{"backups":[{"id":1,"uuid":"01a25676-194e-73b2-9990-206d8d285a6c","type":"full","reason":"manual","status":"verified","error":null,"verified_at":"2026-12-08T16:24:07+00:00","objects":[{"name":"database","size":7059,"sha256":"0dfb899bb4a0860d10ca510e2e6e86e542e772a5b9da5518951261bb6e507329"},{"name":"files","size":77099040,"sha256":"1930e0637e0cf7abc6276a8af48e36282379eac151a475a9473d62597c010bc2"},{"name":"manifest","size":1777,"sha256":"ed79684bc5856d45a44b7e184641573a5548c629620be49f837411bb111b9278"}]}]}
+  PASS  FULL backup verified
+
+## 1 quarantine a flagged file, then undo
+$ $R/w.sh write wp-content/uploads/2026/12/rehearsal-sample.php $R/sample.php
+{"wrote":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838"}
+$ $R/s.sh scan
+{"id":1,"type":"malware","status":"completed","coverage":{"malware":{"status":"completed","files_scanned":22449,"bytes_scanned":982514,"skipped":0,"database":"completed"}},"findings_reported":null,"error":null}
+  PASS  malware scan completed
+$ $R/s.sh findings
+{"findings":[{"id":2,"uuid":"01a25678-bc24-7106-b60a-9c2cbf1b910c","type":"configuration","code":"CONFIG_FILE_EDITOR_ENABLED","severity":"low","confidence":"high","component":"config","path":null,"sha256":null,"status":"open"},{"id":1,"uuid":"01a25678-bc15-7476-9f79-f354bf63784f","type":"suspicious_file","code":"WEBSHELL_MARKER","severity":"critical","confidence":"high","component":"uploads","path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","status":"open"}]}
+{"code":"WEBSHELL_MARKER","severity":"critical","confidence":"high","status":"open"}
+  PASS  scanner reported WEBSHELL_MARKER for the sample
+$ $R/s.sh incident
+{"id":1,"status":"open","events":{"opened":1,"finding":1,"backup":1}}
+   incident auto-opened for the high-confidence critical finding: {"id":1,"status":"open","events":{"opened":1,"finding":1,"backup":1}}
+
+## 5a refused: finding not confirmed yet (quarantine needs an operator's confirmation)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Security policy: Confirm the finding first: a file is only quarantined after an operator confirmed it. FINDING_NOT_CONFIRMED
+  PASS  refused with a flash
+["compatibility.check_requested","security.remediation_refused:FINDING_NOT_CONFIRMED"]
+  PASS  audited security.remediation_refused FINDING_NOT_CONFIRMED
+
+## 1a the reviewer (security.manage, no security.remediate) confirms the finding
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/status status=confirmed note=rehearsal: sample planted by the harness
+302 Finding updated.
+  PASS  decision accepted
+$ $R/s.sh finding WEBSHELL_MARKER wp-content/uploads/2026/12/rehearsal-sample.php
+{"id":1,"uuid":"01a25678-bc15-7476-9f79-f354bf63784f","status":"confirmed","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","component":"uploads","severity":"critical"}
+  PASS  finding confirmed
+
+## 5b refused: missing permission security.remediate (HTTP route middleware, then the service itself)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+403 -
+  PASS  HTTP 403 for the reviewer
+$ $R/s.sh request reviewer 1 quarantine_file
+{"refused":"NOT_AUTHORIZED"}
+  PASS  service refuses NOT_AUTHORIZED
+  PASS  no remediation row created (0)
+
+## 5c refused: unauthenticated (no operator session)
+anonymous POST: 302 https://localhost:8543/operator/login
+  PASS  redirected to the operator login (302 /operator/login)
+  PASS  no remediation row created (0)
+
+## 5d refused: wrong tenant / customer
+$ $R/s.sh tenant-b-finding
+{"finding":3,"finding_uuid":"01a2567c-539d-795c-9b60-a7eb7d0f1246","incident":2,"website_b":2}
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a2567c-539d-795c-9b60-a7eb7d0f1246/remediations type=quarantine_file confirm=1
+404 -
+  PASS  tenant B's finding under tenant A's website: 404 (scoped binding)
+$ $R/s.sh request remediator 1 quarantine_file 2
+{"refused":"NOT_AUTHORIZED"}
+  PASS  tenant B's incident with tenant A's finding: NOT_AUTHORIZED
+  PASS  no remediation row created (0)
+   customers have no remediation route; a customer login cannot sign in to the operator guard (OPERATOR_CONSOLE.md, covered by feature tests)
+
+## 5e refused: remediation switch off (fixture .env SECURITY_REMEDIATION_ENABLED=false)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Security policy: Remediation is switched off on this server (SECURITY_REMEDIATION_ENABLED). REMEDIATION_DISABLED
+  PASS  refused REMEDIATION_DISABLED
+["compatibility.check_requested","security.remediation_refused:REMEDIATION_DISABLED"]
+  PASS  audited security.remediation_refused REMEDIATION_DISABLED
+
+## 1b quarantine (remediator) + 5f double request
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+  PASS  quarantine requested
+$ $R/s.sh remediation
+{"id":1,"uuid":"01a2567d-1a09-775c-bea4-b196aec1856e","type":"quarantine_file","status":"queued","error_code":null,"backup":{"uuid":"01a25678-bc90-739d-a65c-05f3fa6bafd0","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:27:34+00:00"},"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","size":206,"finding_status":"confirmed"},"after":null,"job":{"type":"SECURITY_QUARANTINE","status":"queued","result_code":null},"finding_status":"confirmed","quarantine_id":null,"requested_
+  PASS  queued against the verified FULL backup from 6a (no new backup needed)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Already in progress: A remediation for this finding is already in progress. REMEDIATION_IN_PROGRESS
+  PASS  second request while the first is queued: REMEDIATION_IN_PROGRESS
+$ $R/s.sh remediation
+{"id":1,"uuid":"01a2567d-1a09-775c-bea4-b196aec1856e","type":"quarantine_file","status":"completed","error_code":null,"backup":{"uuid":"01a25678-bc90-739d-a65c-05f3fa6bafd0","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:27:34+00:00"},"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","size":206,"finding_status":"confirmed"},"after":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":false},"job":{"type":"SECURITY_QUARANTINE","status":"success","result_
+  PASS  quarantine completed, finding quarantined
+$ $R/w.sh hash wp-content/uploads/2026/12/rehearsal-sample.php
+{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":false,"sha256":null}
+  PASS  file gone from the site
+$ $R/w.sh quarantine
+{"dir":"$R/quarantine","outside_web_root":true,"dir_mode":"0700","items":[{"id":"01a2567d-1a09-775c-bea4-b196aec1856e","status":"quarantined","original_path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","stored_file_mode":"0600"}]}
+  PASS  stored in the quarantine dir (outside the web root), 0600, with the original hash
+["compatibility.check_requested","security.remediation_requested","security.remediation_refused:REMEDIATION_IN_PROGRESS","security.finding_quarantined"]
+  PASS  audit: remediation_requested, remediation_refused (double), finding_quarantined
+
+## 5g replay: the same SECURITY_QUARANTINE payload (same remediation_uuid) delivered again
+$ $R/s.sh replay
+{"replayed_job":"01a2567d-5aa0-7f74-98a2-0bea5957b532","type":"SECURITY_QUARANTINE","remediation":"01a2567d-1a09-775c-bea4-b196aec1856e"}
+$ $R/s.sh job 01a2567d-5aa0-7f74-98a2-0bea5957b532
+{"type":"SECURITY_QUARANTINE","status":"failed","result_code":"REMEDIATION_ALREADY_APPLIED","error":"REMEDIATION_ALREADY_APPLIED"}
+  PASS  Connector refuses REMEDIATION_ALREADY_APPLIED
+$ $R/s.sh remediation
+{"id":1,"uuid":"01a2567d-1a09-775c-bea4-b196aec1856e","type":"quarantine_file","status":"completed","error_code":null,"backup":{"uuid":"01a25678-bc90-739d-a65c-05f3fa6bafd0","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:27:34+00:00"},"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","size":206,"finding_status":"confirmed"},"after":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":false},"job":{"type":"SECURITY_QUARANTINE","status":"success","result_
+  PASS  completed remediation unchanged
+
+## 1c rescan, health check, fixture smoke after the quarantine
+$ $R/s.sh scan
+{"id":3,"type":"malware","status":"completed","coverage":{"malware":{"status":"completed","files_scanned":22448,"bytes_scanned":982308,"skipped":0,"database":"completed"}},"findings_reported":null,"error":null}
+  PASS  rescan completed
+$ $R/s.sh findings
+{"findings":[{"id":2,"uuid":"01a25678-bc24-7106-b60a-9c2cbf1b910c","type":"configuration","code":"CONFIG_FILE_EDITOR_ENABLED","severity":"low","confidence":"high","component":"config","path":null,"sha256":null,"status":"open"}]}
+  PASS  no active finding left for the quarantined path
+$ $R/s.sh health
+{"overall":"critical","dimensions":{"connector":"healthy","wordpress":"attention","backups":"healthy","updates":"healthy","security":"critical","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:30:24+00:00"}}
+  PASS  health check ran after the change (WordPress dimension not critical)
+   overall and the security dimension stay critical while the incident for the critical finding is open (by design, SITE_HEALTH.md)
+{"home":200,"rest":200,"login":200}
+  PASS  fixture smoke: home, REST API, login answer 200
+   functional verification (checkout, forms, login as a user) was NOT run: health check + fixture HTTP smoke only
+
+## 1d undo: restore from quarantine (file hash equal)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/quarantines/01a2567d-2e41-76f9-b17f-f26c78162c27/restore confirm=1
+403 -
+  PASS  undo refused for the reviewer (403)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/quarantines/01a2567d-2e41-76f9-b17f-f26c78162c27/restore confirm=1
+302 The quarantined file will be put back.
+  PASS  undo requested
+$ $R/s.sh remediation
+{"id":2,"uuid":"01a2567e-6f99-7395-8822-66463d2ade0f","type":"restore_quarantined_file","status":"queued","error_code":null,"backup":null,"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","size":206,"finding_status":"quarantined"},"after":null,"job":{"type":"SECURITY_RESTORE_QUARANTINE","status":"queued","result_code":null},"finding_status":"quarantined","quarantine_id":null,"requested_by":"operator:3"}
+  PASS  undo needs no new backup and is queued
+$ $R/s.sh remediation
+{"id":2,"uuid":"01a2567e-6f99-7395-8822-66463d2ade0f","type":"restore_quarantined_file","status":"completed","error_code":null,"backup":null,"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","size":206,"finding_status":"quarantined"},"after":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","exists":true},"job":{"type":"SECURITY_RESTORE_QUARANTINE","status":"success","result_code":"QUARANTINE_RESTORED"},"finding_status"
+  PASS  undo completed, finding open again
+$ $R/w.sh hash wp-content/uploads/2026/12/rehearsal-sample.php
+{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":true,"sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838"}
+  PASS  file back with the original SHA-256
+$ $R/s.sh quarantines
+{"quarantines":[{"id":1,"uuid":"01a2567d-2e41-76f9-b17f-f26c78162c27","path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","status":"restored","permissions":"0644"}]}
+  PASS  server quarantine record restored
+["compatibility.check_requested","compatibility.check_requested","security.remediation_requested","security.quarantine_restored"]
+  PASS  audit: remediation_requested, quarantine_restored
+$ $R/s.sh health
+{"overall":"critical","dimensions":{"connector":"healthy","wordpress":"attention","backups":"healthy","updates":"healthy","security":"critical","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:31:14+00:00"}}
+  PASS  health check after the undo (SITE_HEALTH success, WordPress dimension not critical)
+
+## 5h refused: file changed since the scan (FILE_CHANGED)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/status status=confirmed note=rehearsal: confirm again for FILE_CHANGED
+302 Finding updated.
+$ $R/w.sh append wp-content/uploads/2026/12/rehearsal-sample.php // changed after the scan
+{"appended":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c"}
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+$ $R/s.sh remediation
+{"id":3,"uuid":"01a2567f-064a-7d47-a91b-1f09fc894e61","type":"quarantine_file","status":"failed","error_code":"FILE_CHANGED","backup":{"uuid":"01a25678-bc90-739d-a65c-05f3fa6bafd0","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:27:34+00:00"},"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","size":206,"finding_status":"confirmed"},"after":null,"job":{"type":"SECURITY_QUARANTINE","status":"failed","result_code":"FILE_CHANGED"},"finding_status":"confirmed","quarantine_
+  PASS  remediation failed FILE_CHANGED, nothing moved
+$ $R/w.sh hash wp-content/uploads/2026/12/rehearsal-sample.php
+{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":true,"sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c"}
+  PASS  file still in place with the changed hash
+["compatibility.check_requested","security.remediation_requested","security.remediation_failed:FILE_CHANGED"]
+  PASS  audited security.remediation_failed FILE_CHANGED
+
+## 5i stale backup: the newest verified FULL backup is older than SECURITY_REMEDIATION_BACKUP_MAX_AGE
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/status status=confirmed note=rehearsal: stale-backup case
+302 Security policy: This status change is not possible from the current status. INVALID_TRANSITION
+$ $R/s.sh backdate-backups 120
+{"backdated":2,"minutes":120}
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+$ $R/s.sh remediation
+{"id":4,"uuid":"01a2567f-bd5a-798d-bc22-037827847e00","type":"quarantine_file","status":"awaiting_backup","error_code":null,"backup":{"uuid":"01a2567f-bd9b-78bc-9ff3-0c543de48e02","type":"full","status":"queued","reason":"recovery","verified_at":null},"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c","size":232,"finding_status":"confirmed"},"after":null,"job":null,"finding_status":"confirmed","quarantine_id":null,"requested_by":"operator:3"}
+  PASS  stale backup not used: waits for a new FULL backup
+$ $R/s.sh remediation
+{"id":4,"uuid":"01a2567f-bd5a-798d-bc22-037827847e00","type":"quarantine_file","status":"completed","error_code":null,"backup":{"uuid":"01a2567f-bd9b-78bc-9ff3-0c543de48e02","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:34:42+00:00"},"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c","size":232,"finding_status":"confirmed"},"after":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":false},"job":{"type":"SECURITY_QUARANTINE","status":"success","result_
+  PASS  after the new backup verified, the quarantine ran
+["compatibility.check_requested","security.remediation_requested","backup.requested","backup.started","backup.uploaded","backup.verified","security.finding_quarantined"]
+
+## 5j refused: required backup cannot be made (BACKUP_REQUIRED_FAILED), nothing changed
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/status status=confirmed note=rehearsal: backup-required-failed case
+302 Finding updated.
+$ $R/s.sh backdate-backups 120
+{"backdated":3,"minutes":120}
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25678-bc15-7476-9f79-f354bf63784f/remediations type=quarantine_file confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+$ $R/s.sh remediation
+{"id":6,"uuid":"01a25682-f71a-74ed-a377-d4b3a40e4b8b","type":"quarantine_file","status":"blocked","error_code":"BACKUP_REQUIRED_FAILED","backup":null,"before":{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c","size":232,"finding_status":"confirmed"},"after":null,"job":null,"finding_status":"confirmed","quarantine_id":null,"requested_by":"operator:3"}
+  PASS  blocked BACKUP_REQUIRED_FAILED
+$ $R/w.sh hash wp-content/uploads/2026/12/rehearsal-sample.php
+{"path":"wp-content/uploads/2026/12/rehearsal-sample.php","exists":true,"sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c"}
+  PASS  file untouched
+["compatibility.check_requested","security.remediation_requested","security.remediation_blocked:BACKUP_REQUIRED_FAILED"]
+  PASS  audited security.remediation_blocked BACKUP_REQUIRED_FAILED
+
+## fresh verified FULL backup for rows 2-4 (inside SECURITY_REMEDIATION_BACKUP_MAX_AGE)
+$ $R/s.sh backups 1
+{"backups":[{"id":3,"uuid":"01a2567f-bd9b-78bc-9ff3-0c543de48e02","type":"full","reason":"recovery","status":"verified","error":null,"verified_at":"2026-12-08T14:35:40+00:00","objects":[{"name":"database","size":7060,"sha256":"6863b7f9d20825c2a1c31a7aaf7ed4a5ab8dcf681b05b8ce04d2d4e64bab3c56"},{"name":"files","size":77099266,"sha256":"b68c6b09066f8bdb72680fc80face023792766fa4c2e4c3711359359c3f31cec"},{"name":"manifest","size":1779,"sha256":"9f4c8c6ad19391127d4f6c21735124a4e219aca84183f686f53a88ef40562102"}]}]}
+  PASS  FULL backup verified
+
+## 2 core file repair (clean copy from WordPress.org for the installed version, after a verified FULL backup)
+$ $R/w.sh append wp-includes/class-wp-embed.php // rehearsal: tampered core file
+{"appended":"wp-includes/class-wp-embed.php","sha256":"9d72caed6abe902829dfb76a5ed204e355a365d7bdd9125dc8f65e303d7d2a7d"}
+$ $R/s.sh scan
+{"id":6,"type":"integrity","status":"completed","coverage":{"integrity":{"status":"completed","core":"modified","verified":21934,"modified":1,"missing":0,"extra":0,"unavailable":2}},"findings_reported":null,"error":null}
+  PASS  integrity scan completed
+$ $R/s.sh finding CORE_FILE_MODIFIED wp-includes/class-wp-embed.php
+{"id":4,"uuid":"01a25683-7eef-71b2-8d08-2b594fb0bcdf","status":"open","sha256":"9d72caed6abe902829dfb76a5ed204e355a365d7bdd9125dc8f65e303d7d2a7d","component":"core","severity":"high"}
+  PASS  CORE_FILE_MODIFIED reported with the tampered hash
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25683-7eef-71b2-8d08-2b594fb0bcdf/remediations type=repair_core_file confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+$ $R/s.sh remediation
+{"id":7,"uuid":"01a25683-c7bd-7af5-a325-f917d70de45d","type":"repair_core_file","status":"completed","error_code":null,"backup":{"uuid":"01a25683-c7f6-7e35-ac7d-124d9edd52f8","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:39:00+00:00"},"before":{"path":"wp-includes/class-wp-embed.php","sha256":"9d72caed6abe902829dfb76a5ed204e355a365d7bdd9125dc8f65e303d7d2a7d","size":15941,"version":"7.1.5","finding_status":"open"},"after":{"path":"wp-includes/class-wp-embed.php","sha256":"a8359656527313e546b0201afffb29fee092813ebbf557cd3d75b0e0f1a3c18d","exists":true},"job":
+  PASS  core repair completed, finding remediated
+$ $R/w.sh hash wp-includes/class-wp-embed.php
+{"path":"wp-includes/class-wp-embed.php","exists":true,"sha256":"a8359656527313e546b0201afffb29fee092813ebbf557cd3d75b0e0f1a3c18d"}
+  PASS  core file equals the official 7.1.5 file again
+$ $R/w.sh quarantine
+{"dir":"$R/quarantine","outside_web_root":true,"dir_mode":"0700","items":[{"id":"01a2567d-1a09-775c-bea4-b196aec1856e","status":"restored","original_path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"586c77d462c66c732c0c498a049d8a1ec50a0a0da88b4e1f8f0362003950f838","stored_file_mode":null},{"id":"01a2567f-bd5a-798d-bc22-037827847e00","status":"restored","original_path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c","stored_file_mode":null},{"id":"01a25683-c7bd-7af5-a325-f917d70de45d","status":"quarant
+  PASS  the tampered copy is kept in quarantine (reversible)
+["compatibility.check_requested","security.remediation_requested","backup.requested","backup.started","backup.uploaded","backup.verified","security.finding_remediated"]
+  PASS  audit: remediation_requested, finding_remediated
+$ $R/s.sh findings
+{"findings":[{"id":2,"uuid":"01a25678-bc24-7106-b60a-9c2cbf1b910c","type":"configuration","code":"CONFIG_FILE_EDITOR_ENABLED","severity":"low","confidence":"high","component":"config","path":null,"sha256":null,"status":"open"},{"id":1,"uuid":"01a25678-bc15-7476-9f79-f354bf63784f","type":"suspicious_file","code":"WEBSHELL_MARKER","severity":"critical","confidence":"confirmed","component":"uploads","path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c","status":"confirmed"}]}
+  PASS  rescan: no active finding for the core file
+$ $R/s.sh health
+{"overall":"critical","dimensions":{"connector":"healthy","wordpress":"attention","backups":"healthy","updates":"healthy","security":"critical","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:39:42+00:00"}}
+  PASS  health check after core repair (SITE_HEALTH success, WordPress dimension not critical)
+{"home":200,"rest":200,"login":200}
+  PASS  fixture smoke 200
+
+## 3 plugin file repair (classic-editor 1.7.0, clean copy from WordPress.org)
+$ $R/w.sh append wp-content/plugins/classic-editor/classic-editor.php // rehearsal: tampered plugin file
+{"appended":"wp-content/plugins/classic-editor/classic-editor.php","sha256":"1455bcc815447fe143a45b2c000e7e23483ba7b1a38b93b2a4fea1b4df168aa3"}
+$ $R/s.sh finding PLUGIN_FILE_MODIFIED wp-content/plugins/classic-editor/classic-editor.php
+{"id":5,"uuid":"01a25686-d2a8-7849-8301-73fa656d5aab","status":"open","sha256":"1455bcc815447fe143a45b2c000e7e23483ba7b1a38b93b2a4fea1b4df168aa3","component":"plugin:classic-editor","severity":"medium"}
+  PASS  PLUGIN_FILE_MODIFIED reported
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25686-d2a8-7849-8301-73fa656d5aab/remediations type=repair_plugin_file confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+$ $R/s.sh remediation
+{"id":8,"uuid":"01a25687-1b53-7d8d-a4f1-c85319b6972d","type":"repair_plugin_file","status":"completed","error_code":null,"backup":{"uuid":"01a25683-c7f6-7e35-ac7d-124d9edd52f8","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:39:00+00:00"},"before":{"path":"wp-content/plugins/classic-editor/classic-editor.php","sha256":"1455bcc815447fe143a45b2c000e7e23483ba7b1a38b93b2a4fea1b4df168aa3","size":39104,"version":"1.7.0","finding_status":"open"},"after":{"path":"wp-content/plugins/classic-editor/classic-editor.php","sha256":"ed1d1688a36f1f994b28b7e793b8b609aa845127e
+  PASS  plugin repair completed, finding remediated
+$ $R/w.sh hash wp-content/plugins/classic-editor/classic-editor.php
+{"path":"wp-content/plugins/classic-editor/classic-editor.php","exists":true,"sha256":"ed1d1688a36f1f994b28b7e793b8b609aa845127e007c5e58d1380fca180cf2b"}
+  PASS  plugin file equals the official file again
+$ $R/w.sh plugin classic-editor/classic-editor.php
+{"plugin":"classic-editor/classic-editor.php","active":true,"version":"1.7.0"}
+  PASS  plugin still active
+["compatibility.check_requested","security.remediation_requested","security.finding_remediated"]
+$ $R/s.sh findings
+{"findings":[{"id":2,"uuid":"01a25678-bc24-7106-b60a-9c2cbf1b910c","type":"configuration","code":"CONFIG_FILE_EDITOR_ENABLED","severity":"low","confidence":"high","component":"config","path":null,"sha256":null,"status":"open"},{"id":1,"uuid":"01a25678-bc15-7476-9f79-f354bf63784f","type":"suspicious_file","code":"WEBSHELL_MARKER","severity":"critical","confidence":"confirmed","component":"uploads","path":"wp-content/uploads/2026/12/rehearsal-sample.php","sha256":"ab81400f1af8981e4dd9c04fde66a92962426f80de19340d34ed298341fad32c","status":"confirmed"}]}
+  PASS  rescan: no active finding for the plugin file
+$ $R/s.sh health
+{"overall":"critical","dimensions":{"connector":"healthy","wordpress":"attention","backups":"healthy","updates":"healthy","security":"critical","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:41:02+00:00"}}
+  PASS  health check after plugin repair (SITE_HEALTH success, WordPress dimension not critical)
+{"home":200,"rest":200,"login":200}
+  PASS  fixture smoke 200
+
+## 4 plugin deactivation (only with SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN on the fixture)
+$ $R/w.sh append wp-content/plugins/classic-editor/classic-editor.php // rehearsal: tampered again for the deactivation row
+{"appended":"wp-content/plugins/classic-editor/classic-editor.php","sha256":"8511e7766551a04444ff82adec35f1edde703678e74ef8107f4ba9ea700c549d"}
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25686-d2a8-7849-8301-73fa656d5aab/remediations type=disable_plugin confirm=1
+302 Security policy: Deactivating plugins is not allowed by the remediation policy. DISABLE_PLUGIN_NOT_ALLOWED
+  PASS  refused while the switch is off: DISABLE_PLUGIN_NOT_ALLOWED
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25686-d2a8-7849-8301-73fa656d5aab/remediations type=disable_plugin confirm=1
+302 Remediation requested. It runs only after a verified full backup exists.
+$ $R/s.sh remediation
+{"id":9,"uuid":"01a25688-a629-78a3-a76e-33fa9de39e4e","type":"disable_plugin","status":"completed","error_code":null,"backup":{"uuid":"01a25683-c7f6-7e35-ac7d-124d9edd52f8","type":"full","status":"verified","reason":"recovery","verified_at":"2026-12-08T16:39:00+00:00"},"before":{"path":"wp-content/plugins/classic-editor/classic-editor.php","sha256":"8511e7766551a04444ff82adec35f1edde703678e74ef8107f4ba9ea700c549d","size":39123,"version":"1.7.0","finding_status":"open"},"after":{"path":"wp-content/plugins/classic-editor/classic-editor.php","active":false},"job":{"type":"SECURITY_DISABLE_PLUGIN"
+  PASS  deactivation completed
+$ $R/w.sh plugin classic-editor/classic-editor.php
+{"plugin":"classic-editor/classic-editor.php","active":false,"version":"1.7.0"}
+  PASS  plugin inactive, files untouched
+["compatibility.check_requested","security.remediation_refused:DISABLE_PLUGIN_NOT_ALLOWED","compatibility.check_requested","security.remediation_requested","security.finding_remediated"]
+  PASS  audit: refused (switch off), requested, finding_remediated
+$ $R/s.sh health
+{"overall":"critical","dimensions":{"connector":"healthy","wordpress":"attention","backups":"healthy","updates":"healthy","security":"critical","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:42:22+00:00"}}
+  PASS  health check after deactivation (SITE_HEALTH success, WordPress dimension not critical)
+{"home":200,"rest":200,"login":200}
+  PASS  fixture smoke 200
+
+## 5k refused: request rate (throttle:operator-remediate, 3 per minute per operator)
+$ POST /operator/websites/01a25675-796c-7ed4-9e1f-1908f3f3d492/security/findings/01a25686-d2a8-7849-8301-73fa656d5aab/remediations type=disable_plugin confirm=1
+429 -
+  PASS  4th request within a minute: HTTP 429
+  PASS  no remediation row created (9)
+
+## incident and audit summary
+$ $R/s.sh incident
+{"id":1,"status":"open","events":{"opened":1,"finding":4,"backup":1,"remediation":12}}
+      3 security.finding_confirmed WEBSHELL_MARKER
+      1 security.finding_opened CONFIG_FILE_EDITOR_ENABLED
+      1 security.finding_opened CORE_FILE_MODIFIED
+      2 security.finding_opened PLUGIN_FILE_MODIFIED
+      1 security.finding_opened WEBSHELL_MARKER
+      2 security.finding_quarantined
+      3 security.finding_remediated
+      1 security.incident_opened
+      2 security.quarantine_restored
+      1 security.remediation_blocked BACKUP_REQUIRED_FAILED
+      1 security.remediation_failed FILE_CHANGED
+      4 security.remediation_refused DISABLE_PLUGIN_NOT_ALLOWED
+      1 security.remediation_refused FINDING_NOT_CONFIRMED
+      2 security.remediation_refused NOT_AUTHORIZED
+      1 security.remediation_refused REMEDIATION_DISABLED
+      1 security.remediation_refused REMEDIATION_IN_PROGRESS
+      9 security.remediation_requested
+      9 security.scan_completed
+      9 security.scan_requested
+      9 security.scan_started
+
+# matrix result: 75 passed, 0 failed
