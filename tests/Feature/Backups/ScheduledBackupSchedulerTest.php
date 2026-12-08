@@ -20,6 +20,7 @@ use App\Release\BackupSchedulerGate;
 use App\Support\StrictBool;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -538,6 +539,22 @@ class ScheduledBackupSchedulerTest extends TestCase
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === 'Scheduled backup run failed for a website.'
             && ($context['website'] ?? null) === $broken['website']->uuid
             && array_keys($context) === ['website', 'exception'])->once();
+    }
+
+    public function test_exit_code_is_non_zero_only_when_every_attempted_website_errored(): void
+    {
+        $a = $this->planSite('wordpress', 'secure', 'https://a.example');
+        $b = $this->planSite('wordpress', 'secure', 'https://b.example');
+        DB::table('subscriptions')->where('id', $a['website']->subscription_id)->update(['plan' => 'not-a-plan']);
+
+        // partial failure: the other website is handled, the run is not a failed run
+        $this->assertSame(0, Artisan::call('backup:schedule'));
+        $this->assertSame(1, $b['website']->backups()->count());
+
+        // every attempted website errors
+        DB::table('subscriptions')->where('id', $b['website']->subscription_id)->update(['plan' => 'not-a-plan']);
+        $this->assertSame(1, Artisan::call('backup:schedule'));
+        $this->assertSame(2, Cache::get('backup-scheduler:last-run')['counts']['error']);
     }
 
     public function test_already_scheduled_is_only_satisfied_when_a_window_backup_exists(): void

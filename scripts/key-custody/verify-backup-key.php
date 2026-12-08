@@ -16,7 +16,7 @@
  *                                              and prints only size + SHA-256 of
  *                                              the plaintext (no file written)
  *
- * All key files and outputs must be ABSOLUTE paths outside this repository / any
+ * All key files, outputs and artifacts must be ABSOLUTE paths outside this repository / any
  * Git work tree (refused with exit 3 otherwise).
  *
  * Optional on sse-c / keyring: --expect-kcv <12 hex>.
@@ -42,6 +42,9 @@ function requireOutsideRepo(string $path, bool $output = false): string
 {
     if (preg_match('#\A(/|[A-Za-z]:[\\\\/])#', $path) !== 1) {
         fail(3, 'Use an absolute path to a location outside the repository (relative paths are refused).');
+    }
+    if (preg_match('#(?:\A|[\\/])\.\.(?:[\\/]|\z)#', $path) === 1) {
+        fail(3, 'Paths with ".." segments are refused; give the resolved absolute path.');
     }
     $dir = $output ? dirname($path) : $path;
     $real = realpath($dir);
@@ -172,8 +175,11 @@ switch ($mode) {
         umask(0077);
         $out = @fopen($positional[1], 'x');
         $out !== false || fail(3, 'Output file must not already exist.');
-        if (fwrite($out, $key) !== 32 || ! fflush($out) || ! fclose($out)) {
-            @unlink($positional[1]);
+        $written = @fwrite($out, $key);
+        $flushed = $written === 32 && @fflush($out);
+        $closed = @fclose($out);
+        if ($written !== 32 || ! $flushed || ! $closed) {
+            @unlink($positional[1]);   // never leave a partial raw key behind
             fail(3, 'Could not write the raw key file completely.');
         }
         echo "OK wrote 32 raw bytes (delete the file after use)\n";
@@ -189,6 +195,7 @@ switch ($mode) {
     case 'platform-artifact':
         count($positional) === 3 || usage();
         $key = ringKey($positional[0], $positional[1]);
+        requireOutsideRepo($positional[2]);   // absolute, no '..' segments, not inside a Git work tree
         is_file($positional[2]) && is_readable($positional[2]) || fail(3, 'Artifact is missing or unreadable.');
         $in = fopen($positional[2], 'rb');
         $in !== false || fail(3, 'Artifact is unreadable.');
