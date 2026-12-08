@@ -1,3 +1,13 @@
+# TODO at the AAM → Kft switch (Owner decision 2026-12-08)
+
+The open tax decisions are deliberately **deferred until the business moves to a Kft**; until then invoicing stays AAM and nothing below blocks it. When the switch is planned, decide and build, with the accountant:
+
+- price basis after the switch (VAT extracted from today's prices vs added on top; the latter changes Stripe Prices or needs Stripe Tax: a commercial decision under CLAUDE.md section 5);
+- rounding rule (half up, whole forint for HUF is the current assumption);
+- tax code per buyer type (HU consumer/company, EU B2B/B2C, third country); today one billing configuration version has one `default_tax_code`;
+- subscription periods that span the switch date;
+- the switch itself per docs/TAX_RATE_SWITCH.md (end the AAM profile with a correction, add the Kft profile, new billing configuration version, new Számlázz.hu key/prefix, manual TEST check).
+
 # Tax code switch (AAM to a VAT rate) (2026-12-08)
 
 - Seller-profile switch: the registry overlap check now ignores versions a later correction superseded, so an open-ended AAM profile can be ended by a correction and a Kft profile can follow (tested). No migration.
