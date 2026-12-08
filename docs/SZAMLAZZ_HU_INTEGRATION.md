@@ -168,7 +168,7 @@ invoice prefix `A`). Result: provider status `issued`, invoice number present, n
   is bound to that host). Nothing ran on the production host; its gates (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`) did not change.
 - The Agent key came by one-time card, was read from a file, never printed, and the file was shredded afterwards.
 - Not covered: the read-only reconciliation lookup (the throw-away instance used a random `APP_KEY` per run, so the stored credential could not be
-  decrypted for a second run), foreign-currency invoices (blocked until an approved FX decision), real tax codes beyond the mechanical `AAM` test.
+  decrypted for a second run), USD/GBP TEST invoices (EUR was verified with the MNB rate applied by the provider), real tax codes beyond the mechanical `AAM` test.
 - Buyer tax number: the Owner states Számlázz.hu manages it; no separate XML mapping was added. Revisit if a real B2B invoice requires the field.
 
 ### Foreign-currency TEST run (2026-12-08)
@@ -178,3 +178,17 @@ non-customer buyer in DE, no e-mail, `arfolyamBank=MNB`, **no `<arfolyam>`** (lo
 Result: HTTP 200, invoice number and PDF returned, no error. The issued PDF shows `20 EUR`, `AAM`, `Áfa összege: 0 HUF`, **`MNB árfolyam <rate> HUF`** and the
 HUF gross amount, filled by Számlázz.hu itself, matching the Owner's manual invoice. The rate date is not printed separately; the issue date is on the invoice.
 So the Agent path with bank `MNB` and no explicit rate works. Not covered: USD/GBP (same mechanism, not run), reconciliation lookup, a non-AAM tax code.
+
+## Foreign-currency invoices: bank MNB without an explicit rate
+
+Prices are fixed per currency (EUR/USD/GBP, no conversion), so no rate decides what is charged. For the invoice, Számlázz.hu applies and prints its own MNB
+rate: per the Agent XSD comment on `arfolyam` (docs.szamlazz.hu, `generating_invoice/xml`), with `arfolyamBank=MNB` and no `arfolyam` the current MNB rate is used.
+The EUR TEST run above confirmed it through the Agent XML (rate and HUF gross printed, the rate date is not printed separately).
+
+- Validation (`SzamlazzDryRunProvider`) and the issuance gate (`InvoiceIssuanceWorkflow`, `approved_fx_data_required`) accept a non-HUF invoice with bank `MNB`
+  (exact, case-sensitive) and no rate; `<arfolyam>` is then omitted. Any other bank needs an explicit rate, a missing bank is refused, an explicit rate must be a positive
+  number (a literal `0` is invalid) and is sent as before.
+- Local dry run (`InvoiceIntentLocalDryRun`): under the Owner billing policy `preserve_source` a non-HUF intent carries bank `MNB`; under `block_foreign_without_fx`
+  (the default) it carries no FX data, so a non-HUF invoice stays blocked. Before this change no non-HUF intent could reach `DryRunValidated`.
+- Not changed: gates stay closed (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`); the non-HU tax treatment (OSS/SME, place of supply) is the accountant's decision;
+  USD/GBP were not run against the TEST account (same mechanism).

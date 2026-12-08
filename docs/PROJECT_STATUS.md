@@ -3,10 +3,15 @@
 - `TaxLineCalculator` builds the invoice line from the approved Számlázz.hu tax code (AAM etc. = no VAT; a rate = VAT extracted from the final price, whole forint for HUF); the provider validation refuses a tax amount that does not match the code; the approval no longer takes a Stripe-side tax amount. The registry is pinned to the documented Számlázz.hu code list. Version/seller selection by payment date already existed. See [TAX_RATE_SWITCH.md](TAX_RATE_SWITCH.md).
 - Open for the Owner/accountant: price basis after the switch (VAT extracted vs added), rounding rule, code per buyer type, subscription periods spanning the switch. No migration, gates closed.
 
+# Foreign-currency invoices via MNB (2026-12-08)
+
+- Validation, the issuance gate and the local dry run accept a non-HUF invoice with bank `MNB` and no explicit rate (Számlázz.hu prints its MNB rate; confirmed on a TEST EUR invoice). The dry run sends bank MNB only under the Owner policy `preserve_source`; the default `block_foreign_without_fx` keeps non-HUF blocked. An explicit zero rate is invalid. Tests: `SzamlazzForeignCurrencyReferenceTest`, `InvoiceIntentTaxApprovalTest`. Gates unchanged and closed; no migration.
+- Still open: USD/GBP TEST invoices, the accountant's non-HU answers (OSS/SME, place of supply), the reconciliation lookup test.
+
 # Launch scope: all currencies; Számlázz.hu state check (2026-12-08)
 
 - Owner decisions: launch in **all currencies** (HUF, EUR, USD, GBP); invoicing by **Számlázz.hu** with the AAM wording; provider stays replaceable (own product "Vendolum" later).
-- The Számlázz.hu adapter already exists (`SzamlazzAgentProvider`, dry-run provider, issuance workflow, reconciliation, FX fields, synthetic TEST path), all gates closed. What blocks live invoices is not code: accountant decisions (docs/tax pack: AAM wording, place of supply, OSS/SME, FX rate source), an approved TaxDecision workflow, buyer tax-id XML mapping and a dedicated Számlázz.hu TEST account run.
+- The Számlázz.hu adapter already exists (`SzamlazzAgentProvider`, dry-run provider, issuance workflow, reconciliation, FX fields, synthetic TEST path), all gates closed. What blocks live invoices is not code: accountant decisions (docs/tax pack: AAM wording, place of supply, OSS/SME), an approved TaxDecision workflow, buyer tax-id XML mapping and a dedicated Számlázz.hu TEST account run.
 - Számlázz.hu TEST run done: one synthetic AAM invoice issued in the TEST account (local run, production gates untouched), checked by the Owner (AAM, as requested); see SZAMLAZZ_HU_INTEGRATION.md. Not covered: foreign-currency invoices, reconciliation lookup.
 - Non-HU live payments wait for those answers; the first live purchase is Hungarian (STRIPE_LIVE_SWITCH.md).
 
