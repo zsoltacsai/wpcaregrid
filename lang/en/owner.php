@@ -956,6 +956,9 @@ return [
         'details' => [
             'operator_console_state' => 'Operator console',
             'operator_console_pinned' => 'Pinned operator e-mails',
+            'backup_scheduler_switch' => 'Scheduled backups switch',
+            'backup_scheduler_gate' => 'Scheduled backups gate',
+            'backup_scheduler_websites' => 'Scheduled backups: listed websites',
             'operator_console_problems' => 'Closed because',
             'operator_console_surfaces' => 'Open surfaces',
             'operator_console_websites' => 'Websites for scan / backup / compatibility check actions',
@@ -1019,6 +1022,7 @@ return [
             'not_probed' => 'Not tested (no DNS changes made)',
             'on' => 'On',
             'off' => 'Off',
+            'no_list' => 'No list',
             'yes' => 'Yes',
             'no' => 'No',
             'live' => 'Live',

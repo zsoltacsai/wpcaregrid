@@ -21,6 +21,7 @@ use App\Websites\AuditLog;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -33,7 +34,7 @@ use Illuminate\Support\Facades\Log;
  *
  * Windows: the first attempt of a window uses "daily:2026-12-07"; after a failed backup a retry uses
  * "daily:2026-12-07#2", "#3" ... up to backup.scheduler.max_attempts, each after a growing wait. Any backup of the
- * window that did not fail (queued ... verified, expired) satisfies it, so two runs can never queue two backups.
+ * window that did not fail and was not deleted (queued ... verified, expired) satisfies it, so two runs can never queue two backups.
  */
 final class ScheduledBackupPlanner
 {
@@ -70,7 +71,8 @@ final class ScheduledBackupPlanner
     /** requested_by of the evidence refresh jobs this planner asks for. */
     public const REFRESH_REQUESTED_BY = 'system:backup-scheduler';
 
-    private const FAILED_STATES = [BackupStatus::Failed, BackupStatus::Corrupt];
+    /** A deleted backup is gone: it never satisfies a window. It uses up an attempt (its window key stays taken). */
+    private const FAILED_STATES = [BackupStatus::Failed, BackupStatus::Corrupt, BackupStatus::Deleted];
 
     private const BACKUP_JOBS = [JobType::BackupFiles, JobType::BackupDatabase, JobType::BackupFull];
 
@@ -117,12 +119,12 @@ final class ScheduledBackupPlanner
             return ['outcome' => self::SATISFIED];
         }
         $failures = $failed->count();
-        if ($failures >= (int) config('backup.scheduler.max_attempts')) {
+        if ($failures >= $this->maxAttempts()) {
             return ['outcome' => self::EXHAUSTED, 'detail' => $window];
         }
         if ($failures > 0) {
             $last = $failed->map(fn (Backup $backup) => $backup->failed_at ?? $backup->completed_at ?? $backup->created_at)->max();
-            if ($last !== null && $last->copy()->addMinutes($failures * (int) config('backup.scheduler.retry_backoff_minutes'))->isFuture()) {
+            if ($last !== null && $last->copy()->addMinutes($failures * max(1, (int) config('backup.scheduler.retry_backoff_minutes', 60)))->isFuture()) {
                 return ['outcome' => self::BACKOFF];
             }
         }
@@ -150,7 +152,15 @@ final class ScheduledBackupPlanner
         try {
             $this->backups->request($website, BackupReason::Scheduled, 'scheduler', null, ['schedule_window' => $scheduleWindow]);
         } catch (BackupRefused $e) {
-            return ['outcome' => $e->errorCode === 'ALREADY_SCHEDULED' ? self::SATISFIED : self::REFUSED, 'detail' => $e->errorCode];
+            // ALREADY_SCHEDULED is only "satisfied" when a backup of this window really exists and did not fail.
+            if ($e->errorCode === 'ALREADY_SCHEDULED') {
+                $existing = $this->windowBackups($website, $window);
+                if ($existing->count() > $existing->filter(fn (Backup $backup) => $this->failed($backup))->count()) {
+                    return ['outcome' => self::SATISFIED, 'detail' => $e->errorCode];
+                }
+            }
+
+            return ['outcome' => self::REFUSED, 'detail' => $e->errorCode];
         }
 
         return ['outcome' => self::QUEUED, 'detail' => $scheduleWindow];
@@ -187,8 +197,17 @@ final class ScheduledBackupPlanner
         } elseif ($outcome === self::EXHAUSTED) {
             // Once per window: the audit row is the customer/operator-visible record that backup is required but missing.
             $window = (string) ($result['detail'] ?? '');
-            if (! $website->events()->where('event', 'backup.schedule_exhausted')->where('data->window', $window)->exists()) {
-                AuditLog::record($website, 'backup.schedule_exhausted', data: ['window' => $window, 'attempts' => (int) config('backup.scheduler.max_attempts')]);
+            // Check and insert under the website row lock, so two concurrent runs cannot both write the row.
+            $recorded = DB::transaction(function () use ($website, $window) {
+                Website::query()->whereKey($website->id)->lockForUpdate()->first(['id']);
+                if ($website->events()->where('event', 'backup.schedule_exhausted')->where('data->window', $window)->exists()) {
+                    return false;
+                }
+                AuditLog::record($website, 'backup.schedule_exhausted', data: ['window' => $window, 'attempts' => $this->maxAttempts()]);
+
+                return true;
+            });
+            if ($recorded) {
                 Log::error('Scheduled backup retries used up.', ['website' => $website->uuid, 'window' => $window]);
             }
         } elseif (in_array($outcome, [self::CAPABILITY_BLOCKED, self::REFRESH_REFUSED, self::MISMATCH, self::REFUSED], true)) {
@@ -217,7 +236,17 @@ final class ScheduledBackupPlanner
         return ['outcome' => $queued ? self::REFRESH_REQUESTED : self::REFRESH_PENDING];
     }
 
-    /** The evidence must still be valid when the connector collects the job, not just now. */
+    /** At least one attempt per window, whatever a partial or stale configuration says. */
+    private function maxAttempts(): int
+    {
+        return max(1, (int) config('backup.scheduler.max_attempts', 3));
+    }
+
+    /**
+     * The evidence must still be valid when the connector collects the job, not just now. Delivery itself is more
+     * lenient (CapabilityReadiness adds compatibility.delivery_grace_seconds), so this margin is deliberately stricter:
+     * a backup is only queued while the evidence would also pass without that grace.
+     */
     private function evidenceLastsLongEnough(Website $website): bool
     {
         $checkedAt = $website->capabilitySnapshot?->checked_at;
