@@ -37,6 +37,13 @@ final class OperatorAccounts
     public const SENSITIVE = [Permission::BackupsRestore, Permission::SecurityRemediate, Permission::AdminAccessFull];
 
     /**
+     * Permissions that carry a warning and need the confirmation box when newly granted. SENSITIVE plus
+     * backups.download: it takes whole customer backups, but changes nothing on a site, so unlike SENSITIVE it
+     * stays grantable on production (with the confirmation).
+     */
+    public const CONFIRM_REQUIRED = [Permission::BackupsRestore, Permission::SecurityRemediate, Permission::AdminAccessFull, Permission::BackupsDownload];
+
+    /**
      * @param  list<Permission>  $permissions
      *
      * @throws ValidationException

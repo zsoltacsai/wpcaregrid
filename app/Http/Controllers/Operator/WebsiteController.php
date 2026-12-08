@@ -6,6 +6,7 @@ use App\AdminAccess\AccessLevel;
 use App\AdminAccess\ActorType;
 use App\AdminAccess\AdminAccessService;
 use App\Backups\BackupPolicy;
+use App\Backups\OperatorDownloads\OperatorBackupDownloads;
 use App\Backups\RestoreService;
 use App\Compatibility\CapabilityReadiness;
 use App\Compatibility\EvidenceFreshness;
@@ -97,6 +98,11 @@ class WebsiteController extends Controller
             // RestoreService checks all of it again (and more) when the restore is requested.
             'restorable' => $can(Permission::BackupsRestore) && $connectorState === ConnectorState::Connected
                 ? $backups->filter(fn (Backup $backup) => $backup->isRestorable() && $restores->refusal($website, $backup, $backup->type) === null)->pluck('id')->all()
+                : [],
+            // Internal support download: verified, unexpired backups only, for operators holding backups.download while the
+            // surface is open for this website (production). OperatorBackupDownloads checks all of it again on the POST.
+            'downloadable' => $can(Permission::BackupsDownload) && $can(Permission::BackupsView) && app(OperatorBackupDownloads::class)->enabled() && $actionOpen('backup_download')
+                ? $backups->filter(fn (Backup $backup) => $backup->isRestorable())->pluck('id')->all()
                 : [],
             'restoreIsolationSupported' => $capabilityReadiness->restoreIsolationSupported($website),
             'restores' => $can(Permission::BackupsView) ? $website->restores()->with('backup')->latest('id')->limit(5)->get() : collect(),

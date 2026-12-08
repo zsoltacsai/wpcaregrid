@@ -430,12 +430,27 @@
                                             @if (in_array($backup->id, $restorable, true))
                                                 <x-ui.button :href="route('operator.websites.backups.restore', [$website, $backup])" variant="secondary" size="sm">{{ __('operator.backups.restore') }}</x-ui.button>
                                             @endif
+                                            @if (in_array($backup->id, $downloadable, true))
+                                                <div class="mt-2 flex flex-wrap justify-end gap-1" role="group" aria-label="{{ __('operator.backups.download_title') }}">
+                                                    @foreach ([...$backup->type->objects(), 'manifest'] as $object)
+                                                        <form method="POST" action="{{ route('operator.websites.backups.download', [$website, $backup, $object]) }}">
+                                                            @csrf
+                                                            <x-ui.button type="submit" variant="ghost" size="sm" class="border border-dashed border-line-strong" :title="__('operator.backups.download_file', ['file' => __('operator.backups.download_object.'.$object)])">{{ __('operator.backups.download') }} {{ __('operator.backups.download_object.'.$object) }}</x-ui.button>
+                                                        </form>
+                                                    @endforeach
+                                                </div>
+                                            @endif
                                         </td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
+                    @if ($downloadable !== [])
+                        <x-account.notice class="mt-2">
+                            <span class="font-semibold">{{ __('operator.backups.download_title') }}.</span> {{ __('operator.backups.download_lead') }} <span class="text-muted">{{ __('operator.backups.download_hint') }}</span>
+                        </x-account.notice>
+                    @endif
                     @can('operator.backups.restore')
                         @if (! $restoreIsolationSupported && $backups->isNotEmpty())
                             <x-account.notice class="mt-2">{{ __('operator.backups.restore_isolation_unavailable') }}</x-account.notice>

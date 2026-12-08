@@ -37,6 +37,7 @@ final class AdminAudit
         'legal.document.draft_created', 'legal.document.draft_updated', 'legal.document.approval_recorded',
         'legal.document.published', 'legal.document.retired',
         'platform_backup.manual_requested', 'platform_backup.configuration_updated', 'platform_backup.disabled', 'platform_backup.escrow_attested', 'platform_backup.escrow_revoked', 'platform_backup.s3_connection_tested',
+        'operator.backup_download_granted', 'operator.backup_download_refused', 'operator.backup_download_completed', 'operator.backup_download_interrupted',
         'operator.invited', 'operator.invitation_resent', 'operator.permissions_changed', 'operator.disabled', 'operator.enabled',
         'operator.sensitive_permission_refused', 'operator.invitation_refused', 'operator.invitation_accepted',
         'operator.signed_in', 'operator.signed_out', 'operator.sign_in_failed', 'operator.mfa_enrolled', 'operator.mfa_recovery_used',

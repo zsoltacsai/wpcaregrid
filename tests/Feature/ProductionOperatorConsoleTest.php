@@ -51,6 +51,7 @@ class ProductionOperatorConsoleTest extends TestCase
         'POST operator/websites/{website}/security/scans' => 'security_scan',
         'POST operator/websites/{website}/backups' => 'backup_run',
         'POST operator/websites/{website}/compatibility-check' => 'compat_check',
+        'POST operator/websites/{website}/backups/{backup}/download/{object}' => 'backup_download',
 
         // Never opened by this gate, whatever the configuration.
         'POST operator/websites/{website}/pairing-code' => 'never',
@@ -73,10 +74,10 @@ class ProductionOperatorConsoleTest extends TestCase
         'POST operator/websites/{website}/security/incidents/{securityIncident}/admin-access' => 'never',
     ];
 
-    /** The surface list production runs with before compat_check existed: it must open exactly what it opened. */
+    /** The surface list production runs with before compat_check and backup_download existed: it must open exactly what it opened. */
     private const ALL_SURFACES = 'websites_read,backups_read,security_read,security_scan,backup_run';
 
-    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check';
+    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check,backup_download';
 
     private const LISTED_WEBSITE = '123e4567-e89b-42d3-a456-000000000001';
 
@@ -139,8 +140,11 @@ class ProductionOperatorConsoleTest extends TestCase
     {
         $n = 0;
 
-        return '/'.preg_replace_callback('~\{[^}]+\}~', static function () use (&$n): string {
+        return '/'.preg_replace_callback('~\{[^}]+\}~', static function () use (&$n, $uri): string {
             $n++;
+            if ($n === 3 && str_contains($uri, '/download/')) {
+                return 'files';
+            }
 
             return sprintf('123e4567-e89b-42d3-a456-%012d', $n);
         }, $uri);
@@ -189,7 +193,7 @@ class ProductionOperatorConsoleTest extends TestCase
         sort($actual);
         sort($expected);
         $this->assertSame($expected, $actual, 'Classify every new operator route in this test (open surface or never).');
-        $this->assertCount(38, $actual);
+        $this->assertCount(39, $actual);
     }
 
     public function test_the_registry_matches_the_classification_exactly(): void
@@ -212,8 +216,8 @@ class ProductionOperatorConsoleTest extends TestCase
                 }
             }
         }
-        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'compat_check'], array_keys(ProductionOperatorConsole::SURFACES));
-        $this->assertSame(['security_scan', 'backup_run', 'compat_check'], ProductionOperatorConsole::ACTION_SURFACES);
+        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'backup_download', 'compat_check'], array_keys(ProductionOperatorConsole::SURFACES));
+        $this->assertSame(['security_scan', 'backup_run', 'compat_check', 'backup_download'], ProductionOperatorConsole::ACTION_SURFACES);
     }
 
     public function test_the_console_is_closed_by_default_for_every_route_and_method(): void
