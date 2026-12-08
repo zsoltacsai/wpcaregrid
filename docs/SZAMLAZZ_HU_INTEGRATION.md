@@ -157,3 +157,24 @@ If the TEST provider response includes a PDF, only a response beginning `%PDF-` 
 The run table migration is additive and does not modify existing billing tables or backfill historical records. The multi-run concurrency migration adds a singleton control row for serialized run preparation; it does not alter any run row. Rollback of either synthetic evidence migration is inappropriate after provider testing because it would remove audit evidence. A pre-existing rejected run with the legacy `szamlazz-phase6-one-shot` slot is retained unchanged; its terminal rejection permits a new run with a different slot and external reference after fresh Owner attestations. No provider POST is part of the multi-run authorization change. Before a later controlled provider test, confirm the deployed SHA/health, protected database backup, migration state, and credential presence without reading its value, and obtain fresh Owner confirmation that the key remains associated with the separate TEST account and has not been switched to LIVE. Keep normal issuance gates closed before and after; a new POST requires its own explicit Owner submission confirmation.
 
 Official provider references reviewed 2026-10-08: [test-account setup](https://docs.szamlazz.hu/third-party-invoicing/testing), [English test-account / Agent-key guidance](https://tudastar.szamlazz.hu/en/gyik/how-do-i-establish-a-test-connection-with-invoice-agent), [Agent-key authority](https://tudastar.szamlazz.hu/en/gyik/kulcs), [invoice request](https://docs.szamlazz.hu/agent/generating_invoice/request), [invoice XML and PDF request field](https://docs.szamlazz.hu/agent/generating_invoice/xml), [read-only query request](https://docs.szamlazz.hu/agent/querying_xml/request), and [read-only query XML](https://docs.szamlazz.hu/hu/agent/querying_xml/xml). These sources describe the test-account workflow and API operations, but do not offer independent mode attestation through a non-mutating endpoint.
+
+## Provider TEST run (2026-12-08)
+
+One synthetic invoice was issued in the Owner's Számlázz.hu **TEST** account through the existing synthetic path
+(`SyntheticSzamlazzTestWorkflow`: `prepare` then `submit`, tax code `AAM`, HUF 1000, fixed non-customer seller and buyer, no e-mail,
+invoice prefix `A`). Result: provider status `issued`, invoice number present, no error category. The Owner checked the invoice in the TEST account: **AAM, as requested** (an earlier report of 27 % came from looking at a different test invoice). The XML sent `afakulcs=AAM`, `afaErtek=0.00`, net = gross = 1000.00.
+
+- Run locally on a throw-away Laravel instance (SQLite, `APP_ENV=production`, `APP_URL` and request host `staging.wpcaregrid.com` because the guard
+  is bound to that host). Nothing ran on the production host; its gates (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`) did not change.
+- The Agent key came by one-time card, was read from a file, never printed, and the file was shredded afterwards.
+- Not covered: the read-only reconciliation lookup (the throw-away instance used a random `APP_KEY` per run, so the stored credential could not be
+  decrypted for a second run), foreign-currency invoices (blocked until an approved FX decision), real tax codes beyond the mechanical `AAM` test.
+- Buyer tax number: the Owner states Számlázz.hu manages it; no separate XML mapping was added. Revisit if a real B2B invoice requires the field.
+
+### Foreign-currency TEST run (2026-12-08)
+
+A second synthetic invoice went to the TEST account through the real adapter XML for a non-HUF invoice: EUR, 20.00, tax code `AAM`, fixed
+non-customer buyer in DE, no e-mail, `arfolyamBank=MNB`, **no `<arfolyam>`** (local throw-away run, production gates untouched, key by one-time card and shredded).
+Result: HTTP 200, invoice number and PDF returned, no error. The issued PDF shows `20 EUR`, `AAM`, `Áfa összege: 0 HUF`, **`MNB árfolyam <rate> HUF`** and the
+HUF gross amount, filled by Számlázz.hu itself, matching the Owner's manual invoice. The rate date is not printed separately; the issue date is on the invoice.
+So the Agent path with bank `MNB` and no explicit rate works. Not covered: USD/GBP (same mechanism, not run), reconciliation lookup, a non-AAM tax code.
