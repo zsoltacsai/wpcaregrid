@@ -1,7 +1,7 @@
 # Switching the invoice tax code (AAM now, a VAT rate after the move to a company)
 
 Status 2026-12-08: **built, gates unchanged and closed.** Invoicing starts under AAM (alanyi adómentes). When the business moves to a Kft
-during the year, the tax code, the seller and the tax numbers change from a date. The code/rate half works today (effective-dated billing configuration + tax line follows the code). **The seller-profile half has a known gap** (see "Known gap" below).
+during the year, the tax code, the seller and the tax numbers change from a date. The code/rate half works today (effective-dated billing configuration + tax line follows the code). The seller-profile half uses a correction version to end the AAM period (see step 1).
 
 ## What is built in
 
@@ -17,14 +17,13 @@ during the year, the tax code, the seller and the tax numbers change from a date
 
 ## How to switch (Owner, with the accountant)
 
-1. **Seller profile:** add the Kft as a new seller tax profile version effective from the switch date. This currently only works if the AAM profile already has an `effective_to` set (see Known gap). A "supersedes" succession cannot be used for this: it is a same-seller correction and copies the legal name/address of the superseded profile.
+1. **Seller profile (two steps, profiles are immutable):**
+   a. End the AAM profile with a *correction*: Owner settings → seller profile → "supersedes" the AAM profile, same effective-from, set `effective_to` = the day before the switch (the form needs only the AAM status/evidence; identity is copied). The old open-ended version stays as history.
+   b. Add the Kft as a new seller profile (legal name, address, country) effective from the switch date. A version that a later correction superseded no longer counts in the overlap check, so the Kft profile no longer collides with the old open-ended AAM version (fixed and tested in this PR).
+   The seller's tax number is kept in the Számlázz.hu account; the `SellerTaxRegistration` records are not used by invoicing, so no registration UI is needed for the switch.
 2. **Billing configuration:** publish a new version effective from the same date with that seller profile and `default_tax_code` = the agreed code (for example `27`). The AAM version keeps applying to earlier payments.
 3. **Per invoice:** as today, each invoice intent is proposed with the code and approved by the accountant (authority and reference recorded); the approval must match the version's `default_tax_code`.
 4. **Számlázz.hu account:** the Kft needs its own account/seller setup and an invoice block; switch the Agent key and `invoice_prefix` in Owner settings together with the date. The in-app synthetic TEST path only issues the mechanical `AAM` invoice, so the Kft/27 % setup has to be checked manually in the Számlázz.hu TEST account before the first real invoice.
-
-## Known gap (not built)
-
-Seller tax profiles are immutable and an open-ended AAM profile (no `effective_to`) makes a later Kft profile fail with "effective periods cannot overlap". There is no action to end a profile, and no Owner UI for a `domestic_vat` registration. Until a follow-up adds a reviewed "end profile" action, the AAM profile must be created with an `effective_to` once the switch date is known, or the switch needs a code change. This is a separate milestone and is not part of this PR.
 
 ## Decisions that stay with the Owner and the accountant (not made here)
 
