@@ -151,7 +151,9 @@ switch until the remaining Owner steps (4-8) are complete. Steps 1-3 are done fo
    secret file with `php scripts/connector/keygen.php /secure/offline/connector.key`.
    The helper creates a new file exclusively with mode 0600 and prints only its
    base64 public key. Escrow the secret in the Owner's encrypted offline vault with
-   a separate recovery copy and test recovery. Never send it to SaaS production,
+   a separate recovery copy and test recovery, following
+   [OWNER_KEY_CUSTODY.md](OWNER_KEY_CUSTODY.md) (`scripts/key-custody/verify-connector-key.php`
+   signs and verifies a throwaway message against the pinned key without printing it). Never send it to SaaS production,
    CI, issue trackers, chat or Git. Do not generate keys on production.
 2. Put the **public** base64 key into `wordpress/wp-caregrid-connector/update-keys.json`:
    `{"keys":["<base64 Ed25519 public key>"]}`. Commit and review this public pin

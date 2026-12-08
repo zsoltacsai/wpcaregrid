@@ -18,6 +18,14 @@
 /public/hot
 /public/storage
 /storage/*.key
+# Key custody (docs/OWNER_KEY_CUSTODY.md): defence in depth only; keep keys outside the repo.
+connector.key
+sse-c.key
+sse.raw
+*.raw
+platform-keyring.json
+key-custody-*.7z
+canary.*
 /storage/pail
 /vendor
 _ide_helper.php

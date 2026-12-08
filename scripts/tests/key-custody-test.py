@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Tests for scripts/key-custody/*: exit codes, and that no key material is ever printed."""
+import base64, json, os, secrets, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CONNECTOR = ROOT / "scripts/key-custody/verify-connector-key.php"
+BACKUP = ROOT / "scripts/key-custody/verify-backup-key.php"
+KEYGEN = ROOT / "scripts/connector/keygen.php"
+
+# Mirrors PlatformBackupCryptography::encryptFile (framing: 4-byte BE length + ciphertext).
+ENCRYPT = r'''<?php
+[$src,$dst,$keyB64]=array_slice($argv,1); $key=base64_decode($keyB64,true);
+[$s,$h]=sodium_crypto_secretstream_xchacha20poly1305_init_push($key);
+$o=fopen($dst,'wb'); fwrite($o,"WPCG-PLATFORM-BACKUP\x01\n".$h);
+$in=fopen($src,'rb');
+while(!feof($in)){$p=fread($in,1048576); if($p===''||$p===false){continue;}
+$c=sodium_crypto_secretstream_xchacha20poly1305_push($s,$p,'',SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE);
+fwrite($o,pack('N',strlen($c)).$c);}
+$c=sodium_crypto_secretstream_xchacha20poly1305_push($s,'','',SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL);
+fwrite($o,pack('N',strlen($c)).$c); fclose($o);
+'''
+
+
+def run(*args):
+    p = subprocess.run(["php", *map(str, args)], capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+class KeyCustodyTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(self.tmp)]))
+
+    def write(self, name, content, mode=0o600):
+        path = self.tmp / name
+        path.write_text(content)
+        path.chmod(mode)
+        return path
+
+    # ---- connector key
+    def connector_fixture(self):
+        key = self.tmp / "connector.key"
+        code, out = run(KEYGEN, key)
+        self.assertEqual(code, 0)
+        public = out.strip()
+        pins = self.write("pins.json", json.dumps({"keys": [public]}))
+        return key, pins, public
+
+    def test_connector_key_ok_and_silent(self):
+        key, pins, public = self.connector_fixture()
+        code, out = run(CONNECTOR, key, "--pins", pins)
+        self.assertEqual(code, 0, out)
+        secret = key.read_text().strip()
+        self.assertNotIn(secret, out)
+        self.assertNotIn(secret[:20], out)
+        fp = __import__("hashlib").sha256(base64.b64decode(public)).hexdigest()
+        self.assertIn(fp, out)
+        self.assertEqual(run(CONNECTOR, key, "--pins", pins, "--expect-fingerprint", fp)[0], 0)
+        self.assertEqual(run(CONNECTOR, key, "--pins", pins, "--expect-fingerprint", "0" * 64)[0], 5)
+
+    def test_connector_key_not_pinned(self):
+        key, _, _ = self.connector_fixture()
+        other = self.tmp / "other.key"
+        _, other_public = run(KEYGEN, other)
+        pins = self.write("other-pins.json", json.dumps({"keys": [other_public.strip()]}))
+        self.assertEqual(run(CONNECTOR, key, "--pins", pins)[0], 5)
+
+    def test_connector_key_bad_inputs(self):
+        _, pins, _ = self.connector_fixture()
+        self.assertEqual(run(CONNECTOR, self.write("junk.key", "not a key\n"), "--pins", pins)[0], 4)
+        self.assertEqual(run(CONNECTOR, self.write("short.key", base64.b64encode(os.urandom(32)).decode()), "--pins", pins)[0], 4)
+        self.assertEqual(run(CONNECTOR, self.tmp / "missing.key", "--pins", pins)[0], 3)
+        self.assertEqual(run(CONNECTOR)[0], 2)
+        if os.name == "posix":
+            loose = self.write("loose.key", base64.b64encode(os.urandom(64)).decode(), 0o644)
+            self.assertEqual(run(CONNECTOR, loose, "--pins", pins)[0], 3)
+
+    def test_connector_inconsistent_secret_rejected(self):
+        _, pins, _ = self.connector_fixture()
+        # random 64 bytes: public half does not match the seed
+        bogus = self.write("bogus.key", base64.b64encode(os.urandom(64)).decode())
+        self.assertEqual(run(CONNECTOR, bogus, "--pins", pins)[0], 4)
+
+    def test_repo_pin_file_is_well_formed(self):
+        pins = json.loads((ROOT / "wordpress/wp-caregrid-connector/update-keys.json").read_text())
+        # 1..N so the documented dual-pin rotation release stays valid.
+        self.assertGreaterEqual(len(pins["keys"]), 1)
+        fingerprints = set()
+        for key in pins["keys"]:
+            raw = base64.b64decode(key, validate=True)
+            self.assertEqual(len(raw), 32)
+            fingerprints.add(__import__("hashlib").sha256(raw).hexdigest())
+        self.assertIn("4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2", fingerprints)
+
+    # ---- backup keys
+    def test_sse_c_key(self):
+        hexkey = secrets.token_hex(32)
+        f = self.write("sse.key", hexkey + "\n")
+        code, out = run(BACKUP, "sse-c", f)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(hexkey, out)
+        kcv = out.strip().split()[-1]
+        self.assertEqual(run(BACKUP, "sse-c", f, "--expect-kcv", kcv)[0], 0)
+        self.assertEqual(run(BACKUP, "sse-c", f, "--expect-kcv", "0" * 12)[0], 5)
+        self.assertEqual(run(BACKUP, "sse-c", self.write("short.key", "abcd"))[0], 4)
+        self.assertEqual(run(BACKUP, "sse-c", self.write("nothex.key", "z" * 64))[0], 4)
+        self.assertEqual(run(BACKUP, "sse-c", self.tmp / "missing")[0], 3)
+
+    def test_sse_c_raw(self):
+        hexkey = secrets.token_hex(32)
+        f = self.write("sse.key", hexkey)
+        raw = self.tmp / "raw.bin"
+        code, out = run(BACKUP, "sse-c-raw", f, raw)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(raw.read_bytes(), bytes.fromhex(hexkey))
+        if os.name == "posix":
+            self.assertEqual(raw.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(hexkey, out)
+        self.assertEqual(run(BACKUP, "sse-c-raw", f, raw)[0], 3)  # never overwrites
+
+    # ---- path refusals (keys must be absolute and outside the repository/any git work tree)
+    def test_paths_inside_repo_or_git_worktree_refused(self):
+        hexkey = secrets.token_hex(32)
+        inside = ROOT / "scripts/tests/_kc_tmp_sse.key"
+        inside.write_text(hexkey)
+        inside.chmod(0o600)
+        self.addCleanup(lambda: inside.unlink(missing_ok=True))
+        self.assertEqual(run(BACKUP, "sse-c", inside)[0], 3)
+        outside = self.write("sse.key", hexkey)
+        raw_in_repo = ROOT / "scripts/tests/_kc_tmp.raw"
+        self.addCleanup(lambda: raw_in_repo.unlink(missing_ok=True))
+        self.assertEqual(run(BACKUP, "sse-c-raw", outside, raw_in_repo)[0], 3)
+        self.assertFalse(raw_in_repo.exists())
+        # any directory with a .git entry counts, even outside this repository
+        work = self.tmp / "other-checkout"
+        work.mkdir()
+        (work / ".git").mkdir()
+        self.assertEqual(run(BACKUP, "sse-c-raw", outside, work / "sse.raw")[0], 3)
+        self.assertFalse((work / "sse.raw").exists())
+        copy = work / "sse.key"
+        copy.write_text(hexkey)
+        copy.chmod(0o600)
+        self.assertEqual(run(BACKUP, "sse-c", copy)[0], 3)
+        key, pins, _ = self.connector_fixture()
+        in_work = work / "connector.key"
+        in_work.write_bytes(key.read_bytes())
+        in_work.chmod(0o600)
+        self.assertEqual(run(CONNECTOR, in_work, "--pins", pins)[0], 3)
+        self.assertEqual(run(KEYGEN, work / "new.key")[0], 1)
+        self.assertFalse((work / "new.key").exists())
+
+    def test_relative_paths_refused(self):
+        hexkey = secrets.token_hex(32)
+        f = self.write("sse.key", hexkey)
+        p = subprocess.run(["php", str(BACKUP), "sse-c", "sse.key"], cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3)
+        p = subprocess.run(["php", str(BACKUP), "sse-c-raw", str(f), "sse.raw"], cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3)
+        self.assertFalse((self.tmp / "sse.raw").exists())
+        p = subprocess.run(["php", str(KEYGEN), "rel.key"], cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission semantics")
+    def test_backup_helper_rejects_loose_permissions(self):
+        loose = self.write("loose-sse.key", secrets.token_hex(32), 0o644)
+        self.assertEqual(run(BACKUP, "sse-c", loose)[0], 3)
+        key, ring = self.ring()
+        ring.chmod(0o640)
+        self.assertEqual(run(BACKUP, "keyring", ring, "k1")[0], 3)
+
+    def ring(self, key_id="k1"):
+        key = os.urandom(32)
+        return key, self.write("ring.json", json.dumps({key_id: base64.b64encode(key).decode()}))
+
+    def test_keyring(self):
+        key, ring = self.ring()
+        code, out = run(BACKUP, "keyring", ring, "k1")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(base64.b64encode(key).decode(), out)
+        self.assertEqual(run(BACKUP, "keyring", ring, "k2")[0], 4)
+        short = self.write("short.json", json.dumps({"k1": base64.b64encode(b"x" * 16).decode()}))
+        self.assertEqual(run(BACKUP, "keyring", short, "k1")[0], 4)
+
+    def test_platform_artifact_roundtrip(self):
+        key, ring = self.ring()
+        plain = self.write("plain.bin", "synthetic test object " * 150000)  # > 3 MiB: several frames
+        artifact = self.tmp / "a.enc"
+        enc = self.write("enc.php", ENCRYPT)
+        self.assertEqual(run("-f", enc, "--", plain, artifact, base64.b64encode(key).decode())[0], 0)
+        digest = __import__("hashlib").sha256(plain.read_bytes()).hexdigest()
+        code, out = run(BACKUP, "platform-artifact", ring, "k1", artifact, "--expect-sha256", digest)
+        self.assertEqual(code, 0, out)
+        self.assertIn(digest, out)
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", artifact, "--expect-sha256", "0" * 64)[0], 5)
+        # wrong key
+        _, wrong = self.ring()
+        self.assertEqual(run(BACKUP, "platform-artifact", wrong, "k1", artifact)[0], 5)
+        # truncated / not an artifact
+        data = artifact.read_bytes()
+        cut = self.tmp / "cut.enc"
+        cut.write_bytes(data[:-5])
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", cut)[0], 5)
+        self.assertEqual(run(BACKUP, "platform-artifact", ring, "k1", plain)[0], 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
