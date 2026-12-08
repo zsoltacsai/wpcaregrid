@@ -9,7 +9,11 @@ rotation release needs; the key-custody test no longer pins the old fingerprint 
 longer writes into the working tree. Second review round: every rotation archive now
 contains all current keys (listing checked with `7z l`), 6.L can test rotation archives, symlinked
 `OFF` is resolved in the scratch check, dual-pin test instructions cover `ConnectorUpdaterTest`
-and `CONNECTOR_UPDATES.md`. Not changed (still open, low): `sse-c-raw` cleanup on a
+and `CONNECTOR_UPDATES.md`. Third round: 6.L now requires the files under test and at least three passed checks (a
+canary-only archive fails; covered by `key-custody-test.py`), refuses a scratch inside any Git work
+tree and file names with `..`; `7z l/t/x` are documented without `-p` (7-Zip 26 treats bare `-p` as an
+empty password) plus an empty-passphrase negative check; rotation archives require every expected
+file and the runbook describes promoting `connector-new.key`. Not changed (still open, low): `sse-c-raw` cleanup on a
 failed write, `platform-artifact` path guard, unanchored custody names in `.gitignore`.
 
 # Owner key custody runbook (2026-12-07)

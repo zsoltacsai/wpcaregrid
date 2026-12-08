@@ -187,7 +187,13 @@ passphrase being compromised.
 
 Then, for each archive:
 
-1. **Test:** `& $7z t "$off\key-custody-N-YYYYMMDD.7z" -p` (enter its passphrase) must report `Everything is Ok`.
+1. **Test:** `& $7z t "$off\key-custody-N-YYYYMMDD.7z"` (no `-p`: 7-Zip 26 prompts for the
+   password; a bare `-p` on `t`/`l`/`x` means an *empty* password and fails; type its
+   passphrase) must report `Everything is Ok`.
+   **Negative check:** run `& $7z l "$off\key-custody-N-YYYYMMDD.7z"` and press Enter at the
+   prompt: it must **fail** ("Wrong password"). If it lists the files, the archive has an
+   empty passphrase: delete it and create it again, typing a real passphrase (7-Zip accepts
+   an empty one when you press Enter at the `a` prompt).
 2. **Record the hash** in the register: `(Get-FileHash "$off\key-custody-N-YYYYMMDD.7z" -Algorithm SHA256).Hash`.
 3. Copy archive 1 to USB stick 1 and archive 2 to USB stick 2; compare the hash on the stick.
 
@@ -230,7 +236,7 @@ $me = "$($env:USERDOMAIN)\$($env:USERNAME)"
 $scratch = "$off\kc-test-$(Get-Random)"
 New-Item -ItemType Directory $scratch | Out-Null
 icacls "$scratch" /inheritance:r /grant:r "${me}:(OI)(CI)(F)"
-& $7z x "-o$scratch" E:\key-custody-2-YYYYMMDD.7z -p     # E: = the stick under test; asks for the passphrase
+& $7z x "-o$scratch" E:\key-custody-2-YYYYMMDD.7z     # E: = the stick under test; asks for the passphrase (no -p)
 ```
 
 Then run 6.A, then (optionally) 6.B and 6.C, then **6.D (cleanup)**. If the window was
@@ -373,33 +379,47 @@ SCRATCH="$(mktemp -d "$OFF/kc-test-XXXXXX")"
 trap 'rm -rf "$SCRATCH"' EXIT          # also removes the raw SSE-C key below
 REAL_SCRATCH="$(cd "$SCRATCH" && pwd -P)"; REAL_REPO="$(cd "$REPO" && pwd -P)"   # resolves symlinks
 case "$REAL_SCRATCH" in "$REAL_REPO"|"$REAL_REPO"/*) echo "scratch is inside the repository" >&2; exit 1;; esac
+if command -v git >/dev/null && [ "$(git -C "$SCRATCH" rev-parse --is-inside-work-tree 2>/dev/null)" = true ]; then
+    echo "scratch is inside a Git work tree" >&2; exit 1       # any checkout or worktree, not only $REPO
+fi
+case "$CONNECTOR_FILE$KEYRING_FILE" in */*|*..*) echo "CONNECTOR_FILE/KEYRING_FILE are plain file names inside the archive" >&2; exit 1;; esac
 "$SEVENZ" x -o"$SCRATCH" "$ARCHIVE"    # asks for the passphrase
 for f in connector.key connector-new.key sse-c.key platform-keyring.json platform-keyring-new.json; do
-    [ -f "$SCRATCH/$f" ] && chmod 600 "$SCRATCH/$f"
+    if [ -f "$SCRATCH/$f" ]; then chmod 600 "$SCRATCH/$f"; fi
 done
 ls "$SCRATCH"                          # the archive must hold every key you expect
+for f in "$CONNECTOR_FILE" "$KEYRING_FILE" sse-c.key; do   # the files under test are REQUIRED
+    [ -f "$SCRATCH/$f" ] || { echo "missing in archive: $f (an incomplete or wrong archive is a FAILED test)" >&2; exit 1; }
+done
 H="$REPO/scripts/key-custody"
 
 PIN_ARGS=(); [ -z "$PINS" ] || PIN_ARGS=(--pins "$PINS")
-[ ! -f "$SCRATCH/$CONNECTOR_FILE" ] || php "$H/verify-connector-key.php" "$SCRATCH/$CONNECTOR_FILE" ${PIN_ARGS[@]+"${PIN_ARGS[@]}"} --expect-fingerprint "$FP"   # 6.A
+CHECKS=0
+php "$H/verify-connector-key.php" "$SCRATCH/$CONNECTOR_FILE" ${PIN_ARGS[@]+"${PIN_ARGS[@]}"} --expect-fingerprint "$FP"   # 6.A
+CHECKS=$((CHECKS+1))
 if [ "$PROVIDER" = yes ]; then
     php "$H/verify-backup-key.php" keyring "$SCRATCH/$KEYRING_FILE" "$KEY_ID" --expect-kcv "$KCV_B"   # 6.B
+    CHECKS=$((CHECKS+1))
     aws s3api get-object --endpoint-url "https://$ENDPOINT" --bucket "$PLATFORM_BUCKET" \
         --key "$ARTIFACT_KEY" "$SCRATCH/artifact.enc" >/dev/null
     php "$H/verify-backup-key.php" platform-artifact "$SCRATCH/$KEYRING_FILE" "$KEY_ID" "$SCRATCH/artifact.enc"
+    CHECKS=$((CHECKS+1))
 
     php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key" --expect-kcv "$KCV_C"                    # 6.C
+    CHECKS=$((CHECKS+1))
     php "$H/verify-backup-key.php" sse-c-raw "$SCRATCH/sse-c.key" "$SCRATCH/sse.raw"
     aws s3api get-object --endpoint-url "https://$ENDPOINT" --bucket "$CUSTOMER_BUCKET" \
         --key '_key-custody/canary.txt' --sse-customer-algorithm AES256 \
         --sse-customer-key fileb://"$SCRATCH/sse.raw" "$SCRATCH/canary.out" >/dev/null
     SHA256 "$SCRATCH/canary.out"       # must equal the register value
+    CHECKS=$((CHECKS+1))
 else
     # format-checked only; compare the printed KCVs with the register by eye
-    [ ! -f "$SCRATCH/$KEYRING_FILE" ] || php "$H/verify-backup-key.php" keyring "$SCRATCH/$KEYRING_FILE" "$KEY_ID"
-    [ ! -f "$SCRATCH/sse-c.key" ] || php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key"
+    php "$H/verify-backup-key.php" keyring "$SCRATCH/$KEYRING_FILE" "$KEY_ID"; CHECKS=$((CHECKS+1))
+    php "$H/verify-backup-key.php" sse-c "$SCRATCH/sse-c.key"; CHECKS=$((CHECKS+1))
 fi
-echo "recovery test finished; scratch folder is removed on exit"
+[ "$CHECKS" -ge 3 ] || { echo "too few checks ran ($CHECKS): the test FAILED" >&2; exit 1; }
+echo "recovery test finished: $CHECKS checks passed; scratch folder is removed on exit"
 ```
 
 Linux equivalent of the Windows `icacls` step for every key file in `$OFF` (also the
@@ -433,14 +453,20 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   (2) escrow it. **Every new rotation archive must contain ALL current keys**, not only the
   rotated one: the old and new Connector keys (both stay valid while the dual pin lasts),
   `sse-c.key` and the keyring. Otherwise destroying the superseded archives would drop the
-  unchanged keys from escrow. Build the list from what exists, and **list the result**
-  (keep the old archives until the new ones are tested and listed):
+  unchanged keys from escrow. Every expected file must exist: the block below stops if one is missing (a lost key must
+  never silently disappear from an archive), then lists the result (keep the old archives
+  until the new ones are tested and listed):
   ```powershell
-  $set = 'connector.key','connector-new.key','sse-c.key','platform-keyring.json','platform-keyring-new.json' |
-      ForEach-Object { "$off\$_" } | Where-Object { Test-Path $_ }
-  & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-1-YYYYMMDD-rot.7z" $set
-  & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-2-YYYYMMDD-rot.7z" $set
-  & $7z l -p "$off\key-custody-1-YYYYMMDD-rot.7z"     # must list every file of $set; same for archive 2
+  # 7.B: add 'platform-keyring-new.json' to the list once it exists
+  $names = 'connector.key','connector-new.key','sse-c.key','platform-keyring.json'
+  $set = $names | ForEach-Object { "$off\$_" }
+  $missing = @($set | Where-Object { -not (Test-Path $_) })
+  if ($missing.Count -eq 0) {
+      & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-1-YYYYMMDD-rot.7z" $set   # type passphrase 1; never press Enter alone
+      & $7z a -t7z -m0=lzma2 -mx=1 -mhe=on -p "$off\key-custody-2-YYYYMMDD-rot.7z" $set   # type passphrase 2
+      & $7z l "$off\key-custody-1-YYYYMMDD-rot.7z"   # no -p: prompts; must list all of $names; repeat for archive 2
+  } else { "STOP: missing key file(s): $missing" }
+  # negative check, each archive: 7z l, press Enter at the prompt: must fail (empty passphrase otherwise)
   ```
   with two new passphrases and the same placement rules as section 5, then **test the
   restored copy before pinning** against a temporary pin file and its own fingerprint
@@ -473,7 +499,12 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   any number of well-formed pins and needs no change; (4) sign a release
   with the **old** key whose `update-keys.json` pins **both** public keys; (5) wait until
   the sites run it; (6) sign later releases with the new key; (7) drop the old pin in a
-  later signed release (with the test change above). Pin changes always need a new Connector release. After a
+  later signed release (with the test change above). **Promotion:** only after that last
+  release is out and verified, make the new key the standard one: keep the old key as
+  `connector-retired.key` until the new standard archives are tested, rename
+  `connector-new.key` to `connector.key`, put its fingerprint in `$fp`/`FP` and the register,
+  then make fresh standard archives (section 5) and run section 6 against them. Until then
+  all section 5/6 commands that name `connector.key` refer to the **old** key. Pin changes always need a new Connector release. After a
   *compromise* the old key is not trustworthy: set `CONNECTOR_UPDATE_ENABLED=false` first,
   then plan manual bootstrap installs of a release pinning only the new key. After the
   rotation, update the fingerprint in this runbook's commands and the register.
@@ -491,8 +522,9 @@ an Owner-approved schedule. Rotation never deletes the old material first.
   yourself only if it was never used or escrowed). Escrow it with the same "all current
   keys" `$set` archives as 7.A (they include `platform-keyring-new.json` next to the
   connector keys and `sse-c.key`; `7z l` must list every file), then test the **restored**
-  new keyring (section 6 with `platform-keyring-new.json`, key IDs `k1` and `k2`; on Linux
-  `KEYRING_FILE`/`KEY_ID` in 6.L) *before* using it; (2) set `PLATFORM_DB_BACKUP_ENCRYPTION_CURRENT_KEY_ID=k2` and the new keyring
+  new keyring *before* using it: run the check **twice**, once for key ID `k1` and once for
+  `k2` (on Linux 6.L with `KEYRING_FILE=platform-keyring-new.json` and `KEY_ID=k1`, then
+  `KEY_ID=k2`); (2) set `PLATFORM_DB_BACKUP_ENCRYPTION_CURRENT_KEY_ID=k2` and the new keyring
   in the production secret store **through the approved release/config process and
   rebuild the config cache** (`php artisan config:cache`; `env()` values are only read
   from the cache after that, so without it new backups still use `k1`); (3) take a fresh
