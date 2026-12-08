@@ -69,9 +69,13 @@ class ScheduleBackups extends Command
         });
 
         ksort($counts);
+        $considered = array_sum($counts);
+        $allErrored = $considered > 0 && ($counts['error'] ?? 0) === $considered;
         Cache::put(self::LAST_RUN, ['at' => $at->toIso8601String(), 'counts' => $counts], now()->addDays(2));
         $this->components->info(sprintf('Queued %d scheduled backup(s); %s.', $counts[ScheduledBackupPlanner::QUEUED] ?? 0, $counts === [] ? 'no websites' : collect($counts)->map(fn ($n, $k) => "{$k}={$n}")->implode(', ')));
 
-        return self::SUCCESS;
+        // A run in which every attempted website raised an exception is a failed run (cron/monitoring must see it).
+        // Partial errors keep exit 0: the other websites were handled and the errors are logged per website.
+        return $allErrored ? self::FAILURE : self::SUCCESS;
     }
 }
