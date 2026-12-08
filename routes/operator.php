@@ -50,8 +50,8 @@ Route::prefix('operator')->name('operator.')->group(function () {
         Route::get('/websites/{website}/backups/{backup}/restore', [BackupController::class, 'restoreForm'])->scopeBindings()->middleware('can:operator.backups.restore')->name('websites.backups.restore');
         Route::post('/websites/{website}/backups/{backup}/restore', [BackupController::class, 'restore'])->scopeBindings()->middleware(['can:operator.backups.restore', 'throttle:operator-restore'])->name('websites.backups.restore.store');
 
-        // Internal support download of a stored backup object (docs/BACKUP_ENGINE.md). Only the three fixed object names exist.
-        Route::post('/websites/{website}/backups/{backup}/download/{object}', [BackupDownloadController::class, 'store'])->scopeBindings()->whereIn('object', ['files', 'database', 'manifest'])->middleware(['can:operator.backups.download', 'throttle:operator-download'])->name('websites.backups.download');
+        // Internal support download of a stored backup object (docs/BACKUP_ENGINE.md). Only the three fixed object names exist (the controller answers 404 for any other name).
+        Route::post('/websites/{website}/backups/{backup}/download/{object}', [BackupDownloadController::class, 'store'])->scopeBindings()->middleware(['can:operator.backups.download', 'throttle:operator-download'])->name('websites.backups.download');
 
         Route::post('/websites/{website}/admin-access', [AdminAccessController::class, 'maintenance'])->middleware(['can:operator.admin_access.request', 'throttle:admin-access'])->name('websites.admin-access.maintenance');
         Route::get('/websites/{website}/admin-access/full-admin', [AdminAccessController::class, 'confirmFullAdmin'])->middleware('can:operator.admin_access.full')->name('websites.admin-access.full-admin');

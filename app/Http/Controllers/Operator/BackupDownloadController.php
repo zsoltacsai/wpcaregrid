@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Operator;
 
+use App\Backups\BackupObjectName;
 use App\Backups\CustomerDownloads\BackupDownloadRefused;
 use App\Backups\CustomerDownloads\DownloadResponseOutput;
 use App\Backups\OperatorDownloads\OperatorBackupDownloads;
@@ -26,6 +27,9 @@ class BackupDownloadController extends Controller
         // Production: only the websites named for the backup_download surface (the release gate already checked the path).
         abort_if(config('marketing_release.profile') === 'production_owner'
             && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'backup_download'), 404);
+
+        // Only the three fixed object names exist; anything else is a 404 (checked after authentication, so placeholders still redirect).
+        abort_if(BackupObjectName::tryFrom($object) === null, 404);
 
         $operator = $request->user();
         try {
