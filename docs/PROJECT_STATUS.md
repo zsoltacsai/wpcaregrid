@@ -30,6 +30,19 @@ Production operations and a docs note; no application change, no migration.
 - **Operations gotchas:** re-open SSH with the one-week ControlMaster command (passphrase via secret card); a
   production `.env` diagnostic must mask `*PASSWORD*` as well as `*KEY*`/`*SECRET*`.
 
+# Incident response and support process (2026-12-08, docs only)
+
+Closes the written part of readiness-review blocker 8. [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md): severities, Owner as
+sole decision-maker, first-15-minutes checklist, one table of existing emergency stops (`wpcaregrid-production-jobs`,
+`CONNECTOR_UPDATE_ENABLED`, `BACKUP_SCHEDULER_ENABLED`, pilot gate, `PLATFORM_RECOVERY_MODE`, `operator:user --disable`),
+scenarios (site down, failed release, leaked secret/key, compromised customer site, failed backup, Stripe webhook, bad
+Connector release, lost key), evidence list, HU/EN customer templates, post-incident review template.
+[SUPPORT_PROCESS.md](SUPPORT_PROCESS.md): channels, triage, what support never asks for, tenant-isolation rules. No SLA is
+invented: the public FAQ says "We do not promise response or recovery times"; the only plan difference promised is
+"Priority support according to plan scope". Not rehearsed. Open Owner decisions (support address and hours, deputy, data-
+protection contact, breach procedure with counsel, external monitoring) are marked in both files. No code, migration,
+configuration or production access.
+
 # Production readiness review (2026-12-08, docs only)
 
 [PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md): repository-only go/no-go checklist (security switches,
