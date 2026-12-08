@@ -25,7 +25,10 @@ executed it (and when) is recorded only in the Owner's own custody register
 If key C is held in Owner → Integrations, the database copy can only be read with the
 matching `APP_KEY`; that is exactly why the plain key must also exist off-host, and why
 `APP_KEY` needs its own escrow ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)).
-Out of scope here: `APP_KEY`, S3 access keys, Stripe, mail and deployment credentials.
+| D | **Laravel `APP_KEY`** (`base64:` + 32 bytes, `APP_KEY` in the server `.env`) | Encrypts database fields: staff MFA secrets and recovery codes, invoice intent snapshots, Stripe webhook payloads, tax identifiers, Owner-managed integration credentials | Server `.env` only (generated once by `key:generate`) + **must exist off-host** | The platform DB restores, but those fields are unreadable: staff re-enrol MFA, integration credentials are re-issued, stored webhook payloads and invoice snapshots are lost (see [PLATFORM_DR_DRILL_2026-12-08.md](PLATFORM_DR_DRILL_2026-12-08.md), added in PR #570) |
+
+**`APP_KEY` was not escrowed until the 2026-12-08 drill found it.** Add it to the same two archives as key D. The person who may read the server value writes only the line into a new owner-only file on the server (`grep '^APP_KEY=' <app path>/.env > /root/appkey.txt`, mode 0600), copies it to the offline machine, runs `shred -u` on the server copy, runs `php verify-backup-key.php app-key <file>` (prints the format result and the KCV, never the key), puts the file into both archives and records the KCV in the register. Never rotate `APP_KEY` as a routine step: existing ciphertext does not follow a new key.
+Out of scope here: S3 access keys, Stripe, mail and deployment credentials.
 Apply the same pattern to them.
 
 The provider does **not** store keys B and C. If every copy is lost, no one, including
@@ -82,6 +85,7 @@ checkout root, key files always by absolute path outside the checkout):
 | `verify-connector-key.php <keyfile> [--expect-fingerprint hex] [--pins file]` | Checks format, matches the pinned (or `--pins`) public key, signs and verifies a throwaway message |
 | `verify-backup-key.php sse-c <hexfile> [--expect-kcv kcv]` | Validates the SSE-C key format, prints its KCV |
 | `verify-backup-key.php sse-c-raw <hexfile> <rawout>` | Writes the 32 raw bytes into a new owner-only file (0600 on Linux; restrict it with `icacls` on Windows) for `aws ... fileb://` (refuses paths inside a Git work tree) |
+| `verify-backup-key.php app-key <file> [--expect-kcv kcv]` | Validates a Laravel `APP_KEY` file (`APP_KEY=base64:...` or `base64:...`, 32 bytes), prints its KCV |
 | `verify-backup-key.php keyring <ringfile> <key-id> [--expect-kcv kcv]` | Validates a platform keyring entry, prints its KCV |
 | `verify-backup-key.php platform-artifact <ringfile> <key-id> <artifact> [--expect-sha256 hex]` | Decrypts and authenticates a platform backup artifact in streaming mode, prints only size and plaintext SHA-256 |
 

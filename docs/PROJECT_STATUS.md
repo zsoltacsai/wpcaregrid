@@ -1,3 +1,7 @@
+# APP_KEY custody (2026-12-08)
+
+- `OWNER_KEY_CUSTODY.md` now lists the Laravel `APP_KEY` as key D with an escrow procedure, and `verify-backup-key.php app-key <file>` checks its format and prints a KCV without showing the key. The Owner still has to put the real key into both custody archives and record the KCV (the key does not pass through Claude).
+
 # USD/GBP TEST invoices and reconciliation lookup (2026-12-08)
 
 - USD (A-2026-6) and GBP (A-2026-7) invoices issued in the Számlázz.hu TEST account via bank `MNB`, no rate; PDFs checked (currency, AAM, 0 HUF VAT, MNB rate printed). The read-only reconciliation lookup returned `found` for both and `unresolved` for an unknown reference. Details in docs/SZAMLAZZ_HU_INTEGRATION.md. No code change, gates unchanged.
