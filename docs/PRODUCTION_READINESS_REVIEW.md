@@ -193,7 +193,7 @@ Ordered by how long each takes to clear and what it stops. Items 1-4 stop any ch
 | 5 | **Customer backup path unproven at scale and unscheduled** | The core promise (weekly/daily/monthly verified backups) runs only manually on one site; no real SSE-C/Hetzner E2E, no dedicated bucket and credentials, no retention, no failure e-mail | Dedicated bucket/credentials, lifecycle rule, cost decision | E2E on the pilot, retention executor, failure notification, then the scheduler for the pilot, then widen |
 | 6 | **No external monitoring or alert channel** | If the host dies no one is told; DMARC still `p=none` | Uptime monitor with a push channel, DMARC tightening, Resend/Stripe notification addresses | Dead-man heartbeat, backup-age alert, bounce handling |
 | 7 | **Restore unavailable and RTO unmeasured** | A "recovery" product with no recovery, and no timed drill for the platform itself | Decide the launch wording (no restore promise) and approve the drill | Staging restore rehearsal, timed full-VPS drill, production rollback runbook |
-| 8 | **Incident response and support are unwritten** | Breach notification, severities, status communication, support hours | Contact channel, DPO/contact person, support hours | `INCIDENT_RESPONSE.md` and notice templates |
+| 8 | **Incident response and support** (written, unrehearsed; Owner decisions open) | Breach notification, severities, status communication, support hours | Contact channel, DPO/contact person, support hours, deputy, breach procedure with counsel | Done (docs only): [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) and [SUPPORT_PROCESS.md](SUPPORT_PROCESS.md). Still open: the Owner decisions they mark, external monitoring, a drill |
 | 9 | **Capacity unknown** | No load evidence; DB queue/cache untested beyond one site | Launch cap per week | Staging load test, size guidance |
 | 10 | **Automatic Connector updates at `rollout=all` without a second-site rehearsal** | A bad signed release reaches every customer site at once | Use staged/allowlist rollout; custody test | Second rehearsal on a non-pilot WordPress site |
 
@@ -232,7 +232,7 @@ From [SECURITY_INCIDENTS.md](SECURITY_INCIDENTS.md) "Before remediation is enabl
 ## Next documents Claude can write without production access
 
 1. `docs/STRIPE_LIVE_SWITCH.md` (blocker 1) and the guarded code change.
-2. `docs/INCIDENT_RESPONSE.md` (blocker 8).
+2. ~~`docs/INCIDENT_RESPONSE.md` (blocker 8)~~ written, with [SUPPORT_PROCESS.md](SUPPORT_PROCESS.md); Owner decisions remain.
 3. Cross-tenant probe script and `/account/*` route census (section 2).
 4. Production rollback runbook and a staging restore drill report (blocker 7).
 5. Load test harness and capacity note (blocker 9).
