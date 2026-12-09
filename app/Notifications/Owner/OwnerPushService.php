@@ -23,7 +23,7 @@ final class OwnerPushService
             return $counts;
         }
 
-        $limit = max(1, (int) config('webpush.failures_before_removal', 5));
+        $limit = max(1, (int) config('webpush.failures_before_removal', 10));
         OwnerPushSubscription::query()->where('user_id', $user->id)->orderBy('id')->get()->each(
             function (OwnerPushSubscription $subscription) use ($message, &$counts, $limit): void {
                 $outcome = $this->sender->send($subscription, $message);

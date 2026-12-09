@@ -71,8 +71,15 @@ final class DeliverMonitoringAlerts extends Command
 
         // Repeatable recovery: any critical push that did not arrive (interrupted claim, crash between closing
         // the push row and creating the e-mail row) gets its e-mail, under the same idempotency key.
-        MonitoringAlertDelivery::query()->with('incident')->where('channel', 'push')
+        // Only rows of critical transitions that still lack their e-mail row are selected, so the batch cannot fill up with others.
+        MonitoringAlertDelivery::query()->with(['incident', 'transition'])->where('channel', 'push')
             ->whereIn('status', ['failed', 'skipped'])->where('created_at', '>=', now()->subDays(2))
+            ->whereHas('transition', fn ($q) => $q->where('severity', 'critical')
+                ->orWhere(fn ($r) => $r->whereNull('severity')->where('event_type', 'resolved')))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('monitoring_alert_deliveries as e')
+                ->whereColumn('e.transition_id', 'monitoring_alert_deliveries.transition_id')
+                ->whereColumn('e.recipient_user_id', 'monitoring_alert_deliveries.recipient_user_id')
+                ->where('e.channel', 'email'))
             ->orderBy('id')->limit(200)->get()->each(fn (MonitoringAlertDelivery $row) => $this->ensureCriticalEmailFallback($row));
 
         MonitoringAlertDelivery::query()->where('channel', 'push')->where('status', 'pending')
@@ -118,7 +125,12 @@ final class DeliverMonitoringAlerts extends Command
 
     private function ensureCriticalEmailFallback(MonitoringAlertDelivery $delivery): void
     {
-        if ($delivery->incident?->severity !== MonitoringSeverity::Critical) {
+        // The severity of THIS alert as recorded with its transition, never the incident's current severity:
+        // a later escalation must not resurrect an old non-critical alert. A resolved transition carries none
+        // of its own; an incident cannot escalate after it is resolved, so its severity is still the alert's.
+        $transition = $delivery->transition ?? $delivery->transition()->first();
+        $severity = $transition?->severity ?? ($transition?->event_type === 'resolved' ? $delivery->incident?->severity?->value : null);
+        if ($severity !== MonitoringSeverity::Critical->value) {
             return;
         }
         MonitoringAlertDelivery::query()->firstOrCreate(

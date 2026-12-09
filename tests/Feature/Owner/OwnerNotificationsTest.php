@@ -24,6 +24,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\ActsAsOwner;
@@ -35,6 +36,11 @@ final class OwnerNotificationsTest extends TestCase
     use ActsAsOwner, RefreshDatabase;
 
     private const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc123';
+
+    // Shape-valid, obviously fake: 65-byte uncompressed point and 16-byte auth secret (base64url).
+    private const P256DH = 'BAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
+
+    private const AUTH = 'AwMDAwMDAwMDAwMDAwMDAw';
 
     private FakeSender $sender;
 
@@ -51,7 +57,7 @@ final class OwnerNotificationsTest extends TestCase
 
     private function subscription(string $endpoint = self::ENDPOINT): array
     {
-        return ['endpoint' => $endpoint, 'keys' => ['p256dh' => 'BPublicKeyValue_-1', 'auth' => 'AuthSecret_-1'], 'device_name' => 'iPhone'];
+        return ['endpoint' => $endpoint, 'keys' => ['p256dh' => self::P256DH, 'auth' => self::AUTH], 'device_name' => 'iPhone'];
     }
 
     private function prefs(array $over = []): array
@@ -118,12 +124,12 @@ final class OwnerNotificationsTest extends TestCase
 
         $raw = DB::table('owner_push_subscriptions')->first();
         $this->assertStringNotContainsString('fcm.googleapis.com', $raw->endpoint);
-        $this->assertStringNotContainsString('AuthSecret_-1', $raw->auth_token);
-        $this->assertStringNotContainsString('BPublicKeyValue_-1', $raw->public_key);
+        $this->assertStringNotContainsString(self::AUTH, $raw->auth_token);
+        $this->assertStringNotContainsString(self::P256DH, $raw->public_key);
         $this->assertSame(self::ENDPOINT, OwnerPushSubscription::query()->firstOrFail()->endpoint);
         $this->assertSame($owner->id, (int) $raw->user_id);
         $this->assertStringNotContainsString('fcm.googleapis.com', $response->getContent());
-        $this->assertStringNotContainsString('AuthSecret_-1', $response->getContent());
+        $this->assertStringNotContainsString(self::AUTH, $response->getContent());
         $this->assertStringNotContainsString($this->privateKey, $response->getContent());
         $this->assertStringNotContainsString('endpoint', json_encode(OwnerPushSubscription::query()->firstOrFail()->toArray()));
         $this->assertSame('iPhone', $response->json('devices.0.device_name'));
@@ -509,6 +515,68 @@ final class OwnerNotificationsTest extends TestCase
         foreach ([401, 403, 429, 500, 503] as $status) {
             $this->assertSame(PushOutcome::Failed, $run([new $R($status)])[0], (string) $status);
         }
+    }
+
+    public function test_a_later_escalation_does_not_resurrect_an_old_non_critical_push(): void
+    {
+        Mail::fake();
+        $owner = $this->owner(['email_verified_at' => now()]);
+        (new OwnerNotificationPreference)->forceFill(['user_id' => $owner->id, 'warning_email' => false, 'warning_push' => true, 'critical_email' => false, 'critical_push' => true, 'push_customized' => true])->save();
+        (new OwnerPushSubscription)->forceFill([
+            'user_id' => $owner->id, 'endpoint_hash' => OwnerPushSubscription::hashEndpoint(self::ENDPOINT),
+            'endpoint' => self::ENDPOINT, 'public_key' => 'k', 'auth_token' => 'a',
+        ])->save();
+        $this->sender->outcome = PushOutcome::Failed; // 5xx / outage
+
+        app(MonitoringEngine::class)->record($this->observation(MonitoringSeverity::Warning));
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+        $warningPush = MonitoringAlertDelivery::query()->where('channel', 'push')->firstOrFail();
+        $this->assertSame('failed', $warningPush->status);
+
+        // Two hours later the same incident escalates to critical.
+        $this->travel(2)->hours();
+        app(MonitoringEngine::class)->record($this->observation(MonitoringSeverity::Critical));
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        $emails = MonitoringAlertDelivery::query()->where('channel', 'email')->get();
+        $this->assertCount(1, $emails, 'one e-mail for the critical transition only');
+        $this->assertNotSame($warningPush->transition_id, $emails->first()->transition_id);
+        $this->assertSame('critical', $emails->first()->transition->severity);
+        Mail::assertSent(MonitoringIncidentMail::class, 1);
+    }
+
+    public function test_device_keys_must_have_the_exact_web_push_shape(): void
+    {
+        $this->asOwner();
+        $b64 = fn (string $raw) => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+        foreach ([
+            ['p256dh' => 'short', 'auth' => self::AUTH],
+            ['p256dh' => self::P256DH, 'auth' => 'short'],
+            ['p256dh' => $b64("\x03".str_repeat("\2", 64)), 'auth' => self::AUTH], // not an uncompressed point
+            ['p256dh' => $b64("\x04".str_repeat("\2", 63)), 'auth' => self::AUTH],
+            ['p256dh' => self::P256DH, 'auth' => $b64(str_repeat("\3", 17))],
+            ['p256dh' => 'not base64url!!', 'auth' => self::AUTH],
+        ] as $keys) {
+            $this->postJson(route('owner.notifications.push-subscriptions.store'), ['endpoint' => self::ENDPOINT, 'keys' => $keys])->assertStatus(422);
+        }
+        $this->assertSame(0, OwnerPushSubscription::query()->count());
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription())->assertCreated();
+    }
+
+    public function test_the_removal_threshold_has_one_default(): void
+    {
+        $this->assertSame(10, config('webpush.failures_before_removal'));
+        config(['webpush' => Arr::except(config('webpush'), 'failures_before_removal')]); // the code default must agree
+        $owner = $this->asOwner();
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription())->assertCreated();
+        $this->sender->outcome = PushOutcome::Rejected;
+        for ($i = 0; $i < 9; $i++) {
+            $this->postJson(route('owner.notifications.push-test'))->assertOk();
+        }
+        $this->assertSame(1, OwnerPushSubscription::query()->where('user_id', $owner->id)->count());
+        $this->postJson(route('owner.notifications.push-test'))->assertOk();
+        $this->assertSame(0, OwnerPushSubscription::query()->count());
     }
 
     public function test_vapid_private_key_is_never_exposed(): void

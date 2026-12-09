@@ -59,8 +59,8 @@ final class NotificationSettingsController extends Controller
                 }
             }],
             'keys' => ['required', 'array'],
-            'keys.p256dh' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9_\-=]+$/'],
-            'keys.auth' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9_\-=]+$/'],
+            'keys.p256dh' => ['required', 'string', 'max:255', $this->keyRule(65, "\x04")],
+            'keys.auth' => ['required', 'string', 'max:255', $this->keyRule(16)],
             'device_name' => ['nullable', 'string', 'max:80'],
         ]);
 
@@ -141,6 +141,18 @@ final class NotificationSettingsController extends Controller
             // A parallel first save created the row meanwhile: apply on top of it.
             $save();
         }
+    }
+
+    /** base64url key of an exact byte length (p256dh: 65 bytes, uncompressed point; auth: 16 bytes). */
+    private function keyRule(int $bytes, ?string $firstByte = null): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($bytes, $firstByte): void {
+            $raw = is_string($value) && preg_match('/^[A-Za-z0-9_\-]+={0,2}$/', $value) === 1
+                ? base64_decode(strtr(rtrim($value, '='), '-_', '+/'), true) : false;
+            if ($raw === false || strlen($raw) !== $bytes || ($firstByte !== null && $raw[0] !== $firstByte)) {
+                $fail(__('owner_notifications.invalid_key'));
+            }
+        };
     }
 
     private function endpointAllowed(string $endpoint): bool
