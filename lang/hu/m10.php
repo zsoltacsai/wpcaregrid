@@ -48,7 +48,7 @@ return [
         'worker.paused_by_profile' => 'A környezeti profil szándékosan leállította a feldolgozót',
         'worker.stale' => 'Elavult feldolgozói aktivitás',
         'scheduler.stale' => 'Elavult ütemező heartbeat', 'database.unavailable' => 'Nem érhető el az alkalmazás-adatbázis',
-        'security.scan_overdue' => 'Elmaradt biztonsági vizsgálat', 'security.findings_open' => 'A biztonsági találatok figyelmet igényelnek', 'security.feed_stale' => 'Elavult sérülékenységi adatforrás',
+        'security.scan_overdue' => 'Elmaradt biztonsági vizsgálat', 'security.findings_open' => 'A biztonsági találatok figyelmet igényelnek', 'security.feed_stale' => 'Elavult vagy nem elérhető sérülékenységi adatforrás', 'security.feed_not_configured' => 'Sérülékenységvizsgáló nincs beállítva',
         'security.critical_findings' => 'Kritikus biztonsági találatok', 'provider.s3_unavailable' => 'A platformmentés-tárhely ellenőrzése elmaradt',
         'provider.mail_unavailable' => 'Sikertelen e-mail-kézbesítés', 'provider.stripe_degraded' => 'Gyengült Stripe-integráció',
         'billing.webhook_failed' => 'Egy Stripe számlázási webhook feldolgozásra vár',
