@@ -311,6 +311,8 @@ final class RunMonitoring extends Command
             // Fixed machine codes only (e.g. VULNERABILITY_FEED_STALE); never feed content or credentials.
             $feedEvidence['error_category'] = (string) $source->unavailableReason();
         }
+        // SecurityScan casts status to ScanStatus; evidence takes its fixed string value, never the enum object
+        // (an object fails MonitoringEvidence and aborted every monitoring:run once the first scan had completed).
         $lastScan = SecurityScan::query()->whereIn('status', ['completed', 'partial'])->latest('completed_at')->first();
         $scanFresh = $lastScan?->completed_at?->greaterThan(now()->subDays(30)) ?? false;
         $feedState = $available ? HealthStatus::Healthy : HealthStatus::Attention;
@@ -325,7 +327,7 @@ final class RunMonitoring extends Command
             'platform.security-scan', MonitoringScope::Platform, 'platform', 'latest-scan', $scanState,
             $scanState === HealthStatus::Attention ? MonitoringSeverity::Warning : null,
             $scanState === HealthStatus::Attention ? MonitoringReason::SECURITY_SCAN_OVERDUE : ($scanState === HealthStatus::Unknown ? MonitoringReason::MONITORING_STALE : MonitoringReason::MONITORING_OK),
-            'security_scan', ['scan_status' => $lastScan?->status], $lastScan?->completed_at, 1800, 1, 1,
+            'security_scan', ['scan_status' => $lastScan?->status?->value], $lastScan?->completed_at, 1800, 1, 1,
         ));
     }
 
