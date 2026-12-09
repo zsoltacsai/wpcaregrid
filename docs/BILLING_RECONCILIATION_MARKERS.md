@@ -51,3 +51,4 @@ On the `production_owner` profile the marker pages and actions are **not** opene
 - No automatic customer or accounting action, no correction invoice (the existing invoice-intent follow-up marker for `charge.refunded` is separate and unchanged).
 - Marker rows are not yet part of the privacy retention scanner or export inventory (they hold Stripe identifiers and amounts only, customer FKs are `nullOnDelete`).
 - Disputes are not matched to charges beyond the payment intent.
+- A refund that later fails lowers Stripe's `amount_refunded`, but the marker keeps the earlier, higher amount (it only grows) and may still say "Fully refunded"; `charge.refund.updated` is not subscribed. Check the charge in Stripe before acting on a marker.

@@ -1681,7 +1681,7 @@ Finish this one (list above). Next: deploy staging per DEPLOYMENT.md "Staging" o
 - Production `.env` per DEPLOYMENT.md (`APP_ENV=production`, `APP_DEBUG=false`, https `APP_URL`, MySQL, mail, storage, Stripe); never commit it.
 - `php artisan migrate --force`, `php artisan connector:package`, `php artisan owner:user …`.
 - Supervisor for the two workers, cron for `schedule:run`, nginx with TLS.
-- Stripe (staging): copy the test keys and the product/price IDs into the staging `.env`, create a webhook endpoint for the staging `APP_URL` (9 events) and set its secret, run `pricing:verify-stripe` (STRIPE_TEST_MODE.md). The temporary local tunnel endpoint is disabled in Stripe; delete it when no longer needed.
+- Stripe (staging): copy the test keys and the product/price IDs into the staging `.env`, create a webhook endpoint for the staging `APP_URL` (12 events, STRIPE_TEST_MODE.md) and set its secret, run `pricing:verify-stripe` (STRIPE_TEST_MODE.md). The temporary local tunnel endpoint is disabled in Stripe; delete it when no longer needed.
 - Backup storage and staging disk; nightly backup of WP CareGrid's own database.
 - Pilot sites: `WP_CAREGRID_QUARANTINE_DIR` outside the web root.
 - GitHub: branch protection with the CI checks required.
