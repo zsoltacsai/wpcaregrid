@@ -16,6 +16,7 @@ use App\Auth\StaffMfa;
 use App\Auth\Totp;
 use App\Connector\JobQueue;
 use App\Connector\PairingCodes;
+use App\Models\AdminAuditEvent;
 use App\Models\Backup;
 use App\Models\BackupRestore;
 use App\Models\Customer;
@@ -118,7 +119,7 @@ if ($mode === 'seed') {
 if ($mode === 'totp') {
     // A fresh TOTP code for an operator's fixture secret; waits for a step not used before (no replay).
     $secrets = json_decode((string) file_get_contents($fixture.'/operators.json'), true);
-    $user = $operator($argv[3]);
+    $user = User::query()->where('email', $secrets[$argv[3]]['email'])->firstOrFail();
     $last = DB::table('staff_mfa_credentials')->where('user_id', $user->id)->value('last_used_step');
     while ($last !== null && Totp::step(time()) <= (int) $last) {
         sleep(1);
@@ -288,7 +289,72 @@ if ($mode === 'job') {
 if ($mode === 'config') {
     $out(['remediation_enabled' => config('security.remediation.enabled'), 'allow_disable_plugin' => config('security.remediation.allow_disable_plugin'),
         'backup_max_age_minutes' => config('security.remediation.backup_max_age_minutes'), 'restore_enabled' => config('backup.restore.enabled'),
-        'config_cached' => app()->configurationIsCached()]);
+        'config_cached' => app()->configurationIsCached(), 'operator_downloads_enabled' => (bool) config('backup.operator_downloads.enabled')]);
+    exit(0);
+}
+
+// --- Operator-assisted restore rehearsal (docs/OPERATOR_ASSISTED_RESTORE.md) ---
+
+if ($mode === 'seed-support') {
+    // Adds to the fixture a "support" operator (no backups.download, no restore, no remediation: the Owner UI grants the
+    // download permission in the rehearsal) and an "owner" login. Both with TOTP; credentials are appended to
+    // operators.json (0600) and never printed.
+    $secrets = json_decode((string) file_get_contents($fixture.'/operators.json'), true);
+    $make = function (string $name, string $email, ?array $permissions) use (&$secrets) {
+        $factory = User::factory();
+        $factory = $permissions === null ? $factory->owner() : $factory->operator($permissions);
+        $user = $factory->create(['email' => $email, 'name' => 'Rehearsal '.$name, 'password' => bcrypt($pw = bin2hex(random_bytes(12))), 'email_verified_at' => now()]);
+        $secret = Totp::generateSecret();
+        $enrolled = StaffMfa::enrol($user, $secret, Totp::code($secret, Totp::step(time())), StaffMfa::passwordFingerprint($user->getAuthPassword()), StaffMfa::generation($user->id));
+        if (! is_array($enrolled)) {
+            fwrite(STDERR, "MFA enrolment failed for {$name}\n");
+            exit(1);
+        }
+        $secrets[$name] = ['email' => $email, 'password' => $pw, 'totp_secret' => $secret, 'id' => $user->id];
+    };
+    $make('support', 'support@operators.example.invalid', [Permission::WebsitesView, Permission::BackupsView, Permission::BackupsRun, Permission::AuditView]);
+    $make('owner', 'owner@owners.example.invalid', null);
+    file_put_contents($fixture.'/operators.json', json_encode($secrets));
+    chmod($fixture.'/operators.json', 0600);
+    $out(['seeded' => ['support', 'owner']]);
+    exit(0);
+}
+
+if ($mode === 'operator') {
+    // Permissions an operator holds now (names only), for before/after the Owner grant.
+    $u = $operator($argv[3]);
+    $out(['id' => $u->id, 'permissions' => array_map(fn ($p) => $p->value, $u->operatorPermissions()), 'download' => $u->hasOperatorPermission(Permission::BackupsDownload)]);
+    exit(0);
+}
+
+if ($mode === 'owner-audit') {
+    // Owner audit rows (admin_audit_events) after an id, complete: event, actor, subject, data. These are what the Owner sees.
+    $after = (int) ($argv[3] ?? 0);
+    $rows = AdminAuditEvent::query()->where('id', '>', $after)->orderBy('id')->get();
+    $out(['last_id' => (int) (AdminAuditEvent::query()->max('id') ?? 0), 'events' => $rows->map(fn ($e) => ['id' => $e->id, 'event' => $e->event,
+        'actor_id' => $e->actor_user_id, 'subject_type' => $e->subject_type, 'subject_key' => $e->subject_key, 'data' => $e->data])->all()]);
+    exit(0);
+}
+
+if ($mode === 'owner-audit-last-id') {
+    echo (int) (AdminAuditEvent::query()->max('id') ?? 0), PHP_EOL;
+    exit(0);
+}
+
+if ($mode === 'backup-uuid') {
+    // uuid of the newest backup of the site with the given status and type (full by default)
+    $b = $site()->backups()->where('status', $argv[3] ?? 'verified')->where('type', $argv[4] ?? 'full')->latest('id')->first();
+    $iso = fn ($t) => $t?->format('Y-m-d\TH:i:s.vP');
+    $out(['uuid' => $b?->uuid, 'reason' => $b?->reason->value, 'files_size' => $b?->files_size, 'database_size' => $b?->database_size, 'total_size' => $b?->total_size,
+        'created_at' => $iso($b?->created_at), 'started_at' => $iso($b?->started_at), 'uploaded_at' => $iso($b?->uploaded_at), 'verified_at' => $iso($b?->verified_at),
+        'wordpress_version' => $b?->wordpress_version, 'manifest' => $b?->manifest]);
+    exit(0);
+}
+
+if ($mode === 'pairing-code') {
+    // A new one-time pairing code for the fixture site (used after a manual restore onto a new WordPress): printed, never logged.
+    $a = $site();
+    echo app(PairingCodes::class)->issue($a, $a->customer->user), PHP_EOL;
     exit(0);
 }
 
