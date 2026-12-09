@@ -6,6 +6,7 @@ use App\Jobs\Monitoring\RunWebsiteProbe;
 use App\Models\MonitoringResult;
 use App\Models\SecurityScan;
 use App\Models\Website;
+use App\Monitoring\MonitoringEvidence;
 use App\Monitoring\MonitoringReason;
 use App\Security\ScanStatus;
 use App\Security\ScanType;
@@ -85,6 +86,6 @@ final class MonitoringRunEvidenceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Monitoring evidence must be bounded scalar data.');
 
-        \App\Monitoring\MonitoringEvidence::assertSafe(['scan_status' => ScanStatus::Completed]);
+        MonitoringEvidence::assertSafe(['scan_status' => ScanStatus::Completed]);
     }
 }
