@@ -1,6 +1,8 @@
 # Security-remediation rehearsal harness (local fixture only)
 
 The report, results and limits are in [docs/REMEDIATION_REHEARSAL.md](../../../docs/REMEDIATION_REHEARSAL.md).
+The same fixture also drives the **operator-assisted restore** rehearsal (see the last section and
+[docs/OPERATOR_ASSISTED_RESTORE.md](../../../docs/OPERATOR_ASSISTED_RESTORE.md)).
 
 This harness builds a **throw-away** WordPress + Laravel pair on loopback and drives the real operator console and
 the real Connector through the remediation matrix. It never contacts production, staging, the pilot site, a customer
@@ -72,3 +74,28 @@ restore's end state; build a new fixture before `run-matrix.sh`.
   the limit itself.
 - `run-matrix.sh` back-dates backups to make the newest verified FULL backup stale (row 5i) and blanks
   `BACKUP_STORAGE` in the fixture `.env` to make the required backup impossible (row 5j).
+
+## Operator-assisted restore rehearsal (profile `operator-restore`)
+
+Proves the manual path "verified backup -> operator download -> restore by hand onto a blank WordPress" with live restore
+(`BACKUP_RESTORE_ENABLED`) and remediation **off** in the fixture. Results and the staff runbook:
+[docs/OPERATOR_ASSISTED_RESTORE.md](../../../docs/OPERATOR_ASSISTED_RESTORE.md).
+
+```bash
+export TMPDIR=$HOME/.cache/operator-restore-rehearsal-tmp REHEARSAL_DIR=$HOME/.cache/operator-restore-rehearsal
+export REHEARSAL_PHP=/path/to/php8.5
+./all-operator-restore.sh     # setup + run + teardown, logs into docs/evidence/operator-assisted-restore/, about 9 minutes
+```
+
+| Script | What |
+|---|---|
+| `REHEARSAL_PROFILE=operator-restore ./setup.sh` | the fixture with a small plugin set (`plugins-operator-restore.txt`), restore/remediation/operator downloads off, plus a `support` operator (no `backups.download`) and an `owner` login, both with TOTP in `operators.json` (0600) |
+| `run-operator-restore.sh` | stages 1-6 (`STAGES="1 2"` runs only some): demo content and fingerprint, verified FULL backup through the console, damage + safety backup, Owner grant of `backups.download` + switch + operator download + audit/secret checks, manual restore onto a blank site (steps R1-R15), summary |
+| `fingerprint.sh SITE LABEL OUT` | file count and sorted SHA-256 list hash of `wp-content` + root files in the shape of a files backup (`wp-config.php` not hashed) |
+| `w.sh seed-content / mutate / dbsum [nocron] / install-blank` | fixture-only WordPress helpers (`wp.php`); `s.sh seed-support / operator / owner-audit / backup-uuid / pairing-code` on the Laravel side (`server.php`) |
+
+Fixture-only shortcuts: the database checksum leaves out transients, `wp_caregrid_*` options and `session_tokens` (as the
+dump does); the baseline is taken after a warm-up because WordPress writes lazily created rows on its first requests;
+`BACKUP_OPERATOR_DOWNLOADS_ENABLED` is flipped in the fixture `.env` only; the safety backup uses `backup:admin run`
+because the console's manual backup has a 60 minute cooldown; the restored site is served on the original's address by
+swapping the fixture's `php -S` listener, standing in for a vhost/DNS switch.

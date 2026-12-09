@@ -1,0 +1,9 @@
+MariaDB 11.4.9-MariaDB on $R/mariadb.sock (no TCP)
+Laravel fixture at a1f03512 (detached, unchanged), SQLite $R/laravel.sqlite
+plugin classic-editor 1.7.0: 6 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin akismet 5.7.2: 47 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+plugin contact-form-7 6.2.6: 218 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
+{"wordpress":"7.1.5","db_server":"11.4.9-MariaDB","plugins":{"wp-caregrid-connector/wp-caregrid-connector.php":"active","classic-editor/classic-editor.php":"active"}}
+{"result":{"ok":true,"code":null,"message":"Connected to WP CareGrid."},"connected":true}
+{"heartbeat":"sent","version":"0.4.12","last_error":null}
+operator-restore fixture ready in $R (live restore, remediation and operator downloads all OFF in the fixture .env; support operator and owner seeded)
