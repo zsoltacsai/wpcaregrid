@@ -4,7 +4,8 @@ Successor of 2.1.40. **Source, tests and docs only: not installed, not enabled, 
 
 Everything not listed below is the 2.1.40 code with only the version strings changed. That includes the operator, owner
 and pilot acceptance, the canonical env grammar, the exact 2.1.38 and 2.1.39 predecessors and the receipt handling. The
-entrypoint, transaction module and environment contract differ from 2.1.40 only in their version strings.
+entrypoint, transaction module and environment contract differ from 2.1.40 only in their version strings. 2.1.41 adds one
+exact, host-measured 2.1.40 predecessor (see "Predecessor identity" below).
 
 Runbook that needs this helper: [PRODUCTION_VENDOR_REFRESH.md](PRODUCTION_VENDOR_REFRESH.md).
 
@@ -75,17 +76,33 @@ as in 2.1.40), including a marketing-only (Phase A) release of the 87-package lo
 already active release without a PASS receipt on a superset vendor; a released release whose locked package changed version or reference, or is missing; an extra dev
 package; an App\ classmap entry.
 
-## Predecessor identity: a required step before installation
+## Predecessor identity (done: measured 2.1.40 release pinned)
 
 Every successor helper must accept the release that is active when it is installed. 2.1.41 keeps the exact 2.1.38 and
-2.1.39 identities and **carries no 2.1.40 predecessor yet**. The release active at install time was built by 2.1.40
-(today `4b4e9ba88899c157184d63951cee6d7f70c6f992`, helper artifact
-`e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b`) and must be measured on the host and pinned
-exactly as `_PRED_2140_*` in `_release_helper_identity` and `_receipt_helper_identity`, mirroring `_PRED_2139_*`
-(2.1.40 commit `f5623df0`). Until then `preflight` refuses it with `release_manifest_identity_invalid` /
-`release_receipt_identity_invalid`: fail-closed, production is not changed.
+2.1.39 identities and adds one exact 2.1.40 identity. There is no general fallback.
 
-Read-only measurement (root, on the host):
+**Measured on the host (read-only, root) and pinned as `_PRED_2140_*`** in `_release_helper_identity` and
+`_receipt_helper_identity`, mirroring `_PRED_2139_*` (2.1.40 commit `f5623df0`):
+
+| Field | Value |
+|---|---|
+| application SHA | `4b4e9ba88899c157184d63951cee6d7f70c6f992` |
+| release `artifact_sha256` | `d4469f75ad3331b261e4f0f14b8fd741fd949c6b19a6095efba74c5c1b7f1a90` |
+| building helper | 2.1.40, contract `wpcaregrid-deployment-profile-v2.2`, `helper_sha256` `e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b` |
+| `installation_mode` in the release manifest | absent |
+| sealed PASS receipt (raw SHA-256) | `cd43621217c7e797915d8239b7427c9d467f3102851ace279983df2d7d7c0269` |
+| receipt fields (as measured) | profile `production`, result `PASS`, reason `release_accepted`, helper 2.1.40, contract v2.2, `previous_sha` `64e1bdd570c66d6be280cdcd2fe04cd4e23f9fe3`, `completed_at` `2026-12-08T11:04:50.632118+00:00` |
+
+The building helper digest equals `helper_artifact_sha256` in `production-deployment-helper-2.1.40.json` (the
+predecessor test asserts this). The receipt's profile, result, application SHA, artifact and contract are exactly what
+`_successful_receipt` requires; its raw bytes are not in the repository, only their digest.
+
+**Only this release.** Any other 2.1.40-built release (another application SHA, artifact, helper digest or receipt) is
+still refused by `preflight` (`release_manifest_identity_invalid` / `release_receipt_identity_invalid`): fail-closed,
+production is not changed. If the active release is no longer `4b4e9ba8` when 2.1.41 is installed, measure again and
+re-pin before the install GO.
+
+Measurement procedure used (read-only, root, on the host; repeat it to re-check before the install GO):
 
 ```sh
 R=/var/www/wpcaregrid-production
@@ -95,16 +112,14 @@ ls /var/lib/wpcaregrid-deploy/production/receipts/ | grep '^deploy-'   # the PAS
 sha256sum /var/lib/wpcaregrid-deploy/production/receipts/deploy-<id>-<…>.json
 ```
 
-Pin exactly one release: application SHA, release `artifact_sha256`, building helper 2.1.40 `helper_sha256` (must
-equal `helper_artifact_sha256` in `production-deployment-helper-2.1.40.json`) and the raw SHA-256 of its sealed PASS
-receipt. Then re-pin (section "Pins"), extend `production-helper-2-1-41-predecessor-test.py` like the 2.1.40 one, and
-review again. The version stays 2.1.41 while it has never been installed.
+The pin changes the backend and therefore every pin after it (section "Pins"); the version stays 2.1.41 because it has
+never been installed.
 
 ## Install procedure (disabled first; separate Owner GO)
 
 Same as 2.1.40 ([PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md)):
 
-1. Preconditions: the predecessor step above is merged and reviewed; the active release is still the pinned one; CI is
+1. Preconditions: the predecessor pin above is merged and reviewed; the active release is still the pinned `4b4e9ba8`; CI is
    green on the exact head; signed offline release evidence exists.
 2. Copy the nine-file transfer chain from the manifest to `/home/deploy/.private/wpcg-production-helper-2.1.41`
    (mode `0600`, owned by the transfer user).
@@ -132,19 +147,20 @@ here; if owner provisioning is needed after 2.1.40 is disabled, a 1.0.8 bound to
 | Item | SHA-256 |
 |---|---|
 | entrypoint | `cdd6313319d44165f70c966963b2368d419957b81d3b2af92942a9ab4cbdf7a3` |
-| backend | `5b4f1fe9e3a6a8db50295f6f66940c9f5b8c02f27777d5b71408f55dfa0e4c86` |
+| backend | `0ae332c419326a5fe48e9fbac013efcc4c5efbd151fc18862142bc88d0965f51` |
 | transaction module | `36a64b6b068786bd7fc9e600b30d61dbc8b4dc394e97e528327b00b00dea0298` |
 | environment contract | `5c2b1cfd7d9b89b8f67820b181f6f683dc9f3b948edff0acbde4983cf8189286` |
 | review policy V3.2 | `59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9` (unchanged) |
-| helper artifact | `9ebf7b44e747d0ec0b9240815921028b59e4cf09995672320068620e8afb4d82` |
-| controller | `6f668b129c79b3de084ef9ab5a69e3c1c6f32c3ed0a587f549dbabee790202c9` |
-| root installer | `2c7e6fadd0db64d811331c4733471685f9ec35d47822785882679f23f8764fd3` |
+| helper artifact | `de468d12ec17b5028d350adf329d3f4a40241982fbd2bdf9d9f6c20690e1c8b9` |
+| controller | `3d83a0d4d41a2fbc6b68de7550ecc8da8614ced90fcd285692efd1455c33d9e7` |
+| root installer | `90e25e2cbeecde141cffb7b8acf8ab55dc02af30b85994d75fc4a8a21a516299` |
 
 Derived exactly as for 2.1.40 (the same procedure reproduces every 2.1.40 pin): file SHA-256 of each source;
 `helper_artifact_sha256` = the entrypoint's `artifact_digest()` over `schema`, `helper_version`,
 `compatibility_contract` and the seven source digests (including the admission module and pins); the controller pins
 the artifact, the installer pins sources, artifact and controller, so `root_installer_sha256` is last. The
-predecessor step changes the backend and therefore every pin after it.
+predecessor pin changed the backend and therefore every pin after it; the entrypoint, transaction module,
+environment contract and review policy are unchanged.
 
 ## Tests
 
@@ -162,8 +178,10 @@ predecessor step changes the backend and therefore every pin after it.
   every deploy path it serves; the receipt-less `preflight` path re-checks exactly; a receipt-backed one does not;
   the last vendor check before the switch is the exact one on the candidate, and a candidate lock mismatch never
   switches the pointer; a same-SHA redeploy is refused by its exact re-check before anything else.
-- `production-helper-2-1-41-predecessor-test.py`: 2.1.38 and 2.1.39 identities kept; a 2.1.40-built release is refused
-  until measured and pinned.
+- `production-helper-2-1-41-predecessor-test.py`: 2.1.38 and 2.1.39 identities kept; the measured 2.1.40 release is
+  accepted with its exact application SHA, artifact, building helper (equal to the 2.1.40 manifest pin) and raw receipt
+  digest; a changed application SHA, artifact, helper digest or version, receipt digest, a bootstrap marker, another
+  2.1.40-built release and a cross with the 2.1.39/2.1.38 identities are refused; exactly four `_PRED_2140_*` names.
 - The other 2.1.40 suites rebased to 2.1.41 (installer, cleanup, CI evidence, DBA handoff, no-DDL, owner and operator
   acceptance, owner runtime).
 - Mutation check (run manually before each commit, each one fails the suite by behaviour, not only by a pin):

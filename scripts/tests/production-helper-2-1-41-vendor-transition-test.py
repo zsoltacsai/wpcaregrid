@@ -266,7 +266,7 @@ class VendorTransition(unittest.TestCase):
         for receipt in self.fx.receipts.iterdir():
             receipt.unlink()
         self.refused("composer_vendor_lock_mismatch", self.old, released=True)
-        self.fx.receipt(self.old, helper_version="2.1.40")  # unpinned predecessor receipt: refused
+        self.fx.receipt(self.old, helper_version="2.1.40")  # a 2.1.40 receipt of an unpinned release: refused
         self.refused("release_receipt_identity_invalid", self.old, released=True)
         for receipt in self.fx.receipts.iterdir():
             receipt.unlink()

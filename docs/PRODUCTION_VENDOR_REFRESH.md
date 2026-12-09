@@ -146,7 +146,8 @@ Variables: `NEW=e64901e3ddf7d278bf59bfdbb1fed7e01df9ee1d`, `OLDTREE=a06437fb8a9a
 
 ### 6.0 Preconditions
 
-1. Helper 2.1.41 reviewed, the 2.1.40 predecessor pinned (install doc), installed disabled-first, enabled after its own
+1. Helper 2.1.41 reviewed, the 2.1.40 predecessor pinned (install doc; pinned: `4b4e9ba8`, re-measure if the live
+   release changed), installed disabled-first, enabled after its own
    GO, and `production_deploy_controller_2_1_41.py preflight` **PASS** on the live release with the 87-package vendor.
 2. The off-host results of sections 4 and 5, with the Owner GO naming `ARCHIVE` and `NEWTREE`.
 
@@ -295,7 +296,8 @@ the host that the loaded 1.0.31 profiles carry the same rule (6.1).
 ## 9. Owner approvals required
 
 1. Option choice (B; A only if Web Push may wait).
-2. Helper 2.1.41: source review (AppSec + QA), the measured 2.1.40 predecessor pin, install disabled-first, enable.
+2. Helper 2.1.41: source review (AppSec + QA), review of the measured 2.1.40 predecessor pin (`4b4e9ba8`, done in
+   source), install disabled-first, enable.
 3. The exact `ARCHIVE` and `NEWTREE` after sections 4 and 5.
 4. GO for the swap window (6.2), with the rollback in 6.3 ready.
 5. GO for deploying `e64901e3` after the post-swap `preflight` PASS.

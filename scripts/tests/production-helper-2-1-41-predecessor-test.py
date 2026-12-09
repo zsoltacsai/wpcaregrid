@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Predecessor identities of helper 2.1.41 (exact 2.1.38 and 2.1.39 releases kept, 2.1.40 not yet pinned); synthetic."""
+"""Predecessor identities of helper 2.1.41 (exact 2.1.38 and 2.1.39 releases kept, exact measured 2.1.40 release); synthetic."""
 import hashlib, importlib.util, sys, unittest
 from pathlib import Path
 
@@ -52,19 +52,22 @@ class Predecessor(unittest.TestCase):
 
 
     def test_release_built_by_2140_needs_an_exact_measured_pin(self):
-        # 2.1.41 carries no 2.1.40 predecessor yet: the release active at install time (built by
-        # 2.1.40) must be measured on the host and pinned exactly before the install GO
-        # (docs/PRODUCTION_HELPER_INSTALL_2_1_41.md). Until then preflight refuses it, fail-closed.
-        import json
-        m = json.loads((ROOT / "deploy/release-manifests/production-deployment-helper-2.1.40.json").read_text())
-        helper_2140 = m["helper_artifact_sha256"]
-        app_2140 = "4b4e9ba88899c157184d63951cee6d7f70c6f992"
-        manifest = dict(application_sha=app_2140, helper_version="2.1.40", helper_sha256=helper_2140)
-        self.assertFalse(B._release_helper_identity(manifest, application_sha=app_2140,
+        # Only the one 2.1.40-built release measured read-only on the production host is pinned
+        # (docs/PRODUCTION_HELPER_INSTALL_2_1_41.md); every other 2.1.40-built release stays refused.
+        manifest = dict(application_sha="a" * 40, helper_version="2.1.40", helper_sha256=HELPER_2140)
+        self.assertFalse(B._release_helper_identity(manifest, application_sha="a" * 40,
                                                     artifact_sha256="b" * 64, helper_artifact_sha256="f" * 64))
-        receipt = dict(helper_version="2.1.40", application_sha=app_2140, artifact_sha256="b" * 64)
+        receipt = dict(helper_version="2.1.40", application_sha="a" * 40, artifact_sha256="b" * 64)
         self.assertFalse(B._receipt_helper_identity(receipt, b"{}"))
-        self.assertFalse(any(name.startswith("_PRED_2140") for name in vars(B)))
+        # The measured application with any other artifact is refused too.
+        manifest = dict(application_sha=APP_2140, helper_version="2.1.40", helper_sha256=HELPER_2140)
+        self.assertFalse(B._release_helper_identity(manifest, application_sha=APP_2140,
+                                                    artifact_sha256="b" * 64, helper_artifact_sha256="f" * 64))
+        self.assertFalse(B._receipt_helper_identity(dict(receipt, application_sha=APP_2140), b"{}"))
+        self.assertEqual(sorted(name for name in vars(B) if name.startswith("_PRED_2140")),
+                         ["_PRED_2140_APP", "_PRED_2140_ARTIFACT", "_PRED_2140_HELPER", "_PRED_2140_RECEIPT"])
+        # No identity for a helper newer than 2.1.40 other than 2.1.41 itself.
+        self.assertFalse(any(name.startswith(("_PRED_2141", "_PRED_2142")) for name in vars(B)))
 
 
 APP_2139 = "8b63f36aa404113b756633a081d87cb2c91c44d1"
@@ -129,6 +132,83 @@ class Predecessor2139(unittest.TestCase):
         finally:
             B._PRED_2139_RECEIPT = original
         self.assertEqual(B._PRED_2139_RECEIPT, RECEIPT_2139)
+
+
+
+APP_2140 = "4b4e9ba88899c157184d63951cee6d7f70c6f992"
+ART_2140 = "d4469f75ad3331b261e4f0f14b8fd741fd949c6b19a6095efba74c5c1b7f1a90"
+HELPER_2140 = "e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b"
+RECEIPT_2140 = "cd43621217c7e797915d8239b7427c9d467f3102851ace279983df2d7d7c0269"
+
+
+class Predecessor2140(unittest.TestCase):
+    def manifest(self, **over):
+        m = dict(application_sha=APP_2140, helper_version="2.1.40", helper_sha256=HELPER_2140,
+                 helper_contract="wpcaregrid-deployment-profile-v2.2")
+        m.update(over); return m
+
+    def args(self, **over):
+        return {**dict(application_sha=APP_2140, artifact_sha256=ART_2140, helper_artifact_sha256="f" * 64), **over}
+
+    def test_pins_are_the_measured_host_values(self):
+        self.assertEqual((B._PRED_2140_APP, B._PRED_2140_ARTIFACT, B._PRED_2140_HELPER, B._PRED_2140_RECEIPT),
+                         (APP_2140, ART_2140, HELPER_2140, RECEIPT_2140))
+        # The building helper is the reviewed 2.1.40 artifact pinned in its own manifest.
+        import json
+        m = json.loads((ROOT / "deploy/release-manifests/production-deployment-helper-2.1.40.json").read_text())
+        self.assertEqual(m["helper_artifact_sha256"], HELPER_2140)
+        self.assertEqual(m["compatibility_contract"], B.HELPER_CONTRACT)
+        # It is a predecessor, never this helper's own artifact.
+        own = json.loads((ROOT / "deploy/release-manifests/production-deployment-helper-2.1.41.json").read_text())
+        self.assertNotEqual(own["helper_artifact_sha256"], HELPER_2140)
+
+    def test_exact_release_is_accepted(self):
+        self.assertTrue(B._release_helper_identity(self.manifest(), **self.args()))
+
+    def test_changed_release_identity_is_refused(self):
+        for bad_manifest, over in [
+                ({}, dict(application_sha="b" * 40)),                      # changed application sha (caller)
+                (dict(application_sha="b" * 40), {}),                      # changed application sha (manifest)
+                (dict(application_sha="b" * 40), dict(application_sha="b" * 40)),  # a different 2.1.40 release
+                ({}, dict(artifact_sha256="c" * 64)),                      # changed artifact sha
+                (dict(helper_sha256="d" * 64), {}),                        # changed building helper sha
+                (dict(helper_sha256=B._PRED_2139_HELPER), {}),
+                (dict(helper_version="2.1.39"), {}),
+                (dict(helper_version="2.1.41"), {}),
+                (dict(installation_mode="BOOTSTRAP_EMPTY_V1"), {})]:
+            self.assertFalse(B._release_helper_identity(self.manifest(**bad_manifest), **self.args(**over)),
+                             (bad_manifest, over))
+        # The 2.1.40 identity never crosses with the 2.1.39 or 2.1.38 one.
+        for app, art in [(B._PRED_2139_APP, B._PRED_2139_ARTIFACT), (B._PRED_2138_APP, B._PRED_2138_ARTIFACT)]:
+            self.assertFalse(B._release_helper_identity(self.manifest(), **self.args(artifact_sha256=art)))
+            self.assertFalse(B._release_helper_identity(self.manifest(application_sha=app),
+                                                        **self.args(application_sha=app)))
+            self.assertFalse(B._release_helper_identity(self.manifest(application_sha=app),
+                                                        **self.args(application_sha=app, artifact_sha256=art)))
+        self.assertFalse(B._release_helper_identity(
+            dict(application_sha=B._PRED_2139_APP, helper_version="2.1.39", helper_sha256=HELPER_2140),
+            **self.args(application_sha=B._PRED_2139_APP, artifact_sha256=B._PRED_2139_ARTIFACT)))
+
+    def test_receipt_requires_exact_raw_digest(self):
+        receipt = dict(helper_version="2.1.40", application_sha=APP_2140, artifact_sha256=ART_2140)
+        self.assertFalse(B._receipt_helper_identity(receipt, b"foreign"))
+        original = B._PRED_2140_RECEIPT
+        raw = b'{"result":"PASS"}'
+        try:
+            B._PRED_2140_RECEIPT = hashlib.sha256(raw).hexdigest()
+            self.assertTrue(B._receipt_helper_identity(receipt, raw))
+            self.assertFalse(B._receipt_helper_identity(receipt, raw + b"\n"))          # changed receipt sha
+            self.assertFalse(B._receipt_helper_identity(dict(receipt, application_sha="b" * 40), raw))
+            self.assertFalse(B._receipt_helper_identity(dict(receipt, artifact_sha256="c" * 64), raw))
+            self.assertFalse(B._receipt_helper_identity(dict(receipt, helper_version="2.1.39"), raw))
+            self.assertFalse(B._receipt_helper_identity(
+                dict(receipt, application_sha="b" * 40, artifact_sha256="c" * 64), raw))  # different 2.1.40 release
+            # The measured 2.1.39 release under a 2.1.40 receipt label is not the 2.1.40 identity.
+            self.assertFalse(B._receipt_helper_identity(
+                dict(receipt, application_sha=B._PRED_2139_APP, artifact_sha256=B._PRED_2139_ARTIFACT), raw))
+        finally:
+            B._PRED_2140_RECEIPT = original
+        self.assertEqual(B._PRED_2140_RECEIPT, RECEIPT_2140)
 
 
 if __name__ == "__main__":
