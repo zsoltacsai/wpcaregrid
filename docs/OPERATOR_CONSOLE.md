@@ -69,7 +69,7 @@ Being an operator grants nothing by itself: an operator with no permissions can 
 | `updates.run` | Queue a plugin, theme or core update |
 | `security.view` | Security section and `/operator/security` |
 | `security.scan` | Run and cancel security scans |
-| `security.manage` | Finding decisions (confirm, false positive, ignore, reopen) and incidents |
+| `security.manage` | Finding decisions (confirm, false positive, ignore, reopen), group decisions of low/low file findings (SECURITY_FINDINGS.md) and incidents |
 | `security.remediate` | Quarantine, repair, plugin deactivation, undo quarantine (not in the standard set; see [SECURITY_INCIDENTS.md](SECURITY_INCIDENTS.md)) |
 | `admin_access.request` | Open WordPress admin with **maintenance** access, revoke any open access |
 | `admin_access.full` | Request **temporary full administrator** access (see below) |

@@ -7,6 +7,7 @@ use App\Models\SecurityFinding;
 use App\Models\SecurityQuarantine;
 use App\Models\SecurityScan;
 use App\Models\Website;
+use App\Operator\Permission;
 use App\Operator\Refusal;
 use App\Release\ProductionOperatorConsole;
 use App\Security\FindingDecisions;
@@ -30,14 +31,18 @@ use Illuminate\Validation\Rule;
  */
 class SecurityFindingController extends Controller
 {
-    public function index(Request $request, Website $website): View
+    public function index(Request $request, Website $website, FindingDecisions $decisions): View
     {
         $status = FindingStatus::tryFrom((string) $request->query('status'));
         $type = FindingType::tryFrom((string) $request->query('type'));
+        // production_owner: the group decision is offered only while the security_triage surface is open for this website.
+        $triageOpen = $request->user()->hasOperatorPermission(Permission::SecurityManage)
+            && (config('marketing_release.profile') !== 'production_owner'
+                || app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'security_triage'));
 
         return view('operator.security.website', [
             'website' => $website->load(['activeConnector', 'customer']),
-            'findings' => $website->securityFindings()
+            'findings' => $website->securityFindings()->with('statusChangedBy:id,email')
                 ->when($status, fn ($q) => $q->where('status', $status), fn ($q) => $q->active())
                 ->when($type, fn ($q) => $q->where('type', $type))
                 ->orderByRaw("case severity when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end desc")
@@ -48,6 +53,7 @@ class SecurityFindingController extends Controller
             'remediations' => $website->securityRemediations()->with('finding')->latest('id')->limit(20)->get(),
             'status' => $status,
             'type' => $type,
+            'triageGroups' => $triageOpen ? $decisions->groups($website) : [],
         ]);
     }
 
@@ -89,6 +95,37 @@ class SecurityFindingController extends Controller
         }
 
         return back()->with('status', __('operator.security_actions.finding_updated'));
+    }
+
+    /**
+     * Group decision: every group-eligible open finding of this website with one allowed code becomes false positive
+     * or ignored. The browser names only the code, the status, the reason and the count it confirmed; the service
+     * picks the findings and refuses any other code. Nothing is queued: no job, scan or remediation starts.
+     */
+    public function triage(Request $request, Website $website, FindingDecisions $decisions): RedirectResponse
+    {
+        // Production: only the websites named for the security_triage surface (the release gate already checked the path).
+        abort_if(config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'security_triage'), 404);
+
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:64'],
+            'status' => ['required', Rule::in(array_map(fn (FindingStatus $s) => $s->value, FindingDecisions::GROUP_STATUSES))],
+            'reason' => ['required', 'string', 'min:'.FindingDecisions::GROUP_REASON_MIN, 'max:'.FindingDecisions::GROUP_REASON_MAX],
+            'count' => ['required', 'integer', 'min:1', 'max:100000'],
+            'confirm' => ['accepted'],
+        ]);
+        $status = FindingStatus::from($data['status']);
+
+        try {
+            $changed = $decisions->decideGroup($website, $data['code'], $status, $request->user(), $data['reason'], (int) $data['count']);
+        } catch (SecurityRefused $e) {
+            return back()->with('operator_error', Refusal::flash($e->errorCode));
+        }
+
+        return back()->with('status', $changed > 0
+            ? __('operator.security_actions.group_decided', ['count' => $changed, 'code' => $data['code'], 'status' => $status->label()])
+            : __('operator.security_actions.group_nothing_open', ['code' => $data['code']]));
     }
 
     public function remediate(Request $request, Website $website, SecurityFinding $securityFinding, RemediationService $remediations): RedirectResponse

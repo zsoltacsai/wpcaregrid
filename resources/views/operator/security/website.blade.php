@@ -76,6 +76,53 @@
                 <x-ui.button type="submit" size="sm" variant="secondary">{{ __('operator.websites.filter') }}</x-ui.button>
             </form>
 
+            @if ($triageGroups !== [])
+                {{-- Group decision: the server picks the findings (website + code + open); this form names only the code and the count shown. --}}
+                <div id="triage" class="mb-4 rounded-sm border border-line bg-canvas p-3" data-testid="finding-triage">
+                    <h3 class="text-sm font-semibold text-primary">{{ __('operator.security.triage_title') }}</h3>
+                    <p class="mt-1 text-xs text-muted">{{ __('operator.security.triage_lead') }}</p>
+                    <div class="mt-3 grid gap-3">
+                        @foreach ($triageGroups as $group)
+                            <div class="rounded-sm border border-line bg-surface p-3" data-triage-code="{{ $group['code'] }}">
+                                <div class="flex flex-wrap items-center gap-2 text-sm">
+                                    <span class="font-mono font-medium text-primary">{{ $group['code'] }}</span>
+                                    <span class="text-xs text-muted">{{ FindingType::SuspiciousFile->label() }}</span>
+                                    <x-ui.status-badge :tone="\App\Security\Severity::Low->tone()">{{ __('operator.security.triage_severity') }}</x-ui.status-badge>
+                                    <span class="text-xs text-ink">{{ __('operator.security.triage_confidence') }}</span>
+                                    <span class="font-mono text-xs text-ink">{{ trans_choice('operator.security.triage_count', $group['eligible'], ['count' => $group['eligible']]) }}</span>
+                                </div>
+                                @if ($group['excluded'] > 0)
+                                    <p class="mt-1 text-[11px] text-muted">{{ trans_choice('operator.security.triage_excluded', $group['excluded'], ['count' => $group['excluded']]) }}</p>
+                                @endif
+                                @if ($group['eligible'] > 0)
+                                    <form method="POST" action="{{ route('operator.websites.security.triage', $website) }}" class="mt-2 grid gap-2">
+                                        @csrf
+                                        <input type="hidden" name="code" value="{{ $group['code'] }}">
+                                        <input type="hidden" name="count" value="{{ $group['eligible'] }}">
+                                        <div class="flex flex-wrap items-end gap-2">
+                                            <div>
+                                                <label for="triage-status-{{ $group['code'] }}" class="block text-xs text-muted">{{ __('operator.security.triage_status') }}</label>
+                                                <select id="triage-status-{{ $group['code'] }}" name="status" class="{{ $select }} mt-1">
+                                                    @foreach (\App\Security\FindingDecisions::GROUP_STATUSES as $option)
+                                                        <option value="{{ $option->value }}">{{ $option->label() }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="min-w-0 flex-1 basis-72">
+                                                <label for="triage-reason-{{ $group['code'] }}" class="block text-xs text-muted">{{ __('operator.security.triage_reason', ['min' => \App\Security\FindingDecisions::GROUP_REASON_MIN, 'max' => \App\Security\FindingDecisions::GROUP_REASON_MAX]) }}</label>
+                                                <textarea id="triage-reason-{{ $group['code'] }}" name="reason" rows="2" required minlength="{{ \App\Security\FindingDecisions::GROUP_REASON_MIN }}" maxlength="{{ \App\Security\FindingDecisions::GROUP_REASON_MAX }}" class="mt-1 w-full rounded-sm border border-line-strong bg-surface px-2 py-1 text-xs text-ink"></textarea>
+                                            </div>
+                                        </div>
+                                        <label class="flex items-start gap-2 text-xs text-ink"><input type="checkbox" name="confirm" value="1" required class="mt-0.5 size-3.5 accent-[var(--color-action)]">{{ trans_choice('operator.security.triage_confirm', $group['eligible'], ['count' => $group['eligible']]) }}</label>
+                                        <div><x-ui.button type="submit" size="sm" variant="secondary">{{ trans_choice('operator.security.triage_submit', $group['eligible'], ['count' => $group['eligible']]) }}</x-ui.button></div>
+                                    </form>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             @if ($findings->isEmpty())
                 <p class="text-sm text-muted">{{ __('operator.security.no_findings') }}</p>
             @else
@@ -119,6 +166,9 @@
                                     <td class="px-3 py-2">
                                         <x-ui.status-badge :tone="$finding->status->tone()">{{ $finding->status->label() }}</x-ui.status-badge>
                                         @if ($finding->status_note)<span class="mt-1 block max-w-[160px] text-[11px] text-muted">{{ $finding->status_note }}</span>@endif
+                                        @if ($finding->status_changed_at)
+                                            <span class="mt-1 block font-mono text-[11px] text-muted" data-testid="finding-decided">@displayDateTime($finding->status_changed_at) · {{ $finding->statusChangedBy?->email ?? __('operator.actors.system') }}</span>
+                                        @endif
                                     </td>
                                     <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-muted">
                                         @displayDateTime($finding->first_seen_at, 'Y-m-d') → @displayDateTime($finding->last_seen_at, 'Y-m-d')

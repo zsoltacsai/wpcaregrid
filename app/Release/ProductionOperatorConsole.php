@@ -21,8 +21,8 @@ use Illuminate\Http\Request;
  * Any problem closes the whole console (every operator path 404), it never narrows it to a guessed subset.
  *
  * Only the pinned e-mails can sign in, finish MFA, activate an invitation or keep a session (allowsUser()).
- * The action surfaces (security_scan, backup_run, compat_check, backup_download) act only on the websites listed in
- * PRODUCTION_OPERATOR_WEBSITE_IDS; an empty or malformed list keeps all three closed.
+ * The action surfaces (security_scan, backup_run, compat_check, backup_download, security_triage) act only on the
+ * websites listed in PRODUCTION_OPERATOR_WEBSITE_IDS; an empty or malformed list keeps all of them closed.
  *
  * Sessions: the global gate answers 404 before the session starts, so closing the console blocks operators but signs
  * nobody out. Every production operator session is therefore bound, when it is signed in, to a hard absolute lifetime
@@ -32,8 +32,8 @@ use Illuminate\Http\Request;
  * bump invalidates every older operator session at its next use.
  * Routes keep their own guards, per-route operator permissions (can:operator.*), scoped bindings and CSRF.
  * Every operator path that is not listed here stays a 404 for every method: restore, remediation, quarantine undo,
- * admin access (maintenance and full), updates, pairing, disconnect, scan cancel, incident changes and incident
- * backups or admin access. A test classifies every operator route (route census).
+ * admin access (maintenance and full), updates, pairing, disconnect, scan cancel, single finding decisions, incident
+ * changes and incident backups or admin access. A test classifies every operator route (route census).
  *
  * The production release helper (2.1.40) reads PRODUCTION_OPERATOR_CONSOLE_ENABLED, PRODUCTION_OPERATOR_SURFACES and
  * the surface name 'websites_read' (which opens ~^/operator$~D): anonymous GET /operator then answers the guest
@@ -49,8 +49,8 @@ final class ProductionOperatorConsole
     /** The sign-in surface: always part of an enabled console (naming it is allowed and changes nothing). */
     public const AUTH = 'auth';
 
-    /** Surfaces that queue connector work for one website: only for the websites in PRODUCTION_OPERATOR_WEBSITE_IDS. */
-    public const ACTION_SURFACES = ['security_scan', 'backup_run', 'compat_check', 'backup_download'];
+    /** Surfaces that act on one website (connector work, a download or a finding decision): only the listed websites. */
+    public const ACTION_SURFACES = ['security_scan', 'backup_run', 'compat_check', 'backup_download', 'security_triage'];
 
     /** Hard absolute lifetime of a production operator session, counted from sign-in (not from the last request). */
     public const SESSION_MAX_MINUTES = 60;
@@ -111,6 +111,12 @@ final class ProductionOperatorConsole
         'compat_check' => [
             'GET' => [],
             'POST' => ['~^/operator/websites/'.self::UUID.'/compatibility-check$~D'],
+        ],
+        // Group decision (false positive / ignored) of the low/low suspicious_file codes in FindingDecisions::GROUP_CODES;
+        // needs operator security.manage. Queues nothing. Single finding decisions stay closed.
+        'security_triage' => [
+            'GET' => [],
+            'POST' => ['~^/operator/websites/'.self::UUID.'/security/triage$~D'],
         ],
     ];
 

@@ -52,6 +52,7 @@ class ProductionOperatorConsoleTest extends TestCase
         'POST operator/websites/{website}/backups' => 'backup_run',
         'POST operator/websites/{website}/compatibility-check' => 'compat_check',
         'POST operator/websites/{website}/backups/{backup}/download/{object}' => 'backup_download',
+        'POST operator/websites/{website}/security/triage' => 'security_triage',
 
         // Never opened by this gate, whatever the configuration.
         'POST operator/websites/{website}/pairing-code' => 'never',
@@ -77,7 +78,7 @@ class ProductionOperatorConsoleTest extends TestCase
     /** The surface list production runs with before compat_check and backup_download existed: it must open exactly what it opened. */
     private const ALL_SURFACES = 'websites_read,backups_read,security_read,security_scan,backup_run';
 
-    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check,backup_download';
+    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check,backup_download,security_triage';
 
     private const LISTED_WEBSITE = '123e4567-e89b-42d3-a456-000000000001';
 
@@ -193,7 +194,7 @@ class ProductionOperatorConsoleTest extends TestCase
         sort($actual);
         sort($expected);
         $this->assertSame($expected, $actual, 'Classify every new operator route in this test (open surface or never).');
-        $this->assertCount(39, $actual);
+        $this->assertCount(40, $actual);
     }
 
     public function test_the_registry_matches_the_classification_exactly(): void
@@ -216,8 +217,8 @@ class ProductionOperatorConsoleTest extends TestCase
                 }
             }
         }
-        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'backup_download', 'compat_check'], array_keys(ProductionOperatorConsole::SURFACES));
-        $this->assertSame(['security_scan', 'backup_run', 'compat_check', 'backup_download'], ProductionOperatorConsole::ACTION_SURFACES);
+        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'backup_download', 'compat_check', 'security_triage'], array_keys(ProductionOperatorConsole::SURFACES));
+        $this->assertSame(['security_scan', 'backup_run', 'compat_check', 'backup_download', 'security_triage'], ProductionOperatorConsole::ACTION_SURFACES);
     }
 
     public function test_the_console_is_closed_by_default_for_every_route_and_method(): void
@@ -371,6 +372,50 @@ class ProductionOperatorConsoleTest extends TestCase
         }
     }
 
+    public function test_the_group_decision_opens_only_when_named_and_only_for_listed_websites(): void
+    {
+        $this->probe();
+        $triage = fn (string $id): string => '/operator/websites/'.$id.'/security/triage';
+        $single = self::concrete('operator/websites/{website}/security/findings/{securityFinding}/status');
+
+        // Closed by default: the list production runs with today (and every earlier one) keeps it a 404.
+        foreach ([self::ALL_SURFACES, self::ALL_SURFACES.',compat_check', self::ALL_SURFACES.',compat_check,backup_download'] as $list) {
+            config(['marketing_release.production_operator_surfaces' => $list]);
+            $this->assertSame(404, $this->gate($triage(self::LISTED_WEBSITE), 'POST')->getStatusCode(), $list);
+        }
+
+        config(['marketing_release.production_operator_surfaces' => 'websites_read,security_read,security_triage']);
+        foreach ([self::LISTED_WEBSITE, strtoupper(self::LISTED_WEBSITE)] as $id) {
+            $this->assertSame(204, $this->gate($triage($id), 'POST')->getStatusCode(), $id);
+        }
+        $this->assertSame(404, $this->gate($triage(self::OTHER_WEBSITE), 'POST')->getStatusCode(), 'a website that is not listed');
+        foreach (['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
+            $this->assertSame(404, $this->gate($triage(self::LISTED_WEBSITE), $method)->getStatusCode(), $method);
+        }
+        // It opens nothing else: single finding decisions, remediation, incidents and scans stay closed.
+        $this->assertSame(404, $this->gate($single, 'POST')->getStatusCode());
+        foreach (['security/findings/{securityFinding}/remediations', 'security/incidents', 'security/scans', 'backups'] as $suffix) {
+            $this->assertSame(404, $this->gate(self::concrete('operator/websites/{website}/'.$suffix), 'POST')->getStatusCode(), $suffix);
+        }
+
+        // Without a valid website list it stays closed (the rest of the console stays open).
+        foreach (['', 'not-a-uuid'] as $ids) {
+            config(['marketing_release.production_operator_website_ids' => $ids]);
+            $this->assertNotSame([], app(ProductionOperatorConsole::class)->actionScopeProblems());
+            $this->assertSame(404, $this->gate($triage(self::LISTED_WEBSITE), 'POST')->getStatusCode(), var_export($ids, true));
+            $this->assertSame(204, $this->gate('/operator')->getStatusCode());
+        }
+        config(['marketing_release.production_operator_website_ids' => self::LISTED_WEBSITE]);
+
+        // A misspelled name is an unknown surface: the whole console closes.
+        foreach (['security_triages', 'triage', 'Security_triage', 'security-triage', 'findings_triage'] as $name) {
+            config(['marketing_release.production_operator_surfaces' => 'websites_read,'.$name]);
+            $this->assertFalse(app(ProductionOperatorConsole::class)->enabled(), $name);
+            $this->assertSame(404, $this->gate($triage(self::LISTED_WEBSITE), 'POST')->getStatusCode(), $name);
+            $this->assertSame(404, $this->gate('/operator')->getStatusCode(), $name);
+        }
+    }
+
     public function test_scan_and_backup_run_are_separate_surfaces(): void
     {
         $this->probe();
@@ -404,6 +449,9 @@ class ProductionOperatorConsoleTest extends TestCase
             '/operator/websites/'.$uuid.'/admin-access/full-admin', '/operator/websites/'.$uuid.'/backups/'.$uuid.'/restore',
             '/operator/websites/'.$uuid.'/compatibility-check/', '/operator/websites/'.$uuid.'/compatibility-check/'.$uuid,
             '/operator/websites/'.$uuid.'/compatibility', '/operator/websites/not-a-uuid/compatibility-check',
+            '/operator/websites/'.$uuid.'/security/triage/', '/operator/websites/'.$uuid.'/security/triage/'.$uuid,
+            '/operator/websites/'.$uuid.'/security/findings/triage', '/operator/websites/not-a-uuid/security/triage',
+            '/operator/websites/'.$uuid.'/security/findings/'.$uuid.'/status',
         ] as $path) {
             foreach (['GET', 'POST'] as $method) {
                 $this->assertSame(404, $this->gate($path, $method)->getStatusCode(), "{$method} {$path}");

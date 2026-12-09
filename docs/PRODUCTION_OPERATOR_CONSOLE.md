@@ -37,7 +37,7 @@ All are read from the shared `.env` and take effect only after the configuration
 | `PRODUCTION_OPERATOR_CONSOLE_ENABLED` | `false` | Strict boolean (`App\Support\StrictBool`): only `true`, `1`, `on`, `yes` enable it. The release helper 2.1.40 only recognises the exact value `true`; use that. |
 | `PRODUCTION_OPERATOR_SURFACES` | empty | Lowercase surface names joined by single commas, no blanks, no empty items, no repeats. Empty: sign-in pages only. |
 | `PRODUCTION_OPERATOR_EMAILS` | empty | The operators allowed to use the console, comma separated. Never committed; kept only in the host's `.env`. |
-| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run`, `compat_check` and `backup_download` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
+| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run`, `compat_check`, `backup_download` and `security_triage` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
 | `PRODUCTION_OPERATOR_SESSION_EPOCH` | `0` | A non-negative integer (`0`, `1`, `2`, …; no sign, blank or leading zero). Increase it to invalidate every operator session (see Sessions). |
 
 **`.env` syntax.** Write every value unquoted and without blanks, for example
@@ -72,7 +72,7 @@ answers 404 there.
 - requested but closed: WARNING with the codes above (and `production_owner_not_eligible` when the profile is not
   eligible);
 - open: OK, with the open surfaces, the **number** of pinned e-mails and the **number** of listed websites;
-- open, but `security_scan`, `backup_run` or `compat_check` named without a valid website list: WARNING with
+- open, but an action surface (`security_scan`, `backup_run`, `compat_check`, `backup_download`, `security_triage`) named without a valid website list: WARNING with
   `operator_website_ids_missing` or `operator_website_ids_invalid` (those surfaces stay closed).
 
 No e-mail or other value is ever shown.
@@ -98,6 +98,7 @@ in the never-open list.
 | `backup_run` | POST | `/operator/websites/{uuid}/backups` (request a backup), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.run` |
 | `backup_download` | POST | `/operator/websites/{uuid}/backups/{uuid}/download/{files\|database\|manifest}` (internal support download of one stored backup object), `{uuid}` of the website in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.download` |
 | `compat_check` | POST | `/operator/websites/{uuid}/compatibility-check` (read-only compatibility check), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `websites.view` |
+| `security_triage` | POST | `/operator/websites/{uuid}/security/triage` (group decision of low/low file findings), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `security.manage` |
 
 **`backup_download`** (Owner decision 2026-12-08: no customer restore promise at launch, staff help instead) is the internal
 support download of one stored backup object ([BACKUP_ENGINE.md](BACKUP_ENGINE.md#operator-support-download-internal-owner-decision-2026-12-08)).
@@ -131,10 +132,36 @@ that backups need evidence younger than 5 minutes, and the button. The scheduled
 [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md#scheduled-refresh-compatibilityrefresh)) keeps scan
 evidence fresh; backups still need this button right before them.
 
+**`security_triage`** (since the security-triage PR) is the group decision on the website's security page
+([SECURITY_FINDINGS.md](SECURITY_FINDINGS.md#group-decision)). What it does: marks every open `suspicious_file` finding of
+one website with one allowed code (`IMAGE_PHP_TAG_IN_IMAGE_DATA`, `UPLOADS_HTACCESS`), low severity **and** low
+confidence, as `false_positive` or `ignored`, with a required reason (10–500 characters) and a confirmation; the server
+picks the findings, the browser names only the code, the status, the reason and the count it showed. What it does not
+do: it decides no malware, vulnerability, integrity or medium-or-higher finding, no other code, never `confirmed`;
+it queues no job, scan, remediation or quarantine and changes nothing on the website; it does not open single finding
+decisions (`…/findings/{uuid}/status` stays a 404 on production). A finding reopens by itself when a later scan reports
+a different file hash. Every decision writes one `security.finding_group_status` website audit row (operator, code,
+count, reason, digest of the decided findings and their hashes).
+
+- Needs the explicit operator permission `security.manage` (`can:operator.security.manage` on the route, checked again
+  in `FindingDecisions`). It is not in `OperatorAccounts::SENSITIVE`; the Owner grants it per operator. No permission
+  is granted implicitly by naming the surface.
+- Website scope is checked twice, like the other action surfaces: by the gate on the path and again in
+  `Operator\SecurityFindingController::triage` (404, nothing changed). The form is shown only while the surface is open
+  for that website and the operator holds `security.manage`.
+- **Closed by default.** It is not part of the surface list production runs with; this PR does not change the
+  production env. Enabling it is a separate step: add `security_triage` to `PRODUCTION_OPERATOR_SURFACES` (the pilot
+  website must already be in `PRODUCTION_OPERATOR_WEBSITE_IDS`), rebuild the configuration cache. The configuration
+  change also invalidates every open operator session (epoch), so operators sign in again.
+- **Rollback:** remove `security_triage` from `PRODUCTION_OPERATOR_SURFACES` and rebuild the configuration cache: the
+  path is a 404 again and the form disappears. Decisions already taken stay (they are ordinary finding statuses); a
+  finding is reopened by a changed file hash, and outside production by a single decision (`false_positive`/`ignored`
+  → `open`). Single decisions are not available on production.
+
 Staff activation (`GET`/`POST /staff/activate`) is already part of the owner profile's sign-in paths and is shared.
 
 **Never opened by this gate** (404 for every method, whatever the configuration): restore form and restore,
-security remediation, quarantine undo, finding decisions, incident create/status/notes, incident backup, incident
+security remediation, quarantine undo, single finding decisions (the group decision is `security_triage` above), incident create/status/notes, incident backup, incident
 admin access, admin access (maintenance, full admin form and request, revoke), updates, pairing code, disconnect and
 scan cancel. Opening any of them needs a code change, a review and its own Owner decision.
 
@@ -154,7 +181,8 @@ the link. The logo links to the overview only while the overview is reachable. C
 - Operator sidebar: Overview, Websites and Activity need `websites_read`, Backups `backups_read`, Security
   `security_read`, each also needing its route permission as before. The website page shows the backup, scan and
   compatibility-check buttons only while `backup_run`, `security_scan`, `compat_check` are open **for that website**,
-  and the security-details link only with `security_read`.
+  and the security-details link only with `security_read`. The security page shows the group decision form only while
+  `security_triage` is open for that website (and the operator holds `security.manage`).
 - Every other profile (development, staging, testing) keeps every link, filtered by permissions only, as before.
 
 The owner surface names (unchanged, documented in [PRODUCTION_OWNER_ACCESS_NEXT.md](PRODUCTION_OWNER_ACCESS_NEXT.md)):

@@ -124,6 +124,7 @@ Unified Site Health (`app/SiteHealth/SiteHealth.php`) has five dimensions: conne
 | Paths, rule codes, hashes, evidence, confidence | no | yes (`security.view`) |
 | Operator notes, incidents, remediations, quarantine | no | yes |
 | Change a finding | no | `security.manage` |
+| Decide a group of low/low file findings (false positive / ignored) | no | `security.manage` |
 | Run or cancel a scan | no | `security.scan` |
 | Incidents (open, status, notes) | no | `security.manage` |
 | Quarantine, repair, deactivate, undo quarantine | no | `security.remediate` (not in the standard permission set) |
@@ -137,6 +138,7 @@ Console routes (all behind the operator guard, each with exactly one permission;
 | POST | `websites/{uuid}/security/scans` | `security.scan` | `operator-security` |
 | POST | `websites/{uuid}/security/scans/{uuid}/cancel` | `security.scan` | `operator-action` |
 | POST | `websites/{uuid}/security/findings/{uuid}/status` | `security.manage` | `operator-action` |
+| POST | `websites/{uuid}/security/triage` (group decision) | `security.manage` | `operator-action` |
 | POST | `websites/{uuid}/security/findings/{uuid}/remediations` | `security.remediate` | `operator-remediate` |
 | POST | `websites/{uuid}/security/quarantines/{uuid}/restore` | `security.remediate` | `operator-remediate` |
 | POST | `websites/{uuid}/security/incidents` | `security.manage` | `operator-action` |
@@ -149,11 +151,15 @@ Nested models use scoped bindings: a scan, finding, quarantine or incident of an
 
 Untrusted text (titles, descriptions, evidence values) is stored as plain text (`PlainText`: control characters removed, whitespace collapsed, `<` and `>` kept) and escaped on output. It is never rendered as HTML. "Akismet <= 5.3" stays exactly that.
 
+### Group decision
+
+`POST websites/{uuid}/security/triage` marks every open, low-severity, low-confidence `suspicious_file` finding of the website with one allowed code (`IMAGE_PHP_TAG_IN_IMAGE_DATA`, `UPLOADS_HTACCESS`) as false positive or ignored in one step, with a required reason. The server picks the findings; the browser names only the code, the status, the reason and the count it showed. It reuses `FindingDecisions` (same transition rule, same posture refresh), queues nothing on the website, and every finding reopens on its own when its file hash changes. Malware, vulnerability, integrity and medium-or-higher findings are never decided as a group. Rules, eligibility and audit: [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md#group-decision). Production: surface `security_triage`, closed by default ([PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md)).
+
 ## Audit log
 
 Recorded in `website_events` with actor type and user (`customer`, `operator`, `system`):
 
-`security.scan_requested`, `scan_started`, `scan_completed`, `scan_partial`, `scan_failed`, `scan_cancelled`, `finding_opened` (new or reopened), `finding_confirmed`, `finding_status`, `finding_quarantined`, `finding_remediated`, `quarantine_restored`, `incident_opened`, `incident_status`, `incident_resolved`, `incident_closed`, `remediation_requested`, `remediation_refused`, `remediation_blocked`, `remediation_failed`.
+`security.scan_requested`, `scan_started`, `scan_completed`, `scan_partial`, `scan_failed`, `scan_cancelled`, `finding_opened` (new or reopened), `finding_confirmed`, `finding_status`, `finding_group_status`, `finding_quarantined`, `finding_remediated`, `quarantine_restored`, `incident_opened`, `incident_status`, `incident_resolved`, `incident_closed`, `remediation_requested`, `remediation_refused`, `remediation_blocked`, `remediation_failed`.
 
 Remediation entries carry the remediation, finding, incident and backup UUIDs (and the backup link). No entry contains credentials, tokens, passwords or file contents.
 
