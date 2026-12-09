@@ -1,0 +1,159 @@
+# Production helper 2.1.41: shared-vendor transition for already released releases
+
+Successor of 2.1.40. **Source, tests and docs only: not installed, not enabled, nothing run on a host.**
+
+Everything not listed below is the 2.1.40 code with only the version strings changed. That includes the operator, owner
+and pilot acceptance, the canonical env grammar, the exact 2.1.38 and 2.1.39 predecessors and the receipt handling. The
+entrypoint, transaction module and environment contract differ from 2.1.40 only in their version strings.
+
+Runbook that needs this helper: [PRODUCTION_VENDOR_REFRESH.md](PRODUCTION_VENDOR_REFRESH.md).
+
+## Why
+
+Release `e64901e3` (#581) adds `minishlink/web-push` and 9 dependencies. Its `composer.lock` has 97 runtime
+packages; the live shared vendor (`/var/lib/wpcaregrid-deploy/production/shared/vendor`) has 87.
+
+Helper 2.1.40 compares the shared vendor's `vendor/composer/installed.json` with a release's `composer.lock` by
+**strict equality**, and it does that not only for the release being installed but also for the live and previous
+release: in `preflight`, at the start of `deploy`, and on every rollback and interrupted-activation recovery.
+Its bridge check also wants one link per top-level shared vendor name in every release.
+
+- Vendor kept at 87 packages: the `e64901e3` candidate fails `composer_vendor_lock_mismatch`.
+- Vendor refreshed to 97 packages: the live `4b4e9ba8` release fails `composer_vendor_lock_mismatch` and
+  `release_vendor_bridge_inventory_invalid` (four new top-level names: `minishlink`, `php-http`, `spomky-labs`,
+  `web-token`) in `preflight`, at the start of `deploy`, and in a failure rollback.
+
+No ordering of "swap the vendor" and "deploy" passes 2.1.40.
+
+## Change (backend only, one rule)
+
+`_verify_shared_vendor_for_lock(..., released=False)` and `_current_release(..., released=False)` gain one keyword.
+The default is the exact 2.1.40 rule.
+
+| | Release being installed (default) | Already released release (`released=True`) |
+|---|---|---|
+| Package map | `installed == locked` (unchanged) | every locked package present with the **same name, version and reference**; the vendor may carry **more** packages |
+| Extra packages | none | only non-dev: not in `installed.json` `dev-package-names` (which must be a list) and not in the release lock's `packages-dev`; otherwise `composer_vendor_dev_package_present` |
+| `installed.json` `dev` | must be `false` (unchanged) | must be `false` (unchanged) |
+| Ownership, modes, size limits, provenance grammar | unchanged | unchanged |
+| Classmap: no `App\`, `Database\Factories\`, `Database\Seeders\` | unchanged | unchanged |
+| Bridge (`releases/<sha>/vendor/`) | a link for **every** top-level shared name (unchanged) | a link for every top-level name **except** those that belong only to extra packages outside the release lock. `composer`, `bin` and the bridge `autoload.php` are never optional. Every present entry is still the exact symlink to the same shared entry; extra or foreign entries still fail |
+
+`released=True` is passed only where the release is already released:
+
+| Call site | Release | Rule |
+|---|---|---|
+| `preflight` → `_current_release` | live release | released; **exact again** when the live release has no durable PASS receipt (an interrupted activation is not a released release) |
+| `deploy_release` → `_current_release` (previous) | previous live release | released; **exact again** when `previous_sha == application_sha` (same-SHA redeploy or reconciliation) |
+| `deploy_release` failure rollbacks (two sites) → `_current_release` | restored previous release | released |
+| `_reconcile_database_success_receipt` → `_current_release` | receipt-backed active release | released |
+| `_reconcile_unreceipted_active_release` → `_verify_release_directory` (base) and the restored base | rollback target | released |
+| `_attach_candidate_shared_links`, `_verify_candidate_shared_links` | candidate being installed (incl. a resumed published candidate) | **exact** |
+| `deploy_release` bootstrap `COMPLETE` → `_current_release`, `_bootstrap_verify_inventory` | bootstrap release | **exact** |
+
+`scripts/tests/production-helper-2-1-41-vendor-transition-test.py` pins this table: an AST census of every call
+of `_current_release`, `_verify_shared_vendor_for_lock` and `_verify_vendor_bridge` with its enclosing function and
+keyword. Widening the rule to any install path fails the census.
+
+**Not changed:** `dev=false`, root ownership and modes, the App\ classmap ban, the bridge byte format (frozen at
+2.1.33) and content check, the bootstrap tree digest, the refusal of Composer/npm as root, the `current` symlink being
+switched only by the helper. The helper still never writes to the shared vendor and never rewrites a published
+release's bridge.
+
+**What it allows, concretely:** with the 97-package vendor in place, the live `4b4e9ba8` release passes `preflight`,
+the start of `deploy` and a failure rollback; `e64901e3` is still checked exactly (97 == 97) and gets a full bridge.
+
+**What it does not allow:** a candidate on a vendor that differs from its lock in any way (`composer_vendor_lock_mismatch`,
+as in 2.1.40); a released release whose locked package changed version or reference, or is missing; an extra dev
+package; an App\ classmap entry.
+
+## Predecessor identity: a required step before installation
+
+Every successor helper must accept the release that is active when it is installed. 2.1.41 keeps the exact 2.1.38 and
+2.1.39 identities and **carries no 2.1.40 predecessor yet**. The release active at install time was built by 2.1.40
+(today `4b4e9ba88899c157184d63951cee6d7f70c6f992`, helper artifact
+`e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b`) and must be measured on the host and pinned
+exactly as `_PRED_2140_*` in `_release_helper_identity` and `_receipt_helper_identity`, mirroring `_PRED_2139_*`
+(2.1.40 commit `f5623df0`). Until then `preflight` refuses it with `release_manifest_identity_invalid` /
+`release_receipt_identity_invalid`: fail-closed, production is not changed.
+
+Read-only measurement (root, on the host):
+
+```sh
+R=/var/www/wpcaregrid-production
+readlink $R/current                                   # releases/<application sha>
+python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m["application_sha"], m["artifact_sha256"], m["helper_version"], m["helper_sha256"], m.get("installation_mode"))' "$R/current/release-manifest.json"
+ls /var/lib/wpcaregrid-deploy/production/receipts/ | grep '^deploy-'   # the PASS receipt for that (sha, artifact)
+sha256sum /var/lib/wpcaregrid-deploy/production/receipts/deploy-<id>-<…>.json
+```
+
+Pin exactly one release: application SHA, release `artifact_sha256`, building helper 2.1.40 `helper_sha256` (must
+equal `helper_artifact_sha256` in `production-deployment-helper-2.1.40.json`) and the raw SHA-256 of its sealed PASS
+receipt. Then re-pin (section "Pins"), extend `production-helper-2-1-41-predecessor-test.py` like the 2.1.40 one, and
+review again. The version stays 2.1.41 while it has never been installed.
+
+## Install procedure (disabled first; separate Owner GO)
+
+Same as 2.1.40 ([PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md)):
+
+1. Preconditions: the predecessor step above is merged and reviewed; the active release is still the pinned one; CI is
+   green on the exact head; signed offline release evidence exists.
+2. Copy the nine-file transfer chain from the manifest to `/home/deploy/.private/wpcg-production-helper-2.1.41`
+   (mode `0600`, owned by the transfer user).
+3. Verify the root-owned installer copy against `root_installer_sha256` in
+   `deploy/release-manifests/production-deployment-helper-2.1.41.json`.
+4. Temporarily disable the enabled 2.1.40 Phase B policy for the installer, run `install_production_helper_2_1_41.py`,
+   then restore the 2.1.40 policy byte-for-byte.
+5. Result: `/usr/local/libexec/wpcaregrid-deploy/production/2.1.41/` and `production-v2.1.41.json` with
+   `enabled=false`. 2.1.40 stays installed and enabled.
+6. Enabling 2.1.41 is a further Owner GO: build `production-v2.1.41.json` from the measured 2.1.40 policy, changing
+   only the source pins (`backend`, `entrypoint`, `environment_contract`, `helper_artifact`, `transaction_module`); keep
+   the disabled copy; close the production jobs fence, run `production_deploy_controller_2_1_41.py preflight`, expect
+   `PASS`, open the fence.
+7. Only then the vendor swap of [PRODUCTION_VENDOR_REFRESH.md](PRODUCTION_VENDOR_REFRESH.md) section 6.
+
+**Rollback:** set the 2.1.41 policy back to `enabled=false` and use 2.1.40 again. That works **only while the
+shared vendor still equals the live release's lock**. Once the vendor has been swapped, 2.1.40 cannot pass `preflight`
+for the older release; swap the vendor back first (runbook 6.5) or stay on 2.1.41.
+
+**Companion provisioning:** owner provisioning 1.0.7 is bound to helper 2.1.40 paths and policy. It is not changed
+here; if owner provisioning is needed after 2.1.40 is disabled, a 1.0.8 bound to 2.1.41 must follow.
+
+## Pins (source)
+
+| Item | SHA-256 |
+|---|---|
+| entrypoint | `cdd6313319d44165f70c966963b2368d419957b81d3b2af92942a9ab4cbdf7a3` |
+| backend | `09a40d02199b3065a3ae7c355baebc0ec3616d155efe82e3c274d97c23f3bd49` |
+| transaction module | `36a64b6b068786bd7fc9e600b30d61dbc8b4dc394e97e528327b00b00dea0298` |
+| environment contract | `5c2b1cfd7d9b89b8f67820b181f6f683dc9f3b948edff0acbde4983cf8189286` |
+| review policy V3.2 | `59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9` (unchanged) |
+| helper artifact | `b2f7558302cf7f801b514a9f7f78374ca85dabcc5fe87aa16e43c4b2ae0e39df` |
+| controller | `612fdf0eb65764e03262ef697ac482d6187a08ec4abb4c4195fc271c8d3aa034` |
+| root installer | `7200ac04cc24b5009810a48cdf922fc9583ae8a1a89c9af7b5fd6007c10f5633` |
+
+Derived exactly as for 2.1.40 (the same procedure reproduces every 2.1.40 pin): file SHA-256 of each source;
+`helper_artifact_sha256` = the entrypoint's `artifact_digest()` over `schema`, `helper_version`,
+`compatibility_contract` and the seven source digests (including the admission module and pins); the controller pins
+the artifact, the installer pins sources, artifact and controller, so `root_installer_sha256` is last. The
+predecessor step changes the backend and therefore every pin after it.
+
+## Tests
+
+- `scripts/tests/production-helper-2-1-41-vendor-transition-test.py` (new, 19 tests, synthetic, real bridge and
+  real file metadata): 87-package lock live release on a 97-package vendor passes as released; the same check without
+  `released` fails `composer_vendor_lock_mismatch`; a new release on a different vendor still fails (both directions);
+  a 97-package new release on the 97-package vendor passes exactly with a full bridge; extra or locked package with a
+  changed version or reference, a missing package, an extra dev package (by `dev-package-names` or the lock's
+  `packages-dev`), `dev=true`, a missing `dev-package-names`, an App\ classmap entry and wrong modes fail; the released
+  bridge still needs every locked name, `composer` and `bin`, and refuses foreign or extra links and changed bridge
+  bytes; the repository's own lock replayed as 87 → 97; the AST call-site census and the exact defaults.
+- `production-helper-2-1-41-deploy-release-test.py`: the `_current_release` stub requires the `released` keyword on
+  every deploy path it serves; the receipt-less `preflight` path re-checks exactly; a receipt-backed one does not.
+- `production-helper-2-1-41-predecessor-test.py`: 2.1.38 and 2.1.39 identities kept; a 2.1.40-built release is refused
+  until measured and pinned.
+- The other 2.1.40 suites rebased to 2.1.41 (installer, cleanup, CI evidence, DBA handoff, no-DDL, owner and operator
+  acceptance, owner runtime).
+- Mutation check (run manually before commit, each one fails the suite): default `released=True`; candidate attach
+  with `released=True`; subset comparison in the exact branch; dropping the dev-package check; making every bridge
+  name optional; dropping the same-SHA exact re-check.
