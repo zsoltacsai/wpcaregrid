@@ -81,6 +81,28 @@ Confirming sets confidence to `confirmed`; un-confirming (back to open, or to fa
 
 A **false positive** or **ignored** finding stays so while a scan keeps seeing the same thing; if the file's SHA-256 changes it is reopened ("Reopened: the file changed."), because someone needs to look again. Such findings are never resolved by a scan that does not see them.
 
+## Group decision
+
+`FindingDecisions::decideGroup()` decides the open findings of **one website** and **one code** as a group, so a scan full of low-value noise (127 × `IMAGE_PHP_TAG_IN_IMAGE_DATA` JPEG hits on the pilot site) does not have to be clicked through one by one. It uses the same transition rule, the same fields and the same posture refresh as a single decision; it is not a second state machine.
+
+| | |
+| --- | --- |
+| Allowed codes (`GROUP_CODES`) | `IMAGE_PHP_TAG_IN_IMAGE_DATA` (short PHP tag bytes inside JPEG entropy-coded data; usually a coincidence) and `UPLOADS_HTACCESS` (an `.htaccess` in uploads whose content matched no htaccess rule). Both are `suspicious_file` rules the connector reports as **low severity and low confidence** (MALWARE_SCANNING.md). Adding a code is a code change with its own review. |
+| Per finding (`groupEligible()`) | type `suspicious_file`, code in `GROUP_CODES`, status `open`, severity `low`, confidence `low`, every rule in `evidence.rules` is an allowed code, and a valid `evidence.sha256`. A finding with the same code but a higher severity or confidence (for example confidence raised by an integrity hit), another matched rule, or no hash stays a single decision. |
+| Statuses (`GROUP_STATUSES`) | `false_positive` or `ignored` only. Never `confirmed`, never `open`. |
+| Never as a group | malware (confirmed findings), vulnerabilities, integrity findings (modified is not malware, and not noise either), database/user/cron/configuration findings, anything medium, high or critical. These keep the single decision. |
+| Reason | required, plain text (`PlainText`), 10 to 500 characters; stored as the finding's `status_note`. |
+| Who | `security.manage` (route `can:operator.security.manage` and the service itself). |
+| Input | the browser names the website (URL), the code, the status, the reason, the confirmation, and the **count and set digest it showed**. It never names a finding or a finding status: the server selects website + code + `open` + `groupEligible()` under a row lock (`SELECT … FOR UPDATE` in one transaction). |
+| Bound to the shown set | the page renders, per code, `FindingDecisions::groupDigest()`: SHA-256 over the `uuid:sha256` line of every eligible finding (the file hash as stored), in finding id order, as a hidden field next to the count. Under the lock the server recomputes the digest of the set it selected and decides only when count **and** digest equal what was submitted (`hash_equals`). Otherwise it refuses with `GROUP_CHANGED` and changes nothing: a finding that was resolved, a new finding (even when the count is the same), or a file hash that changed between showing and submitting. A finding that was not on the page is therefore never decided, and each decision is bound to the hashes the operator saw. The digest is not a secret and grants nothing: it only says which set the operator confirmed; a forged or malformed value refuses. |
+| Idempotent | repeating a finished decision finds nothing open and changes nothing (no audit row). |
+| Hash-bound | each finding keeps the file's SHA-256 it had when it was decided (its evidence). The existing reopen rule applies unchanged: a later scan reporting a different hash reopens that finding ("Reopened: the file changed."); the others stay decided. |
+| Side effects | none on the website: no job, scan, remediation or quarantine is queued; it works with `SECURITY_REMEDIATION_ENABLED=false`. Open incidents linked to decided findings get one timeline entry (`group`, `count`, `from`, `to`); no incident is opened, resolved or closed. |
+| Audit | one `security.finding_group_status` row per decision: actor (operator user), website, `code`, `type`, `from`, `to`, `count`, `reason`, and `findings_digest` (the `groupDigest()` of the decided set, equal to the digest the operator confirmed). Customers do not see security events. |
+| Linked incidents | a finding linked to an open incident can be part of the group when it is otherwise eligible (low/low, allowed code); the decision does not skip it. The incident only gets the timeline entry above and keeps its status; the operator should look at the incident before deciding. Excluding such findings from groups is a possible later rule change, not part of this decision. |
+
+The operator console shows the groups at the top of the website's findings list (`/operator/websites/{uuid}/security`): code, number of eligible findings, low/low, how many with the same code need a single decision, decision, reason, a confirmation checkbox and "Mark N findings". The list shows for every decided finding the note, when and by whom (the operator's e-mail, or System for engine changes). Nothing on the page says a file or site is safe or clean. On production the form appears only while the `security_triage` surface is open for that website (PRODUCTION_OPERATOR_CONSOLE.md).
+
 ## New administrators
 
 The first complete malware scan of a website records its administrators as the baseline (`summary.admins`, `summary.baseline = established`) without findings. Later scans report every administrator that was not an administrator at the previous complete scan as `NEW_ADMIN_ACCOUNT` (suspicious_user, high severity, **low** confidence: it may be legitimate), with user ID, login, registration date and roles. WP CareGrid's managed accounts are excluded. A flagged account stays flagged on later scans (being there at the previous scan does not make it known) until an operator marks the finding false positive or ignored.
@@ -91,4 +113,4 @@ Titles, descriptions and evidence values come from scanners and feeds and are un
 
 ## Audit
 
-`security.finding_opened` (new, or reopened with `reopened: true`), `security.finding_confirmed`, `security.finding_status` (other operator decisions, with from/to), `security.finding_quarantined`, `security.finding_remediated`, `security.quarantine_restored`. Operator decisions are also written to the timeline of the finding's open incidents.
+`security.finding_opened` (new, or reopened with `reopened: true`), `security.finding_confirmed`, `security.finding_status` (other operator decisions, with from/to), `security.finding_group_status` (a group decision, see above), `security.finding_quarantined`, `security.finding_remediated`, `security.quarantine_restored`. Operator decisions are also written to the timeline of the finding's open incidents.
