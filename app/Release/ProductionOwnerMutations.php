@@ -26,8 +26,39 @@ final class ProductionOwnerMutations
     /** The canonical PRODUCTION_OWNER_MUTATIONS grammar: lowercase names joined by single commas, nothing else. */
     private const LIST = '/^[a-z][a-z0-9_]*(?:,[a-z][a-z0-9_]*)*$/D';
 
-    /** An owner-area operator id: the operatorUser binding takes digits only; no leading zero, no sign. */
+    /** An owner-area id (operator, invoice intent, legal document, plan): digits only; no leading zero, no sign. */
     private const ID = '[1-9][0-9]{0,18}';
+
+    private const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
+    /** A catalogue price key such as wordpress.basic.monthly.hu. */
+    private const PRICE_KEY = '[a-z0-9_]+(?:\.[a-z0-9_]+){3}';
+
+    private const COUPON_CODE = '[A-Za-z0-9_-]{3,32}';
+
+    /** A content section key such as home.hero or seo.home, and a two-letter locale. */
+    private const SECTION = '[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*';
+
+    private const LOCALE = '[a-z]{2}';
+
+    /**
+     * The settings sections that may be written. Not backups (read-only in the controller) and not mail (it re-points
+     * every outgoing message, reset and invitation links included, and keeps the stored SMTP password): a separate decision.
+     */
+    private const SETTINGS_SECTION = '(?:general|localization|pricing|billing_tax|system)';
+
+    /**
+     * Credential ids that POST /owner/integrations may carry while integrations_manage is open. Fixed, exact, lowercase.
+     * Every other id (Stripe keys and webhook secret, backup storage and its SSE-C key, mail and SMTP, invoicing, AI keys,
+     * Cloudflare) is a separate decision. Widening this list is a code change with its own review.
+     */
+    public const INTEGRATION_CREDENTIAL_IDS = ['wordfence_feed'];
+
+    /** The route that takes a credential id in the request body. */
+    private const INTEGRATIONS_PATH = '/owner/integrations';
+
+    /** A privacy retention policy key (RetentionPolicyDefaults), such as RET-07. */
+    private const POLICY_KEY = 'RET-[0-9]{2}';
 
     /**
      * Name => method => exact path patterns. There is no wildcard and no GET: reads are ProductionOwnerSurfaces.
@@ -45,6 +76,105 @@ final class ProductionOwnerMutations
             'PUT' => [
                 '~^/owner/operators/'.self::ID.'/permissions$~D',
             ],
+        ],
+
+        // The rest of the Owner Admin writes. Every name is closed until PRODUCTION_OWNER_MUTATIONS lists it, and each
+        // lists only changes that stay inside this application: nothing here calls Stripe, Szamlazz, Cloudflare, S3,
+        // a vulnerability feed or a mail transport, deletes a record for good, or approves a data erasure. Those routes
+        // stay a 404 and are listed in docs/PRODUCTION_OPERATOR_CONSOLE.md as needing their own decision.
+        // Pricing: save or discard a draft. Publishing verifies the price at Stripe, so it is not here.
+        'pricing_manage' => [
+            'POST' => ['~^/owner/pricing/prices/'.self::PRICE_KEY.'/discard$~D'],
+            'PUT' => ['~^/owner/pricing/prices/'.self::PRICE_KEY.'$~D'],
+        ],
+        // Coupons: edit the mutable fields. Creating, switching and deleting one changes a Stripe coupon, so not here.
+        'coupons_manage' => [
+            'POST' => [],
+            'PUT' => ['~^/owner/coupons/(?!create$)'.self::COUPON_CODE.'$~D'],
+        ],
+        // Offers: create, edit, mark completed. Sending (customer e-mail) and cancelling (expires a Stripe session) are not here.
+        'offers_manage' => [
+            'POST' => [
+                '~^/owner/offers$~D',
+                '~^/owner/offers/'.self::UUID.'/complete$~D',
+            ],
+            'PUT' => ['~^/owner/offers/'.self::UUID.'$~D'],
+        ],
+        // Invoice intents: the local tax review, dry run and snapshot refresh. Reconcile asks the invoice provider, so not here.
+        'billing_manage' => [
+            'POST' => [
+                '~^/owner/billing/invoice-intents/'.self::ID.'/tax-review$~D',
+                '~^/owner/billing/invoice-intents/'.self::ID.'/tax-review/'.self::ID.'/approve$~D',
+                '~^/owner/billing/invoice-intents/'.self::ID.'/local-dry-run$~D',
+                '~^/owner/billing/invoice-intents/'.self::ID.'/refresh-tax-snapshot$~D',
+            ],
+            'PUT' => [],
+        ],
+        // Refund and dispute markers: acknowledge and resolve (a human workflow only, docs/BILLING_RECONCILIATION_MARKERS.md).
+        'billing_markers_manage' => [
+            'POST' => [
+                '~^/owner/billing/markers/'.self::UUID.'/acknowledge$~D',
+                '~^/owner/billing/markers/'.self::UUID.'/resolve$~D',
+            ],
+            'PUT' => [],
+        ],
+        'content_manage' => [
+            'POST' => [
+                '~^/owner/content/'.self::SECTION.'/'.self::LOCALE.'/unpublish$~D',
+                '~^/owner/content/'.self::SECTION.'/'.self::LOCALE.'/discard$~D',
+            ],
+            'PUT' => ['~^/owner/content/'.self::SECTION.'/'.self::LOCALE.'$~D'],
+        ],
+        'seo_manage' => [
+            'POST' => [
+                '~^/owner/seo/'.self::SECTION.'/'.self::LOCALE.'/unpublish$~D',
+                '~^/owner/seo/'.self::SECTION.'/'.self::LOCALE.'/discard$~D',
+            ],
+            'PUT' => ['~^/owner/seo/'.self::SECTION.'/'.self::LOCALE.'$~D'],
+        ],
+        'legal_manage' => [
+            'POST' => [
+                '~^/owner/legal-documents$~D',
+                '~^/owner/legal-documents/'.self::ID.'/approve$~D',
+                '~^/owner/legal-documents/'.self::ID.'/publish$~D',
+                '~^/owner/legal-documents/'.self::ID.'/retire$~D',
+            ],
+            'PUT' => ['~^/owner/legal-documents/'.self::ID.'$~D'],
+        ],
+        // Settings sections (not backups, not mail) and the seller tax profile. The mail test (sends a message) is not here.
+        'settings_manage' => [
+            'POST' => ['~^/owner/settings/billing-tax/seller-profiles$~D'],
+            'PUT' => ['~^/owner/settings/'.self::SETTINGS_SECTION.'$~D'],
+        ],
+        // Privacy cases, report-only execution previews and the retention reporting gate. Approving an erasure plan is not here.
+        'privacy_manage' => [
+            'POST' => [
+                '~^/owner/privacy-requests/closure/preview$~D',
+                '~^/owner/privacy-requests/closure$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/transition$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/restrict-account-access$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/restore-account-access$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/exports/retry$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/exports/revoke$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/execution-plans$~D',
+                '~^/owner/privacy-requests/'.self::UUID.'/execution-plans/'.self::ID.'/cancel$~D',
+                '~^/owner/settings/privacy-retention/'.self::POLICY_KEY.'/draft$~D',
+                '~^/owner/settings/privacy-retention/'.self::UUID.'/preview$~D',
+                '~^/owner/settings/privacy-retention/'.self::UUID.'/activate-reporting$~D',
+            ],
+            'PUT' => [],
+        ],
+        // Integration credentials: entering or replacing one of INTEGRATION_CREDENTIAL_IDS (today wordfence_feed only; the gate
+        // reads the body field id). The value is encrypted at rest and never shown, logged or audited. Every other credential,
+        // removing a key (DELETE) and the AI provider health check are not here.
+        'integrations_manage' => [
+            'POST' => ['~^/owner/integrations$~D'],
+            'PUT' => [],
+        ],
+        // Monitoring: a maintenance window (suppresses alerts for the stated period).
+        'monitoring_manage' => [
+            'POST' => ['~^/owner/monitoring/maintenance$~D'],
+            'PUT' => [],
         ],
     ];
 
@@ -105,11 +235,28 @@ final class ProductionOwnerMutations
     public function allowsRequest(Request $request): bool
     {
         return match ($request->method()) {
-            'POST' => $request->getRealMethod() === 'POST' && $this->matches('POST', $request->getPathInfo()),
+            'POST' => $request->getRealMethod() === 'POST' && $this->matches('POST', $request->getPathInfo()) && $this->bodyAllowed($request),
             // A PUT only through the exact browser form override, never a real PUT.
             'PUT' => $this->allowsFormOverride($request),
             default => false,
         };
+    }
+
+    /**
+     * Some paths carry what they act on in the body. For the credential form that is the form field `id`: it has to be one
+     * string, exactly one of INTEGRATION_CREDENTIAL_IDS, in the form body (not the query string, not JSON). Missing, empty,
+     * an array, other case or padding: closed.
+     */
+    private function bodyAllowed(Request $request): bool
+    {
+        if ($request->getPathInfo() !== self::INTEGRATIONS_PATH) {
+            return true;
+        }
+        $id = $request->request->all()['id'] ?? null;
+
+        return ! $request->query->has('id')
+            && is_string($id)
+            && in_array($id, self::INTEGRATION_CREDENTIAL_IDS, true);
     }
 
     private function matches(string $method, string $path): bool

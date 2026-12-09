@@ -373,18 +373,30 @@ class BillingReconciliationMarkersTest extends TestCase
         }
     }
 
-    public function test_the_production_owner_gate_keeps_the_marker_routes_closed(): void
+    public function test_the_production_owner_gate_opens_the_marker_routes_only_by_name(): void
     {
-        // Owner reconciliation is not a production surface or mutation: deploying this changes nothing there.
+        // Closed by default and for every surface and mutation that is not named for them.
         $surfaces = new ProductionOwnerSurfaces;
-        config(['marketing_release.production_owner_surfaces' => array_keys(ProductionOwnerSurfaces::SURFACES)]);
-        $this->assertFalse($surfaces->allowsRead('/owner/billing/markers'));
-        foreach (ProductionOwnerMutations::MUTATIONS as $methods) {
+        $uuid = (string) Str::uuid();
+        foreach ([ProductionOwnerSurfaces::DEFAULT, ['dashboard', 'customers_read', 'websites_read', 'operators_read', 'pricing_read', 'coupons_read', 'offers_read', 'content_read', 'seo_read', 'system_read']] as $configured) {
+            config(['marketing_release.production_owner_surfaces' => $configured]);
+            $this->assertFalse($surfaces->allowsRead('/owner/billing/markers'));
+        }
+        config(['marketing_release.production_owner_surfaces' => ['dashboard', 'billing_read']]);
+        $this->assertTrue($surfaces->allowsRead('/owner/billing/markers'));
+        $this->assertFalse($surfaces->allowsRead("/owner/billing/markers/{$uuid}"), 'no marker detail page exists, and none is opened');
+        $this->assertFalse($surfaces->allowsRead("/owner/billing/markers/{$uuid}/resolve"));
+
+        $owners = [];
+        foreach (ProductionOwnerMutations::MUTATIONS as $name => $methods) {
             foreach ($methods as $patterns) {
                 foreach ($patterns as $pattern) {
-                    $this->assertSame(0, preg_match($pattern, '/owner/billing/markers/'.Str::uuid().'/resolve'));
+                    if (preg_match($pattern, "/owner/billing/markers/{$uuid}/resolve") === 1 || preg_match($pattern, "/owner/billing/markers/{$uuid}/acknowledge") === 1) {
+                        $owners[] = $name;
+                    }
                 }
             }
         }
+        $this->assertSame(['billing_markers_manage', 'billing_markers_manage'], $owners, 'only billing_markers_manage opens acknowledge and resolve');
     }
 }

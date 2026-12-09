@@ -24,16 +24,83 @@ class ProductionOwnerMutationsTest extends TestCase
      * fails test_every_owner_mutation_route_is_classified until it is listed here; it stays a 404 on production until it
      * is also added to a name in ProductionOwnerMutations (which needs its own review and Owner decision).
      */
-    private const OPENABLE = [
+    public const OPENABLE = [
         'POST owner/operators' => 'operators_manage',
         'PUT owner/operators/{operatorUser}/permissions' => 'operators_manage',
         'POST owner/operators/{operatorUser}/disable' => 'operators_manage',
         'POST owner/operators/{operatorUser}/enable' => 'operators_manage',
         'POST owner/operators/{operatorUser}/invitation' => 'operators_manage',
+        'PUT owner/pricing/prices/{price}' => 'pricing_manage',
+        'POST owner/pricing/prices/{price}/discard' => 'pricing_manage',
+        'PUT owner/coupons/{coupon}' => 'coupons_manage',
+        'POST owner/offers' => 'offers_manage',
+        'PUT owner/offers/{offer}' => 'offers_manage',
+        'POST owner/offers/{offer}/complete' => 'offers_manage',
+        'POST owner/billing/invoice-intents/{invoiceIntent}/tax-review' => 'billing_manage',
+        'POST owner/billing/invoice-intents/{invoiceIntent}/tax-review/{taxReview}/approve' => 'billing_manage',
+        'POST owner/billing/invoice-intents/{invoiceIntent}/local-dry-run' => 'billing_manage',
+        'POST owner/billing/invoice-intents/{invoiceIntent}/refresh-tax-snapshot' => 'billing_manage',
+        'POST owner/billing/markers/{marker}/acknowledge' => 'billing_markers_manage',
+        'POST owner/billing/markers/{marker}/resolve' => 'billing_markers_manage',
+        'PUT owner/content/{section}/{locale}' => 'content_manage',
+        'POST owner/content/{section}/{locale}/unpublish' => 'content_manage',
+        'POST owner/content/{section}/{locale}/discard' => 'content_manage',
+        'PUT owner/seo/{section}/{locale}' => 'seo_manage',
+        'POST owner/seo/{section}/{locale}/unpublish' => 'seo_manage',
+        'POST owner/seo/{section}/{locale}/discard' => 'seo_manage',
+        'POST owner/legal-documents' => 'legal_manage',
+        'PUT owner/legal-documents/{legalDocument}' => 'legal_manage',
+        'POST owner/legal-documents/{legalDocument}/approve' => 'legal_manage',
+        'POST owner/legal-documents/{legalDocument}/publish' => 'legal_manage',
+        'POST owner/legal-documents/{legalDocument}/retire' => 'legal_manage',
+        'PUT owner/settings/{section}' => 'settings_manage',
+        'POST owner/settings/billing-tax/seller-profiles' => 'settings_manage',
+        'POST owner/privacy-requests/closure/preview' => 'privacy_manage',
+        'POST owner/privacy-requests/closure' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/transition' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/restrict-account-access' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/restore-account-access' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/exports/retry' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/exports/revoke' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/execution-plans' => 'privacy_manage',
+        'POST owner/privacy-requests/{privacyRequest}/execution-plans/{plan}/cancel' => 'privacy_manage',
+        'POST owner/settings/privacy-retention/{policyKey}/draft' => 'privacy_manage',
+        'POST owner/settings/privacy-retention/{policy}/preview' => 'privacy_manage',
+        'POST owner/settings/privacy-retention/{policy}/activate-reporting' => 'privacy_manage',
+        'POST owner/integrations' => 'integrations_manage',
+        'POST owner/monitoring/maintenance' => 'monitoring_manage',
+    ];
+
+    /**
+     * Owner routes that are deliberately NOT behind any name: each needs its own Owner decision (an outbound call to a third
+     * party, a customer e-mail, a permanent delete, an erasure approval, or an operation outside the Owner Admin menu). The
+     * census test fails when a new owner mutation route appears that is in neither list.
+     */
+    public const NEEDS_DECISION = [
+        'PUT owner/customers/{customer}', 'POST owner/customers/{customer}/vat-verification/recheck', 'POST owner/vat-verifications/{verification}/resolve',
+        'POST owner/customers/{customer}/internal-plans', 'PUT owner/customers/{customer}/internal-plans/{subscription}', 'POST owner/customers/{customer}/internal-plans/{subscription}/end',
+        'POST owner/backup-policies/{subscription}/preview', 'POST owner/backup-policies/previews/{preview}/confirm',
+        'POST owner/websites/{website}/pairing-code', 'POST owner/websites/{website}/backups', 'POST owner/websites/{website}/security-scans',
+        'POST owner/pricing/verify-stripe', 'POST owner/pricing/prices/{price}/publish',
+        'POST owner/pricing/stripe-catalogue/preview', 'POST owner/pricing/stripe-catalogue/products/{productType}', 'POST owner/pricing/stripe-catalogue/prices/{priceKey}', 'POST owner/pricing/stripe-catalogue/{operation}/apply',
+        'POST owner/coupons', 'POST owner/coupons/{coupon}/activate', 'POST owner/coupons/{coupon}/deactivate', 'DELETE owner/coupons/{coupon}',
+        'POST owner/offers/{offer}/send', 'POST owner/offers/{offer}/cancel',
+        'POST owner/system/platform-updates/check',
+        'POST owner/privacy-requests/{privacyRequest}/execution-plans/{plan}/approve',
+        'PUT owner/infrastructure/platform-backups/settings', 'POST owner/infrastructure/platform-backups/run', 'POST owner/infrastructure/platform-backups/test-connection',
+        'POST owner/settings/mail/test',
+        'DELETE owner/integrations/{id}', 'POST owner/integrations/ai/{provider}/health',
+        'POST owner/billing/invoice-intents/{invoiceIntent}/reconcile',
+        'POST owner/billing/m11-lifecycle-validation',
+        'POST owner/billing/synthetic-szamlazz-test', 'POST owner/billing/synthetic-szamlazz-test/{run}/submit', 'POST owner/billing/synthetic-szamlazz-test/{run}/cancel', 'POST owner/billing/synthetic-szamlazz-test/{run}/reconcile',
+        'POST owner/dns/cloudflare/infrastructure/plan', 'POST owner/dns/cloudflare/infrastructure/apply', 'POST owner/dns/cloudflare/records/plan', 'POST owner/dns/cloudflare/records/apply',
+        'POST owner/dns/cloudflare/records/delete/plan', 'POST owner/dns/cloudflare/records/delete/apply',
+        // Owner notifications (docs/OWNER_NOTIFICATIONS.md): no production name yet; PR B decides.
+        'PUT owner/notifications/settings', 'POST owner/notifications/push-subscriptions', 'DELETE owner/notifications/push-subscriptions/{subscription}', 'POST owner/notifications/push-test',
     ];
 
     /** Owner mutation routes that are sign-in steps (always part of the profile, not a mutation surface). */
-    private const AUTH = ['POST owner/login', 'POST owner/mfa', 'POST owner/mfa/setup', 'POST owner/logout'];
+    public const AUTH = ['POST owner/login', 'POST owner/mfa', 'POST owner/mfa/setup', 'POST owner/logout'];
 
     private const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
@@ -76,6 +143,11 @@ class ProductionOwnerMutationsTest extends TestCase
 
     private static function request(string $path, string $method = 'GET', array $parameters = [], array $server = []): Request
     {
+        // The credential form is only open for an allowed id: send one unless the case says otherwise.
+        if ($method === 'POST' && $path === '/owner/integrations' && ! array_key_exists('id', $parameters) && ! array_key_exists('_noid', $parameters)) {
+            $parameters['id'] = ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS[0];
+        }
+        unset($parameters['_noid']);
         $scheme = ($server['HTTPS'] ?? 'on') === 'off' ? 'http' : 'https';
 
         return Request::create($scheme.'://'.($server['HTTP_HOST'] ?? 'wpcaregrid.com').$path, $method, $parameters, server: array_merge([
@@ -88,15 +160,25 @@ class ProductionOwnerMutationsTest extends TestCase
         return (new MarketingOnlyReleaseGate(false))->handle(self::request($path, $method, $parameters, $server), fn () => response('', 204))->getStatusCode();
     }
 
-    /** A concrete path for a route URI: the owner operator id is digits, every other parameter a UUID. */
+    /** A concrete, valid-looking path for a route URI: each parameter gets a value of the shape its route accepts. */
     private static function concrete(string $uri): string
     {
         $n = 0;
 
-        return '/'.ltrim(preg_replace_callback('~\{([^}?]+)\??\}~', static function (array $match) use (&$n): string {
+        return '/'.ltrim(preg_replace_callback('~\{([^}?]+)\??\}~', static function (array $match) use (&$n, $uri): string {
             $n++;
 
-            return $match[1] === 'operatorUser' ? '12' : sprintf('123e4567-e89b-42d3-a456-%012d', $n);
+            return match ($match[1]) {
+                'operatorUser' => '12',
+                'invoiceIntent', 'taxReview', 'plan', 'legalDocument', 'advisory' => (string) (6 + $n),
+                'price' => 'wordpress.basic.monthly.hu',
+                'coupon' => 'SPRING25',
+                'section' => str_starts_with($uri, 'owner/settings') ? 'general' : 'home.hero',
+                'locale' => 'en',
+                'policyKey' => 'RET-07',
+                'operation' => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                default => sprintf('123e4567-e89b-42d3-a456-%012d', $n),
+            };
         }, $uri), '/');
     }
 
@@ -168,16 +250,23 @@ class ProductionOwnerMutationsTest extends TestCase
         $expected = self::OPENABLE;
         ksort($expected);
         $this->assertSame($expected, $opened);
-        $this->assertSame(['operators_manage'], array_keys(ProductionOwnerMutations::MUTATIONS));
+        $this->assertSame(array_values(array_unique(array_values(self::OPENABLE))), array_keys(ProductionOwnerMutations::MUTATIONS), 'every name is classified, in order');
+        // Every owner mutation route is either behind a name or on the explicit needs-a-decision list, nothing is unclassified.
+        $classified = [...array_keys(self::OPENABLE), ...self::AUTH, ...self::NEEDS_DECISION];
+        $this->assertSame([], array_values(array_diff($actual, $classified)), 'unclassified owner mutation routes');
+        $this->assertSame([], array_values(array_intersect(array_keys(self::OPENABLE), self::NEEDS_DECISION)), 'never both');
+        foreach (self::NEEDS_DECISION as $key) {
+            $this->assertContains($key, $actual, "{$key} is still a route");
+        }
         foreach (ProductionOwnerMutations::MUTATIONS as $methods) {
             $this->assertSame(['POST', 'PUT'], array_keys($methods), 'no GET, PATCH or DELETE entry');
             foreach ([...$methods['POST'], ...$methods['PUT']] as $pattern) {
-                $this->assertMatchesRegularExpression('/^~\^\/owner\/operators.*\$~D$/', $pattern, 'anchored');
+                $this->assertMatchesRegularExpression('/^~\^\/owner\/.*\$~D$/', $pattern, 'anchored');
                 $this->assertStringNotContainsString('.*', $pattern);
                 $this->assertStringNotContainsString('[^/]', $pattern);
             }
         }
-        $this->assertCount(95, $actual, 'owner mutation routes (POST/PUT/DELETE); classify a new one above');
+        $this->assertCount(count(self::OPENABLE) + count(self::AUTH) + count(self::NEEDS_DECISION), $actual, 'owner mutation routes (POST/PUT/DELETE); classify a new one above');
     }
 
     public function test_by_default_the_registry_adds_nothing_to_any_route(): void
