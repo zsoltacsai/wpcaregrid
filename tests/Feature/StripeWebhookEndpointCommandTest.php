@@ -230,6 +230,15 @@ class StripeWebhookEndpointCommandTest extends TestCase
         $this->artisan('stripe:webhook-endpoint')->expectsOutputToContain('Webhook Endpoints read')->assertFailed();
     }
 
+    public function test_a_failure_after_the_update_request_says_the_state_is_unknown(): void
+    {
+        $this->gateway->remote = [$this->endpoint(['charge.refunded'])];
+        $this->gateway->failOnUpdateWith = 'unexpected_response';
+
+        $this->artisan('stripe:webhook-endpoint', ['--apply' => true, '--force' => true])
+            ->expectsOutputToContain('state is unknown')->assertFailed();
+    }
+
     public function test_no_secret_reaches_the_output_or_the_log(): void
     {
         Log::spy();

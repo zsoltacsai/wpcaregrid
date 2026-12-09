@@ -64,6 +64,7 @@ class StripeWebhookEndpoint extends Command
             return $this->refuse('A live endpoint must use HTTPS.');
         }
 
+        $applying = false;
         $gateway = app()->make(StripeWebhookEndpointGateway::class, ['secret' => $secret]);
 
         try {
@@ -97,6 +98,7 @@ class StripeWebhookEndpoint extends Command
                 return self::FAILURE;
             }
 
+            $applying = true;
             $updated = $gateway->setEnabledEvents($endpoint->id, $plan->planned);
             $after = WebhookEndpointPlan::for($updated);
             if ($after->missing !== []) {
@@ -106,7 +108,7 @@ class StripeWebhookEndpoint extends Command
 
             return self::SUCCESS;
         } catch (WebhookEndpointException $e) {
-            return $this->refuse($this->describe($e->reason));
+            return $this->refuse($this->describe($e->reason).($applying ? ' The endpoint state is unknown: re-run the check (without --apply) before doing anything else.' : ''));
         }
     }
 
@@ -183,7 +185,7 @@ class StripeWebhookEndpoint extends Command
             'permission' => 'The key lacks permission: it needs Webhook Endpoints read (and write for --apply).',
             'rate_limited' => 'Stripe rate limit; try again shortly.',
             'api_connection' => 'Could not reach Stripe.',
-            'unexpected_response' => 'Unexpected response from Stripe; nothing was changed.',
+            'unexpected_response' => 'Unexpected response from Stripe.',
             default => "Stripe request failed ({$reason}).",
         };
     }
