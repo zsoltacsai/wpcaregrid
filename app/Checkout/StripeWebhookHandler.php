@@ -49,21 +49,7 @@ final class StripeWebhookHandler
             // A deadlock aborts the entire transaction, including the event
             // receipt and DB-backed queue writes. Retry only this bounded,
             // transactional webhook unit; other errors still fail closed.
-            $attempts = in_array($event->type, [
-                'checkout.session.completed',
-                'checkout.session.async_payment_succeeded',
-                'checkout.session.async_payment_failed',
-                'checkout.session.expired',
-                'customer.subscription.created',
-                'customer.subscription.updated',
-                'customer.subscription.deleted',
-                'invoice.paid',
-                'invoice.payment_failed',
-                'invoice.finalized',
-                'charge.refunded',
-                'charge.dispute.created',
-                'charge.dispute.closed',
-            ], true) ? 3 : 1;
+            $attempts = in_array($event->type, StripeWebhookEvents::handled(), true) ? 3 : 1;
 
             DB::transaction(function () use ($event) {
                 StripeEvent::create([
