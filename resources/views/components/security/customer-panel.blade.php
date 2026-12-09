@@ -1,9 +1,13 @@
 {{--
     Security on the customer's website page: state, last scan and what the
     open findings mean. Never rule names, file paths, hashes or evidence;
-    customers cannot change findings.
+    customers cannot change findings. Vulnerability data from Wordfence
+    Intelligence carries its record link and the source's copyright notices
+    and licenses (docs/WORDFENCE_INTELLIGENCE_V3.md); links are rebuilt and
+    whitelisted on the server, never taken from stored evidence as-is.
 --}}
 @use('App\Security\FindingType')
+@use('App\Security\Vulnerabilities\VulnerabilityAttribution')
 @props(['website'])
 
 @php
@@ -11,7 +15,11 @@
     $tone = ['healthy' => 'positive', 'attention' => 'warning', 'critical' => 'danger', 'unknown' => 'neutral'][$state];
     $active = $website->securityFindings()->active()->get(['type', 'evidence', 'component']);
     $byType = $active->groupBy(fn ($finding) => $finding->type->value);
-    $vulnerable = ($byType['vulnerability'] ?? collect())->map(fn ($finding) => $finding->evidence)->unique(fn ($e) => ($e['component_name'] ?? '').($e['installed_version'] ?? ''))->take(10);
+    // One line per installed component and version; each source record keeps its own link.
+    $vulnerable = ($byType['vulnerability'] ?? collect())->map(fn ($finding) => $finding->evidence ?? [])
+        ->groupBy(fn ($e) => ($e['component_name'] ?? '')."\0".($e['installed_version'] ?? ''))->take(10);
+    $attribution = VulnerabilityAttribution::notices($vulnerable->flatten(1));
+    $link = 'underline underline-offset-2 hover:text-primary';
     $latest = $website->securityScans()->whereIn('status', ['completed', 'partial'])->latest('id')->first();
     $vulnerabilitiesChecked = $latest && ($latest->coverage['vulnerability']['status'] ?? null) === 'completed';
 @endphp
@@ -36,12 +44,36 @@
 
         @if ($vulnerable->isNotEmpty())
             <ul class="mt-3 space-y-1 text-xs text-ink">
-                @foreach ($vulnerable as $evidence)
+                @foreach ($vulnerable as $records)
+                    @php
+                        $evidence = $records->first();
+                        $sources = $records->map(fn ($e) => VulnerabilityAttribution::recordUrl($e))->filter()->unique()->values();
+                    @endphp
                     <li>{{ ! empty($evidence['patched_versions'])
                         ? __('security.customer.vulnerability_item', ['name' => $evidence['component_name'] ?? '', 'version' => $evidence['installed_version'] ?? '', 'patched' => $evidence['patched_versions']])
-                        : __('security.customer.vulnerability_item_unpatched', ['name' => $evidence['component_name'] ?? '', 'version' => $evidence['installed_version'] ?? '']) }}</li>
+                        : __('security.customer.vulnerability_item_unpatched', ['name' => $evidence['component_name'] ?? '', 'version' => $evidence['installed_version'] ?? '']) }}
+                        @foreach ($sources as $index => $url)
+                            <span class="text-muted">·</span> <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="{{ $link }}">{{ $sources->count() > 1 ? __('security.customer.source_link_numbered', ['number' => $index + 1]) : __('security.customer.source_link') }}<span class="sr-only"> ({{ __('security.customer.new_tab') }})</span></a>
+                        @endforeach
+                    </li>
                 @endforeach
             </ul>
+            @if ($attribution !== [])
+                <div class="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-muted" data-attribution="vulnerability">
+                    <p>{{ __('security.customer.attribution_intro') }}</p>
+                    @foreach ($attribution as $item)
+                        <p class="mt-2 break-words" lang="en">
+                            <span class="font-medium text-ink">{{ $item['notice'] }}</span>
+                            @if ($item['license'] !== '') {{ $item['license'] }} @endif
+                            @if ($item['license_link'])
+                                <a href="{{ $item['license_link'] }}" target="_blank" rel="noopener noreferrer" class="{{ $link }} break-all">{{ $item['license_link'] }}</a>
+                            @elseif ($item['license_url'])
+                                <span class="break-all">{{ $item['license_url'] }}</span>
+                            @endif
+                        </p>
+                    @endforeach
+                </div>
+            @endif
         @endif
     @endif
 

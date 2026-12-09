@@ -7,6 +7,7 @@
 @use('App\Security\FindingType')
 @use('App\Security\RemediationType')
 @use('App\Security\ScanType')
+@use('App\Security\Vulnerabilities\VulnerabilityAttribution')
 
 <x-layouts.operator :title="__('operator.security.title').' · '.$website->host()">
     @php
@@ -108,7 +109,9 @@
                                                 <summary class="cursor-pointer text-muted underline underline-offset-2">{{ __('operator.security.evidence') }}</summary>
                                                 <dl class="mt-1 grid gap-0.5 font-mono">
                                                     @foreach ($finding->evidence as $key => $value)
-                                                        <div><dt class="inline text-muted">{{ $key }}:</dt> <dd class="inline break-all">{{ is_array($value) ? implode(', ', $value) : (is_bool($value) ? ($value ? 'yes' : 'no') : $value) }}</dd></div>
+                                                        {{-- Only the Wordfence record and license URLs become links, rebuilt and whitelisted on the server. --}}
+                                                        @php $evidenceLink = $finding->type === FindingType::Vulnerability ? VulnerabilityAttribution::evidenceLink($finding->evidence, (string) $key) : null; @endphp
+                                                        <div><dt class="inline text-muted">{{ $key }}:</dt> <dd class="inline break-all">@if ($evidenceLink)<a href="{{ $evidenceLink }}" target="_blank" rel="noopener noreferrer" class="text-primary underline underline-offset-2">{{ $evidenceLink }}</a>@else{{ is_array($value) ? implode(', ', $value) : (is_bool($value) ? ($value ? 'yes' : 'no') : $value) }}@endif</dd></div>
                                                     @endforeach
                                                 </dl>
                                             </details>

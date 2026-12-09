@@ -26,6 +26,15 @@ Wordfence's current feed documentation describes free personal and commercial us
 
 Where supplied, the index and resulting operator finding retain the Wordfence record hyperlink, Defiant notice and license text/URL, and MITRE notice and license text/URL. The Scanner Feed does not include CVE/CVSS data; MITRE data is retained only if explicitly present. The released customer/operator display must preserve these attribution details with any displayed vulnerability data. An Owner/legal review of the current Terms and the actual account's API-key authorization remains a release gate. If that review is not approved, leave `SECURITY_VULNERABILITY_SOURCE=none`.
 
+### Attribution display (runbook step 8: met)
+
+Implemented in `App\Security\Vulnerabilities\VulnerabilityAttribution`, `resources/views/components/security/customer-panel.blade.php` and `resources/views/operator/security/website.blade.php`; tests in `tests/Feature/Security/VulnerabilityAttributionDisplayTest.php`.
+
+- **Customer security panel** (website page, `en`/`hu`): every listed vulnerable component line links each Wordfence record behind it ("Wordfence record" / "Wordfence-adatlap", numbered when one line has several records). Below the list, once per panel, the distinct Defiant and MITRE notices of the displayed records, each with its license text and license link, exactly as the feed supplied them (Defiant first). The intro label is translated; the notice and license text stay in the source's English (`lang="en"`), never translated. The vulnerability title, CVE references and any other feed field stay hidden from customers, as before.
+- **Operator evidence** (Operator Console → website security → finding → Evidence): `reference`, `copyright_license_url` and `mitre_license_url` are clickable for vulnerability findings whose evidence `source` is `wordfence`; the notices and license text are shown as before. A `reference` reported by the connector for any other finding type stays plain text.
+- **Link rules:** a link is never the stored string. The URL is parsed and rebuilt from the checked parts: `https` only, no user info, port or fragment, safe path/query characters, no dot segments. Record links: host exactly `www.wordfence.com`, path under `/threat-intel/vulnerabilities/` (the only form the importer keeps). Defiant license: host `www.wordfence.com`. MITRE license: `www.cve.org` or `cve.mitre.org`. Anything else is shown as escaped text, so the attribution stays complete but is not clickable. Links open in a new tab with `rel="noopener noreferrer"`.
+- Nothing is added that the feed did not supply: no CVE, severity or "safe" claim. Without a configured source the panel still says "Vulnerability checks are not set up yet" and shows no attribution block.
+
 Official references:
 
 - [V3 feed documentation](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/)
@@ -51,7 +60,7 @@ Do not run this during development. Run only after the PR is merged and deployed
 5. Verify a fresh manifest/generation, nonzero record/entry/group counts, feed byte count within limits, and current timestamp. Confirm no `.stage-*` or raw download remains. Do not expose the raw feed, key, or per-record license text in general logs.
 6. Verify the vulnerability source is available, a deliberate fixture-controlled scan reports a known affected version and a patched version does not, and unknown/missing versions yield partial/unavailable coverage rather than clean. The scheduled sync remains off by default; enable it with `SECURITY_VULNERABILITY_SCHEDULE_ENABLED=true` only after this check and required attribution display review.
 7. If any check fails, set source to `none` and scheduled sync to `false`, keep remediation disabled, verify scans report unavailable, and retain the last-known-good index for diagnosis. A stale feed must not be represented as current. Correct the cause before a new controlled import.
-8. Confirm the customer and operator displays include the per-record Wordfence link and required Defiant/MITRE notices and license text/links whenever applicable. If commercial redistribution or the account/key use is not approved, do not activate the feed; obtain written authorization from Wordfence or use another licensed provider.
+8. Confirm the customer and operator displays include the per-record Wordfence link and required Defiant/MITRE notices and license text/links whenever applicable. If commercial redistribution or the account/key use is not approved, do not activate the feed; obtain written authorization from Wordfence or use another licensed provider. **Status: met in code** (see [Attribution display](#attribution-display-runbook-step-8-met)); after the release, confirm it once on the pilot site's customer page and Operator evidence before setting `SECURITY_VULNERABILITY_SCHEDULE_ENABLED=true`.
 
 
 ### Feed request safeguards
