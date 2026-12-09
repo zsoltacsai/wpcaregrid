@@ -33,6 +33,16 @@ final class JobQueue
      */
     public function queue(Website $website, JobType $type, array $payload = [], string $requestedBy = 'system', array $links = []): WebsiteJob
     {
+        $job = $this->createJob($website, $type, $payload, $requestedBy, $links);
+        if ($job->status === JobStatus::Queued) {
+            app(CronNudge::class)->schedule($website->id);
+        }
+
+        return $job;
+    }
+
+    private function createJob(Website $website, JobType $type, array $payload, string $requestedBy, array $links): WebsiteJob
+    {
         $payload = $type->validatePayload($payload);
 
         if (config('platform.recovery_mode') && ! $type->isSafeDuringPlatformRecovery()) {
@@ -76,6 +86,36 @@ final class JobQueue
             'backup_id' => $links['backup_id'] ?? null,
             'restore_id' => $links['restore_id'] ?? null,
         ]);
+    }
+
+    /** Queue the read-only refresh pair once, serialized with polling and pairing.
+     * Running Connector work remains Delivered until its final result is reported.
+     * Returns whether any new work was queued.
+     */
+    public function refreshCompatibility(Website $website, string $requestedBy): bool
+    {
+        return DB::transaction(function () use ($website, $requestedBy) {
+            $website = Website::query()->whereKey($website->id)->lockForUpdate()->firstOrFail();
+            if ($reason = $this->refusal($website, $website->activeConnector, JobType::GetInventory)) {
+                throw ConnectorError::jobNotAllowed($reason);
+            }
+
+            $queued = false;
+            foreach ([JobType::GetInventory, JobType::SiteHealth] as $type) {
+                if ($website->jobs()->where('type', $type)
+                    ->whereIn('status', [JobStatus::Queued, JobStatus::Delivered])->exists()) {
+                    continue;
+                }
+                // Older Connectors without health support can still refresh inventory.
+                if ($this->refusal($website, $website->activeConnector, $type) !== null) {
+                    continue;
+                }
+                $this->queue($website, $type, requestedBy: $requestedBy);
+                $queued = true;
+            }
+
+            return $queued;
+        }, 3);
     }
 
     /** @return Collection<int, WebsiteJob> Jobs to hand to this connector now. */
@@ -235,7 +275,7 @@ final class JobQueue
                 default => null,
             };
 
-            return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload);
+            return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload, $job?->created_at);
         }
 
         $refusal = match (true) {
@@ -247,15 +287,15 @@ final class JobQueue
             // plan was assigned is cancelled instead of released.
             ($type->isBackup() || $type === JobType::Restore) && $this->planExcludesBackups($website) => 'plan does not include backups',
             // Overwriting a site needs a connector that is reporting in right now.
-            $type === JobType::Restore && ! config('backup.restore.enabled') => 'restore is not enabled',
+            $type === JobType::Restore && config('backup.restore.enabled') !== true => 'restore is not enabled',
             $type === JobType::Restore && $connector->presence() !== Presence::Connected => 'connector is not currently reporting in',
             // Changing files for security needs a site that is reporting in, and the feature switched on.
             in_array($type, JobType::securityChanges(), true) && $connector->presence() !== Presence::Connected => 'connector is not currently reporting in',
-            // Undoing a quarantine stays possible when remediation is switched off again.
-            in_array($type, JobType::securityChanges(), true) && $type !== JobType::SecurityRestoreQuarantine && ! config('security.remediation.enabled') => 'security remediation is not enabled',
+            // Every security change, undoing a quarantine included, needs the remediation switch exactly on.
+            in_array($type, JobType::securityChanges(), true) && config('security.remediation.enabled') !== true => 'security remediation is not enabled',
             default => null,
         };
 
-        return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload);
+        return $refusal ?? app(CapabilityReadiness::class)->refusal($website, $type, $payload, $job?->created_at);
     }
 }

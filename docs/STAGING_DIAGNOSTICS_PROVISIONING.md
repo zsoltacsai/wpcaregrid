@@ -4,7 +4,12 @@ This runbook provisions only the fixed `m12-config-readback` diagnostics operati
 
 ## Trust and release checks
 
-Before installation, the Owner must select the exact reviewed commit that contains this package and verify its successful exact-SHA push CI, including all seven required jobs and the MySQL process-concurrency gate. The installer accepts only that SHA and a clean Git tree, then compares every installed source file with the committed blob. Run it only from a clean checkout of that exact commit. Branch protection is useful for preventing accidental changes, but it does not make workflow code intrinsically trustworthy: the Owner must review the workflow and installer changes at the approved SHA before granting the Environment secrets.
+Before installation, the Owner must select the exact reviewed commit that contains this package and verify its successful exact-SHA push CI, including all six required jobs and the MySQL process-concurrency gate. The installer accepts only that SHA and a clean Git tree, then compares every installed source file with the committed blob. Run it only from a clean checkout of that exact commit. Branch protection is useful for preventing accidental changes, but it does not make workflow code intrinsically trustworthy: the Owner must review the workflow and installer changes at the approved SHA before granting the Environment secrets.
+
+The six required contexts are Quality, the three PHP 8.4 WordPress Connector
+contexts, Server tests (PHP 8.5, mysql), and Server SQLite regression gate
+(PHP 8.5). Verify the current repository ruleset separately; this runbook does
+not configure branch protection.
 
 The installer supports Debian and Ubuntu and fails closed if the expected account, paths, SSH policy, host identity, cache metadata, or file permissions do not match. It reads only metadata for `.env` and the Laravel configuration cache. The diagnostic helper later reads the single approved cache file through a non-executing parser. It never includes or evaluates the cache.
 
@@ -49,7 +54,7 @@ Never use `ssh-keyscan` output as the trust source. Keep the private key out of 
 
 ## Trusted package preparation and server installation
 
-Proceed only after the exact reviewed source commit has successful push CI for that SHA, including all seven mandatory jobs and the MySQL process-concurrency gate. The installation checkout must be root-owned and read-only to the temporary operator, on root-owned non-writable parent directories. It must not be the staging application checkout. The application checkout and `deploy` sudo policy are not changed.
+Proceed only after the exact reviewed source commit has successful push CI for that SHA, including all six mandatory jobs and the MySQL process-concurrency gate. The installation checkout must be root-owned and read-only to the temporary operator, on root-owned non-writable parent directories. It must not be the staging application checkout. The application checkout and `deploy` sudo policy are not changed.
 
 The only temporary operator privilege is one no-argument sudo command: `/usr/local/sbin/wpcaregrid-staging-diagnostics-bootstrap`. Do not grant `NOPASSWD: ALL` or sudo rights to `install`, `tee`, `chown`, `chmod`, `cat`, `find`, Python, Git or a shell. Create a locked `wpcaregrid-provisioner` system account with `/usr/sbin/nologin`, no SSH key and no extra groups. The Owner invokes the preparer under that identity from the reviewed root-owned source checkout. Remove the operator's sudoers entry and account immediately after successful verification or on any failure.
 

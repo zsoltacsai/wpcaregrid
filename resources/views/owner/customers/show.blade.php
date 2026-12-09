@@ -38,6 +38,17 @@
         </x-operator.section>
     </div>
 
+    @if ($billingMarkers->isNotEmpty())
+        <x-operator.section :title="__('owner.billing_markers.customer_section')" id="customer-billing-markers" class="mt-4">
+            <p class="mb-3 text-xs text-muted">{{ __('owner.billing_markers.review_only') }}</p>
+            <div class="grid gap-3">
+                @foreach ($billingMarkers as $marker)
+                    <x-owner.billing-marker :marker="$marker" :show-customer="false" />
+                @endforeach
+            </div>
+        </x-operator.section>
+    @endif
+
     <x-operator.section :title="__('owner.customers.vat.title')" id="customer-vat-verification" class="mt-4">
         <p class="mb-3 text-xs text-muted">{{ __('owner.customers.vat.evidence_only') }}</p>
         @if (session('vat_recheck_status'))

@@ -6,6 +6,7 @@ use App\Security\Vulnerabilities\AtomicIndexPublisher;
 use App\Security\Vulnerabilities\WordfenceFeed;
 use App\Security\Vulnerabilities\WordfenceFeedAddressResolver;
 use App\Security\Vulnerabilities\WordfenceFeedProfiler;
+use App\Security\Vulnerabilities\WordfenceIndexAccess;
 use App\Security\Vulnerabilities\WordfenceSyncFailure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -17,7 +18,7 @@ use Throwable;
 /** Downloads only the official v3 scanner feed, or imports an explicitly supplied local fixture/file. */
 class SyncVulnerabilities extends Command
 {
-    protected $signature = 'security:vulnerabilities:sync {--file= : Import a local feed file instead of downloading} {--profile-feed : Write an aggregate-only offline profile during this staging synchronization}';
+    protected $signature = 'security:vulnerabilities:sync {--force : Bypass the minimum request interval} {--ignore-cooldown : Bypass an active rate-limit cooldown} {--file= : Import a local feed file instead of downloading} {--profile-feed : Write an aggregate-only offline profile during this staging synchronization}';
 
     protected $description = 'Download or import the Wordfence v3 vulnerability feed and rebuild its index';
 
@@ -25,7 +26,9 @@ class SyncVulnerabilities extends Command
 
     private const RATE_LIMIT_KEY = 'security:vulnerabilities:wordfence:cooldown_until';
 
-    private const RATE_LIMIT_COOLDOWN_SECONDS = 1800;
+    private array $validators = [];
+
+    private array $responseValidators = [];
 
     public function handle(WordfenceFeedAddressResolver $resolver, AtomicIndexPublisher $publisher, WordfenceFeedProfiler $profiler): int
     {
@@ -71,7 +74,7 @@ class SyncVulnerabilities extends Command
             }
 
             $cooldownUntil = Cache::get(self::RATE_LIMIT_KEY);
-            if (is_int($cooldownUntil) && $cooldownUntil > now()->getTimestamp()) {
+            if (! $this->option('ignore-cooldown') && is_int($cooldownUntil) && $cooldownUntil > now()->getTimestamp()) {
                 $remaining = $cooldownUntil - now()->getTimestamp();
                 Log::warning('Wordfence vulnerability feed synchronization deferred.', [
                     'failure_class' => 'rate_limit_cooldown_active',
@@ -81,6 +84,19 @@ class SyncVulnerabilities extends Command
 
                 return self::FAILURE;
             }
+
+            $indexPath = WordfenceFeed::indexPathFor($feedPath);
+            $metadataPath = WordfenceFeed::httpMetadataPathFor($indexPath);
+            $metadata = WordfenceFeed::readHttpMetadata($indexPath);
+            $interval = max(0, (int) config('security.vulnerabilities.min_request_interval_hours', 6)) * 3600;
+            if (! $this->option('force') && (int) ($metadata['last_attempt_at'] ?? 0) + $interval > now()->getTimestamp()) {
+                $this->components->info('Wordfence synchronization skipped: minimum request interval is active.');
+
+                return self::SUCCESS;
+            }
+            $generation = (new WordfenceFeed($indexPath))->generationIdentity();
+            $this->validators = $generation !== null && ($metadata['generation'] ?? null) === $generation
+                ? ($metadata['validators'] ?? []) : [];
 
             $feedDirectory = dirname($feedPath);
             try {
@@ -107,7 +123,19 @@ class SyncVulnerabilities extends Command
                 return 'www.wordfence.com:443:'.$formatted;
             }, $addresses);
 
+            $metadata['last_attempt_at'] = now()->getTimestamp();
+            $this->publishHttpMetadata($metadataPath, $metadata);
             $download = $this->stageWordfenceFeed($url, $key, $resolve, $feedDirectory, $limit);
+            if ($download === '') {
+                if ($generation === null || (new WordfenceFeed($indexPath))->generationIdentity() !== $generation) {
+                    throw new WordfenceSyncFailure('stale_generation', 'The revalidated generation is no longer active.');
+                }
+                $metadata['last_checked_at'] = now()->getTimestamp();
+                $this->publishHttpMetadata($metadataPath, $metadata);
+                $this->components->info('Wordfence feed is unchanged (304); active generation retained.');
+
+                return self::SUCCESS;
+            }
             try {
                 if ($this->option('profile-feed')) {
                     try {
@@ -131,6 +159,10 @@ class SyncVulnerabilities extends Command
                 File::delete($download);
             }
 
+            $metadata['generation'] = (new WordfenceFeed($indexPath))->generationIdentity();
+            $metadata['validators'] = $this->responseValidators;
+            $metadata['last_checked_at'] = now()->getTimestamp();
+            $this->publishHttpMetadata($metadataPath, $metadata);
             $this->components->info("Wordfence v3 vulnerability index rebuilt: {$count} affected-software entries.");
 
             return self::SUCCESS;
@@ -146,6 +178,24 @@ class SyncVulnerabilities extends Command
             return self::FAILURE;
         } finally {
             $lock->release();
+        }
+    }
+
+    /** Publish the sidecar with the same PHP-FPM read ACL and atomicity as the active manifest. */
+    private function publishHttpMetadata(string $path, array $metadata): void
+    {
+        $temporary = tempnam(dirname($path), 'wpcg-http-');
+        if ($temporary === false) {
+            throw new WordfenceSyncFailure('index_publication_failure', 'HTTP metadata could not be staged.');
+        }
+        try {
+            $json = json_encode($metadata, JSON_THROW_ON_ERROR);
+            if (file_put_contents($temporary, $json, LOCK_EX) !== strlen($json)) {
+                throw new WordfenceSyncFailure('index_publication_failure', 'HTTP metadata could not be written.');
+            }
+            (new AtomicIndexPublisher(app(WordfenceIndexAccess::class)))->publish($temporary, $path);
+        } finally {
+            File::delete($temporary);
         }
     }
 
@@ -178,11 +228,21 @@ class SyncVulnerabilities extends Command
                 ->timeout((int) config('security.vulnerabilities.timeout_seconds', 180))
                 ->withOptions($this->wordfenceHttpOptions($resolve, $sink, $limit))
                 ->acceptJson()
+                ->withHeaders($this->validators)
                 ->withToken($key)
                 ->get($url);
             fclose($sink);
             $sink = null;
 
+            if ($response->status() === 304 && $this->validators !== []) {
+                File::delete($download);
+
+                return '';
+            }
+            $this->responseValidators = array_filter([
+                'If-None-Match' => $response->header('ETag'),
+                'If-Modified-Since' => $response->header('Last-Modified'),
+            ]);
             if (! $response->successful()) {
                 $status = $response->status();
                 if ($status === 429) {
@@ -230,7 +290,7 @@ class SyncVulnerabilities extends Command
 
     private function rateLimitCooldownSeconds(string $retryAfter): int
     {
-        $seconds = self::RATE_LIMIT_COOLDOWN_SECONDS;
+        $seconds = max(1, (int) config('security.vulnerabilities.rate_limit_cooldown_hours', 12)) * 3600;
         if (ctype_digit(trim($retryAfter))) {
             $seconds = max($seconds, (int) trim($retryAfter));
         } elseif ($retryAfter !== '') {
@@ -240,6 +300,6 @@ class SyncVulnerabilities extends Command
             }
         }
 
-        return min(24 * 60 * 60, $seconds);
+        return $seconds;
     }
 }

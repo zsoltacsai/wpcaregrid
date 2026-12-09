@@ -50,7 +50,7 @@ class OperatorAuthorizationTest extends TestCase
             $middleware = $route->gatherMiddleware();
             $this->assertContains('web', $middleware, $route->uri().' needs sessions and CSRF protection');
 
-            if (in_array($route->getName(), ['operator.login', 'operator.login.store', 'operator.logout'], true)) {
+            if (in_array($route->getName(), ['operator.login', 'operator.login.store', 'operator.logout', 'operator.mfa.challenge', 'operator.mfa.verify', 'operator.mfa.setup', 'operator.mfa.setup.store', 'operator.mfa.recovery'], true)) {
                 continue;
             }
 

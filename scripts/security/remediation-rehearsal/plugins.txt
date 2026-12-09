@@ -1,0 +1,12 @@
+# Pinned WordPress.org plugins installed on the fixture: "slug version". Every file is verified against
+# downloads.wordpress.org/plugin-checksums before use. classic-editor is the plugin used for repair (row 3)
+# and deactivation (row 4); the whole list is the benign sample for the scanner false-positive review (row 8).
+classic-editor 1.7.0
+akismet 5.7.2
+contact-form-7 6.2.6
+wordpress-seo 29.0
+woocommerce 11.3.1
+elementor 4.4.2
+wpforms-lite 2.0.5.3
+wordfence 9.2.0
+updraftplus 1.26.16

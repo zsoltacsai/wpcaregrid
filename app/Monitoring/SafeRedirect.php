@@ -11,7 +11,7 @@ final class SafeRedirect
     {
         $target = UriResolver::resolve($current, new Uri($location));
         $targetHost = strtolower(rtrim($target->getHost(), '.'));
-        if ($targetHost !== strtolower(rtrim($expectedHost, '.'))) {
+        if (! self::sameSite($targetHost, strtolower(rtrim($expectedHost, '.')))) {
             throw new \DomainException('monitoring.redirect_refused');
         }
         $origin = PublicOrigin::resolve((string) $target, $lookup);
@@ -20,5 +20,16 @@ final class SafeRedirect
         }
 
         return [$target, $origin];
+    }
+
+    /** The registered host, or only its own www/apex twin (the common canonical-host redirect). Never any other host. */
+    private static function sameSite(string $target, string $expected): bool
+    {
+        if ($target === $expected) {
+            return true;
+        }
+        $bare = static fn (string $host): string => str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+
+        return $bare($target) === $bare($expected) && $bare($expected) !== '' && str_contains($bare($expected), '.');
     }
 }

@@ -10,9 +10,35 @@ final class ConnectorPackageArtifact
 {
     private const MANIFEST_PATH = 'wp-caregrid-connector/package-manifest.json';
 
-    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
+    /** @var \Closure(string): bool */
+    private readonly \Closure $extensionLoaded;
+
+    /** @param  (\Closure(string): bool)|null  $extensionLoaded  Test seam; defaults to extension_loaded(). */
+    public function __construct(?\Closure $extensionLoaded = null)
+    {
+        $this->extensionLoaded = $extensionLoaded ?? static fn (string $extension): bool => extension_loaded($extension);
+    }
+
+    /**
+     * Fail closed with a clear refusal, never a fatal Error, when the PHP
+     * extensions needed to build or verify a package are missing.
+     *
+     * @throws RuntimeException
+     */
+    private function requireRuntime(bool $signature): void
+    {
+        if (! ($this->extensionLoaded)('zip') || ! class_exists(ZipArchive::class)) {
+            throw new RuntimeException('Connector package verification is unavailable: the PHP zip extension is not loaded.');
+        }
+        if ($signature && (! ($this->extensionLoaded)('sodium') || ! function_exists('sodium_crypto_sign_verify_detached'))) {
+            throw new RuntimeException('Connector release signature verification is unavailable: the PHP sodium extension is not loaded.');
+        }
+    }
+
+    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     public function buildOrVerify(): array
     {
+        $this->requireRuntime(false);
         $directory = (string) config('connector.package_path');
         if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
             throw new RuntimeException('Connector package directory could not be created.');
@@ -29,7 +55,7 @@ final class ConnectorPackageArtifact
         }
     }
 
-    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
+    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
     private function buildLocked(): array
     {
         $source = realpath((string) config('connector.plugin_source'));
@@ -55,7 +81,7 @@ final class ConnectorPackageArtifact
         }
 
         if (file_exists($path) || file_exists($sidecar)) {
-            $verified = $this->verify($path);
+            $verified = $this->verify($path, false);
             if ($verified['version'] !== $version || ! hash_equals($sourceHash, $verified['source_sha256'])) {
                 throw new RuntimeException("Immutable Connector package {$version} does not match current source; bump the release version.");
             }
@@ -111,7 +137,7 @@ final class ConnectorPackageArtifact
             throw new RuntimeException('Connector package manifest could not be atomically published.');
         }
 
-        $verified = $this->verify($path);
+        $verified = $this->verify($path, false);
         $this->setDownloadPermissions($path, $sidecar);
 
         return $verified;
@@ -127,15 +153,21 @@ final class ConnectorPackageArtifact
         }
     }
 
-    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, path:string} */
-    public function verify(?string $path = null): array
+    /** @return array{version:string, source_sha256:string, source_revision:?string, package_sha256:string, size_bytes:int, signature:?string, path:string} */
+    public function verify(?string $path = null, bool $requireSignature = true): array
     {
+        $this->requireRuntime($requireSignature);
         $version = $this->release((string) realpath((string) config('connector.plugin_source')))['version'];
         $path ??= (string) config('connector.package_path')."/wp-caregrid-connector-{$version}.zip";
         $expected = realpath((string) config('connector.package_path'));
         $real = realpath($path);
         if (! $expected || ! $real || ! str_starts_with($real, $expected.DIRECTORY_SEPARATOR) || is_link($path) || ! is_file($real)) {
             throw new RuntimeException('Connector package path is missing or outside the private package directory.');
+        }
+        clearstatcache(true, $real);
+        $packageSize = filesize($real);
+        if (! is_int($packageSize) || $packageSize < 1 || ($requireSignature && $packageSize > ConnectorReleaseSignature::MAX_PACKAGE_BYTES)) {
+            throw new RuntimeException('Connector package size is unavailable or exceeds the automatic update limit.');
         }
         $sidecarPath = $real.'.manifest.json';
         $sidecar = json_decode((string) @file_get_contents($sidecarPath), true);
@@ -144,6 +176,8 @@ final class ConnectorPackageArtifact
             || ! hash_equals((string) ($sidecar['package_sha256'] ?? ''), $packageHash)) {
             throw new RuntimeException('Connector package integrity manifest is missing or does not match the artifact.');
         }
+
+        $signature = $requireSignature ? app(ConnectorReleaseSignature::class)->verify($real, $version, $packageHash) : null;
 
         $zip = new ZipArchive;
         if ($zip->open($real, ZipArchive::RDONLY) !== true) {
@@ -199,7 +233,7 @@ final class ConnectorPackageArtifact
             throw new RuntimeException('Connector package is stale for the current source tree.');
         }
 
-        return ['version' => (string) $manifest['version'], 'source_sha256' => (string) $manifest['source_sha256'], 'source_revision' => is_string($manifest['source_revision'] ?? null) ? $manifest['source_revision'] : null, 'package_sha256' => $packageHash, 'path' => $real];
+        return ['size_bytes' => $packageSize, 'signature' => $signature, 'version' => (string) $manifest['version'], 'source_sha256' => (string) $manifest['source_sha256'], 'source_revision' => is_string($manifest['source_revision'] ?? null) ? $manifest['source_revision'] : null, 'package_sha256' => $packageHash, 'path' => $real];
     }
 
     private function sourceRevision(): ?string

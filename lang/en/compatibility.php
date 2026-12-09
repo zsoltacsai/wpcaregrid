@@ -26,7 +26,7 @@ return [
         'DISK_SPACE_UNKNOWN' => 'Available temporary storage could not be checked.', 'DB_ENGINE_UNSUPPORTED' => 'The database engine is not supported for this operation.',
         'DB_VERSION_UNKNOWN' => 'Database compatibility could not be confirmed.', 'BACKUP_NOT_VERIFIED' => 'A verified recovery point is not available.',
         'BACKUP_OBJECT_MISSING' => 'A required recovery file is missing.', 'RESTORE_CONFLICT' => 'Another site operation is in progress.',
-        'RESTORE_ISOLATION_UNAVAILABLE' => 'No reviewed host isolation provider is available; destructive restore is blocked.',
+        'RESTORE_ISOLATION_UNAVAILABLE' => 'Restore is not available for this website yet.',
         'SCANNER_UNAVAILABLE' => 'The required scanning capability is unavailable.', 'SCANNER_NOT_RUN' => 'A scan has not been run.',
         'SAFETY_GATE_CLOSED' => 'A required safety check is not satisfied.',
     ],
@@ -35,4 +35,8 @@ return [
     'policy_version' => 'Policy / evaluator', 'layout' => 'Detected layout', 'disk_free' => 'Available temporary storage',
     'request_check' => 'Run site compatibility check', 'check_requested' => 'A site check has been queued.',
     'check_pending' => 'A site check is already waiting for the Connector.', 'check_unavailable' => 'The check could not be queued. Confirm the Connector is connected and the service is active.',
+    'operation_check_pending' => 'A compatibility check is queued or running. No backup or update has been queued. Wait for the check to complete, then press Backup now or request the update again.',
+    'operation_check_required' => 'Current compatibility evidence is missing or out of date. Run a compatibility check before trying this action again.',
+    'operation_unknown' => 'Compatibility for this operation could not be confirmed. Review the site capability checks before trying again.',
+    'operation_blocked' => 'The site capability checks do not allow this operation. Review the reported issues before trying again.',
 ];

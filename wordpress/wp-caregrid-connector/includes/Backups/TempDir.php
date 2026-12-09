@@ -2,6 +2,7 @@
 
 namespace WPCareGrid\Connector\Backups;
 
+use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Jobs\JobStore;
 
 /**
@@ -113,6 +114,8 @@ final class TempDir
             return;
         }
 
+        self::cleanup_stale_updates();
+
         foreach ((array) glob($dir.'/*') as $path) {
             $name = basename((string) $path);
             if (! preg_match('/^([0-9a-f-]{36})-/', $name, $m)) {
@@ -128,6 +131,28 @@ final class TempDir
 
             if (! $running && ! $neededForRecovery && time() - (int) @filemtime((string) $path) > self::STALE_AFTER) {
                 self::remove((string) $path);
+            }
+        }
+    }
+
+    /**
+     * Private Connector update download directories (update-<random>) left by
+     * an attempt that was killed before its own cleanup. A live attempt holds
+     * the poll lease and finishes well within Lock::TTL, so anything older is
+     * abandoned. A symlink is unlinked, never followed.
+     */
+    public static function cleanup_stale_updates(): void
+    {
+        $dir = self::path();
+        if (! is_dir($dir)) {
+            return;
+        }
+
+        foreach ((array) glob($dir.'/update-*') as $path) {
+            $path = (string) $path;
+            if (preg_match('/^update-[a-f0-9]{32}$/D', basename($path))
+                && time() - (int) @filemtime($path) > Lock::TTL) {
+                self::remove($path);
             }
         }
     }

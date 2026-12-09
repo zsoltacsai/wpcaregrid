@@ -36,7 +36,7 @@ class PlatformUpdatesBackendTest extends TestCase
             'node_modules/left-pad' => ['version' => '1.3.0', 'dev' => true],
             'node_modules/a/node_modules/left-pad' => ['version' => '1.0.0'],
         ]]));
-        file_put_contents($this->dir.'/wordpress/wp-caregrid-connector/wp-caregrid-connector.php', "<?php\n/**\n * Version:           0.4.8\n */\n");
+        file_put_contents($this->dir.'/wordpress/wp-caregrid-connector/wp-caregrid-connector.php', "<?php\n/**\n * Version:           0.4.10\n */\n");
         file_put_contents($this->dir.'/os-release', "NAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\n");
         app()->instance(ComponentInventory::class, new ComponentInventory($this->dir, $this->dir.'/os-release'));
         config(['platform_updates.enabled' => true, 'platform_updates.min_interval_seconds' => 0, 'app.deployment_environment' => 'testing']);
@@ -85,7 +85,7 @@ class PlatformUpdatesBackendTest extends TestCase
         $this->assertArrayNotHasKey('composer:bad name!', $keys->all(), 'a malformed name is ignored');
         $this->assertTrue($keys['composer:acme/dev']->developmentOnly);
         $this->assertSame(['1.3.0', '1.0.0'], [$keys['npm:left-pad']->version, $keys['npm:left-pad@1.0.0']->version], 'a nested copy is its own component');
-        $this->assertSame('0.4.8', $keys['connector:wp-caregrid-connector']->version);
+        $this->assertSame('0.4.10', $keys['connector:wp-caregrid-connector']->version);
         $this->assertSame('26.04', $keys['runtime:os']->version);
         $this->assertSame(PHP_VERSION, $keys['runtime:php']->version);
         $this->assertNull($keys['runtime:php']->ecosystem, 'runtime components have no advisory source yet: UNVERIFIED, never clean');

@@ -27,6 +27,7 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\EnsureCurrentLegalAcceptance;
+use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\EnsurePlatformRecoveryQuarantine;
 use Illuminate\Support\Facades\Route;
 
@@ -55,8 +56,8 @@ Route::post('/currency', CurrencyController::class)->middleware('throttle:60,1')
 Route::controller(CheckoutController::class)->prefix('checkout')->name('checkout.')->middleware(EnsurePlatformRecoveryQuarantine::class)->group(function () {
     // The query string carries only the logical selection (product, plan, interval).
     Route::get('/', 'show')->name('show');
-    Route::post('/promotion-preview', 'preview')->middleware('throttle:checkout-preview')->name('promotion-preview');
-    Route::post('/', 'store')->middleware('throttle:checkout')->name('store');
+    Route::post('/promotion-preview', 'preview')->middleware(['throttle:checkout-preview', EnsureInvitedPilotCustomer::class])->name('promotion-preview');
+    Route::post('/', 'store')->middleware(['throttle:checkout', EnsureInvitedPilotCustomer::class])->name('store');
     Route::get('/success', 'success')->name('success');
     Route::get('/cancel/{intent}', 'cancel')->name('cancel');
 });
@@ -71,20 +72,22 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:password-email')->name('password.email');
+    Route::get('/reset-password', [PasswordResetController::class, 'editFragment'])->name('password.reset.fragment');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:login')->name('password.update');
     Route::get('/account/activate/{token}', [ActivationController::class, 'show'])->name('account.activate');
-    Route::post('/account/activate', [ActivationController::class, 'store'])->middleware('throttle:login')->name('account.activate.store');
+    Route::post('/account/activate', [ActivationController::class, 'store'])->middleware(['throttle:login', EnsureInvitedPilotCustomer::class])->name('account.activate.store');
 });
 
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 // Invited operators and owners set their own password; they then sign in on their own login page.
+Route::get('/staff/activate', [StaffActivationController::class, 'showFragment'])->name('staff.activate.fragment');
 Route::get('/staff/activate/{token}', [StaffActivationController::class, 'show'])->name('staff.activate');
 Route::post('/staff/activate', [StaffActivationController::class, 'store'])->middleware('throttle:login')->name('staff.activate.store');
 
 // Customer area. Every model is loaded by UUID and authorised by a policy.
-Route::middleware(['auth', 'customer', EnsureCurrentLegalAcceptance::class, EnsurePlatformRecoveryQuarantine::class])->prefix('account')->name('account.')->group(function () {
+Route::middleware(['auth', 'customer', EnsureInvitedPilotCustomer::class, EnsureCurrentLegalAcceptance::class, EnsurePlatformRecoveryQuarantine::class])->prefix('account')->name('account.')->group(function () {
     Route::get('/', DashboardController::class)->name('dashboard');
 
     Route::get('/websites', [WebsiteController::class, 'index'])->name('websites.index');

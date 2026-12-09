@@ -162,6 +162,44 @@ class RemediationTest extends TestCase
         $this->assertSame(0, WebsiteJob::where('type', 'SECURITY_QUARANTINE')->count());
     }
 
+    /**
+     * Found in the remediation rehearsal (docs/REMEDIATION_REHEARSAL.md): with a stale compatibility snapshot, an
+     * operator without security.remediate, or any request while remediation is switched off, was refused and audited as
+     * COMPATIBILITY_UNKNOWN_OR_STALE. Permission and the switches decide first; readiness is still enforced after them.
+     */
+    public function test_permission_and_switches_are_decided_before_compatibility_readiness(): void
+    {
+        $site = $this->securitySite();
+        $finding = $this->confirmedFinding($site);
+        $site['website']->capabilitySnapshot->forceFill(['checked_at' => now()->subHour()])->save();
+        $finding = $finding->refresh();
+        $service = app(RemediationService::class);
+        $refusal = function (callable $request): string {
+            try {
+                $request();
+            } catch (SecurityRefused $e) {
+                return $e->errorCode;
+            }
+            $this->fail('The request was accepted.');
+        };
+
+        $this->assertSame('NOT_AUTHORIZED', $refusal(fn () => $service->request($finding, RemediationType::QuarantineFile, $this->operator([Permission::SecurityManage, Permission::SecurityView]))));
+
+        config(['security.remediation.enabled' => false]);
+        $this->assertSame('REMEDIATION_DISABLED', $refusal(fn () => $service->request($finding, RemediationType::QuarantineFile, $this->remediator())));
+        config(['security.remediation.enabled' => true]);
+
+        $this->assertSame('DISABLE_PLUGIN_NOT_ALLOWED', $refusal(fn () => $service->request($finding, RemediationType::DisablePlugin, $this->remediator())));
+
+        // Allowed and switched on: the stale snapshot still refuses the change.
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $refusal(fn () => $service->request($finding, RemediationType::QuarantineFile, $this->remediator())));
+
+        $this->assertSame(['NOT_AUTHORIZED', 'REMEDIATION_DISABLED', 'DISABLE_PLUGIN_NOT_ALLOWED', 'COMPATIBILITY_UNKNOWN_OR_STALE'],
+            WebsiteEvent::where('event', 'security.remediation_refused')->orderBy('id')->get()->map(fn ($e) => $e->data['code'])->all());
+        $this->assertSame(0, SecurityRemediation::count());
+        $this->assertSame(0, WebsiteJob::where('type', 'like', 'SECURITY_%')->where('type', '!=', 'SECURITY_SCAN')->count());
+    }
+
     public function test_refusals(): void
     {
         $site = $this->securitySite();
@@ -271,6 +309,45 @@ class RemediationTest extends TestCase
         $this->assertNotNull($quarantine->restored_at);
         $this->assertSame(FindingStatus::Open, $finding->refresh()->status);
         $this->assertTrue(WebsiteEvent::where('event', 'security.quarantine_restored')->exists());
+    }
+
+    public function test_undoing_a_quarantine_honours_the_remediation_switch(): void
+    {
+        $site = $this->securitySite();
+        $finding = $this->confirmedFinding($site);
+        $this->verifiedBackup($site['website']);
+        $service = app(RemediationService::class);
+        $this->reportRemediation($site, $service->request($finding, RemediationType::QuarantineFile, $this->remediator()));
+        $quarantine = SecurityQuarantine::sole();
+        $jobs = WebsiteJob::count();
+
+        // Switched off again (or never exactly on): the undo changes files on the site too, so it is refused.
+        foreach ([false, 'off', 'true', 1, null] as $value) {
+            config(['security.remediation.enabled' => $value]);
+            try {
+                $service->restoreQuarantine($quarantine, $this->remediator());
+                $this->fail('Undo ran with remediation '.var_export($value, true));
+            } catch (SecurityRefused $refused) {
+                $this->assertSame('REMEDIATION_DISABLED', $refused->errorCode);
+            }
+        }
+        $this->assertSame($jobs, WebsiteJob::count(), 'No job was queued.');
+        $this->assertSame(SecurityQuarantine::QUARANTINED, $quarantine->refresh()->status);
+        $this->assertSame(FindingStatus::Quarantined, $finding->refresh()->status);
+
+        // The operator route gives the same refusal and the page offers no undo button.
+        $operator = $this->remediator();
+        $this->actingAs($operator, 'operator')
+            ->post(route('operator.websites.security.quarantines.restore', [$site['website'], $quarantine]), ['confirm' => '1']);
+        $this->assertSame($jobs, WebsiteJob::count());
+        $this->get(route('operator.websites.security', $site['website']))->assertOk()
+            ->assertDontSee(route('operator.websites.security.quarantines.restore', [$site['website'], $quarantine]));
+
+        // A restore job queued while the switch was on is not handed out after it is switched off.
+        config(['security.remediation.enabled' => true]);
+        $undo = $service->restoreQuarantine($quarantine, $this->remediator());
+        config(['security.remediation.enabled' => false]);
+        $this->assertNull(collect($this->pollJobs($site))->firstWhere('uuid', $undo->job->uuid));
     }
 
     public function test_repairs_and_deactivation_use_fixed_jobs_without_urls_or_content(): void

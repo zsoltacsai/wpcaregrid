@@ -1,6 +1,9 @@
 <x-layouts.owner :title="__('owner.dns.title')">
     <h1 class="text-2xl font-semibold">{{ __('owner.dns.title') }}</h1>
     <p class="mt-2 text-slate-600">{{ __('owner.dns.lead') }}</p>
+    @if ($disabled)
+    <p class="mt-4 rounded border p-3 text-slate-700" data-cloudflare-disabled>{{ __('owner.dns.disabled') }}</p>
+    @else
     <p class="mt-3"><a class="text-blue-700 underline" href="{{ route('owner.dns.cloudflare.infrastructure') }}">{{ __('owner.dns.infrastructure.link') }}</a></p>
     @if (session('status')) <p class="mt-4 rounded bg-green-50 p-3 text-green-800">{{ session('status') }}</p> @endif
     @if ($error) <p class="mt-4 rounded bg-amber-50 p-3 text-amber-900">{{ __('owner.dns.errors.'.$error) }}</p> @endif
@@ -28,4 +31,5 @@
             @endforelse
         </ul>
     </section>
+    @endif
 </x-layouts.owner>

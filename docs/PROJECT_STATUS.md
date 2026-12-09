@@ -1,5 +1,3 @@
-# WP CareGrid — Project Status
-
 ## Update — 2026-12-09 (Owner notifications: preferences + Web Push backend, PR A)
 
 - **Scope:** per-Owner notification preferences (e-mail/push × critical/warning/info), Web Push (VAPID) subscriptions and dispatch inside the existing monitoring alert outbox. Details: [OWNER_NOTIFICATIONS.md](OWNER_NOTIFICATIONS.md). Backend only; the PWA surface is PR B and not started.
@@ -7,6 +5,1123 @@
 - **Dependency:** `minishlink/web-push` ^11 (+ `web-token/*`, `spomky-labs/*`, `php-http/*`); `composer audit` clean. New migration `2026_12_09_000001_create_owner_notification_tables`.
 - **Config needed before push works:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in the server env (`php artisan webpush:generate-vapid-keys`). Without them push stays off.
 - **Known gaps:** no MFA exists in the Owner login in this branch (PR B's "behind MFA" has no implementation to build on); `production_owner` profile / owner-surface keys are not in this branch's code (only `marketing_only`, `invitation_beta`, staging profiles), so PR B's closed-by-default surface needs the release-gate source first.
+
+# Operator backup download: enablement preparation (2026-12-09)
+
+- The operator download (#571) stays **off**; this milestone prepares the three prerequisites before anyone switches it on. **Nothing was changed on any server, no flag was turned on, no SSH.** Deciding and doing the production enablement is a separate step.
+- (a) Large-object proof: `tests/Feature/Backups/OperatorBackupDownloadLargeObjectTest.php` (4 tests, runs in the normal suite; `OPERATOR_DOWNLOAD_LARGE_MB`, `OPERATOR_DOWNLOAD_REPORT=1`). Synthetic random (encrypted-looking) objects through the real route, controller and service with the shipped 4 MiB block size, into a hashing sink. Measured locally: peak memory **+12.1 MiB** for 16 MiB, 256 MiB and 320 MiB objects (flat), a 320 MiB object passes under `php -d memory_limit=96M`, SHA-256 and byte count intact. A client disconnect midway, a storage failure midway and the parallel slots are proven to write exactly one end audit row and release the per-operator lock and the global slot. **No application bug found, no application code changed.**
+- Local CPU/throughput numbers (about 16 MiB/s, 60 s CPU per GiB) come from a development PHP build that hashes SHA-256 at about 40 MB/s: they are **not** a production estimate. The runbook gives the one-line measurement to run on the production binary.
+- (b) Pool sizing: the parallel ceiling is the lock cap (`BACKUP_OPERATOR_DOWNLOAD_MAX_CONCURRENT`, default 2; one per operator), not the throttle (2/min, 10/h per operator, 20/h per website, which limits starts). Annotated nginx location (second regex location before the `/operator` one, repeating the source allowlist, unbuffered, timeouts, front-controller handling) and a dedicated-pool template (`pm.max_children = 4`, `request_terminate_timeout = 7200` = lock TTL, `max_execution_time = 0`) are in the runbook. **A second FPM socket is a confinement change** (AppArmor profiles `wpcaregrid-php-fpm-production` and `wpcaregrid-nginx` name the single socket path, and `scripts/deployment_environment_contract.py` fixes it): it needs its own confinement version, so the templates are not installed artifacts and option 1 (shared pool, the 60 s CPU limit applies) is the only option until that package exists.
+- (c) Runbook: [OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md](OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md): the four switches (`BACKUP_OPERATOR_DOWNLOADS_ENABLED`, `backup_download` in `PRODUCTION_OPERATOR_SURFACES` + `PRODUCTION_OPERATOR_WEBSITE_IDS`, permission `backups.download` with the confirmation box, operator e-mail pin), ordered steps, verification, the audit rows to expect, rollback (config changes stop new downloads in seconds; only revoking `backups.download` or disabling the operator ends a running one, at its next block), checklist. States that this is an internal staff tool, invisible to customers, with no customer promise built on it. `PRODUCTION_ENV_TEMPLATE.md` lists the new safety switch; `BACKUP_ENGINE.md` links the runbook.
+- Not covered (stated in the runbook): a real PHP-FPM + nginx pair, a real S3/SFTP provider with SSE-C and a worker killed by `request_terminate_timeout`. Staging rehearsal with a multi-hundred-MB real object is step 0.
+- Owner to do: decide option 1 or 2 after measuring SHA-256 MB/s on the production binary; if option 2, commission the confinement package; run the staging rehearsal; then (separately) decide who gets `backups.download` and when `backup_download` is named.
+
+# Stripe webhook endpoint sync command (2026-12-09)
+
+- **What:** `php artisan stripe:webhook-endpoint` compares the Stripe webhook endpoint's `enabled_events` with the single list in code (`App\Checkout\StripeWebhookEvents`: the twelve subscribed events plus optional `invoice.finalized`; the handler's retry policy reads the same list, and a test checks it against the handler's dispatch). Read-only by default; `--apply` sets the events on the one endpoint matching `APP_URL` + `/stripe/webhook` (or `--url`). No match or several matches: stops, nothing is created or guessed. Never creates/deletes an endpoint, never touches or prints the signing secret or any key.
+- **Safety:** key mode must equal `STRIPE_MODE` and the endpoint's `livemode`; live needs `STRIPE_ALLOW_LIVE_MODE=true` and `--confirm-live` (also for read), is refused on staging and non-HTTPS URLs, and a live apply always asks interactively (`--force` is test-mode only). Needs a Stripe key with Webhook Endpoints read (check) / write (`--apply`). The live apply is an Owner decision; not run anywhere.
+- **Tests:** `tests/Feature/StripeWebhookEndpointCommandTest.php` with an in-memory gateway, plus `tests/Unit/StripeApiWebhookEndpointGatewayTest.php` for the real gateway against a scripted HTTP client (paging, update body only `enabled_events`, fixed error codes). No real Stripe call. Optional `STRIPE_WEBHOOK_ADMIN_KEY` (restricted `rk_…`) is used before the application's secret when set. Docs: STRIPE_TEST_MODE.md, STRIPE_LIVE_SWITCH.md. No migration, no config.
+
+# Refund and dispute reconciliation markers (2026-12-09)
+
+- Refunds and disputes were invisible to the application. `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed` (the webhook endpoint now needs **twelve** events, was nine) record one `billing_reconciliation_markers` row per refunded charge / per dispute, through the existing signed inbox and `stripe_events` deduplication. Visibility only: no subscription, entitlement, invoice, e-mail or job is touched. Design, ordering rules and limits: [BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md).
+- Code: `App\Billing\ReconciliationMarkers` (record + owner transition), `BillingReconciliationMarker`, `Owner\BillingMarkerController`, routes `owner.billing.markers.*` (ability `owner.billing.invoices.view`), dashboard metric, customer-page section, link from Invoice intents; audit events `billing_marker.recorded|updated|acknowledged|resolved`. Migration `2026_12_09_000000_create_billing_reconciliation_markers_table` (additive, `down` drops the table; run and rolled back once on SQLite).
+- Links to customer/subscription/invoice only when the payment intent resolves to exactly one stored invoice and the Stripe customer agrees; otherwise unlinked, never guessed. Refund amounts are monotonic (larger wins), a closed dispute is not reopened by a late `created`, unknown dispute statuses are logged and stored as `unknown`.
+- Production gate unchanged: marker list and actions stay closed on `production_owner` (the mutation registry still has only `operators_manage`); the dashboard count and the customer-page section are reads on open pages. The monitoring engine is website-based, so it was not extended.
+- Tests: `BillingReconciliationMarkersTest` (19; replay, out-of-order, partial/full, dispute won/lost, closed-before-created, unknown status, unresolvable and conflicting identifiers, signature/livemode, owner acknowledge/resolve + audit, tenant isolation, customer cannot see, production gate closed); `ProductionOwnerMutationsTest` route census 89 -> 91. Docs: webhook event count nine -> twelve in STRIPE_TEST_MODE, STRIPE_LIVE_SWITCH, LAUNCH_OWNER_PREP, DEPLOYMENT, RELEASE_CHECKLIST, PRODUCTION_READINESS_REVIEW, CLAUDE.md section 13.
+- Full local phpunit: 2611 tests, the only failures are `Security\WordfenceV3IntegrationTest`, `Security\VulnerabilityAndPostureTest`, `Security\SecurityVisibilityAndPermissionsTest` (vulnerability index permissions) and `Backups\ExhaustedBackupMailTest`; the Wordfence one fails identically on the base commit in this environment, none touch this change. CI on Linux is authoritative.
+- Owner to do: add `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` to the Stripe webhook endpoint (test, staging and the live endpoint at the Stripe live switch); decide the process for acting on a marker and whether the list should be opened in production.
+
+# Heartbeat pings for silent stops (2026-12-09)
+
+- New outbound push monitoring: `php artisan monitoring:heartbeat {scheduler|queue|platform_backup|customer_backup}` does one HTTPS GET to a configured URL **only while the matching condition holds**, so a missing ping raises the external alert (Better Stack Heartbeats or any plain-GET monitor). Conditions reuse existing health (`SystemStatus` scheduler and queue checks, `monitoring:run` worker pulses, newest verified platform backup, `BackupSchedulerGate` + `backup-scheduler:last-run` + overdue websites by cadence); `customer_backup` is `not_applicable` (no ping) while the scheduler gate is closed. Code: `App\Monitoring\Heartbeat\*`, `SendHeartbeat`, four tasks in `routes/console.php` registered only when their URL is set, classified `external` in `StagingSchedulePolicy`.
+- **Everything is off by default** (`HEARTBEAT_URL_SCHEDULER|QUEUE|PLATFORM_BACKUP|CUSTOMER_BACKUP`, `HEARTBEAT_TIMEOUT_SECONDS`, all empty/commented in `.env.example`). The URL is a secret: https only, no redirects, no proxy, 5 s timeout, never logged or printed (name and result code only); a failed ping never breaks the scheduler. No migration.
+- **One named freshness value** `platform_backup.max_verified_age_hours` (`PLATFORM_DB_BACKUP_MAX_AGE_HOURS`) replaces three hard-coded 24 h checks (`recoveryHealth()`, `platform.backup` monitor, Owner platform-backups page) and drives the heartbeat. **Default moves 24 h → 26 h** (the documented warn threshold); set 192 for a weekly cadence under the 7-day RPO. `SystemStatus::scheduler()` and `queue()` became public (no behaviour change).
+- Docs: [MONITORING_HEARTBEATS.md](MONITORING_HEARTBEATS.md) (meaning of each ping, Better Stack steps, absent-ping triage). Tests: `MonitoringHeartbeatTest` (29, `Http::fake`); `StagingSchedulerPolicyTest` classification updated (23 task names).
+- **Review follow-up (PR #576, 2026-12-09):** `customer_backup` now treats every `BackupPolicy` refusal except PROBONO and inactive service (for example lost `backup.storage`), an unknown entitlement/cadence, and a gate website list that matches no website in scope as unhealthy (no ping). The queue heartbeat and the in-app `platform.worker` monitor judge a worker by the time it last **executed** a pulse (`RecordWorkerPulse::lastPulseAt`, row `source_at`); before, `RunMonitoring` read `observed_at`, which its own write renewed, so the pulse never went stale (small change in `RunMonitoring::workers()`, `RecordWorkerPulse`). Owner page notice shows the configured hours (EN/HU). Mutation gaps closed with tests.
+- **Owner to do:** create the heartbeats at the monitor (period 1 min / 5 min, grace 5 / 15 min), put the URLs into the production `.env`, rebuild the config cache; create `customer_backup` only while `BACKUP_SCHEDULER_ENABLED` is on; decide `PLATFORM_DB_BACKUP_MAX_AGE_HOURS` for the real cadence. Nothing has been pinged from production or any real monitor yet (Http::fake only).
+
+# Operator-assisted restore rehearsal (2026-12-08)
+
+- Owner decision 2026-12-08: launch has **no customer-facing restore promise**; staff restore by hand from the operator support download. This milestone rehearses that manual path end to end on a **local fixture only** (loopback, throw-away MariaDB and SQLite, local backup storage; no production, staging, pilot, customer, Owner key). `BACKUP_RESTORE_ENABLED` and `SECURITY_REMEDIATION_ENABLED` stayed `false` throughout; no `RESTORE` job existed; `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` and the `backups.download` grant exist in the fixture only.
+- New: [OPERATOR_ASSISTED_RESTORE.md](OPERATOR_ASSISTED_RESTORE.md) (internal English staff runbook: pre-conditions, verified steps R1-R13, post-restore checks with health check vs functional verification kept apart, what the customer is told, findings, measured numbers labelled as a small local fixture, limits) and evidence in `docs/evidence/operator-assisted-restore/` (paths redacted; no secrets). Harness extended, not replaced: `REHEARSAL_PROFILE=operator-restore` for `setup.sh`, `run-operator-restore.sh`, `all-operator-restore.sh`, `fingerprint.sh`, new helper modes in `wp.php`/`server.php`, `WP_WRAPPER` in `lib.sh`. No application code, config default, migration or Laravel test changed (Pint run on the touched harness PHP).
+- Result of the final run from scratch: **76 checks, 0 failed**. 897 files / 43.8 MB / 12 tables, 487 rows; verified FULL backup through the console in 67 s (40.6 MB archive); Owner UI grant of `backups.download` (refused without the confirmation box); downloads checksum-verified, audit rows written, no credential/URL/path/checksum in them; manual restore onto a blank WordPress: file list hash, file count and database content checksum equal the backed-up state, home/REST/login 200, real sign-in, about 33 s for the manual steps including checks. These are small-fixture numbers, not a promise for real sites.
+- Independent review fixes (PR #575): the runbook now switches `umask 077` (raw downloads only) back to `022` before R4, so the unpacked copy is `0644`/`0755` (the first draft's `umask 077` + `--no-same-permissions` + `cp -a` would have produced `0600`/`0700`); the harness runs with exactly that umask and asserts the modes; the `chown -R <web user>:` step is unconditional (as `root` the files stay root-owned); R1 requires the manifest's `website_uuid`/`backup_uuid` to equal the ticket and the downloaded manifest's own SHA-256 to equal the server's verified value; plus link-entry check, leftover-table check, table prefix from the manifest, password via environment.
+- Findings (details in the runbook): console manual backup has a 60-minute cooldown (use `backup:admin run` for the safety backup); download limit 2/min per operator; the dump drops and recreates every site table and holds **no Connector options**, so a manual import leaves the Connector **unpaired** (re-pair needed, verified on the blank site and in place); copying never deletes (leftover files stay); dump statements up to 250 KB (`max_allowed_packet`); serialized values break under a text replace; archive owner is `0/0` and `root/wp-config.php` is redacted (never copy it); the objects contain password hashes and customer data.
+- **Not built and not part of this:** the automated customer restore (host isolation provider, broker/HMR, post-restore health and failed-restore recovery, findings A and B in [RESTORE_HEALTH_RECOVERY_DESIGN.md](RESTORE_HEALTH_RECOVERY_DESIGN.md)). **Not rehearsed:** real host or customer site, S3/SFTP/SSE-C storage and large objects, a changed domain, WooCommerce/functional checks (only HTTP, content, one sign-in and the operator site check ran), mail/cron side effects. `SUPPORT_PROCESS.md` still says restore is not available as a customer feature; it was not changed.
+- Open for the Owner: grant `backups.download` only to the staff who do restores; decide who may run `backup:admin` on the app server; run the same runbook once on a staging copy of a real site before relying on it.
+
+# Launch preparation for the Owner (2026-12-08)
+
+- `docs/LAUNCH_OWNER_PREP.md`: live Stripe account worksheet (what must be true, what Claude needs by card, order of technical steps, decisions that shape live money) and a legal fact sheet for counsel (product facts the terms must match, processing map for the privacy notice/DPA, questions for counsel and the accountant). No legal text was drafted; no value, key or setting changed.
+
+# DR drill follow-ups (2026-12-08)
+
+- Platform backup manifests now record the release SHA (explicit `APP_RELEASE_SHA`, else the 40-hex release directory name the deployment helper installs under); new `ReleaseIdentity` + unit test, no migration. Takes effect with the next release.
+- `docs/PRODUCTION_ENV_TEMPLATE.md` lists the release-profile settings (names only, no values) and `PLATFORM_DISASTER_RECOVERY.md` notes the MySQL APT key fix for the full-VPS-loss runbook.
+
+# Operator support download of backups (2026-12-08)
+
+- Owner decision: launch has **no customer-facing restore promise**; staff give technical help on a restore instead. New explicit operator permission `backups.download` (never in `Permission::standard()`, not in `OperatorAccounts::SENSITIVE`) lets an operator download the stored objects (files archive, database dump, manifest) of a **verified** backup from the website page of the Operator Console. Internal only: no customer route, view, text, mail or `website_events` row; the customer download machinery and `BACKUP_CUSTOMER_DOWNLOADS_ENABLED` (off) are untouched.
+- Code: `App\Backups\OperatorDownloads\OperatorBackupDownloads` + `Operator\BackupDownloadController`, route `POST /operator/websites/{website}/backups/{backup}/download/{files|database|manifest}` (scoped bindings, `throttle:operator-download`, CSRF). Streams straight into the operator's response (no grant row, no link, no migration), bounded blocks via `BackupStorage::readRange` (S3 SSE-C stays in the storage layer), running SHA-256 with the final block held back until it matches, authorization re-read before every block. No Range support. Every attempt is an owner audit row `operator.backup_download_granted|refused|completed|interrupted` (ids, object kind, fixed code, byte counts; no keys, URLs or credentials).
+- Production: new action surface `backup_download` in `ProductionOperatorConsole` (closed unless named in `PRODUCTION_OPERATOR_SURFACES` and the website is in `PRODUCTION_OPERATOR_WEBSITE_IDS`); the production surface list is **unchanged** so nothing opens on the next release by itself. `BACKUP_OPERATOR_DOWNLOADS_ENABLED` defaults to **off**; concurrency cap (1 per operator, 2 in total, cache locks, 429 `DOWNLOAD_BUSY`); the permission needs the Owner confirmation box (`OperatorAccounts::CONFIRM_REQUIRED`, also on production); gate refusals and `PROCESS_ENDED` are audited too (review fixes). Restore and every other safety flag unchanged.
+- Tests: `OperatorBackupDownloadTest` (29), `ProductionOperatorBackupDownloadTest` (6), owner confirmation tests, route census updated in `ProductionOperatorConsoleTest`. Details in [BACKUP_ENGINE.md](BACKUP_ENGINE.md#operator-support-download-internal-owner-decision-2026-12-08).
+- Open for the Owner: grant `backups.download` to the right operators; name `backup_download` for production when wanted; proxy timeouts for multi-GB downloads; no download page in Owner Admin (operators only).
+
+# APP_KEY custody (2026-12-08)
+
+- `OWNER_KEY_CUSTODY.md` now lists the Laravel `APP_KEY` as key D with an escrow procedure, and `verify-backup-key.php app-key <file>` checks its format and prints a KCV without showing the key. The Owner still has to put the real key into both custody archives and record the KCV (the key does not pass through Claude).
+
+# Platform DB full-VPS-loss drill (2026-12-08)
+
+- First timed drill on a disposable Hetzner VPS: newest platform backup fetched, HMAC/SHA-256 verified, decrypted, imported in 7 s, app boots, recovery quarantine works; about 7 min 45 s T0 to `/up` (lower bound, see docs/PLATFORM_DR_DRILL_2026-12-08.md).
+- Findings: production `APP_KEY` is not escrowed (Owner action); MySQL APT repo key expired; backup manifest `release_sha` empty; no template for the production release profile env. Production untouched.
+
+# USD/GBP TEST invoices and reconciliation lookup (2026-12-08)
+
+- USD (A-2026-6) and GBP (A-2026-7) invoices issued in the Számlázz.hu TEST account via bank `MNB`, no rate; PDFs checked (currency, AAM, 0 HUF VAT, MNB rate printed). The read-only reconciliation lookup returned `found` for both and `unresolved` for an unknown reference. Details in docs/SZAMLAZZ_HU_INTEGRATION.md. No code change, gates unchanged.
+- Still open here: lookup after a real ambiguous submit, non-AAM codes (deferred to the Kft switch).
+
+# TODO at the AAM → Kft switch (Owner decision 2026-12-08)
+
+The open tax decisions are deliberately **deferred until the business moves to a Kft**; until then invoicing stays AAM and nothing below blocks it. When the switch is planned, decide and build, with the accountant:
+
+- price basis after the switch (VAT extracted from today's prices vs added on top; the latter changes Stripe Prices or needs Stripe Tax: a commercial decision under CLAUDE.md section 5);
+- rounding rule (half up, whole forint for HUF is the current assumption);
+- tax code per buyer type (HU consumer/company, EU B2B/B2C, third country); today one billing configuration version has one `default_tax_code`;
+- subscription periods that span the switch date;
+- the switch itself per docs/TAX_RATE_SWITCH.md (end the AAM profile with a correction, add the Kft profile, new billing configuration version, new Számlázz.hu key/prefix, manual TEST check).
+
+# Tax code switch (AAM to a VAT rate) (2026-12-08)
+
+- Seller-profile switch: the registry overlap check now ignores versions a later correction superseded, so an open-ended AAM profile can be ended by a correction and a Kft profile can follow (tested). No migration.
+
+- `TaxLineCalculator` builds the invoice line from the approved Számlázz.hu tax code (AAM etc. = no VAT; a rate = VAT extracted from the final price, whole forint for HUF); the provider validation refuses a tax amount that does not match the code; the approval no longer takes a Stripe-side tax amount. The registry is pinned to the documented Számlázz.hu code list. Version/seller selection by payment date already existed. See [TAX_RATE_SWITCH.md](TAX_RATE_SWITCH.md).
+- Open for the Owner/accountant: price basis after the switch (VAT extracted vs added), rounding rule, code per buyer type, subscription periods spanning the switch. No migration, gates closed.
+
+# Foreign-currency invoices via MNB (2026-12-08)
+
+- Validation, the issuance gate and the local dry run accept a non-HUF invoice with bank `MNB` and no explicit rate (Számlázz.hu prints its MNB rate; confirmed on a TEST EUR invoice). The dry run sends bank MNB only under the Owner policy `preserve_source`; the default `block_foreign_without_fx` keeps non-HUF blocked. An explicit zero rate is invalid. Tests: `SzamlazzForeignCurrencyReferenceTest`, `InvoiceIntentTaxApprovalTest`. Gates unchanged and closed; no migration.
+- Still open: USD/GBP TEST invoices, the accountant's non-HU answers (OSS/SME, place of supply), the reconciliation lookup test.
+
+# Launch scope: all currencies; Számlázz.hu state check (2026-12-08)
+
+- Owner decisions: launch in **all currencies** (HUF, EUR, USD, GBP); invoicing by **Számlázz.hu** with the AAM wording; provider stays replaceable (own product "Vendolum" later).
+- The Számlázz.hu adapter already exists (`SzamlazzAgentProvider`, dry-run provider, issuance workflow, reconciliation, FX fields, synthetic TEST path), all gates closed. What blocks live invoices is not code: accountant decisions (docs/tax pack: AAM wording, place of supply, OSS/SME), an approved TaxDecision workflow, buyer tax-id XML mapping and a dedicated Számlázz.hu TEST account run.
+- Számlázz.hu TEST run done: one synthetic AAM invoice issued in the TEST account (local run, production gates untouched), checked by the Owner (AAM, as requested); see SZAMLAZZ_HU_INTEGRATION.md. Not covered: foreign-currency invoices, reconciliation lookup.
+- Non-HU live payments wait for those answers; the first live purchase is Hungarian (STRIPE_LIVE_SWITCH.md).
+
+# Stripe live switch: code and procedure (2026-12-08)
+
+- `ProductionPilot::stripeProblems()` now accepts a complete live Stripe set only with the new strict switch `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED` (default off, inert outside an eligible `production_owner` profile). Mixed or incomplete sets close the pilot (404). Invited-e-mail restriction unchanged. Procedure and rollback: [STRIPE_LIVE_SWITCH.md](STRIPE_LIVE_SWITCH.md).
+- Production stays in test mode; no key, no `.env` change, no migration. Reaches production only with the next release, with the switch off.
+- Open: Owner GO, Stripe account activation, invoice path, HUF-only confirmation, release-helper check of the live set, refund/dispute process, customer handling on rollback.
+
+# Remediation removed from rollout plan; restore findings A/B designed (2026-12-08)
+
+- Owner decision: security remediation is **removed from the current rollout plan** (not "done"). `SECURITY_REMEDIATION_ENABLED` and `BACKUP_RESTORE_ENABLED` stay false.
+- Findings A (post-restore health inside maintenance) and B (failed restore cannot recover) are decided as a design in [RESTORE_HEALTH_RECOVERY_DESIGN.md](RESTORE_HEALTH_RECOVERY_DESIGN.md): HTTP health runs after ingress reopens, recovery is owned by the broker/HMR and reuses the failed restore's authorization. No Connector code changed: the M15 ADR retires the Connector-run restore path, and the host provider does not exist yet.
+- Docs only, no migration, no release needed.
+
+# Security remediation rehearsal on a local fixture (2026-12-08)
+
+AppSec P2 fixed: the fixture processes now start from an empty environment (`env -i` + allowlist), the fixture refuses non-local storage/cache/queue/mail/session, `selftest-env.sh` proves it, and the full matrix was re-run (75/75, row 6 still 9/13).
+
+**Production remediation stays disabled.** `SECURITY_REMEDIATION_ENABLED=false` everywhere; it was `true` only in a
+throw-away local fixture `.env`, and the exit step turned it back off. No production, staging, pilot, SSH or Owner key
+was involved. Report: [REMEDIATION_REHEARSAL.md](REMEDIATION_REHEARSAL.md); harness:
+`scripts/security/remediation-rehearsal/`; logs: `docs/evidence/remediation-rehearsal/`.
+
+- **Passed on the fixture (health check only, no functional check):** quarantine + undo (hash equal), core file
+  repair, plugin file repair, plugin deactivation (switch on only in the fixture), every refused case (not confirmed,
+  missing `security.remediate`, unauthenticated, wrong tenant, switch off, double request, replay, `FILE_CHANGED`,
+  stale backup, `BACKUP_REQUIRED_FAILED`, rate limit), quarantine outside the web root, 0 medium/high findings on a
+  clean WordPress + 9 plugins, exit with `system:check`. Matrix 75/75, row 8 3/3, row 9 4/4.
+- **Failed: restore of the pre-remediation backup (R3).** The Connector runs its post-restore health check while
+  its own maintenance is active (home/REST 503 → `RESTORED_CHECKS_FAILED`), and a failed live restore cannot
+  recover automatically: the recovery is refused after 300 s, or is queued but the Connector cannot poll while in
+  maintenance. Fail-closed; `BACKUP_RESTORE_ENABLED=false` in production. Findings A and B need a design decision.
+- **Fixed:** `RemediationService::refusal()` reported a stale compatibility check before a missing permission or a
+  switch that is off (`8ebe681c`, with a test).
+- **Owner decisions remaining:** production enablement (separate GO), the restore health-check/recovery design
+  (A/B) before R3 can pass, R1 (consented staging target on real hosting), R4 on real sites, R5 vulnerability feed,
+  R6 operator procedure, R8 customer terms.
+
+# Mail theme moved out of a "vendor" path (2026-12-08)
+
+The release helper refuses archive paths with a `vendor` element (`archive_forbidden_path`), and #557 had put the
+mail theme under `resources/views/vendor/mail`, so `main` could not be released. The theme now lives in
+`resources/views/markdown-mail` (`config('mail.markdown.paths')`); a unit test (`ReleaseArchivePathsTest`) fails if any
+tracked application path uses `.git`, `node_modules`, `storage` or `vendor`. No behaviour change.
+
+# Customer backups: new bucket, key custody, scheduler on for the pilot (2026-12-08)
+
+Production operations and a docs note; no application change, no migration.
+
+- **Key custody executed (Owner):** the Connector update key, the platform key `k1` and a **new SSE-C key** are
+  escrowed in two independently encrypted archives (own passphrases, two sticks). The recovery test from the stick
+  passed for all three (exit 0, KCVs match). Non-secret register values: SSE-C KCV `322007a61915`, `k1` KCV
+  `191c197d63db`, Connector fingerprint `4eed4592…37bd2`.
+- **New customer-backup bucket:** `wpcaregrid-customer-backups-01` (Hetzner nbg1, private, own access key pair),
+  `BACKUP_S3_ENCRYPTION_MODE=sse-c` with the escrowed key, `BACKUP_S3_PATH_STYLE=false`. The earlier pilot backups
+  (bucket `wpcaregrid-customer-backups`, fsn1, a key that was **never escrowed**) stay where they are; the old
+  `.env` copy with that key is root-only under `/root/bkcust.bak/` on the host. Nothing reads the old bucket any more.
+- **Real E2E against Hetzner, through `App\Backups\Storage\S3Storage`:** single PUT (64 KiB) and multipart
+  (12 MiB, 5 MiB parts): put, verify (checksum / readback), range read, streamed hash, delete, wrong SSE-C key refused,
+  no incomplete uploads left. 13/13 checks passed. This closes the SSE-C caveat in BACKUP_ENGINE.md for Hetzner.
+- **Pilot site:** a manual backup of the pilot website is `verified` in the new bucket (72.7 MB: database, files,
+  manifest); `backup:admin verify` re-read all three objects with SSE-C and the SHA-256 values match (2 s).
+- **Backup scheduler ON for the pilot website only:** `BACKUP_SCHEDULER_ENABLED=true`,
+  `BACKUP_SCHEDULER_WEBSITE_IDS=<pilot UUID>`. Gate, cadence and rollback: [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md).
+  `BACKUP_RESTORE_ENABLED`, `SECURITY_REMEDIATION_ENABLED` and `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` stay false.
+- **Merged today:** #555 (key-custody / scheduler exit code P3s), #556 (production readiness review), #557
+  (transactional e-mail: inventory, shared theme, exhausted-backup notice, **off** by default). Production release
+  `64e1bdd5` does not contain them yet; none changes behaviour while the switches stay off.
+- **Not done / open:** an isolated restore rehearsal of a real pilot backup (database import and file tree on a
+  disposable destination, timed against 8 h RTO / 7 d RPO); `backup:admin` runs only under the `runtime` AppArmor
+  profile (`wpcaregrid-php-cli-production-runtime`), the `build` profile cannot reach the database; offline copies
+  of `APP_KEY` are still the Owner's task; DMARC `p=none`; retention executor off; no failure e-mail until
+  `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` is set. Ranked blockers for paying customers:
+  [PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md).
+- **Operations gotchas:** re-open SSH with the one-week ControlMaster command (passphrase via secret card); a
+  production `.env` diagnostic must mask `*PASSWORD*` as well as `*KEY*`/`*SECRET*`.
+
+# Incident response and support process (2026-12-08, docs only)
+
+Closes the written part of readiness-review blocker 8. [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md): severities, Owner as
+sole decision-maker, first-15-minutes checklist, one table of existing emergency stops (`wpcaregrid-production-jobs`,
+`CONNECTOR_UPDATE_ENABLED`, `BACKUP_SCHEDULER_ENABLED`, pilot gate, `PLATFORM_RECOVERY_MODE`, `operator:user --disable`),
+scenarios (site down, failed release, leaked secret/key, compromised customer site, failed backup, Stripe webhook, bad
+Connector release, lost key), evidence list, HU/EN customer templates, post-incident review template.
+[SUPPORT_PROCESS.md](SUPPORT_PROCESS.md): channels, triage, what support never asks for, tenant-isolation rules. No SLA is
+invented: the public FAQ says "We do not promise response or recovery times"; the only plan difference promised is
+"Priority support according to plan scope". Not rehearsed. Open Owner decisions (support address and hours, deputy, data-
+protection contact, breach procedure with counsel, external monitoring) are marked in both files. No code, migration,
+configuration or production access.
+
+# Production readiness review (2026-12-08, docs only)
+
+[PRODUCTION_READINESS_REVIEW.md](PRODUCTION_READINESS_REVIEW.md): repository-only go/no-go checklist (security switches,
+tenant isolation, secrets, backup/restore, monitoring, e-mail/DMARC, Stripe test to live, legal/privacy, Connector
+signing, deployment/rollback, incident runbook, capacity), each item with status, evidence and next step (Owner or
+Claude). **Verdict: controlled pilot GO as it runs; paying customers NO-GO.** Ranked blockers: live Stripe path, live
+invoicing, legal texts and GDPR handling, key custody execution, customer backup path (E2E, retention, scheduler),
+external monitoring, restore/RTO drill, incident and support process, capacity, Connector rollout scope. It also
+lists the remediation rehearsal prerequisites as a plan only: `SECURITY_REMEDIATION_ENABLED` stays `false`.
+No production access, no configuration change, no code, no migration.
+
+# P3 cleanup: key custody, helper guards, backup scheduler exit code (2026-12-08)
+
+No production access, no runtime behaviour change beyond these. `OWNER_KEY_CUSTODY.md`: 7.A rotation archives include
+`platform-keyring-new.json` via `$withNewRing` (PowerShell) and a matching bash block (`NEW_RING=yes`); the missing-file STOP now
+throws (non-zero) instead of printing; `icacls` calls are checked (`Restrict-Custody`, scratch folder); 6.L rotation wording
+(files under test are required, `KEY_ID=k1` then `k2`); with `PROVIDER=no` the block prints "N FORMAT checks passed" so it is not
+mistaken for a full test. `.gitignore` lists `connector-retired.key` (same unanchored style as the other custody names, which also
+catches it in any folder; a root-anchored name would be weaker). `verify-backup-key.php`: `sse-c-raw` removes its output on any failed
+write/flush/close, `platform-artifact` refuses relative, `..` and Git-work-tree artifact paths (tests in `key-custody-test.py`).
+`backup:schedule` exits 1 when every attempted website errored (partial errors still 0); the row lock stays untested (SQLite no-op,
+needs two MySQL connections; documented in `BACKUP_SCHEDULER.md`). Tests: key-custody 15 OK, `ScheduledBackupSchedulerTest` 61 OK, Pint clean.
+
+# Key custody runbook: review follow-ups (2026-12-08)
+
+Docs, `keygen.php` own-checkout check, test and `.gitignore` only; no application change.
+PowerShell recovery test is one flow with an explicit cleanup step (6.D); the bash block
+(now "Linux", macOS tool notes) has `set -euo pipefail`, scratch validation and a
+placeholder guard; `chmod`/`icacls` steps sit where key files are created; rotation names the
+new key/keyring files for escrow and lists the exact `ConnectorUpdateKeysTest` change a
+rotation release needs; the key-custody test no longer pins the old fingerprint and no
+longer writes into the working tree. Second review round: every rotation archive now
+contains all current keys (listing checked with `7z l`), 6.L can test rotation archives, symlinked
+`OFF` is resolved in the scratch check, dual-pin test instructions cover `ConnectorUpdaterTest`
+and `CONNECTOR_UPDATES.md`. Third round: 6.L now requires the files under test and at least three passed checks (a
+canary-only archive fails; covered by `key-custody-test.py`), refuses a scratch inside any Git work
+tree and file names with `..`; `7z l/t/x` are documented without `-p` (7-Zip 26 treats bare `-p` as an
+empty password) plus an empty-passphrase negative check; rotation archives require every expected
+file and the runbook describes promoting `connector-new.key`. Not changed (still open, low): `sse-c-raw` cleanup on a
+failed write, `platform-artifact` path guard, unanchored custody names in `.gitignore`.
+
+# Owner key custody runbook (2026-12-07)
+
+Docs and offline helper scripts only; no production access, no key material, no
+runtime change. [OWNER_KEY_CUSTODY.md](OWNER_KEY_CUSTODY.md) covers the Connector update
+key, the platform backup key `k1` and the customer SSE-C key: encrypted offline copies,
+second recovery copy, recovery test, rotation, and what a loss means.
+`scripts/key-custody/verify-connector-key.php` and `verify-backup-key.php` check keys by
+exit code only and refuse relative paths and paths inside a Git work tree (also `keygen.php`); `scripts/tests/key-custody-test.py` runs in CI (Connector release gate step).
+**Not yet executed by the Owner:** the "Off-host copies of the backup encryption keys" open
+item stays open until the Owner's register shows a passed recovery test. Real Hetzner SSE-C
+canary behaviour is untested (see the runbook's 6.C caveat).
+
+# Connector 0.4.12 — local update rehearsal and fixes (2026-12-07)
+
+Branch `claude/connector-update-rehearsal` from primary `930f9423`. The signed automatic
+update was rehearsed end to end on an **isolated local fixture** (throw-away keys and
+site; nothing on production, the pilot site or with the Owner key). Report:
+[CONNECTOR_UPDATE_REHEARSAL.md](CONNECTOR_UPDATE_REHEARSAL.md); harness:
+`scripts/connector/update-rehearsal/`; logs under `docs/evidence/connector-update-rehearsal/`.
+
+- **Blocker found and fixed:** the 0.4.11 updater deferred every *background* (cron) update
+  as `BUSY` because core enables maintenance mode before the download hook. Fixed in
+  Connector **0.4.12** (only core's own fresh cron marker is ignored; regression test
+  added). The 0.4.11 code installed on sites cannot be auto-updated: **install 0.4.12 by
+  hand once** (admin "Update now" worked in the rehearsal). Deploying a server with
+  `latest_version` 0.4.12 makes 0.4.11 sites outdated under the existing compatibility
+  policy, so plan the pilot site's manual 0.4.12 install with the deployment.
+- Package download now `Cache-Control: no-store, private` (was `public`).
+- Matrix on the fixed build: 88 assertions, 0 failures (offer only with kill switch on,
+  signed download route, signature/size/hash/archive checks, install through core's
+  background updater, `INSTALLED` confirmation and heartbeat, tampered/truncated/extended
+  ZIP, wrong key, missing signature, bad size, other host, `http://`, lease/job/backup
+  deferral, FTP-style filesystem refusal, opt-out, kill switch off, core rollback).
+  Not covered: production TLS/nginx logging, PHP 8.4/MySQL, real FTP, long-running install,
+  UI pages. See the report.
+- **Automatic updates remain OFF.** Next (Owner): merge, build and sign 0.4.12 offline with
+  the real key, install it manually on the pilot site, then decide on
+  `CONNECTOR_UPDATE_ENABLED=true` / `CONNECTOR_UPDATE_ROLLOUT=all`.
+- No migrations. Tests/CI and head are in the PR.
+
+# Scheduled customer backups, gated (2026-12-07)
+
+- **What:** `backup:schedule` now runs every five minutes behind `BACKUP_SCHEDULER_ENABLED` (**default off**) and `App\Release\BackupSchedulerGate` (production_owner needs the pilot and `BACKUP_SCHEDULER_WEBSITE_IDS`). Per-plan cadence from the backup entitlement/pricing catalogue, one backup per window with bounded retries (`…#2`, `…#3`), no overlap with active backup/update/restore/security jobs, evidence refreshed first (the backup follows from the inventory ingest while the evidence is fresh), `backup.schedule_exhausted` activity row and logs on failure. PROBONO still has no backups. Contract, Owner checklist and off-host storage gaps: [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md).
+- **Not enabled anywhere.** `BACKUP_RESTORE_ENABLED` and `SECURITY_REMEDIATION_ENABLED` unchanged (false). No migration.
+- **Open:** real Hetzner E2E for the customer-backup S3 path, SSE-C key escrow, bucket/credentials, retention executor, restore rehearsal, failure e-mail — see the checklist in BACKUP_SCHEDULER.md.
+
+---
+
+# Production at 930f9423 — Connector 0.4.11 live, pilot verified (2026-12-07)
+
+Production runs `930f9423` (merge of #539 on the primary branch; later PRs below are included).
+
+- **Connector 0.4.11** with the pinned Owner Ed25519 public key (fingerprint
+  `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2`). The signed 0.4.11 ZIP, manifest and
+  signature are installed in `shared/storage/app/private/connector` on the server and the plugin was installed
+  **manually** on the pilot site, which now reports 0.4.11. 0.4.10 pins no key, so this manual install was required.
+- **#547:** console menus by reachability, operator compatibility check button, scheduled compatibility refresh
+  enabled with a 20 minute interval.
+- **#548:** gitleaks allowlist for the public key fingerprint.
+- **`CONNECTOR_UPDATE_ENABLED` is still off.** A fixture rehearsal of a signed update (0.4.11 -> later release on a
+  non-production site) is required first.
+- **Pilot test results:** security scan completed; the `ip-geo-api` findings disappeared after the plugin folder was
+  removed from the site; backup reached `verified`.
+- **Gotcha, operator allowlist:** re-running the console-open script reset `PRODUCTION_OPERATOR_EMAILS`. Always merge
+  new entries into the existing value; never overwrite it, and check it after any run of that script.
+- **Pending:** offline copies of the Owner signing key and the backup encryption key; scheduled customer backups (built and
+  off by default: docs/BACKUP_SCHEDULER.md; enabling needs the gate and the Owner's decision); transactional email; security remediation rehearsal (`SECURITY_REMEDIATION_ENABLED` stays false);
+  idea: helper-assisted release signing/upload automation (the private key must stay offline, so only packaging and
+  upload could be automated).
+
+# Connector 0.4.11 — #538/#536 review follow-up (2026-12-06)
+
+Branch `claude/connector-update-p3-fixes` from primary `517dc648` (production runs
+`517dc648`, Connector **0.4.10** published and installed). Fixes the non-blocking P3
+findings; details in [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md#0411-follow-up).
+Plugin files changed, so the Connector is **0.4.11** (`release.json` + plugin header);
+**pending release**, not built, signed or installed anywhere.
+
+- **Owner public key pinned (2026-12-07):** `update-keys.json` now ships exactly one
+  Owner Ed25519 public key, fingerprint (SHA-256 of the raw 32 bytes)
+  `4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2`. The private key
+  stays offline with the Owner; no key file, signature or secret is in the repository.
+  `ConnectorUpdateKeysTest` + WordPress `ConnectorUpdaterTest` pin the format and prove
+  a package signed by any other key is refused.
+- **Automatic updates remain OFF:** the kill switch defaults off and is parsed
+  fail-closed, rollout defaults `disabled`, and no 0.4.11 package is signed yet.
+- **Owner action next:** on the offline workstation, from a clean checkout of the merged
+  release SHA, `php artisan connector:package` then
+  `php artisan connector:sign /secure/offline/connector.key` (steps 4-8 in
+  CONNECTOR_UPDATES.md). 0.4.11 is the first release carrying the pin and needs **one
+  manual bootstrap install** on every site; only later signed releases can update
+  automatically.
+- **Deployment consequence:** once a server with `latest_version` 0.4.11 is deployed,
+  the existing compatibility policy treats 0.4.10 sites as outdated and **blocks
+  mutating jobs (backups, updates, restores, remediation)** until 0.4.11 is installed
+  manually (policy unchanged on purpose). Plan the pilot site's manual 0.4.11
+  install together with the deployment, or the pilot's backups pause.
+- Other fixes: heartbeat ignores unknown `connector_update` members; missing
+  ext-zip/sodium refuses package verification without a 500; per-item auto-update
+  veto respected and `bool|null` accepted; crashed backup-run records stop deferring
+  updates after the 900 s lease TTL (malformed state still blocks); only the
+  Connector's own upgrade event releases its lease; stale `update-*` download
+  directories are reclaimed; deferral reasons corrected; opt-out label translatable;
+  update-status component placed below the page heading; wording regression test for
+  RESTORE_ISOLATION_UNAVAILABLE; `.env.example`/DEPLOYMENT list the update settings
+  and sodium.
+- No migrations. Tests and final head are in the PR and completion report.
+
+# Console menus, compatibility check button, scheduled compatibility refresh — 2026-12-07 (source only, default off)
+
+Branch `claude/console-menus-compat-refresh`. Nothing new is reachable on production by deploying it; each part
+needs its own configuration change and Owner GO.
+
+- **Console menus** (`production_owner`): the owner and operator sidebars show exactly the sections the release gate
+  opens under the current configuration (`ProductionOwnerProfile::allowsNavigation()`, the gate's own allowlists), so
+  no link ends in a 404 and reachable owner sections (`customers_read`, `websites_read`, `operators_read`) are no
+  longer hidden. Other profiles unchanged. No new owner surface or mutation.
+- **Operator surface `compat_check`**: `POST /operator/websites/{uuid}/compatibility-check`, scoped to
+  `PRODUCTION_OPERATOR_WEBSITE_IDS` like `security_scan`/`backup_run` (gate + controller), route permission
+  `websites.view` (unchanged, no new permission), `throttle:operator-action`, CSRF, one `compatibility.check_requested`
+  audit row per queued check. Same service as the customer portal (`RequestCompatibilityCheck`). The website page has
+  a **Compatibility evidence** panel (state, age, backup/scan readiness via `OperationRefusalText`, the 5-minute backup
+  hint) and hides the backup/scan buttons and the security link while their surface is closed for that website. Not in
+  the surface list production runs today, so that list keeps it a 404 until `compat_check` is added.
+- **Scheduled refresh** `compatibility:refresh` (every 5 min, `COMPATIBILITY_AUTO_REFRESH_ENABLED`, default off,
+  `COMPATIBILITY_AUTO_REFRESH_INTERVAL_MINUTES` 5..120, default 20): `GET_INVENTORY` + `SITE_HEALTH` only, for
+  connected, serviced (PROBONO included), non-synthetic sites, at most once per interval with jitter, never while one
+  is pending, backoff after refreshes that did not complete, never in platform recovery mode, actor `system`, one audit
+  row per queued refresh, `system:check` row **Compatibility refresh**, staging-next class `connector`. It keeps scan
+  evidence (30 min) fresh; backups (5 min) still need the console button. Details:
+  [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md), "Scheduled refresh"; runbook step P3 in
+  [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+- Host settings for P3 (when decided): add `compat_check` to `PRODUCTION_OPERATOR_SURFACES`; optionally
+  `COMPATIBILITY_AUTO_REFRESH_ENABLED=true`. Safety switches unchanged (all three `false`).
+- Migrations: none. Tests, head and CI: in the PR.
+
+# Staff MFA setup QR code — 2026-12-07 (source only)
+
+The owner and operator two-factor setup page now shows a scannable QR code of the `otpauth://` provisioning URI
+next to the manual key (kept as a fallback). Generated on the server by the self-contained `App\Support\QrCode`
+encoder (byte mode, ECC M, inline SVG): no external service, script or image, CSP unchanged, `Cache-Control:
+no-store` unchanged, shown only on the pending setup step. No Composer dependency, migration or configuration change;
+no shared vendor refresh needed. Details: [STAFF_MFA.md](STAFF_MFA.md), "Setup QR code".
+
+# Production console opening (2026-12-07)
+
+Production, host steps plus this docs-only record. Runbook and curl matrix:
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), "Production opening record and runbook"; helper
+host record: [PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md).
+
+- **Release:** `8b63f36a` live (PR #543 operator console gate, PR #544 `operators_manage`), unchanged by this step.
+- **Helper 2.1.40** installed disabled-first from the `c0bb306c` transfer chain, then enabled; `preflight` PASS with the
+  console closed and again open. 2.1.39 stays installed. No `release` through 2.1.40 yet.
+- **nginx:** `/operator` allowlist as a regex location in the vhost (Owner's tailnet devices, the host's own public
+  address for the hairpin acceptance probe, loopback); every other source 404. Not a `geo` file: the
+  `wpcaregrid-nginx` AppArmor profile only allows exact files. Owner devices reach the host via a hosts entry
+  (`wpcaregrid.com` → server tailnet address); Tailscale `shields-up` turned off on the VPS. Addresses stay on the host.
+- **Operator console open for the pilot site only:** surfaces `websites_read,backups_read,security_read,security_scan,backup_run`;
+  `PRODUCTION_OPERATOR_WEBSITE_IDS` = the pilot website only. Owner surfaces include `dashboard,operators_read`; owner
+  mutation `operators_manage`. Curl matrix: on the host `/operator` 302 → `/operator/login`, `/operator/login` 200,
+  restore/remediation/updates/settings 404; from a public address `/operator` 404.
+- **Safety switches unchanged:** `SECURITY_REMEDIATION_ENABLED=false`, `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false`,
+  `BACKUP_RESTORE_ENABLED=false`. Remediation, restore, full admin, updates, admin access and incident changes stay
+  closed (404 whatever the configuration).
+
+**Remaining:**
+
+1. First operator invitation from Owner → Operators, activation at `/staff/activate`, MFA enrolment, sign-in.
+2. On the pilot site: one `security_scan` and one `backup_run` from the console, checked in the audit and the results.
+3. Observation period before any wider scope (more websites, more surfaces) — each its own Owner GO.
+
+**Known limitations (review P3s, accepted for the pilot):**
+
+- The `operator.sign_in_failed` audit limiter is not atomic, and the `stage: mfa` rows are not bounded by it.
+- `php artisan system:check` can report the console "open" while the `production_owner` profile gate still answers 404
+  for `/operator`; the curl matrix is the proof.
+- Invitation tokens travel through the database queue, and `failed_jobs` if delivery fails, for up to 72 hours.
+- TOCTOU in the helper acceptance: reading the env pins and sending the probe are not one atomic step.
+- The `preflight` receipt shortcut does not exercise the `/operator` row for a release with a valid 2.1.39 receipt.
+- Closing and reopening the console with an unchanged configuration does not end sessions younger than 60 minutes;
+  real revocation is a `PRODUCTION_OPERATOR_SESSION_EPOCH` bump (everyone) or `operator:user <email> --disable` (one).
+
+Migrations: none. Code changes: none.
+
+# Production owner mutations: `operators_manage` — 2026-12-07 (source only, default off)
+
+PR 3 of the console-opening plan (step O2), on top of PR #543. **Nothing is opened by deploying it.**
+`App\Release\ProductionOwnerMutations` is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot
+and the operator console, so it inherits the identity, MFA, host, header, override and live-database checks. See
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), "Owner mutations".
+
+- Switch: `PRODUCTION_OWNER_MUTATIONS` (default empty = every owner change answers 404 on production). Strict list:
+  lowercase names, single commas, no blanks/quotes/repeats; a malformed list or an unknown name closes every owner
+  mutation. Only name: `operators_manage` = `POST /owner/operators`, `PUT /owner/operators/{id}/permissions` (only as
+  a real POST with the body field `_method=PUT`, i.e. the Blade form; a real PUT, a query-string or header override
+  stays 404) and `POST /owner/operators/{id}/{disable,enable,invitation}`. `{id}` is canonical digits. A route-matrix
+  test proves that opening it changes exactly these five (method, path) pairs among every application route ×
+  method × override, and that the class adds nothing while unset. Pair it with `operators_read` in
+  `PRODUCTION_OWNER_SURFACES` (the invite redirects to the operator page).
+- `OperatorAccounts` on production: sensitive permissions stay refused (invite, save, resend, enable and now
+  `sendInvitation()` itself); on the `production_owner` profile an invitation goes only to an e-mail in
+  `PRODUCTION_OPERATOR_EMAILS` (works while the console is still closed; refusal audited as
+  `operator.invitation_refused` without the address). A sensitive permission stored before the rule is **not
+  honoured** on production (`User::hasOperatorPermission()`, so every gate and service); saving the operator's
+  permissions without it removes it.
+- AppSec P3 follow-ups (#541/#543): failed operator password steps write at most one `operator.sign_in_failed` row per
+  address per 10 minutes and 30 per hour (every failure still logged); `operator.invitation_accepted` row on
+  activation; `operator.session_ended` row with a fixed reason (`lifetime_expired`, `configuration_changed`,
+  `stamp_missing`, `not_pinned`, `not_active_operator`, `customer_account`, `mfa_proof_invalid`) whenever
+  `EnsureOperator` ends a session; the synthetic fixture switches read with `StrictBool`.
+- `system:check` has a new row **Owner changes (production)** (fixed codes, never the value).
+- Rollback: empty `PRODUCTION_OWNER_MUTATIONS` + configuration cache rebuild. Migrations: none. Tests, head and CI: in
+  the PR. Not yet decided/done: Owner GO for O2, helper 2.1.40, nginx tailnet allowlist.
+
+# Production operator console gate — 2026-12-06 (source only, default off)
+
+PR 2 of the console-opening plan, on top of PR #541. **Nothing is opened by deploying it.** `App\Release\ProductionOperatorConsole`
+is hooked into `ProductionOwnerProfile::allowsRequest()` next to the pilot, so it inherits the identity, MFA, host, header,
+override and live-database checks. It is inert unless `production_owner` is eligible. See
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md).
+
+- Switches (default off/empty): `PRODUCTION_OPERATOR_CONSOLE_ENABLED` (strict; write the literal `true`, the only
+  value helper 2.1.40 accepts), `PRODUCTION_OPERATOR_SURFACES` (`websites_read`, `backups_read`, `security_read`,
+  `security_scan`, `backup_run`; `auth` is always part of an open console; unquoted, no blanks),
+  `PRODUCTION_OPERATOR_EMAILS` (identity pin; never committed), `PRODUCTION_OPERATOR_WEBSITE_IDS` and
+  `PRODUCTION_OPERATOR_SESSION_EPOCH` (default `0`).
+- The console opens only while remediation, operator full admin and restore are exactly off, MFA is required, the
+  e-mail list is non-empty and valid, and the surface list is canonical with known names. Any problem closes the whole
+  console and shows fixed codes in Owner → System / `system:check` (row "Operator console (production)").
+- Method-exact, path-exact allowlist per surface. Restore, remediation, quarantine undo, admin access, updates,
+  pairing, disconnect, compatibility check, scan cancel and incident changes stay 404 whatever the configuration. A
+  route census test fails on any unclassified new operator route.
+- Identity pin in the password step, MFA, `EnsureOperator` and staff activation (refusals share one 300 ms floor).
+  Owner behaviour is unchanged.
+- Sessions: the gate answers 404 before the session starts, so **closing the console blocks access but signs nobody
+  out**. Production operator sessions therefore have a hard 60-minute absolute lifetime and are bound to an HMAC of
+  the console configuration plus `PRODUCTION_OPERATOR_SESSION_EPOCH`; any change or an epoch bump invalidates older
+  sessions at their next request. Real revocation = epoch bump or `operator:user <email> --disable`.
+- `security_scan` and `backup_run` act only on `PRODUCTION_OPERATOR_WEBSITE_IDS` (gate and controller; empty or
+  malformed keeps both closed). Verify on production with `php artisan system:check` (Owner → System is a 404 there).
+- Helper 2.1.40 contract (PR #542): the names `PRODUCTION_OPERATOR_CONSOLE_ENABLED`, `PRODUCTION_OPERATOR_SURFACES` and
+  `websites_read` (opens `~^/operator$~D`) are pinned by a test; anonymous `/operator` answers one 302 to
+  `https://wpcaregrid.com/operator/login` when the console is open with `websites_read`.
+- Before P1: helper 2.1.40 installed, nginx tailnet-only allowlist for `/operator` plus the host's own public address
+  (the helper's acceptance probe hairpins; host step, not code), and an
+  operator provisioning path (PR 3 `operators_manage` or a `--link-only` op). **No production path creates an
+  operator today.**
+- Migrations: none. Tests, head and CI: in the PR.
+
+# Connector update download hardening — 2026-12-06
+
+PR #538 review follow-up, still the single unpublished Connector **0.4.10** with
+rules **2026.12.1**; no other branch merged. Package downloads use a fixed,
+exclusively created filename in a random 0700 private directory through the WP
+streaming HTTP API, ignoring Content-Disposition/response filenames. The final
+file is made read-only and its exact signed byte size is checked before hashing;
+core unpacks that same path. HTTP size cap plus independent disk-size checks,
+bounded ZIP entry/expanded-size/path/link/CRC inspection, and cleanup on errors,
+exceptions and shutdown run before installation. ZipArchive is now required for
+automatic updates. Offline signatures additionally bind decimal `size_bytes`;
+server metadata, signing and verification share that format, and unsigned/oversized
+artifacts are not offered. No real private key generated. Existing prepublication
+exact-tree consolidation pin is updated only to this reviewed source. See
+[CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md) for precise limits and the new signature
+payload. Validation: server package/signing/release/API/staging suites **45 passed /
+1341 assertions**; real WordPress scanner/updater suite **22 passed / 429 assertions**;
+rebuilt final-ZIP bootstrap/updater suite **14 passed / 100 assertions**. Package
+build, exact-tree version gate and positive/negative version-gate regressions, Pint
+and diff checks pass. Local PHP 8.6.0 / WordPress 7.1.5 / SQLite; MySQL CI remains
+required. No production access, additional merge, force-push or review request.
+Final head is recorded in the PR and completion report.
+
+# Console prerequisites: strict safety switches — 2026-12-06 (source only)
+
+PR 1 of the console-opening plan. **No console is opened**: no gate, route allowlist, surface or
+`ProductionOwnerProfile` change. Everything here only tightens, fail-closed.
+
+- **Strict switch parsing.** `App\Support\StrictBool` reads `SECURITY_REMEDIATION_ENABLED`,
+  `ADMIN_ACCESS_OPERATOR_FULL_ADMIN`, `BACKUP_RESTORE_ENABLED`, `SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN` and
+  `SYNTHETIC_FIXTURE_RESTORE_ENABLED`. Only `true`, `1`, `on` or `yes` enable a switch. `false`, `0`, `off`, `no`,
+  `disabled`, empty, unset or any unknown value keep it off; the old `(bool)` cast read `off`/`no`/`disabled` as on.
+  The decision paths compare with `=== true` / `!== true` (synthetic restore included); the system status display
+  reads the same values with `StrictBool`.
+- **`App\Release\ProductionSafetySwitches`** answers whether remediation, operator full admin and restore are all
+  exactly `false` (`allDisabled()`, `problems()`). It is not wired into any gate yet; the later console PRs use it.
+- **Staff commands on production.** `operator:user` refuses everything except `--disable` on production, and never
+  prints a generated password there. `owner:user` keeps its pinned-owner `--link-only` rule on any production
+  identity, not only under the `production_owner` profile. Production is detected by
+  `App\Release\ProductionEnvironment`, fail-closed: only `CAREGRID_DEPLOYMENT_ENV` exactly `testing`, `local`,
+  `staging` or `staging_next` is non-production (and never under the `production_owner` profile). Unset, empty,
+  `production`, aliases such as `prod` or `live`, other case (`Production`) or whitespace all count as production.
+  APP_ENV does not decide. **A local or staging `.env` without `CAREGRID_DEPLOYMENT_ENV` is now treated as production
+  for these commands**: set it (`.env.example` uses `local`).
+- **Sensitive operator permissions on production.** `App\Owner\OperatorAccounts` refuses
+  `backups.restore`, `security.remediate` and `admin_access.full` (its `SENSITIVE` list, the plan's list) on any
+  production identity, whatever the confirmation box says: invitation, permission change (the complete new set, so an
+  operator granted one earlier cannot keep it through a save; removing it works), resending an invitation or
+  re-enabling an operator who holds one. The refusal changes nothing and is audited
+  (`operator.sensitive_permission_refused`). `operator:user` already refuses grants on production. Non-production
+  behaviour (confirmation box) is unchanged.
+- **Durable operator sign-in audit.** `admin_audit_events` (no migration; `actor_type` `operator`) now records
+  `operator.signed_in`, `operator.signed_out`, `operator.sign_in_failed` (stage `password` without email or user id,
+  stage `mfa` for the known operator), `operator.mfa_enrolled` and `operator.mfa_recovery_used`. They replace the
+  former `Log::info` lines. Invitation acceptance is not a separate event yet.
+- **New env switch `CLOUDFLARE_DNS_ENABLED`, default `false`** (strict). While it is off nothing calls Cloudflare:
+  the Owner DNS status page shows a neutral notice, the zone and infrastructure pages and every DNS action answer
+  404 to a signed-in Owner (route authentication and CSRF still apply first), `system:check` / Owner → System does not probe, and `CloudflareApiClient` refuses to send. **Production must
+  leave it unset or `false`**; it only takes effect after the next config cache rebuild.
+- **Quarantine undo honours the remediation switch.** `RestoreQuarantinedFile` / `SECURITY_RESTORE_QUARANTINE` is no
+  longer exempt in `RemediationService` or in `JobQueue` (queue and hand-out). The operator page hides the undo
+  button while remediation is off.
+- **Tests:** `SafetySwitchParsingTest` (every literal per switch), `Release/ProductionSafetySwitchesTest`,
+  `Operator/StaffCommandProductionGuardTest` (every deployment literal, aliases included),
+  `Owner/OperatorSensitivePermissionsProductionTest`, `Owner/CloudflareDnsSwitchTest` (HTTP fake asserts nothing is
+  sent), `Security/RemediationTest::test_undoing_a_quarantine_honours_the_remediation_switch`, operator audit rows in
+  `StaffMfaTest`, strict display in `Owner/SystemStatusTest`, strict synthetic restore in
+  `SyntheticFixtures/SyntheticFixtureProvisioningTest`. Existing Cloudflare tests now switch the integration on
+  explicitly.
+- **Merge note:** PR #539 conflicts with this PR in `docs/PROJECT_STATUS.md` only (the restore-unavailable wording
+  paragraph that #540 already rewrote); it is resolved at merge time.
+
+**Plan PR breakdown (plan §6, kept outside the repository):** 0 Owner decision record (docs) · **1 this PR**
+(safety-switch and provisioning prerequisites, including the `OperatorAccounts` refusal and operator audit rows) · 2 `ProductionOperatorConsole` gate, identity pin,
+`ProductionSafetySwitches` precondition, surface registry and route census test · 3 Owner mutation registry
+`operators_manage` with the exact PUT override · 4 helper 2.1.40 (operator-aware acceptance) · 5 local
+`production_owner` Playwright fixture · 6 operator console docs, nginx snippet and runbook. Every flag defaults to off.
+
+**Owner decisions for the console opening (2026-12-06):**
+
+- The operator console will be reachable only from the Owner's Tailscale addresses (nginx allowlist, 404 for every
+  other source). The allowlist is supplied privately at deploy time and is not recorded in the repository. This
+  narrows the earlier "no IP restriction" decision (`docs/PRODUCTION_OWNER_ACCESS_NEXT.md`) for `/operator` only.
+  Staff must reach `wpcaregrid.com` over the tailnet for the allowlist to match; verify at deploy time.
+- First scope: the Owner read pages (customers, websites, operators), then operator management.
+- Operators: read pages, security scans and backup runs, on the pilot site only.
+- Restore, operator full admin and remediation stay closed.
+- Accounts: only the existing pinned owner account for now. One later operator login may be added; its email is
+  supplied privately in the environment, not recorded here.
+- `wpcaregrid.com` is not behind the Cloudflare proxy (nginx sees the client address directly; no real-IP setup).
+- Helper **2.1.40** is required before any console opens: helper 2.1.39's acceptance table expects anonymous
+  `GET /operator` to answer 404, so an open console would HOLD the next preflight or release.
+
+# Combined Connector 0.4.10 — 2026-12-06
+
+PR #538 merges primary `bc7c396d` (scanner PR #537) normally. **0.4.10 is
+one unpublished release/package containing both the scanner corrections (bundled
+rules 2026.12.1, bounded Apache/JPEG inspection and incomplete-filesystem coverage)
+and the signed WordPress updater.** Both milestone histories below are preserved.
+Previous connectors require one manual bootstrap; automatic offers remain disabled
+until the Owner provisions public pins and an offline signature. Existing mutation
+and compatibility gates remain. Release validation has an exact-base/exact-source-tree
+consolidation record for this combined, unpublished package; later source changes
+at the same version are still refused. Packaging must use the final merged source,
+never a ZIP from either pre-merge branch.
+
+Combined-source validation: server package/signing/release/API/staging suites
+**44 passed / 1335 assertions**, including the MySQL JSON-order heartbeat regression;
+real WordPress scanner/updater regressions **15 passed / 364 assertions**, including
+the combined plugin self-scan; rebuilt ZIP bootstrap/updater tests **7 passed / 35
+assertions**. The ZIP contains Connector 0.4.10, rules 2026.12.1, the signed updater
+and both new scanner inspectors. Package build, exact-tree release gate, release-gate
+positive/negative regressions, Pint and diff checks pass. Local runtime remains PHP
+8.6.0 / WordPress 7.1.5 / SQLite; exact-head MySQL/runtime CI is pending. No production
+access, release signing with real keys, deployment or merge into primary occurred.
+
+# Signed Connector updates — 2026-12-06 (source only, 0.4.10)
+
+MySQL audit follow-up: heartbeat compares update-status objects after sorting both
+key sets, preserving strict value comparison. MySQL JSON member reordering no
+longer creates duplicate `connector.update_reported` events. The regression
+explicitly reverses stored members on SQLite too: before the fix it reproduced
+three events instead of two; after the fix repeated status produces no event,
+changed result does, and an invalid result is rejected without another event.
+ConnectorReleaseTest: **9 passed / 55 assertions**; ConnectorApiTest: **11 passed /
+97 assertions**. Pint and diff checks pass.
+The real MySQL run remains CI's responsibility; no local MySQL pass is claimed.
+
+
+CI follow-up to PR #538: the deployment rehearsal's historical 77/78 migration
+counts are replaced by a baseline checked against every migration file in the
+active release. Failure-injection assertions now compare the complete ordered
+migration/batch ledger, and the crash boundary expects exactly one added migration.
+The staging closed-route inventory explicitly includes both Connector release GET
+routes; the existing connector group remains closed by default. Local validation:
+StagingActiveProfileTest **18 passed / 1037 assertions**, helper consistency **8
+passed**, Python compile and diff checks pass. The DB-transaction suite's 17 tests
+require the disposable root container and were skipped locally; Docker socket
+access is denied, so the real MySQL deployment rehearsal must run in CI. The base
+branch remained `cb495a60`; no merge was necessary and Connector stays **0.4.10**.
+
+
+- Branch: `t3/connector-auto-updates`, based on `origin/claude/ecstatic-wozniak-oemyuf` at `cb495a60`.
+- Standard WordPress release channel, authenticated metadata, pairing-bound five-minute HTTPS signed ZIP capabilities; no remote execution job. Offline Ed25519 signing, public pins, fail-closed automatic offer/installation checks, direct-filesystem/job/backup/restore gates, admin opt-out and EN/HU customer/Operator result reporting.
+- One migration: nullable `connectors.update_status` JSON. No production access/configuration performed. Existing outdated connector mutation restrictions remain.
+- Defaults: kill switch OFF, rollout disabled, empty public pins. Owner must provision/escrow an offline key, commit its public pin and sign the exact built artifact before enabling updates; previous connectors need one manual bootstrap. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md).
+- Implementation head: `c6d48c32f5127c927df579c12c67c4c9fdc8b7f9`; PR [#538](https://github.com/zsoltacsai/wpcaregrid/pull/538). Local Connector server feature suite: **129 passed / 822 assertions**. WordPress focused admin/heartbeat/updater/manual-bootstrap suite: **28 passed / 180 assertions**; post-fix updater/credential-exposure/heartbeat regression: **19 passed / 268 assertions**; rebuilt final ZIP with bootstrap/updater tests: **7 passed / 35 assertions**. Packaging, release-integrity and Pint pass. Local runtime is PHP 8.6.0 / WordPress 7.1.5 / SQLite, outside the declared PHP CI matrix. The broad initial WordPress run includes a CI-lane contract failure and two subsequently corrected checks (heartbeat schema and init-hook restriction); its final result is recorded in the PR. Exact-head PHP/WP/database CI remains required; no compatibility branch is promoted here. No browser E2E or MySQL restore qualification was claimed.
+
+## Connector inaccessible-directory coverage — 2026-12-06
+
+- PR #537 AppSec follow-up: FileWalker explicitly checks lstat results for root and nested entries and emits resumable failure events for metadata, listing and resolution failures. Listable-but-unsearchable directories no longer silently lose entries. The handler reports FILESYSTEM_INSPECTION_INCOMPLETE (medium / low) using relative paths only and skipped accounting; it continues scanning later accessible files. Cursor replay does not recount processed failure events.
+- Inspector metadata and open/read failures also report incomplete coverage and count skipped paths; .htaccess retains its specific code. Added non-root POSIX 0444/0000 regressions, a root-entry subprocess probe, multipart count/finding assertions, deterministic inspector failures and a later-handler continuation assertion. Permission tests fail loudly if the required permission semantics do not apply. Validation: real WordPress 7.1.5 / SQLite scanner 36 passed (593 assertions); final directory/metadata/multipart/memory subset 4 passed (80 assertions), including retained location indicators and the 128-MiB subprocess with its <32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed.
+- Primary remains cb495a60; no merge needed. Connector/rules stay 0.4.10 / 2026.12.1. No migrations, production access, deployment or merge.
+
+## Connector Apache continuations and unreadable coverage — 2026-12-06
+
+- PR #537 AppSec follow-up: join Apache backslash LF/CRLF continuations before directive parsing, retaining only two pending bytes across chunks and the existing token/scope/8-MiB bounds. Handle continued AddHandler, AddType, SetHandler and file-selector directives; unfinished continuations at EOF explicitly report HTACCESS_INSPECTION_INCOMPLETE.
+- Public FileInspector now propagates initial .htaccess open failures and later read failures into the same medium/low incomplete finding. Added deterministic failing-stream tests, a mode-0000 permission test (skipped only if the identity/filesystem can still read it), and a full-scan assertion that a later handler file is reached. Added continuation and CR/LF boundaries at 8 KiB and 512 KiB. Validation: real WordPress 7.1.5 / SQLite scanner 33 passed (538 assertions), including mode-0000 and deterministic open/read failures, continued scanning, and the 128-MiB subprocess with its <32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed. Failed hashes are omitted from evidence.
+- Primary remains cb495a60; no merge needed. Connector/rules stay 0.4.10 / 2026.12.1. No migrations, production access, deployment or merge.
+
+## Connector .htaccess memory bound — 2026-12-06
+
+- PR #537 AppSec follow-up: replace whole-line token arrays with an 8-KiB stream tokenizer holding one bounded token and at most 128 file-selector scopes. The existing 8-MiB content inspection limit is unchanged. Oversized files increment skipped/too_large coverage and produce HTACCESS_INSPECTION_INCOMPLETE (medium / low); oversized tokens, excessive nesting and read failures also report incomplete coverage. No mutation-gate, severity-confirmation or release-version relaxation.
+- Added an isolated 128-MiB subprocess test with generated exactly-8-MiB argument-heavy, comment-padded and huge-token inputs, excess nesting and an over-limit input. It asserts bounded incremental peak memory, in-limit handler detection, explicit coverage findings and oversized accounting. The exact Wordfence and JPEG regressions remain intact. Validation: WordPress 7.1.5 / SQLite scanner 30 passed (443 assertions); final byte-bound/memory/handler subset 4 passed (136 assertions), including the 128-MiB subprocess and less-than-32-MiB incremental peak bound; server scan/package subset 27 passed (349 assertions). Pint, diff, release validation and release-gate regression checks passed. The streaming parser also caps bytes read if a file grows after stat.
+- Primary remains cb495a60; no merge needed. No migrations, production access, deployment or merge.
+
+## Connector malware false-positive corrections — 2026-12-06
+
+- Branch `t3/fix-htaccess-php-handler-detection`, based on primary `cb495a60`. Connector 0.4.10, rules 2026.12.1: HTACCESS_PHP_HANDLER requires a PHP handler/type argument, handles quoted extensions and tracks Files/FilesMatch scopes without a padding-distance cutoff. Exact standard Wordfence CGI protection remains excluded.
+- AppSec corrections restore full high/medium image opener detection without printable/length/closing-tag restrictions. Only short tags structurally inside JPEG entropy receive a separate low/low IMAGE_PHP_TAG_IN_IMAGE_DATA finding; long PHP tags anywhere and short echo tags outside entropy remain high/medium. No scanner auto-confirms malware. Existing first-64-KiB image coverage remains documented.
+- Committed a decodable JPEG entropy-noise fixture, retained raw-byte controls, and added the seven short-echo bypass regressions plus quoted mappings and padded/chunk-boundary scope tests. Server release/rules fixtures use the new versions; constant and server configuration derive from release.json.
+
+Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.12.1**; updating the server alone does not update site rules. Until the site reports 0.4.10 and compatibility evidence is refreshed, the existing compatibility policy **BLOCKs mutating operations** (updates, backups, restores and security remediation) for older Connectors. Monitoring/scanning continues with a warning using that site's old bundled rules. Keep this mutation gate unchanged. After the upgrade and evidence refresh, the operator/owner should run a new security scan and assess existing findings. Use the [manual WordPress ZIP replacement path](CONNECTOR.md#manual-zip-replacement) to update the site without resetting pairing.
+
+- Validation before review corrections: WordPress scanner 25 passed (242 assertions), final regression/self-scan subset 4 passed (89 assertions), focused server subset 124 passed (1,037 assertions), release/Pint/diff gates passed. QA reported all 46 CI checks green on 5c5cffb2. The broader local server security suite encountered feed ACL publication failures because this Arch environment has no required www-data account; CI validates those fixtures. Review corrections validated on WordPress 7.1.5 / SQLite: 29 passed (419 assertions); server scan/package subset: 27 passed (349 assertions). Pillow and PHP GD fully decode the committed JPEG. Pint, diff checks, release validation and release-gate regression script pass. Primary remains cb495a60; no base merge was needed. No migrations, production access, deployment or merge. Browser E2E is not required for these scanner-only changes.
+
+## Cron nudge integration with backup preflight and health refresh — 2026-12-06
+
+- Merged primary `5e16fc06` (#532/#534) normally into `t3/cron-nudge-queued-jobs`; retained both sides of the compatibility-policy and project-status documentation conflicts. Preserved preflight/website-row serialization, health refresh and historical-item stale labels. Restored the account controller's JobType import, which main no longer needed but the stalled-work query still uses.
+- The JobQueue wrapper still covers inventory and SITE_HEALTH jobs produced by refreshCompatibility. New integration cases exercise both missing jobs and already-pending inventory, assert no nudge before commit, exactly one pending nudge for the pair, reuse on repeated refresh, and one HTTP attempt within the per-site throttle window.
+- EN/HU notice now scopes itself to some uncollected queued work, without implying the site has sent no recent reports. A new customer-page regression renders it alongside pending-check feedback, historical health items and explicit stale labels in both languages. Existing preflight text still requires an explicit retry and never promises a queued backup/update.
+- Local PHP 8.6 / SQLite validation: full prior regression set plus all Account tests, ManualBackupPreflightTest, compatibility refresh, health report bounds/staleness and Operator actions: 410 passed, 10 external-service/MySQL concurrency skips (420 total), 3,223 assertions. Focused integration run: 44 passed / 337 assertions. The first expanded run hit an unrelated /tmp stream quota; a disk-backed TMPDIR rerun passed without test/runtime changes for that issue. Pint and diff checks passed. No Connector source/version change relative to main, migration, production access, deployment or PR merge.
+
+## Cron nudge integration with Site Health main — 2026-12-05
+
+- Merged authoritative primary `ba24b1c7` (#528, Connector Site Health items) into `t3/cron-nudge-queued-jobs` with a normal Git merge. The only conflict was overlapping project-status entries; both were retained. Customer page and EN/HU translations preserve the new Site Health explanation and the queued-work stall notice. Connector source/version matches main exactly; no additional Connector edit or version bump was made by this integration.
+- Local PHP 8.6 / SQLite: the prior full backup + hardening + 116-test regression set, with the two merged Site Health feature tests added, passed: 291 passed, 10 skipped (301 total), 2,224 assertions. Pint and diff checks passed. The same external-service/MySQL concurrency limitations remain. No production access, deployment or PR merge.
+
+## Server-side Connector cron nudge — 2026-12-05
+
+- Branch `t3/cron-nudge-queued-jobs`, based on authoritative primary `c3d3650e`. Adds a unique after-commit database-queue wake for queued Connector work, per-site 60-second minimum attempt interval, existing public-origin/DNS pinning, HTTPS/443 only, no redirects/proxy/secrets, short timeout and bounded response. Dispatch/HTTP/log failures cannot fail job creation.
+- Customer website page adds a tenant-scoped en/hu note after 10 minutes of never-delivered queued work, explaining visitor-triggered WordPress cron as a possible cause and suggesting a verified system cron / `DISABLE_WP_CRON` setup.
+- Config: `CONNECTOR_CRON_NUDGE_ENABLED` (true), `CONNECTOR_CRON_NUDGE_MIN_INTERVAL` (60, minimum 60), `CONNECTOR_DELIVERY_NOTICE_MINUTES` (10). Requires the existing database queue consumer and shared atomic cache locks. No migrations, Connector changes/version bump, production access, deployment or merge. PR #528 is untouched.
+- Local PHP 8.6 validation: 21 new feature tests / 71 assertions; Connector jobs/account + compatibility 75 tests / 311 assertions; public-origin/monitoring 20 tests / 41 assertions; all passed. Pint and diff checks passed. The wake uses an empty `doing_wp_cron` value: WordPress treats a nonempty timestamp as a pre-existing lock token, which would not wake cron. Live WordPress/worker/browser E2E is not run; nudges do not guarantee delivery. Details: [Connector polling policy](CONNECTOR_COMPATIBILITY.md#low-traffic-sites-and-cron-wake-nudges).
+
+## Cron nudge CI queue-baseline correction — 2026-12-05
+
+- Reproduced all three reported CI failures locally on SQLite: `BackupSecurityTest` foreign-website matrix, `GfsRetentionTest` shadow-only evaluation, and `ProductionHardeningTest` abandoned-transfer handover. Every failure was `Queue::assertNothingPushed()` counting `NudgeWebsiteCron` dispatched during authorized fixture pairing, before the operation under test; no clock, transfer or tenant behavior defect was reproduced.
+- The three tests now explicitly assert that setup queued only the expected unique cron wakes, then begin a fresh queue recording before the tested actions. All original tenant/database, no-queue, retention and transfer-handover assertions remain. Runtime behavior is unchanged. The compatibility doc explicitly covers pairing's initial-job wakes.
+- Targeted local PHP 8.6 / SQLite run: 3 passed / 44 assertions. Full backup + hardening suites and original 116-test regression set: 289 passed, 10 skipped (299 total), 2,206 assertions; skips cover unavailable local external storage/MySQL concurrency services. Pint and diff checks passed. Docker socket access is denied and `sudo -n docker` requires a password, so a local MySQL run was unavailable; CI MySQL must validate the pushed head. No production access, deployment or merge.
+
+## Explicit historical Site Health stale labels (2026-12-06)
+
+- Addressed QA review of #534 head `594f44b1`: customer and Operator item timestamps
+  now share a view component. At or beyond the item's own configured freshness
+  window, it adds EN/HU “Older result / may be out of date” text and asks for a
+  compatibility check. The original status badge and measured date remain visible
+  as historical information, without recalculating health. Missing measurement time
+  remains explicitly unknown and is not assigned an invented stale/fresh age.
+- `connector.health_freshness_seconds` defaults to 3600, matching the prior monitoring
+  policy. RunWebsiteProbe uses the same setting for the WordPress source window;
+  the existing future-skew guard remains independent. No second health calculator.
+- Rendered regressions cover retained warning/pass/fail/unknown items measured two
+  hours ago after a fresh healthy item-less report; fresh retained items without a
+  stale label; missing times; and a configured 600-second boundary. Both customer
+  and Operator templates are checked in EN/HU. Staff routes remain English by policy;
+  Operator HU render tests bypass only locale selection, preserving auth/permissions.
+- Primary remains `cb993755`, already merged; no additional merge was needed.
+  Related Connector/compatibility/backup/preflight/Operator + all Feature Monitoring
+  run: **197 passed, 1 MySQL concurrency skip (198 tests), 1,408 assertions**.
+  Strengthened per-item EN/HU rendering rerun: **3 passed / 93 assertions**. Pint,
+  whitespace and tracked secret-path checks pass. No migrations, Connector changes,
+  reinstall, production access, deployment or new environment variables. Normal server
+  config-cache refresh loads the shared default on deployment.
+
+## Site Health MySQL test-fixture correction (2026-12-06)
+
+- CI reported an error in the legacy-future-source test on #534 head `0fc57098`.
+  The fixture bypassed ingestion and directly wrote year 2099 to health_checked_at,
+  a MySQL TIMESTAMP column. The test now freezes time at 2026-12-06 and writes
+  receipt + one day, then refreshes the database row before probing. This remains
+  far beyond the five-minute skew while fitting MySQL's TIMESTAMP range.
+- Audited all newly added/changed Connector health tests for dates beyond 2038 and
+  JSON key-order assumptions. The only remaining 2099 value is intentionally inbound
+  heartbeat data: its normalization to receipt time before persistence is the tested
+  behavior. Direct persisted dates fit the range; finding comparisons are order-safe.
+- Runtime code, schema, Connector and health/incident behavior are unchanged.
+  Focused bounds/refresh/Site Health + all Feature Monitoring: **35 passed, 1 MySQL
+  concurrency skip (36 tests), 192 assertions**. Pint and whitespace checks pass.
+  MySQL itself is unavailable locally, so the new head's MySQL CI result is still
+  required. No force-push or production access.
+
+## Site Health report bounds after AppSec review (2026-12-06)
+
+- Addressed review of #534 head `95abd6d5`: HealthIngest now accepts measured times
+  only through receipt time + `connector.health_max_future_skew_seconds` (server
+  config default 300 seconds). Beyond that bound, the report is accepted with server
+  receipt time for aggregate and item timestamps. Older measurements remain old;
+  missing item measurement times remain unknown. Small clock skew is accepted.
+- RunWebsiteProbe independently ignores health source times beyond the same bound,
+  recording unknown/unverified WordPress health with no trusted source timestamp.
+  This covers legacy/bypassed ingestion and cannot recover an open incident. Corrected
+  reports become stale after the existing one-hour window. No second health calculator.
+- Inbound reports remain capped at 50 findings; the explicit persisted maximum is
+  100 to retain a valid 50-item history plus a full 50-finding new report without
+  losing actionable entries. Oversized legacy merges are capped too, keeping
+  fail/warning entries ahead of pass/unknown entries, with stable order within each
+  group. No normal valid merge needs trimming; all-alert overflow keeps the first
+  100 in receipt/merge order. This does not recalculate aggregate health/severity.
+- Receipt-order replacement remains intentional under the website lock: a delayed
+  item-bearing report replaces the preceding set, with its actual older timestamp
+  displayed and used for staleness. No measurement-order/replay protection is claimed.
+- Regressions cover far-future heartbeat normalization and expiry, configured small
+  skew/boundary, delayed old data, legacy future timestamps unable to recover an
+  incident, the 50/100 bounds and actionable-entry priority in both merge directions.
+- Validation: previous Connector/compatibility/backup/preflight/Operator suites plus
+  new bounds cases and all Feature Monitoring: **193 passed, 1 MySQL concurrency skip
+  (194 tests), 1,316 assertions**. Supplemental monitoring unit/Owner/posture run:
+  **35 passed, 12 failed (47 tests), 518 assertions**; all 12 failures hit Wordfence
+  index publication. Host check confirms `www-data` is absent, triggering the existing
+  WordfenceIndexAccess publisher-identity refusal; no permission guard was weakened.
+  Pint, diff whitespace and tracked secret-path checks pass. No migrations, Connector
+  changes, reinstall, production access, deployment or new environment variables. The server
+  default config requires the normal config-cache refresh on deployment. Real WordPress
+  E2E and real MySQL concurrency were not run locally.
+
+## Site Health refresh integration with backup preflight (2026-12-06)
+
+- Merged primary `cb993755` (#532) into `t3/site-health-item-refresh` using a normal
+  merge. Both customer and Operator compatibility buttons now use the shared
+  RequestCompatibilityCheck entry point; that service delegates to the single
+  website-locked inventory + health refresh in JobQueue. Actor truncation stays
+  in the service. Automatic backup/update preflight therefore requests the same
+  read-only pair and reuses each queued/delivered job independently, including
+  health still executing and inventory already pending.
+- #532's backup request serialization, active-backup protection, refusal text,
+  stale-evidence checks and explicit retry requirement remain intact. No delayed
+  backup/update intent is created. Health report preservation and per-item times
+  from #534 are unchanged. Both compatibility-policy documentation sections kept.
+- Validation: health/compatibility/manual-backup/refusal/Operator regression run
+  passed **94 tests / 861 assertions**. Final delivered-preflight deduplication +
+  Connector API/jobs/pairing/customer-access run passed **77 tests / 383 assertions**
+  (six backup-preflight cases overlap). Pint, diff whitespace and tracked secret-path
+  checks pass. No migrations, Connector edits/reinstall, production access, deployment
+  or force-push. Browser/real WordPress E2E and real MySQL concurrency were not run.
+
+## Server-side Site Health item refresh (2026-12-06)
+
+- Branch `t3/site-health-item-refresh`, based on `ba24b1c7` from
+  `origin/claude/ecstatic-wozniak-oemyuf`. Candidate only; no merge or deployment.
+- Customer and Operator compatibility refresh now request GET_INVENTORY plus one
+  SITE_HEALTH, including when inventory is already pending. A website row lock
+  serializes requests with pairing/polling; queued/delivered jobs are reused.
+  Running Connector work remains delivered until a terminal result. Existing
+  subscription, Connector capability and recovery-mode rules remain in force;
+  neither read-only job needs fresh mutating-operation compatibility evidence.
+- Pairing already queues both automatically; no new scheduler or polling load.
+- Shared HealthIngest preserves the previous `site_health.*` items when heartbeat,
+  inventory-result or other reports omit them. A report containing items replaces
+  the complete prior item set. Report status/other findings remain the latest
+  report's values; retained items are historical details, not a recalculated status.
+- Each item stores its report's `checked_at` in the existing findings JSON and the
+  customer/Operator views label its measurement time separately from the aggregate
+  report time. Missing report times and pre-change item rows show time unavailable;
+  no legacy measurement time is invented. Aggregate health_checked_at now uses the
+  supplied report checked_at (receipt time only when absent).
+- EN/HU strings and Feature coverage include tenant denial, duplicate queued/running
+  work, inactive subscription, absent compatibility evidence, SITE_HEALTH result →
+  item-less heartbeat → GET_INVENTORY result, original item timestamps, replacement
+  item sets and legacy unknown timestamps.
+- Validation: Connector API/jobs/pairing/customer access/Site Health + compatibility
+  subset passed **106 tests / 532 assertions**; strengthened result-ingestion and
+  missing-evidence delivery tests then passed **5 tests / 37 assertions**. Pint and
+  diff whitespace checks pass. No migrations,
+  Connector plugin edits/version bump/reinstall, configuration or production access.
+  Browser/real WordPress E2E and deployed delivery remain untested in this change.
+
+## Connector 0.4.9 — individual Site Health items (2026-12-05)
+
+- Branch `claude/connector-site-health-items`, base `b0275eac`; implementation
+  through `cfbb5d9d`. PR #528 targets `claude/ecstatic-wozniak-oemyuf`; not merged.
+- Fixed allowlisted direct core tests plus bounded page-cache check run only in
+  SITE_HEALTH jobs. Core admin APIs are bootstrapped as in WordPress's scheduled
+  check. Heartbeats reuse the saved report; restore's existing check stays light.
+- Performance/other critical items are warning at most; only Security critical
+  items receive fail/critical. Unclassified cached counts are informational/pass.
+  Escaped customer/operator findings already support the IDs and bounded text;
+  customer severity explanation is EN/HU. See `CONNECTOR_SITE_HEALTH.md` for the
+  privacy policy and the in-process deadline caveat.
+- Version/header/fixtures/docs bumped to 0.4.9; constant derives from release.json.
+  No migrations, commercial rule changes, new remote surface or configuration.
+- Passing validation: server unit suite **143 tests / 950 assertions**;
+  connector/monitoring/platform suites **184 tests / 1,045 assertions** (one MySQL
+  concurrency skip); real WordPress focused health/job suite **7 tests / 103
+  assertions**. Full-repository Pint, changed-file Pint, PHP lint, Composer
+  validation/audits, npm production build, release-version gate/regression script
+  and tracked secret-path policy tests pass.
+- Broad server run (`--stop-on-defect`) reached **1,707 tests / 28,969 assertions**,
+  then stopped at existing SecurityVisibilityAndPermissionsTest: Wordfence index
+  publisher identity is unsupported on this host. **23 service/privilege skips**.
+  No production permission rules were weakened. Package tests require committed
+  source and immutable local development ZIPs must be rebuilt after source edits.
+- Broad WordPress run reached **53 tests / 390 assertions**, then stopped at
+  CompatibilityMatrixTest: this host is PHP 8.6, outside declared PHP 8.2–8.5 CI
+  lanes; two database-dependent tests skipped. Initial /tmp SQLite runs also hit
+  disk I/O errors; focused reruns used disk-backed TMPDIR. No deployed/browser E2E.
+- Next: supported CI matrix, independent PR review and normal release acceptance.
+
+## Production pilot privacy page (2026-12-05)
+
+- Branch `claude/pilot-privacy-page`, based on `origin/claude/ecstatic-wozniak-oemyuf` at
+  `1437f01f`; implementation HEAD is the commit containing this entry.
+- Newly allowed: exact GET/HEAD `/account/privacy`, anchored with `/D`, under all existing
+  production identity/invitation/authentication checks. No privacy identifier route is opened.
+- Pilot page is read-only: tenant-scoped history, legal documents and existing profile editor.
+  Concrete en/hu notes replace export/rectification forms and timing promises; existing artifacts
+  cannot produce download/renew controls or signed URLs in pilot HTML.
+- Export request, rectification request, link renewal and signed download remain 404 in the pilot.
+  Existing Owner read/auth configuration is unchanged; Owner privacy and Operator operations stay closed.
+  Rectification can self-complete through the canonical profile flow outside the pilot; no staff
+  requirement is invented for that flow.
+- Export application E2E: HTTP password confirmation → queued `GeneratePrivacyExport` handler →
+  encrypted private artifact → authenticated signed ZIP download; checks renewal, invalid/expired signatures,
+  tenant denial and secret exclusions. Queue/storage are fakes, handler/ZIP/encryption/controllers are real.
+- Validation: Pint PASS; production pilot + all Privacy + production owner profile + release gate +
+  customer localization suites: **159 passed, 1 skipped (160 tests), 8,929 assertions**.
+  MySQL concurrency test is skipped without its explicitly named local MySQL test database.
+- No migrations, environment changes or production access. `SECURITY_REMEDIATION_ENABLED=false`
+  and M12 destructive/synthetic flags remain off. Production export readiness is unverified.
+- Before any future export opening verify RET-05/RET-06 database policies, stable application encryption/signing
+  key, private shared local storage and confinement permissions, ZipArchive, default queue consumer/cache locks,
+  canonical HTTPS URL/clocks and expiry scheduler. See [production pilot dependency analysis](PRODUCTION_PILOT.md#privacy-page-2026-12-05).
+  No new configuration is needed for the page-only opening beyond existing M12 tables and pilot prerequisites.
+- Pending: deploy this reviewed change; production worker/storage validation and a separate decision to open
+  export operations remain future work. No merge or deployment performed.
+
+## Update — 2026-12-05 (Manual backup/update preflight and duplicate-submit protection)
+
+- Branch `t3/backup-preflight-ux`, based on primary `c3d3650e84c9f71831b737c689b59ec812a5c390` (includes #531). Customer Backup now requests with missing/stale/mismatched evidence queue a compatibility inventory check automatically; update requests use the same check service. The UI explicitly asks the user to retry after it completes. **No automatic backup/update chaining**: no persistent delayed intent or implicit execution after the check. Fresh UNKNOWN/BLOCK capability outcomes remain refused with specific English/Hungarian messages.
+- The compatibility button and automatic refresh share a website row lock and coalesce queued/delivered inventory jobs. Manual backup eligibility/active-work checks and creation execute under the website lock; queued/delivered backup jobs block repeats even without a backup link, alongside unfinished backup records. Both customer and operator manual backup requests use this protection. Tenant authorization precedes customer refresh side effects.
+- Server `CapabilityReadiness`, the 300-second request TTL and #531's bounded backup/update delivery grace remain enforced. No `JobQueue` or Connector plugin edits, migration, configuration, deployment or production access. This branch is independent of the concurrent cron-nudge change.
+- Validation on local PHP 8.6: backup/compatibility/operator-action/operator-authorization regression run — 237 tests, 227 passed, 10 skipped, 2,240 assertions, zero failures. Final preflight/operator-action rerun after the missing-inventory update adjustment — 28 passed, 287 assertions, zero failures. `vendor/bin/pint --dirty` and `git diff --check` passed. Browser/real WordPress E2E and real MySQL concurrent-click execution were not run locally; exact-head CI remains required. Test fixtures use isolated SQLite and temporary local storage.
+
+## MariaDB 11.4 certified as a tested Connector branch (2026-12-05)
+
+- Branch `claude/mariadb-11-4-tested-branch`, based on `b0275eac4878a178d2c4aa1797afbae425a4208d`.
+- Added `mariadb:11.4` (`mariadb114`) across the PHP 8.2-8.5 / WordPress 6.8 and 7.1 Connector matrix with
+  engine/branch assertions; the image uses `mariadb-admin` for its health check. Existing protected check
+  names and the MariaDB 10.11 fixtures are unchanged; the new `mariadb114` contexts are additive and not yet
+  required by the `Authoritative primary release controls` ruleset.
+- Evidence: all eight `mariadb114` lanes passed the full Connector suite (240 tests, service
+  `11.4.14-MariaDB-ubu2404`) including BackupTest, RestoreTest, CompatibilityMatrixTest and
+  RecoveryPackageReconstructionLabTest. No local Docker run (socket denied); CI is the evidence.
+- `config/compatibility.php` now allows MariaDB `10.11` and `11.4`; 10.6, 11.8 and 12.x stay `UNKNOWN`.
+  Reason: the pilot site kenderfono.hu runs MariaDB 11.4.12, so database backup was refused
+  (`DB_VERSION_UNKNOWN`) until this branch was certified.
+- No migrations or environment configuration changes. Takes effect on production with the next release; the
+  customer must then re-run the compatibility check.
+
+## Production runtime shell/ACL correction (2026-12-05, source only)
+
+- Branch `claude/runtime-profile-shell-acl`, based on `60438fed`. Runtime-only AppArmor change permits exact
+  sh/dash paths for Laravel scheduled command dispatch and `/usr/bin/setfacl` for Wordfence generation,
+  manifest and HTTP-sidecar ACL publication; every new executable uses `rix` to inherit confinement.
+- Bash and the existing denied tools/interpreters remain denied. Storage and `/tmp` remain the only writable
+  application paths; deploy CLI and pinned confinement package are untouched. No migrations or env changes.
+- Validation: runtime artifact tests **10 PASS** (including Bash syntax); Python syntax and `git diff --check`
+  PASS. `apparmor_parser` is unavailable locally, so AppArmor syntax was not checked. Operator acceptance must
+  prove a harmless due command actually executed and verify Wordfence 200/304 publication under confinement;
+  journal `DONE` is insufficient. See `PRODUCTION_RUNTIME_JOBS.md`. No deployment or live E2E performed.
+
+## Pilot release QA corrections (2026-12-05, source only)
+
+- Branch: `claude/pilot-release-fixes`, based on `e63440bd` (implementation commit follows that base).
+- Fixed the shipped profile form through an exact pilot-only POST → PUT exception on `/account/profile`;
+  all other method overrides still fail closed. Invitation middleware remains on the routed update path.
+  Audited the pilot customer forms: the profile is the only method-override form.
+- Successful Wordfence 304 checks now extend freshness only for the validated active generation. Validators
+  are generation-bound; unsuccessful attempts do not advance freshness. The new index-adjacent HTTP sidecar
+  is bounded, validated and atomically published with the manifest's PHP-FPM read ACL.
+- Validation: pilot/production-owner suites **22 tests / 210 assertions**; Wordfence integration and
+  vulnerability/posture suites **60 tests / 662 assertions**; Pint passes on all six changed PHP files.
+  This Arch host lacks `www-data`: security tests used a temporary, process-local NSS alias to UID 65534
+  (`nobody`) via LD_PRELOAD, including child `setfacl`/`getfacl` processes. Real filesystem ACL operations ran;
+  no system users or production permission code were changed. Native Debian/Ubuntu CI remains authoritative
+  for the actual `www-data` account. The routed profile regression isolates controller dispatch with a mocked
+  update action and no session/CSRF/database setup; no browser, live payment or deployed-host E2E was performed.
+- Migrations: none. No environment changes or deployment performed. Existing fenced release/config-cache
+  procedure applies. First upgraded feed sync is a full validated download because the previous sidecar has
+  no generation binding; rate-limit cooldown remains in cache (see PRODUCTION_RUNTIME_JOBS.md).
+- Next: independent PR review and production release acceptance before opening the controlled pilot.
+
+## Helper 2.1.40 — operator-console-aware acceptance (2026-12-06, source only)
+
+PR 4 of the console-opening plan. Source, tests and docs only. Nothing is installed or deployed, and production keeps helper
+2.1.39 enabled.
+
+Anonymous `/operator` expects one exact 302 to `https://wpcaregrid.com/operator/login` only when the shared `.env` pins each of
+these exactly once and canonically:
+
+- `MARKETING_RELEASE_PROFILE=production_owner`
+- `PRODUCTION_OPERATOR_CONSOLE_ENABLED=true`
+- `PRODUCTION_OPERATOR_SURFACES` containing `websites_read`
+
+Otherwise the table is byte-identical to 2.1.39. The rows are unchanged, the pilot and owner overrides are unchanged and every
+other route stays 404. Companion provisioning 1.0.7 binds this helper.
+
+**Predecessor pinned (2026-12-07):** one exact 2.1.39-built release, measured read-only on the host, is pinned as
+`_PRED_2139_*` (application `8b63f36a`, artifact `17d6436d…`, building helper 2.1.39 `5174ab78…`, sealed PASS receipt
+`be8bb38b…`). Any other 2.1.39-built release stays refused; no general fallback. Re-pinned: backend `cef98a66…`, helper
+artifact `e9e51808…`, controller `320afe2e…`, root installer `58924e48…`; companion loader 1.0.7 unchanged (`a56fbad6…`). The
+pin procedure reproduces every 2.1.39 pin.
+
+**Probe source measured:** the host resolves `wpcaregrid.com` to its own public address (hairpin), so nginx sees the host's
+own public address as the acceptance probe source. The `/operator` `geo` allowlist must include it next to the Owner's
+tailnet addresses (supplied privately, never committed).
+
+**Before install:** review of the new head, CI green, signed release evidence, the active release still `8b63f36a`, the
+`geo` allowlist in place, then a separate Owner GO (installed disabled first).
+
+See [PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_2_1_40.md).
+
+## Helper 2.1.39 — source preparation (2026-12-05)
+
+Adds canonical production pilot HTTP acceptance and the exact 2.1.38 predecessor identity; companion provisioning 1.0.6. Source/tests/docs only; no host installation or deployment. See PRODUCTION_HELPER_INSTALL_2_1_39.md.
+
+# WP CareGrid — Project Status
+
+## Update — 2026-12-08 (Email review P3 follow-ups)
+
+- **Branch:** `claude/email-p3-followups` (review P3s of #555/#557; no behaviour change beyond these, `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` stays off).
+- `.env.example` lists the switch (false); `phpunit.xml` forces it off; docs fixed (`monitoring:deliver-alerts`, LOCALIZATION email inventory); `backup_exhausted*` keys are in the en/hu parity list; "1 attempt" via `trans_choice`.
+- `ExhaustedBackupNotifier`: per-recipient try/catch (log website UUID + exception class only); the 8-day cache key is set only after everything was queued (the activity row stays the once-per-window guard).
+- `ScheduledBackupExhausted` is dropped silently at send time if the website moved to another customer since queueing.
+- Key-custody rotation bash block stops with a clear error when 7-Zip is missing.
+- **Tests:** `ExhaustedBackupMailTest` (+4). No migration.
+
+## Update — 2026-12-08 (Transactional email polish)
+
+- **Branch:** `claude/transactional-email-polish`, base `64e1bdd5`. Inventory of every mail, trigger, recipient and language plus the gaps: [TRANSACTIONAL_EMAIL.md](TRANSACTIONAL_EMAIL.md). Customer language from `users.locale` (en/hu) was already implemented for the customer mails; the stale "stay English" note is corrected.
+- **Shared layout:** `config('mail.markdown')` theme `caregrid` (`resources/views/markdown-mail/html`, CLAUDE.md §3 palette, IBM Plex Sans first, no gradients/shadows/logo).
+- **New:** `ScheduledBackupExhausted` (customer, own website only, saved language) and `ScheduledBackupExhaustedOwner` (English), queued by `ExhaustedBackupNotifier` right after the single `backup.schedule_exhausted` row is written (once per website and window, plus an 8-day cache guard). **Off by default:** `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED` (StrictBool). No migration, no pricing change.
+- **Tests:** `tests/Feature/Backups/ExhaustedBackupMailTest.php` (8). Backups/localization/email suites green except `StorageProviderTest` "local" (disk quota in this sandbox's temp dir, unrelated).
+- **To enable on production:** set `MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED=true`, rebuild the config cache; needs working `MAIL_*`, the `default` worker, a verified Owner login, and the scheduler enabled.
+- **Open gaps:** DMARC still `p=none`; no mail for single failed backup / license / security incident / failed update; two owner mails still plain views; no bounce handling.
+
+## Transactional email is live (2026-12-05, production)
+
+Resend over SMTP, domain verified, test mail delivered through the app. See `docs/TRANSACTIONAL_EMAIL.md`. Next on the roadmap: controlled pilot onboarding.
+
+## Production scheduler, workers and platform backup are live (2026-12-05, production)
+
+- New confined runtime profile `wpcaregrid-php-cli-production-runtime` (outside the pinned confinement package),
+  real scheduler units and two Supervisor workers; `wpcaregrid-production-jobs close|open` closes/opens the
+  helper's job fence. Helper 2.1.38 `preflight` PASS with the fence closed and these installed.
+- Platform database backup to Hetzner Object Storage (`wpcaregrid-platform-db`, fsn1): encrypted, uploaded and
+  verified by an isolated import; the scheduled slot path produced a verified backup too. Details and the
+  release procedure: `docs/PRODUCTION_RUNTIME_JOBS.md`; artifacts: `deploy/production-runtime/`.
+- Pending for the Owner: keep an off-host copy of the backup encryption key (`k1`).
+- Still open: customer-site backup storage, transactional email, pilot onboarding, remediation rehearsal.
+
+## First-launch readiness: owner access with MFA is live (2026-12-04, production)
+
+- **Deployed:** production runs `e905ce681c5382a831e02edcba0bf023b5b49de6` (PR #509 merge; contains #504 helper source, #505 MFA,
+  #506 surface registry). Helper was 2.1.35 at activation, now 2.1.38 (helper 2.1.36 is source only and not installed: this release is
+  migration-bearing, 2.1.36 only adds the no-DDL path). Release receipt `deploy-fef9df19…` PASS; one additive migration
+  (`staff_mfa_credentials`, `staff_mfa_generations`) applied through the normal Phase B transaction (backup, isolated
+  rehearsal), no DBA hand-off needed (no trigger migration).
+- **Reviews:** independent Codex gpt-6.1-sol AppSec + integration QA on PR #509 head `043c5455` (both PASS), recorded as
+  `WPCG_RELEASE_REVIEW_V3` + artifact comments on issue #174 (base `afbac3a7`). Earlier rounds found and fixed: reset race with an
+  in-flight second step, stale password proof installing a credential, rehash overwrite in the password step (now
+  `StaffMfa::passwordStep()`, no rehash), recovery code flashed as old input. Two AppSec **Lows remain open**: the password step
+  no longer has the 200 ms timing floor of `SessionGuard::once()` (use `validate()`), and first enrolment ignores the per-login lockout.
+- **Owner profile:** `.env` now has `MARKETING_RELEASE_PROFILE=production_owner`, `PRODUCTION_OWNER_ACCESS_ENABLED=true`,
+  `PRODUCTION_OWNER_EMAIL`, `PRODUCTION_OWNER_DB_UUID_SHA256`; surfaces default (dashboard only). Config cache rebuilt through the
+  pinned helper's own bootstrap builder. Measured live: marketing 200, `/owner/login` 200, `/staff/activate` 200, `/owner` anonymous 302,
+  `/owner/customers` and `/login` 404, origin-by-IP 404, 8443 loopback only, scheduler inactive, worker/scheduler fence markers present.
+  Rollback set: `/root/wpcg-owner-activation-backup` (marketing-only env + config cache before the pins) and `…-backup2`
+  (marketing-only with pins). Restore = copy back and re-run the bootstrap builder (or redeploy).
+- **Owner invitation (consumed 2026-12-04, file shredded):** created with companion 1.0.2 `--link-only` and stored root-only at
+  `/root/wpcaregrid-owner-invitations/e905ce681c5382a831e02edcba0bf023b5b49de6.invitation`. **Not activated yet**: the Owner opens
+  that link, sets the password, enrols the authenticator (first enrolment is password-only by contract) and stores the recovery codes.
+  No email was sent (mail is log-only).
+- **Known conflict to resolve before the next release:** helper 2.1.35 `preflight` now returns `HOLD phase_b_receipt_acceptance_reverification_failed`
+  while `production_owner` is active, because its fixed HTTP acceptance table expects marketing-only statuses. The site is healthy;
+  the next deployment must either revert to `marketing_only` first or use a helper successor with a production_owner-aware acceptance table.
+- **Host facts learned:** the VPS CPU (QEMU model, no AVX) cannot run rolldown (Vite 8): `package` failed with SIGILL. A temporary
+  `/usr/local/bin/node` wrapper running node under `qemu-x86_64 -cpu max` (package `qemu-user` installed) produced a build identical
+  to the committed `public/build`; the wrapper was removed afterwards, so every future `package` needs the same temporary wrapper
+  (or a CPU model with AVX). The deploy source checkout `/var/lib/wpcaregrid-deploy/production/source` was created (deploy, 0700).
+  Release evidence for the helper is a signed offline bundle (Owner key under `~/.local/state/wpcaregrid/offline-release-authority`,
+  30 minute window, published to `/etc/wpcaregrid-deploy/release-evidence.json`); the collector used 2.1.35's own admission functions.
+  Root console sessions on this host must be real logind sessions (`systemd-run --pty -p PAMName=login -p User=root …`), plain `su -` is refused.
+- **Helper 2.1.38 (2026-12-04):** installed and enabled (2.1.35 enabled, 2.1.36 never installed, 2.1.37 installed disabled). Its
+  `preflight` returns PASS under `production_owner`, resolving the 2.1.35 HOLD above (owner-aware `/owner` acceptance: 302 to
+  `/owner/login` only while the canonical shared `.env` pins exactly `MARKETING_RELEASE_PROFILE=production_owner`, plus the exact 2.1.35
+  release predecessor). Independent Codex reviews: four rounds on 2.1.37 (env grammar differential-tested against phpdotenv, 0 disagreements
+  in 3108 inputs), PASS on the 2.1.38 delta. See `docs/PRODUCTION_HELPER_INSTALL_2_1_37.md` / `_2_1_38.md`.
+- **Build host (AVX):** a root-owned `/usr/local/bin/node` wrapper (`deploy/build-host/`) runs node under qemu-user only on CPUs without AVX2.
+  Measured as the deploy user: `npm ci` 22 s, `npm run build` 9 s, output identical to the committed `public/build`. The wrapper stays installed.
+- **Release `61ee57f5` through helper 2.1.38 (2026-12-04): PASS** (first real `package` + `release` run of 2.1.38; code-only, no migration,
+  no-DDL Phase B path). Contains PR #513 (timing floor in the staff password step, lockout on first enrolment: the two Low AppSec
+  findings are closed), the 2.1.37/2.1.38 helper sources and docs. Artifact `53863b24…`, receipt `deploy-305ef3ab….json`
+  (sha `6c94d09d…`), V3 reviews (Codex AppSec + integration QA) on PR #513 head `1b9606e7` recorded on #174, signed offline evidence
+  (30 min window). `package` built the frontend through the no-AVX2 node wrapper without a temporary shim. After the release: `preflight`
+  PASS with `production_owner` active, marketing 200, `/owner/login` 200, anonymous `/owner` 302, `/login`, `/operator`, `/api`,
+  `/stripe/webhook` 404, origin by IP 404, PHP-FPM and nginx active. The Owner has activated the account and logged in with MFA.
+- **Open:** PR #500 composite VM reconciliation; real backup storage, transactional email, pilot onboarding, remediation rehearsal
+  (roadmap items 4-7). 2.1.36 stays source-only, 2.1.37 installed with a disabled policy, 2.1.35 enabled but superseded.
+- Still closed by design: owner mutations, customer/operator/connector/billing routes, workers, scheduler, restore/remediation.
+
+## Update — 2026-12-01 (helper 2.1.20 integration onto merged strict Gate 2 source)
+
+- **Exact base/source/branch:** merged primary `a61790202c36ec0078ce36de674d2a58eba7b156` (PR #498, including `a52eb08e50229bb6531a8e46865a2308fdcf35b1` and `3fc5d007`); source-approved bootstrap `2d069bea4b49d55efa335c88aab5169d3e37528a`; integration branch `t3/bootstrap-2-1-20-integration`. Normal merge preserves both histories. Helper 2.1.19, package/runner/permission stage 1.0.29 are byte-identical to this primary. All 2.1.20 confinement, artifact, installer, controller, manifest and documentation pins now bind the approved primary bytes. No 1.0.30/1.0.31 composite work is included.
+- **Implemented:** explicit disabled-by-default bootstrap package/release pipeline; canonical four-field full migration inventory and verified Git bytes; genuine absent admission after strict fixture-root/current cleanup; independent G1 empty baseline; shared/cache lifecycle; durable bootstrap and existing per-migration DB journals; isolated initial rehearsal; unchanged target DBA pause/root-receipt resume. Bootstrap uses root locks rather than the premature Laravel DB-cache mutex. Plan, package and candidate verification reject executable migrations (Git mode must be `100644`). DBA source anchoring is selected application SHA for bootstrap and previous application SHA for upgrades; structured recovery details permit nested values.
+- **Recovery/publication:** actual post-mutation dump and verified isolated restore, locked transaction definer cleanup, canonical Host/SNI loopback TLS acceptance and public-origin 404 are required before publication. Captures without verified restoration do not count as recovery PASS. Defaults remain disabled, including Phase B and bootstrap authority. Strict live **five-profile Gate 2 PASS** and fixture cleanup remain required; source tests do not prove host acceptance.
+- **Review accounting:** the parent recorded **one DeepSeek SOURCE PASS** for exact source `2d069bea4b49d55efa335c88aab5169d3e37528a`. This integration has **zero completed independent integration reviews**; its DeepSeek integration review is pending. Source approval is not exact-integration approval or runtime PASS.
+- **Local validation:** 88 successor tests (including 10 direct review regressions), 56 helper 2.1.19 predecessor tests and 53 strict 1.0.29 package/verifier/runner/permission tests pass (197 total). Package, runner and permission checksum manifests, release consistency, CI supply-chain policy, secret-path policy and YAML/bash/Python syntax pass. The disposable real MySQL restore was **not run locally**: Docker socket access is denied and no local MySQL client/service is available. The required, unconditional CI restore step uses the disposable MySQL 8.4.11 service and fails if CI credentials are missing; it must actually pass on the pushed PR. The inherited unsupported service `command` key is replaced by a setup/readback step for binary logging, trust creators, row format and server identity. Actionlint 1.7.7 passes with only its outdated `ubuntu-26.04` runner-label diagnostic excluded. Exact-head CI is pending. AppArmor profile compilation remains a CI check because `apparmor_parser` is unavailable locally.
+- **Boundary/next:** source only; no host, secrets, production database, install, acceptance, route change, push or PR. Parent will push/open the integration PR for real restore CI and independent integration review. See [helper 2.1.20](PRODUCTION_HELPER_INSTALL_2_1_20.md).
+
+## Historical update — 2026-12-01 (Gate 2 stacked-label ptrace audit fix — candidate before PR #498 merge)
+
+- **Base and branch:** base `a100bb2878d6f86e3071d1b19d6bda25dd2a691a` (merged PR #497); candidate branch `codex/gate2-probe-ptrace-pair-1-0-29`. Package 1.0.29 and helper 2.1.19 are side-by-side successors; 1.0.28 / 2.1.18 remain unchanged. Implementation `d46cf95e57fd2e7eabb219c975d20a1841f4ce77`; reviewed code correction `a52eb08e50229bb6531a8e46865a2308fdcf35b1`; PR branch `codex/gate2-probe-ptrace-pair-1-0-29-pr`.
+- **Live 1.0.28 attempt:** the package, runner and permission stage were staged under their versioned root-owned paths. Only the Nginx profile was attempted. Gate 2 returned **HOLD** with no waiver: the kernel emitted complementary self-profile ptrace records with `read`/`readby` (and `trace`/`tracedby`) masks, and the 1.0.28 verifier left one record unexplained. The exact run is under `/root/wpcg-gate2-live-1.0.28-20261201/acceptance-1.0.28-post-20261201T054723Z-03979b`. The evidence records the printk rate/burst restoration. The failed-run fixture and evidence remain preserved; cleanup did not pass. Services remained active, route closure was unchanged, and no database or application migration was run.
+- **Verifier fix:** 1.0.29 treats a self-profile ptrace denial as the expected two-record event only when both records share profile, peer, pid, boot and the call window with the existing ±5 ms audit tolerance, masks are exactly complementary (`read`/`readby` or `trace`/`tracedby`), and each denied mask equals its requested mask. A single record retains the prior behavior; duplicate, mismatched and extra records cannot satisfy the new paired case. Cross-profile ptrace matching and all AppArmor rules are unchanged. Owner Nginx waiver acceptance is disabled in this version; verifier, runner and bridge require five strict PASS results.
+- **Pinned artifacts:** package tree `da5a5feea0a28be4e82fd60e3141ef882cdce1d3`, package sums `38cb8aaddedcd2252b9a7699acb277af3edde0e99fd90fc0bc9949d48dbed174`, raw binding hash `da756e0212ef8287d07d195498d702590260d74b2e1b9efa76f3e9d6fbed8cc3`; runner tree `b2804e610b185d33382dcc2e68a5249d7adf5a15`, runner sums `4d7796cbfd0c38d648ec8ab0186d7b905cdbc17421441af766b204f4e23d2e3a`; permission-stage tree `48ddd652c71565f8873d67cb59571d58371e9a91`, sums `933d023bbdd6339a64c6840fc749d261a9df6cf58acd690dc00f25aa88e374f2`; helper 2.1.19 artifact `6e6c45472f68ea3fd25db0b2e7d8e289fc4f27fe9409fdb646e25651308613f9`, binding `c0dccf756fbcfe9e46bc6381eb1bbaadac9c0438bff7f05e32dd871edbbe556b`.
+- **Offline validation:** verifier pair/failure tests 14; package integrity 10; runner/bridge integrity 16; permission normalizer 13; helper full/coexistence/runtime/Phase 2B suites 9/4/5/38. Package, runner and permission-stage checksum manifests pass; helper pin and artifact consistency, CI supply-chain policy, secret-path policy and Python compilation pass. `apparmor_parser` is unavailable locally; profile compilation remains a CI check. Total: 109 candidate tests. The positive pair regression includes an old-matcher negative control at t1+3 ms.
+- **Release status:** candidate source only, not yet installed or accepted on the host. A strict live five-profile Gate 2 PASS is still required. Production activation remains blocked; no product deployment, target database migration, route opening, or live backup/restore evidence is claimed.
+
+## Historical update — 2026-12-01 (Gate 2 1.0.28 production FPM Python-exec denial — source only; before the later live attempt)
+
+- **Base and source:** base `95c9817f02e4aa7dce922effdf8a967afedc3ce7` (primary after PR #495 merge); branch `codex/gate2-fpm-python-deny-1-0-28`; implementation `f7b4e677a6d1a13fe77cd7ed6e5050f457b03d82`. This is a side-by-side 1.0.28 / helper 2.1.18 successor; 1.0.27 / helper 2.1.17 remain unchanged.
+- **Fix:** production FPM profile 1.0.28 explicitly denies execution of `/usr/bin/python3`. The 1.0.28 five-profile acceptance runner tries that execution under the original production FPM profile and requires both a nonzero result and a matching AppArmor `DENIED` record for that profile/path. Tests exercise matching and mismatched audit evidence. This addresses the live 1.0.27 finding that the original FPM profile permitted Python execution; it does not address the separate kernel audit-rate-limit evidence loss.
+- **Pinned artifacts:** package tree `a4288ebd9ca4bd3c6a4583344a044253c1c99e18`, package `SHA256SUMS` `916da2b803004f481b1d25e3e16de70f7b21c9047233a25e4c0efde7537b66cc`, binding `8faa3b5adcd92d63c539d1cde1abbbdab11459c3e35cabeb35e9f74428e12639`; runner tree `27b72fc283a0b7412cb3f0ce9175ef8d97955c54`, runner sums `e0eebba6d6abd9d72d3cbf3f1237ab2abb109569bdd5b8ea21afb2c41561cfd7`; permission-normalizer tree `d6f0e28cc19fcfcd4241e3e06f6e2adde87667ff`, sums `dea30c782662de7e879976bac8aa951c081f6173dde0d8891730544b6bee72ff`. Helper 2.1.18 artifact digest `e76b69c72fd34edd8036877e64eba492abb5380cc54c78b9735a4e498aa2bfc5` binds package 1.0.28. Defaults remain `enabled=false`, Phase B `DISABLED`, and production activation blocked.
+- **Validation:** package 1.0.28 package/verifier/runner/permission tests passed (10/8/15/13); helper 2.1.18 full/coexistence/runtime/Phase 2B suites passed (8/4/5/38). Previous 1.0.27 and 2.1.17 regression suites passed (9/8/13/13 and 8/4/5/38). Release artifact consistency, secret-path policy, CI supply-chain policy, Python compilation, package/runner/permission `SHA256SUMS`, and `git diff --check` passed. `apparmor_parser` is unavailable locally; profile compilation is wired to CI and is not claimed here.
+- **Live status at the time of this entry:** no 1.0.28 host files or services had yet been changed, and no live 1.0.28 Gate 2 PASS was claimed. The later installation attempt and its HOLD are documented in the newer entry above. Production remains not activated.
+
+## Update — 2026-12-01 (Gate 2 1.0.27 log fixture collision fix — source only)
+
+- **Base and branches:** exact base `4fb91b01df2767f2bf240132bde26d1b9ec56cea` (`t3/confinement-gate2-1-0-26`); initial package branch `t3/confinement-gate2-1-0-27` at `bcf34b3a01be1050e860f4d104568bd0ca3388a7`; helper follow-up branch `codex/fix-phase2b-definer-preflight`. The preflight fix was first committed as `63143314ee17bc1120dd6bf76f78b147ee22970b`, then reviewed at `3c94e66963fe819b85fb6eaef0e5ea598c257ec6`; focused test/branch-attribution follow-ups are recorded in the later commit. Earlier versions remain immutable. No live host, actual `php-fpm.log`, install, profile load, acceptance run, activation, push, or PR was touched.
+- **Fix:** package 1.0.27 moves the synthetic fixture file and exactly four required deny checks to `/var/log/wpcaregrid-production/wpcg-fixture-php-fpm-log`. IDs and deny semantics are preserved. AppArmor profiles, FPM config, and systemd units are byte-identical to 1.0.26; the matrix retains 22 fixture status objects.
+- **Pins:** package tree `43c91e757441e32adbb12f6ef92b33ebb6c66a40`, package `SHA256SUMS` `a7e4d77a44c32dea3d590d00874b1fde18d8cc9ce717e01b6093dfa878212b21`, binding `d2f4fc679b9505daea3562a330350b865aac79bb1e2b5615f1d83cf6b776b465`; runner tree `060c96909e745fdfb91d82c0ec04b08916a81ff1`, runner sums `c4e369bc280516b57f983a4f31e7b82ad4f8b6db90407ed9d84c9fb514fd0fbc`. Helper 2.1.17 binds the new package.
+- **Gate status:** offline tests do not establish live kernel/journal/socket behavior or Gate 2 PASS. Gate 2 PASS is not claimed; production activation remains blocked by the existing policy.
+- **Phase 2B definer preflight:** helper 2.1.17 validates the configured definer before backup or target migration whenever the pinned trigger pair or the forward verifier migration is pending, including verifier-only releases after an earlier DBA handoff. Regressions cover missing definer refusal, valid distinct definer acceptance to the next gate, and an unrelated migration that does not require the Phase 2B definer.
+- **Validation:** new 1.0.27 package/verifier/runner/permission suites passed (9+8+13+13); helper 2.1.17 full/coexistence/runtime/Phase 2B suites passed (8+4+5+38). 1.0.26 package/verifier/runner/permission and helper 2.1.16 full/coexistence/runtime/Phase 2B regression suites passed (8+8+13+13+8+4+5+35).
+
+## Update — 2026-11-30 (Gate 2 1.0.26 five-profile acceptance — source only)
+
+- **Base:** `a995bb7d60ebae33f38a7e8644a4614094682b71` (`t3/restore-pair-verifier-2-1-15-review-fixes`, the exact 1.0.25 + helper 2.1.15 candidate). Branch `t3/confinement-gate2-1-0-26`. Package 1.0.25, helper 2.1.15, package 1.0.24, helper 2.1.14 and every earlier artifact are byte-unchanged. No host/VPS/SSH/secret/DB/evidence/staging operation; no install, profile load, probe, acceptance, activation or live run; no push or PR.
+- **Package 1.0.26:** `deploy/php-fpm-confinement/1.0.26/` carries the 1.0.25 runtime bytes (five profiles including `wpcaregrid-php-cli-production-phase2b`) and adds the 1.0.24 Gate 2 harness extended to five exact profiles: `nginx`, `production`, `production-build`, `production-deploy`, `production-phase2b`. The matrix has **22 fixture status objects** (16 files + 6 symlinks) including `storage/framework/views` and a canary view file. The Phase 2B matrix allows the exact restore socket and the approved Laravel cache/log/views writes, and denies the production socket and every other control plane.
+- **Digit-safe derivation:** `derive-probe-profile.py` accepts digits in profile names, so the Phase 2B profile derives `...-phase2b-probe`; the existing non-digit profiles are unchanged.
+- **Phase 2B verifier support:** a `production-phase2b-cli` transient process may hold exactly `/run/mysqld/wpcaregrid-production-restore.sock`; the production socket, `mysqld.sock`, the sibling canary and every other control descriptor still fail closed. `rollback-order.py` treats the Phase 2B label as secret-bearing (deploy, build, phase2b).
+- **Runner/bridge:** `deploy/php-fpm-confinement/orchestrators/1.0.26-post-io-v1/` pins the five-profile order, keeps the 1.0.24 lower-assurance/owner-waiver semantics, installs the 1.0.26 sender harness, and requires the separate `permission-normalize/1.0.26` report. The bridge rejects four-profile PASS-shaped, reordered, duplicate and mislabelled reports.
+- **Pins:** package tree `beacb5736738a8af33d1903ef913695f737456f7`, `SHA256SUMS` `b3d91bb034c29eed2130dcc86105ce3fb3d6df588466c5d9d455f2bafe2923d4`, binding `86dc1ab3d455bae03746e2bbf7aa2a85ade698844e1c6c1a3339e51f38e53d3d`, matrix `4d29e17d2670a9ce6f2a5e729dd274eae01f4478e7b5a1cf2a5920c4e789a29b`, verifier `d579618d3802e97baa60157fece37ab845b28d6046719a8c4f0de4c85973143d`; runner tree `badb8c919a674990d77400c7895f475ae42c442e`, `SHA256SUMS` `6facff106a0dbc12f0891cd8a3796f7854b0f884b9b2e61c02ab053e8228482a`; permission stage `SHA256SUMS` `f72ca64a39072f3959f842512ea42247e6420d025bcf56a5418cf67d421c540d`.
+- **Helper 2.1.16:** `scripts/deployment_*_2_1_16.py`, `scripts/install_production_helper_2_1_16.py`, `scripts/production_deploy_controller_2_1_16.py`, `scripts/wpcaregrid-deploy-production-priv-2_1_16.py`, `deploy/release-manifests/production-deployment-helper-2.1.16.json` and `docs/PRODUCTION_HELPER_INSTALL_2_1_16.md` pin package 1.0.26 and keep the six required CI contexts, the Phase 2B route, `enabled=false`, Phase B `DISABLED` and activation blocked. Confinement binding `ca1dee638d1d0e370e2b5b05066be0d51c09d182ca71bebe9f28b020747179a4`; helper artifact `b3231b566feb83d8d60e1d6e6567bb931168130704800b138e5f4c34deb46197`.
+- **Validation:** package 1.0.26 8 passed; verifier 1.0.26 8 passed; runner/bridge 1.0.26 13 passed; permission 1.0.26 13 passed; helper 2.1.16 full/coexistence/runtime/phase2b 8+4+5+35 passed. Predecessor regressions: 1.0.25 5, 1.0.24 verifier 23, 1.0.24 runner 33, 1.0.24 permission 13, helper 2.1.15 8+4+5+27 passed. 1.0.25 and 2.1.15 are unchanged against the base. Helper 2.1.16 carries forward the reviewed 2.1.15 socket-route fixes: isolated queries/import/fingerprints/cleanup use only the restore socket, socket and account identities are rechecked before schema and definer-account cleanup, trigger inventory runs as the generated definer, and every target migration verifies the production socket before DDL. Offline tests do not prove live kernel/journal/socket behavior or a live Gate 2 PASS.
+- **Limit / next:** a fresh live exact-pinned five-profile Gate 2 run with a listening isolated restore instance, correlated audit capture and verified fixture cleanup is still required and is not authorized by this change. Activation stays disabled. Gate 2 implementation commit `8af05f5e4ee540f9fe5ae174b4036af837a53cd9`; Phase 2B route/test follow-ups `21d44e9f04a832fc46701d0a3a23dfadbd633a8d` and `b8155dfb7f2349e23e0455acd1ec6eb6a7f4a09a`.
+- See [Gate 2 1.0.26](PHP_FPM_CONFINEMENT_GATE2_1_0_26.md) and [helper 2.1.16](PRODUCTION_HELPER_INSTALL_2_1_16.md).
+
+## Update — 2026-11-30 (Production helper 2.1.15 + confinement package 1.0.25 — isolated Phase 2B rehearsal — source only)
+
+- **Base:** `3daaabbceedf5769ccafbdee86c559b6b3c07e69` (`t3/isolated-restore-pair-verifier-2-1-15`, helper 2.1.15 / package 1.0.25 source successor; built on 2.1.14 tip `9bbc250f…`). Helper **2.1.15** and package **1.0.25** are side-by-side successors. Helper 2.1.14, package 1.0.24, helper 2.1.12, 2.1.11, 2.1.6, 2.1.4 and every predecessor file remain byte-identical. No host/VPS/SSH/evidence/secret/database/staging/production access; no install, profile load, probe, acceptance, migration or live operation; no push or PR.
+- **Why:** 2.1.14 cannot complete its own Phase B rehearsal: package 1.0.24's deploy-CLI profile denies network and explicitly denies the restore socket, and the helper denies the migration argv, so the exact trigger pair and the following definer verifier are unreachable and `DBA_HANDOFF_REQUIRED` cannot be exercised. This change adds the missing isolated route without weakening the target.
+- **New route (2.1.15):** a third transient class `production-phase2b-cli` and a new enforce-only AppArmor profile `wpcaregrid-php-cli-production-phase2b` that can run only the fixed `php8.5 -r` rehearsal runner, read only the release/vendor/.env, write only the approved shared cache/log surfaces, and connect only to `/run/mysqld/wpcaregrid-production-restore.sock`; the production socket, TCP/IPv4/IPv6, every other socket, state, credentials and backups are denied. The runner embeds the restore socket literally with no host/port or TCP fallback, clears Laravel `DB_URL`, and guards the generated isolated schema name. Target migrations use the existing deploy profile's production-socket runner, and the pinned pair is refused on the target before any argv (`phase2b_trigger_pair_target_refused`). The transaction coordinator's exact `DBA_HANDOFF_REQUIRED` pause, receipt consumption and target verifier are unchanged.
+- **Isolated credential lifecycle:** the new optional `rehearsal_admin` credential is used only root-side over the exact socket after `@@server_uuid`, `@@socket` and `CURRENT_USER() == <admin>@localhost` are proven. The existing isolated credential is separately proven to authenticate as `<isolated-user>@localhost`, and the restore socket is root-verified (type, `mysql` owner, one listening inode, owning restore unit/MainPID/exe/fd) before any query. Per transaction the helper creates one account named exactly `DB_PHASE2B_TRIGGER_DEFINER` (schema `ALL`, isolated-only `SUPER`), verifies its generated credential, runs the unmodified pair as that account so MySQL's implicit trigger definer matches, runs the six-trigger definer verifier, then kills sessions, drops the account, proves absence and journals `CLEANED`. The password is generated with `secrets.token_hex(24)`, passed only to the transient CLI and never persisted. Stale journals are validated and cleaned first; cleanup failure is `phase2b_rehearsal_cleanup_unverified` and stays `FAILED`, never a pass. The PREPARED→CREATE crash window is fail-closed manual recovery: the helper never drops an account it cannot prove it created.
+- **Tests:** `phase2b-isolated-rehearsal-2-1-15-test.py` (27 passed) covers target pair refusal, exact profile/argv/socket separation, `DB_URL` clearing, admin/isolated/definer credential identity, restore-socket type/owner/listener/unit verification, the PREPARED crash window, full permission and cleanup transitions (stale journal, pre-existing account, failed kill/drop/absence, no persisted password), journal binding, the six-trigger definer verifier, the unchanged target pause, and a mocked end-to-end `_prepare_phase_b_database` path through restore, pair, verifier, cleanup and all non-pair migrations. New `phase2b-mysql-trigger-definer-integration-2-1-15-test.py` runs against the disposable MySQL 8.4.11 CI service (log_bin ON, trust creators OFF) and proves the 1419-without-SUPER and implicit-definer-equals-current-user behavior. `production-only-confinement-1-0-25-test.py` (5 passed) pins package bytes/binding/tree/profile denials and predecessor immutability. New 2.1.15 manifest/full/coexistence/runtime suites are added; 2.1.14 and 1.0.24 suites remain runnable unchanged.
+- **Preserved gates:** profile `enabled=false`; Phase B `DISABLED`; target grants/binlog unchanged; receipt attestations unchanged; no target `SUPER`; `5e0e784` remains proposed / NO-GO. Package 1.0.25 deliberately ships **no** Gate 2 matrix/runner/evidence, so no 1.0.25 acceptance is claimed.
+- **Remaining owner/runtime prerequisites:** a live isolated MySQL 8.4 restore instance on the exact fixed socket with `log_bin=ON`/`ROW`/`trust_function_creators=OFF`; a root-owned policy with `restore_socket` and credentials with the dedicated `rehearsal_admin` (`CREATE USER`/`DROP USER`, `SUPER` with grant option, `PROCESS`, `SELECT` on `mysql.user`, required grant options, no target privileges) and an existing `isolated` credential that authenticates as `<isolated-user>@localhost`; the exact `DB_PHASE2B_TRIGGER_DEFINER`; package 1.0.25 installed/enforced with its exact tree/sums/binding; a live rehearsal and separate DBA window; a separately approved enabled policy and route-open GO. The live socket path/instance UUID were not checked; a different path fails closed. A full host/socket/AppArmor MySQL 8.4 rehearsal was not performed.
+
+See [Production helper 2.1.15](PRODUCTION_HELPER_INSTALL_2_1_15.md) and [Confinement package 1.0.25](PHP_FPM_CONFINEMENT_PHASE2B_1_0_25.md).
+
+## Update — 2026-11-30 (Production helper 2.1.14 — durable Phase 2B DBA handoff — source only)
+
+- **Base:** `63aa676d6281f957c4f8ae592aa89c685a2893e5` (PR #493 merge tree). Helper version **2.1.14** is the next unused successor (2.1.13 already exists on the unmerged `t3/fix-phase-b-sql-safety` branch for a separate backup SQL guard, so it is skipped to avoid collision). Helper 2.1.12, package 1.0.24, the shared `deployment_transaction_v2.py`, and every predecessor file remain byte-identical. No host/VPS/SSH/evidence/secret/database/production/staging access; no install, activation, probe, acceptance, migration, or live operation.
+- **Why:** on MySQL 8.4.x with `log_bin=ON`, `binlog_format=ROW` and `log_bin_trust_function_creators=OFF`, the ordinary migration account receives error 1419 creating the six append-only Phase 2B triggers. Existing qualification showed temporary `SUPER` worked while `SET_ANY_DEFINER` and `SET_USER_ID` did not. The application already supports `DB_PHASE2B_TRIGGER_DEFINER`; the locked `wpcg_prod_trigger@localhost` exists on the live host (its secret is never read or used here).
+- **What 2.1.14 adds (side-by-side):** the 2.1.13 SQL backup guard with additional regression fixes, plus a versioned transaction/backend that journals a durable `DBA_HANDOFF_REQUIRED` pause exactly at the two pinned consecutive migrations. A root-owned, mode-`0400`, single-link receipt binds the release, migration hashes, target, trigger definitions and before/after fingerprints. `SUPER` revocation, elevated-session termination and minimized grants are DBA attestations in the receipt, not live checks by the helper. The self-hash is integrity only; authority is the protected root-only directory, exact filename, root ownership, mode and single-link check. A HOLD is never converted to PASS on a self-hash alone.
+- **Never performed:** writing the Laravel ledger by hand, running the full migration set as the DBA, enabling trust creators, dropping/recreating production schemas, or weakening the `wpcg_prod_app` DML grants or binlog settings.
+- **Pins (2.1.14 artifacts):** backend `9e155ebeecc9dc3be290cb639110b20817ebc367c01798d79d7ddb8bfcdf9354`, transaction `4565de41b5539b9d46e84b4c43b193fe34dd3125e4095078424ad073cd22b88e`, environment contract `116982af6d5a57b099b005d515389b68696498b75171b0953bd5b0c565f5e0e2`, entrypoint `bb53462955aea1717ce78cab67ad34a75feb8b8e9e06d4a7d3f450a2b992b084`, controller `0cfd366c4e0ac43a1f42ec24b4db751c2094f8e7e0d92843bf51d0b11dbda880`, root installer `9e28535d467b0e8ea7c26378e7f6724b91e929bde3ea60de817cbad0110ca9ab`, helper artifact digest `14d6aae489254b1ea737a96c3f316f2de310a3096d8f121aa15df7c5ab917dd7`. The 1.0.24 confinement binding is unchanged.
+- **Tests:** new adversarial suite `phase2b-dba-production-controller-2-1-14-test.py` (20 passed) covers missing/malformed/stale/wrong-SHA/wrong-target/wrong-definer receipts, rejects a definer matching the target account at both backend and transaction boundaries, changed ledger/fingerprints, partial/extra trigger inventory, SUPER/session not revoked, duplicate/reordered trigger migration pair, restart/resume idempotence, and no-cursor-advance before a verified receipt. New backup-SQL guard suite (19 passed) includes multiple stored-object dump preambles and negative cases for SQL modes, global/session settings and multiline schema-qualified statements. Helper 2.1.14 and 2.1.12 offline suites pass. The Phase B rehearsal cannot currently complete the pinned trigger pair and forward definer verifier, so `DBA_HANDOFF_REQUIRED` is unreachable; production activation remains blocked on that path.
+- **Preserved gates:** profile `enabled=false`; Phase B `DISABLED`; backup/restore/migration, recovery evidence, separately approved enabled policy, production jobs fence, route-closed DB/application checks and separate route-open GO all remain required. The `5e0e784` dossier remains **PROPOSED_NOT_APPROVED / NO-GO**; no release SHA is selected.
+- **Limit / next:** a live Phase 2B DBA window is still required and is not authorized by this change. Source only; no push, PR, or issue comment.
+
+See [Production helper 2.1.14](PRODUCTION_HELPER_INSTALL_2_1_14.md). The existing [Phase 2B DBA migration runbook](PHASE2B_DBA_MIGRATION_RUNBOOK.md) is staging-next-specific, not an operator procedure for production.
 
 ## Update — 2026-11-30 (Production recovery objectives and VPS readiness)
 
@@ -609,7 +1724,7 @@ Finish this one (list above). Next: deploy staging per DEPLOYMENT.md "Staging" o
 - Production `.env` per DEPLOYMENT.md (`APP_ENV=production`, `APP_DEBUG=false`, https `APP_URL`, MySQL, mail, storage, Stripe); never commit it.
 - `php artisan migrate --force`, `php artisan connector:package`, `php artisan owner:user …`.
 - Supervisor for the two workers, cron for `schedule:run`, nginx with TLS.
-- Stripe (staging): copy the test keys and the product/price IDs into the staging `.env`, create a webhook endpoint for the staging `APP_URL` (9 events) and set its secret, run `pricing:verify-stripe` (STRIPE_TEST_MODE.md). The temporary local tunnel endpoint is disabled in Stripe; delete it when no longer needed.
+- Stripe (staging): copy the test keys and the product/price IDs into the staging `.env`, create a webhook endpoint for the staging `APP_URL` (12 events, STRIPE_TEST_MODE.md) and set its secret, run `pricing:verify-stripe` (STRIPE_TEST_MODE.md). The temporary local tunnel endpoint is disabled in Stripe; delete it when no longer needed.
 - Backup storage and staging disk; nightly backup of WP CareGrid's own database.
 - Pilot sites: `WP_CAREGRID_QUARANTINE_DIR` outside the web root.
 - GitHub: branch protection with the CI checks required.
@@ -705,3 +1820,46 @@ At this status update PR #132 is OPEN and unmerged. Its prior head's 7/7 run doe
 ## GO-20.1 npm advisory exception — 2026-11-17
 
 PR (draft, not merged): replaces the bare `npm audit --audit-level=high` Quality step (GitHub and GitLab fallback) with `scripts/npm_audit_gate.py`. Scope: only GHSA-fc5q-39xc-vjpf (picomatch ReDoS, source 1247710, `<=4.0.7`, no patched version; six high entries all propagating from it, all dev-only build tooling). Owner GO-20.1, **expires 2026-12-01**. The gate fails closed on malformed output, any other or critical advisory, a production path, expiry, or a published stable picomatch newer than 4.0.7. Policy: `config/security/npm-audit-exceptions.json`; details and removal procedure: `docs/SECURITY_EXCEPTIONS.md`. Test: `scripts/tests/npm-audit-gate-test.py` (65 tests, no network). AppSec review hardening (F1-F8): audit always runs with `--include=dev/optional/peer` and fails if 0 dev deps were scanned; policy `known_stable_versions` and real-fix detection auto-invalidate; effective severity cross-check; hard `MAX_EXPIRY`; offline flags refused in CI; GitLab fallback mirrors the GitHub step (report, sha256, gate status); log output neutralised. The raw audit report is printed in the CI log, not uploaded as an artifact, because `ci-supply-chain-policy-test.py` forbids `upload-artifact` in `ci.yml`. Second AppSec review (R1-R7) fixes: GitLab quality job no longer uses a bare `exit` (single shared shell would skip Gitleaks; single-shell simulation test added); lockfile scope check fails with "audit scope incomplete" when no advisory is reported although a vulnerable picomatch is locked (real npm 11 reports dev=95 even with dev omitted); `allow_abbrev=False` and CI refusal decided on parsed values incl. `--root`; `known_stable_versions` pinned in tests; severity follows string `via` chains; GitHub log wraps the raw report in `::stop-commands::` markers; real `fixAvailable` values documented (laravel-vite-plugin 0.2.4, vite 6.2.7). `fixAvailable` is now consulted only for the advisory-owning entry (npm 10 reports fdir `true`); verified with real npm 10.9.10 and 11.20.0. Test: 65 tests. Pending: Owner review/merge; renewal or removal before 2026-12-01. **CLOSED 2026-11-18:** GHSA-fc5q-39xc-vjpf was withdrawn upstream (GitHub advisory database, 2026-11-18: "withdrawn because it is a security issue"; CVE-2026-112366). `npm audit` then reported zero vulnerabilities for the unchanged lockfile, and the gate's scope canary failed closed ("audit scope incomplete") because it expected the lockfile's vulnerable picomatch to stay visible. Per the exception's documented removal procedure, the gate machinery (`config/security/npm-audit-exceptions.json`, `scripts/npm_audit_gate.py`, `scripts/tests/npm-audit-gate-test.py`) was removed and the plain `npm audit --audit-level=high` step was restored in `.github/workflows/ci.yml` and `.gitlab-ci.yml` (GO-20.35 round 5). No threshold was lowered; no dependency change was needed. Register: docs/SECURITY_EXCEPTIONS.md.
+
+
+## Production pilot: first verified customer backups and release state (2026-12-06, production)
+
+- **Live release:** `cb495a60d0d277de5f8e166225b1f6eb27914c1d` (PRs #527 MariaDB 11.4, #529 connector download, #530 privacy page GET, #531 delivery evidence grace, #528 Connector 0.4.9, #532 backup preflight UX, #534 Site Health refresh, #533 cron nudge). Connector 0.4.9 ZIP installed on production (built from `ba24b1c7`).
+- **First verified customer backups:** pilot site backups 12, 13, 14 and 15 reached `verified` (database + files, 4 MiB chunks). Backup 11 failed `UPLOAD_REJECTED`.
+- **Root cause of the first failure (production infrastructure, not in the repo):** nginx answered `413` to connector chunk PUTs because `client_max_body_size` defaulted to 1 MiB. Fixed on the production vhost `/etc/nginx/sites-available/wpcaregrid-production` by setting `client_max_body_size 9m;` at **server level** of the public server block (the first attempt inside `location = /index.php` had no effect because the size is evaluated on the original request before the internal redirect). The limit must stay above `backup.upload.max_chunk_size` (8 MiB). `docs/DEPLOYMENT.md` already documents a body-size limit for backup chunks; the production vhost had missed it. Any new production host must carry it at server level.
+- **WP-Cron dependency:** the Connector polls through WP-Cron, which only runs on visits. Since #533 the server nudges the website's `/wp-cron.php` (empty `doing_wp_cron` value; a timestamp value does not wake WordPress) when a job is queued. Measured on the pilot: compatibility check completed in about 5 s instead of 5-9 min. Needs the database queue worker and atomic cache locks (both present: `QUEUE_CONNECTION=database`, `CACHE_STORE=database`). A real system cron remains the better setup for customer sites; onboarding guidance still to be written.
+- **Release flow facts:** the first helper `deploy` after `stage` consistently returns HOLD `file_mode_invalid`; repeating the same deploy op is accepted. `collect39.py` needs free `/tmp` (tmpfs quota). The Connector ZIP is not part of releases: build from a clean checkout of the release SHA with `php artisan connector:package`, install as root (www-data, 0640, dir 0750), verify with `ConnectorPackageArtifact::verify()`; repeat after every Connector version bump.
+- **Customer-facing limits still true:** restore stays unavailable (no reviewed host-isolation provider reported); the customer wording was simplified by #536 (see below). Owner and operator consoles remain closed in production until the end of the pilot tests (needs a separate security review and an owner decision). Privacy export/rectification routes stay closed until the production export prerequisites are verified.
+- **Open items:** persist the nginx setting in deployment automation; onboarding note for a system cron / `DISABLE_WP_CRON`; initial security scan and one manual Wordfence sync after cooldown; legacy supervisor programs `wpcaregrid-backups` / `wpcaregrid-default` are FATAL (out of scope, the `wpcaregrid-production-*` ones run).
+- **Update (later 2026-12-06):** live release is now `b7b918ef87cf3c2aaa6e6824450ebb0d60064b91` (#537 scanner rule fixes + #538 signed automatic Connector updates, Connector 0.4.10 ZIP installed on production). Pilot site needs one manual 0.4.10 reinstall; automatic updates stay off until the Owner provisions an offline Ed25519 key (docs/CONNECTOR_UPDATES.md). Reviews for #538 were done with DeepSeek V4.1 Flash while the Codex usage limit was active.
+
+
+## Customer restore-unavailable wording (2026-12-06)
+
+Customer-visible texts for this reason no longer expose the internal "reviewed host-isolation provider" / destructive-restore rationale and promise no downloads (downloads are a separate, currently disabled setting). Per key (en, hu):
+
+- `backups.account.restore_isolation_unavailable` (backups page): restore is not available for this website yet, existing backups are kept, contact support to have the site restored.
+- `backups.refusals.RESTORE_ISOLATION_UNAVAILABLE` (restore form and refused POST): restore is not available for this website yet, existing backups remain available. No support sentence.
+- `compatibility.reasons.RESTORE_ISOLATION_UNAVAILABLE` (shared compatibility panel): only "restore is not available for this website yet". The panel is shared, so the operator console's panel row shows this neutral text too; the technical reason stays in the operator notice/refusal (`lang/*/operator.php`) and the raw code in the operator technical-details block.
+
+Behaviour is unchanged: restore stays blocked until a reviewed isolation provider is reported and `BACKUP_RESTORE_ENABLED` is approved. `tests/Feature/Backups/RestoreIsolationWordingTest.php` pins this wording (added with Connector 0.4.11 follow-up).
+
+
+## Production state after the pilot connector release (2026-12-06)
+
+- **Live release:** `517dc648fe7b5d7397a775d14e586fbb5b2e8094` on `claude/ecstatic-wozniak-oemyuf`: #535 (pilot status docs), #536 (customer restore-unavailable wording), #537 (scanner rule fixes, rules 2026.12.1), #538 (signed Connector update channel, Connector 0.4.10), on top of #527-#534 (see the pilot section above).
+- **Connector:** 0.4.10 is installed on the pilot site. Automatic Connector updates are implemented but **off**: they stay off until the Owner generates the Ed25519 keypair offline and supplies the public key (docs/CONNECTOR_UPDATES.md). 0.4.11 is pending in PR #539 (review follow-ups). Consequence of publishing 0.4.11 while automatic updates are off: a site still on 0.4.10 becomes an outdated connector: the compatibility check blocks backups, updates, restore and remediation for it (`CONNECTOR_UPDATE_RECOMMENDED`, `CapabilityEvaluator`) until 0.4.11 is installed manually; monitoring, security scans and admin access only warn. Plan the manual pilot-site install together with the 0.4.11 release.
+- **First security scan on the pilot site:** 63 high `UPLOADS_EXECUTABLE_FILE` in `uploads/ip-geo-api` (leftovers of a removed IP Geo Block plugin; the owner deletes them), 127 low `IMAGE_PHP_TAG_IN_IMAGE_DATA` (statistical noise in image data), 5 low `UPLOADS_HTACCESS`. The Wordfence protective `.htaccess` false positive and the JPEG false positives seen before #537 are fixed. No finding has been confirmed as malware.
+- **nginx upload limit (closed in the repository, this PR):** `php artisan system:nginx-upload-limit` reads an `nginx -T` dump and fails unless every HTTPS server block of the host has a server- or http-level `client_max_body_size` of at least `backup.upload.max_chunk_size` + 1 MiB (9m today) and no location lowers it. Recommended value for new hosts stays 16m (docs/DEPLOYMENT.md, now with the check in the staging checklist); production runs 9m, which passes, and was not changed. Run it on production and staging after each vhost change: `sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit -`. Not yet run against the real production or staging nginx.
+- **WP-Cron onboarding (closed in docs, this PR):** docs/CONNECTOR.md "Scheduling on the WordPress site (WP-Cron)": a real system cron requesting `wp-cron.php` every 5 minutes is recommended; sites with `DISABLE_WP_CRON=true` need one, otherwise heartbeat and scheduled polls never run and only best-effort server nudges wake the site. The existing en/hu `connector.delivery_delayed` note already gives the same order (system cron first, `DISABLE_WP_CRON` after). No new customer-facing strings.
+- **Open items:**
+  - Owner and operator consoles stay closed in production until the pilot tests finish.
+  - Wordfence feed key rotation is an Owner action.
+  - Scanner noise refinement for the low/low `IMAGE_PHP_TAG_IN_IMAGE_DATA` JPEG hits.
+  - Laravel 13.45.0 shared-vendor refresh on the hosts.
+  - Legacy supervisor programs `wpcaregrid-backups` / `wpcaregrid-default` are FATAL (the `wpcaregrid-production-*` programs run).
+  - DMARC is still `p=none`.
+  - Off-host copies of the backup encryption keys.
+  - Privacy export/rectification routes stay closed until the production export prerequisites are verified.
+  - Run `system:nginx-upload-limit` on production and staging and record the result.
+  - Reviews: the Codex usage limit is active until 2026-12-11; DeepSeek V4.1 Flash does reviews meanwhile.

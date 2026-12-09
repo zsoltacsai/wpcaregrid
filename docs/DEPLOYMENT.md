@@ -30,7 +30,7 @@ One application server is assumed. Everything below works with more than one (sh
 | --- | --- |
 | OS | Linux, x86_64 (Ubuntu 24.04 LTS is what CI runs) |
 | PHP | **8.4** is the current staging runtime and required patched rollback (CLI and FPM). Laravel Quality and server CI run PHP 8.5; CI configuration does not change a host runtime or authorize an operation. Ubuntu 24.04 ships 8.3, so the current 8.4 installation uses the `ppa:ondrej/php` repository |
-| PHP extensions | Required by the locked packages (`composer check-platform-reqs --no-dev --lock`): ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, session, simplexml, tokenizer. Required by the application: **intl** (`Number::fileSize`), **zip** (`connector:package`), **pdo_mysql** (MySQL), **pcntl** (CLI only: queue worker `--timeout`). Ubuntu packages: `php8.4-fpm php8.4-cli php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-intl` (the others are built in) |
+| PHP extensions | Required by the locked packages (`composer check-platform-reqs --no-dev --lock`): ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, session, simplexml, tokenizer. Required by the application: **intl** (`Number::fileSize`), **zip** (`connector:package` and Connector package verification), **sodium** (signed Connector release verification; built into Ubuntu's PHP, without it no automatic update is offered), **pdo_mysql** (MySQL), **pcntl** (CLI only: queue worker `--timeout`). Ubuntu packages: `php8.4-fpm php8.4-cli php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-intl` (the others are built in) |
 | Database | **MySQL 8.4 LTS** is the production database target and the only full Laravel server integration engine. Ubuntu 24.04 ships MySQL 8.0 (end of life April 2026); install 8.4 from the MySQL APT repository. SQLite is for development and tests only |
 | Web server | nginx with TLS (Let's Encrypt / certbot) |
 | Process supervisor | supervisor (or systemd), for the two queue workers |
@@ -82,6 +82,9 @@ No seeders run in production: `migrate --force` creates empty tables only. Demo 
 | `MAIL_*` | a real mailer (SMTP), `MAIL_FROM_ADDRESS` on your domain |
 | `STRIPE_*` | see Stripe below |
 | `BACKUP_*` | see Backup storage below |
+| `BACKUP_SCHEDULER_ENABLED` | default off; only `true`/`1`/`on` enable scheduled customer backups (needs the release gate; [BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md)). Shown read-only in Owner → System (detail rows of the Safety switches check; they do not change its status) |
+| `BACKUP_SCHEDULER_WEBSITE_IDS` | comma-separated website UUIDs; required on `production_owner`, optional elsewhere (limits every profile to those sites). Shown in Owner → System as a count only |
+| `BACKUP_SCHEDULER_MAX_ATTEMPTS`, `_RETRY_BACKOFF_MINUTES`, `_MIN_EVIDENCE_REMAINING_SECONDS`, `_REFRESH_COOLDOWN_MINUTES`, `_MAX_REFRESHES_PER_RUN` | tuning, clamped (see `.env.example`); keep the defaults |
 | `TRUSTED_PROXIES` | only behind a load balancer / reverse proxy: its address(es) |
 | `HTTP_CSP` | `report-only` first, `enforce` after checking (see HTTP security) |
 
@@ -128,6 +131,20 @@ server {
     location ~ /\.(?!well-known) { deny all; }
 }
 ```
+
+#### Upload limit for backup chunks
+
+The Connector uploads backups in raw chunk `PUT`s of up to `backup.upload.max_chunk_size` (8 MiB, `config/backup.php`). nginx checks `client_max_body_size` against the location that matches the **original** request URI, before `try_files` hands it to `/index.php`, so the directive must be at **server** level (or inherited from `http`); a value inside `location = /index.php` or `location ~ \.php$` has no effect for `/api/v1/connector/…`, and no location may lower it again. The nginx default is 1m, which answers `413` and fails every backup.
+
+- **Minimum:** chunk size + 1 MiB headroom = **9m**. **Recommended for new hosts:** **16m** (as in the block above). Production currently runs `9m` (set by hand on 2026-12-06, see PROJECT_STATUS.md); it meets the minimum and is not changed by this document.
+- **Check every host** after creating or changing the vhost, and before the first customer backup on a new host:
+
+  ```bash
+  sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit -                 # host = APP_URL host
+  sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit - --host=staging.wpcaregrid.com
+  ```
+
+  It reads only the dump, prints server names, config file names and sizes (no other configuration value), and ends with `NGINX_UPLOAD_LIMIT=PASS` (exit 0) or `NGINX_UPLOAD_LIMIT=FAIL` (exit 1). It fails when no HTTPS server block exists for the host, when any HTTPS block of the host is below the minimum (including the 1m default), or when a location lowers it. The minimum is derived from `backup.upload.max_chunk_size`, so raising the chunk size raises the check. `tests/Feature/Deployment/NginxUploadLimitTest.php` runs the same check on the server block above.
 
 ### HTTP security
 
@@ -192,12 +209,13 @@ The wrapper takes a nonblocking shared `flock` on `/var/lib/wpcaregrid/scheduler
 | Task | When | Purpose |
 | --- | --- | --- |
 | `connector:update-presence` | every 10 min | mark sites that stopped reporting in |
-| `backup:schedule` | hourly | queue due scheduled backups per plan |
+| `backup:schedule` | every 5 minutes | queue due scheduled backups per plan; does nothing unless `BACKUP_SCHEDULER_ENABLED` and the release gate allow it ([BACKUP_SCHEDULER.md](BACKUP_SCHEDULER.md)) |
 | `backup:monitor` | every 10 min | time out stuck uploads, hand over lost/abandoned transfers, clean staging |
 | `backup:retention` | daily 03:30 | report legacy per-plan retention candidates only; never deletes customer/provider backups |
 | `admin-access:expire` | every minute | expire unused tokens and ended sessions |
 | `security:monitor` | every 10 min | time out stuck scans |
 | `security:schedule` | hourly | scheduled scans (only with `SECURITY_SCHEDULE_ENABLED=true`) |
+| `compatibility:refresh` | every 5 min | read-only compatibility evidence refresh per website at most once per interval (only with `COMPATIBILITY_AUTO_REFRESH_ENABLED=true`; [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md)) |
 | `security:vulnerabilities:sync` | daily 04:10 | refresh the vulnerability feed (only when configured) |
 | `internal-plans:sync` | hourly | start PROBONO plans at their start date, end them at their end date |
 | `offers:expire` | hourly | expire recovery offers whose validity passed, stop their unpaid Checkout Sessions |
@@ -283,30 +301,36 @@ Live restore is off (`BACKUP_RESTORE_ENABLED=false`) until the staging rehearsal
 - Health endpoint for the load balancer / uptime monitor: `GET /up`.
 - `php artisan system:check --json` for monitoring (exit 1 on any ERROR, and in production on NOT CONFIGURED). It reads configuration and the database only; it never contacts Stripe or storage, so it is cheap to run every few minutes.
 - Watch: failed jobs, the scheduler heartbeat, connectors not reporting in, failed backups (owner dashboard / System page).
+- Silent stops (scheduler, queue worker, platform database backup, customer backup scheduler) are watched from outside by outbound heartbeat pings that are sent only while the condition holds; a missing ping alerts. Off until a URL is set in `.env`: [MONITORING_HEARTBEATS.md](MONITORING_HEARTBEATS.md).
 
 ## Updating a running installation
 
 ### Staging deployment
 
-Use the reviewed deployment controller and its co-located `scripts/verify-release-ci.py` from the same exact merged primary commit on the staging VPS only. The controller source SHA is an independently reviewed tool version: update it and both file hashes whenever the controller or CI verifier changes. The deployment target has its own exact-SHA push-CI gate. Prepare the two files from a trusted local clone at the exact source commit, transfer them into a private staging directory, verify both SHA-256 values there, and run the controller as `deploy` with `/var/www/wpcaregrid` as its working directory. Do not run the controller from the application checkout: it resolves `verify-release-ci.py` relative to its own file, and the live checkout may have an outdated or missing verifier. The controller still reads the scheduler wrapper and post-deployment receipt writer from the application checkout at their documented stages.
+Use the reviewed deployment controller and its co-located `scripts/verify-release-ci.py` from the same exact merged primary commit on the staging VPS only (except for the temporary reviewed-branch pin described below). The controller source SHA is an independently reviewed tool version: update it and both file hashes whenever the controller or CI verifier changes. The deployment target has its own exact-SHA push-CI gate. Prepare the two files from a trusted local clone at the exact source commit, transfer them into a private staging directory, verify both SHA-256 values there, and run the controller as `deploy` with `/var/www/wpcaregrid` as its working directory. Do not run the controller from the application checkout: it resolves `verify-release-ci.py` relative to its own file, and the live checkout may have an outdated or missing verifier. The controller still reads the scheduler wrapper and post-deployment receipt writer from the application checkout at their documented stages.
 
-The reviewed controller source commit is `bfb456a32cc272d511d52eb20f9cea0db97e4d89`. Its expected file hashes are:
+The reviewed controller source commit is `53fa71dcd9e310ed6da868a1ad94ef40a631d0d1`. Its expected file hashes are:
 
-- `scripts/deploy-staging.sh`: `38294decd627cda0875a49a9fef3bc2c084602ce11c788334e646e3bc8401c97`
-- `scripts/verify-release-ci.py`: `698ee8c257d427977557365f2cb801c79459d25595219ab23fd0ae095f8a4450`
+- `scripts/deploy-staging.sh`: `56461f9f1ed552e9b7bc1a7e52d8d9c4fe0c0d6d496da1a9dd918e3ec22799ca`
+- `scripts/verify-release-ci.py`: `1006cf134a1e4afe05267aa089d5e71445ff3d4901fda540af13f3df98038ecf`
 
-`CONTROLLER_SOURCE_SHA` identifies only the commit used to extract the reviewed controller files. It is not the release target. At the later, separately approved deployment, set `DEPLOYMENT_TARGET_SHA` to the exact then-current primary-branch tip after its push CI has passed all seven mandatory jobs, including the MySQL process-concurrency gate. Never default the target to `CONTROLLER_SOURCE_SHA`; the target may change when this documentation PR or other work merges.
+This source SHA is in the reviewed change branch until that change merges. Use a
+merge commit so the pinned SHA remains reachable; if the change is squash- or
+rebase-merged, refresh this pin to a commit on the protected primary and
+re-verify both file hashes before using the procedure.
+
+`CONTROLLER_SOURCE_SHA` identifies only the commit used to extract the reviewed controller files. It is not the release target. At the later, separately approved deployment, set `DEPLOYMENT_TARGET_SHA` to the exact then-current primary-branch tip after its push CI has passed all six mandatory jobs, including the MySQL process-concurrency gate. Never default the target to `CONTROLLER_SOURCE_SHA`; the target may change when this documentation PR or other work merges.
 
 On a trusted workstation with the controller source commit available, extract the Git blobs without checkout filters, then verify the local copies:
 
 ```sh
-CONTROLLER_SOURCE_SHA=bfb456a32cc272d511d52eb20f9cea0db97e4d89
+CONTROLLER_SOURCE_SHA=53fa71dcd9e310ed6da868a1ad94ef40a631d0d1
 git cat-file -e "${CONTROLLER_SOURCE_SHA}^{commit}"
 git cat-file blob "${CONTROLLER_SOURCE_SHA}:scripts/deploy-staging.sh" > deploy-staging.sh
 git cat-file blob "${CONTROLLER_SOURCE_SHA}:scripts/verify-release-ci.py" > verify-release-ci.py
 printf '%s  %s\n' \
-  38294decd627cda0875a49a9fef3bc2c084602ce11c788334e646e3bc8401c97 deploy-staging.sh \
-  698ee8c257d427977557365f2cb801c79459d25595219ab23fd0ae095f8a4450 verify-release-ci.py \
+  56461f9f1ed552e9b7bc1a7e52d8d9c4fe0c0d6d496da1a9dd918e3ec22799ca deploy-staging.sh \
+  1006cf134a1e4afe05267aa089d5e71445ff3d4901fda540af13f3df98038ecf verify-release-ci.py \
   | sha256sum -c -
 ```
 
@@ -315,21 +339,31 @@ For the separately approved deployment preparation, create a new release-specifi
 The target SHA is supplied separately at deployment time. The following guard intentionally stops if that separately approved exact current branch tip has not been provided; do not substitute the controller source SHA:
 
 ```sh
-CONTROLLER_SOURCE_SHA=bfb456a32cc272d511d52eb20f9cea0db97e4d89
+CONTROLLER_SOURCE_SHA=53fa71dcd9e310ed6da868a1ad94ef40a631d0d1
 : "${DEPLOYMENT_TARGET_SHA:?Set this to the separately approved exact current primary-branch tip}"
 [[ "${DEPLOYMENT_TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 2
 cd /var/www/wpcaregrid
 bash "/home/deploy/private-deploy-controller/${CONTROLLER_SOURCE_SHA}/deploy-staging.sh" "${DEPLOYMENT_TARGET_SHA}"
 ```
 
-Forward deployment accepts only an exact 40-character SHA equal to the fetched tip of `claude/ecstatic-wozniak-oemyuf`. Before any backup or gate mutation, the controller requires a completed successful `push` run of `.github/workflows/ci.yml` attached to that exact SHA and verifies all seven mandatory jobs, including the MySQL process/concurrency step. The check uses unauthenticated read-only GitHub API requests and fails closed on missing, in-progress, canceled, failed, rate-limited, malformed or oversized evidence. PR-head CI, a parent SHA, an ancestor, or a feature-branch run cannot authorize a forward deploy. The script serializes concurrent deploys, rejects dirty or untracked repository state, and never runs `git clean` or resets local changes. `.env` and `storage/` are deployment data, not release files.
+Forward deployment accepts only an exact 40-character SHA equal to the fetched tip of `claude/ecstatic-wozniak-oemyuf`. Before any backup or gate mutation, the controller requires a completed successful `push` run of `.github/workflows/ci.yml` attached to that exact SHA and verifies all six mandatory jobs, including the MySQL process/concurrency step. The check uses unauthenticated read-only GitHub API requests and fails closed on missing, in-progress, canceled, failed, rate-limited, malformed or oversized evidence. PR-head CI, a parent SHA, an ancestor, or a feature-branch run cannot authorize a forward deploy. The script serializes concurrent deploys, rejects dirty or untracked repository state, and never runs `git clean` or resets local changes. `.env` and `storage/` are deployment data, not release files.
+
+A read-only inspection on 2026-12-01 found active repository ruleset `25300175`
+requiring the same six contexts: Quality, the three PHP 8.4 WordPress Connector
+contexts, Server PHP 8.5/MySQL, and Server SQLite/PHP 8.5. The ruleset was not
+changed by this work; verify its current contents again before a future release.
+This six-context check applies to forward deployment and recovery tools that use
+the pinned verifier. Staging-next helper versions 1.4.6 through 1.4.11 and the
+unversioned staging-next backend retain the retired seven-context list and are
+frozen. No 1.4.12 successor is present; staging-next releases remain blocked until
+a separately reviewed successor matches the current CI policy.
 
 Rollback is a separate explicit operation, never an alternate forward-target mode:
 
 The rollback command uses the same protected controller source directory as a forward deployment. Keep the rollback target distinct, and preserve the existing root-approved SHA-file requirement described below:
 
 ```sh
-CONTROLLER_SOURCE_SHA=bfb456a32cc272d511d52eb20f9cea0db97e4d89
+CONTROLLER_SOURCE_SHA=53fa71dcd9e310ed6da868a1ad94ef40a631d0d1
 : "${ROLLBACK_TARGET_SHA:?Set this to the separately authorized rollback SHA}"
 [[ "${ROLLBACK_TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 2
 cd /var/www/wpcaregrid
@@ -337,6 +371,15 @@ bash "/home/deploy/private-deploy-controller/${CONTROLLER_SOURCE_SHA}/deploy-sta
 ```
 
 The rollback target must be an ancestor of the currently deployed baseline and fetched authoritative branch tip, must have the same exact-SHA successful mandatory CI evidence, and must match the single SHA that a staging administrator previously placed in the root-owned `/var/lib/wpcaregrid/approved-rollback-sha` file (`root:root`, mode `0600`, exactly 40 lowercase hexadecimal characters plus newline). The deploy user cannot write that approval file. Updating it is a separate audited root/admin action after reviewing a known-good staging release. If the file is absent, unsafe, or mismatched, rollback is refused. Automatic code recovery after a failed deployment remains a separate fail-closed baseline-recovery path.
+
+The current verifier requires six contexts. A rollback target whose successful
+push run predates the PHP 8.5 SQLite gate or otherwise lacks any current context
+will be refused; recheck the approved rollback SHA against the current verifier
+before authorization. The current receipt writer records a configured six-check
+count kept aligned with the verifier by test. A rollback to an older application SHA
+may use that release's older receipt writer, so `mandatory_checks` in a historical receipt is
+descriptive metadata; the exact CI job evidence accepted by the controller is
+authoritative.
 
 Before the first use, the staging HTTPS server block in `/etc/nginx/sites-available/wpcaregrid` must contain this gate inside the `staging.wpcaregrid.com` TLS server only:
 
@@ -469,7 +512,7 @@ Do not put HTTP basic authentication in front of the whole site: Stripe webhooks
 
 ### Stripe (test mode)
 
-Use the existing test sandbox (STRIPE_TEST_MODE.md): the same products and prices. **Coupons are not carried over.** They are managed in the Owner Admin (Owner → Coupons, [COUPONS.md](COUPONS.md)), and staging does not depend on a promotion code created by hand in the Stripe dashboard: the staging `promotions` table starts empty, and when the owner creates a coupon in the WP CareGrid Owner interface the application creates the matching Stripe coupon and promotion code itself (`PromotionGateway`, with the staging `STRIPE_SECRET`). A code that exists only in Stripe, or only from an earlier local test, is not accepted by the staging checkout; there is nothing to copy or sync. Create a **new** webhook endpoint `https://staging.wpcaregrid.com/stripe/webhook` with the nine events and put its signing secret into the staging `.env`. Delete the temporary endpoint left from the local tunnel test. Every endpoint of a sandbox receives all of its events, so keep only staging's endpoint enabled while staging is in use (events for checkouts it did not create are ignored, but they clutter its logs).
+Use the existing test sandbox (STRIPE_TEST_MODE.md): the same products and prices. **Coupons are not carried over.** They are managed in the Owner Admin (Owner → Coupons, [COUPONS.md](COUPONS.md)), and staging does not depend on a promotion code created by hand in the Stripe dashboard: the staging `promotions` table starts empty, and when the owner creates a coupon in the WP CareGrid Owner interface the application creates the matching Stripe coupon and promotion code itself (`PromotionGateway`, with the staging `STRIPE_SECRET`). A code that exists only in Stripe, or only from an earlier local test, is not accepted by the staging checkout; there is nothing to copy or sync. Create a **new** webhook endpoint `https://staging.wpcaregrid.com/stripe/webhook` with the twelve events and put its signing secret into the staging `.env`. Delete the temporary endpoint left from the local tunnel test. Every endpoint of a sandbox receives all of its events, so keep only staging's endpoint enabled while staging is in use (events for checkouts it did not create are ignored, but they clutter its logs).
 
 ### Staging checklist
 
@@ -477,7 +520,7 @@ The staging runtime remains PHP 8.4 until a separate, approved PHP 8.5 cutover i
 
 1. Packages installed; `php -v` 8.4, `mysql --version` 8.4, `node -v` 22; `composer check-platform-reqs --no-dev`.
 2. First installation done; `.env` per the table; caches built; ACLs set.
-3. nginx + certificate; `https://staging.wpcaregrid.com/up` answers 200; `http://` redirects; `X-Robots-Tag` present.
+3. nginx + certificate; `https://staging.wpcaregrid.com/up` answers 200; `http://` redirects; `X-Robots-Tag` present; `sudo nginx -T 2>/dev/null | php artisan system:nginx-upload-limit -` ends with `NGINX_UPLOAD_LIMIT=PASS` (see [Upload limit for backup chunks](#upload-limit-for-backup-chunks)).
 4. Supervisor running both workers (`supervisorctl status`); cron as `www-data`.
 5. `php artisan system:check` exits 0: every part OK (scheduler after its first minute).
 6. `php artisan pricing:verify-stripe`: ok for all 48.
@@ -498,6 +541,6 @@ The staging runtime remains PHP 8.4 until a separate, approved PHP 8.5 cutover i
 - **quality:** no tracked `.env`/keys/databases, `composer validate`, PHP lint, Pint, `composer audit` (app and connector tests), `npm ci && npm run build`, plain `npm audit --audit-level=high` (the GHSA-fc5q-39xc-vjpf exception was closed 2026-11-18 after the advisory was withdrawn upstream; docs/SECURITY_EXCEPTIONS.md), gitleaks over the full history (`.gitleaks.toml`).
 - **Laravel full server tests:** one PHP 8.5 lane runs against MySQL 8.4 LTS. It verifies the actual Laravel PDO driver and server version, runs the full strict PHPUnit suite, migrations and rollback, production cache build, S3/Moto and SFTP integration, system check, HTTP smoke, and the required MySQL process-concurrency gate. The full Laravel MariaDB lanes were removed because they did not establish MariaDB connections and are not the production database target.
 - **Laravel SQLite regressions:** a separate PHP 8.5 gate verifies the actual PDO SQLite connection and runs selected Unit and Feature regressions without S3/SFTP services. It does not replace full server integration.
-- **WordPress Connector:** customer-runtime compatibility is tested across PHP 8.2–8.5, WordPress 6.8 and 7.1, MySQL 5.7/8.0/8.4, and MariaDB 10.11. The required PHP 8.4 + WordPress 7.1 SQLite/MySQL/MariaDB contexts remain; Connector MariaDB coverage is unchanged and independent of the Laravel server matrix.
+- **WordPress Connector:** customer-runtime compatibility is tested across PHP 8.2–8.5, WordPress 6.8 and 7.1, MySQL 5.7/8.0/8.4, and MariaDB 10.11 and 11.4 (the `mariadb114` fixtures are additive and not required checks). The required PHP 8.4 + WordPress 7.1 SQLite/MySQL/MariaDB contexts remain; Connector MariaDB 10.11 coverage is unchanged and independent of the Laravel server matrix.
 
 The Linux CI run is the authoritative result for filesystem behaviour (permissions, symlinks); on Windows those few assertions are skipped with an explicit reason.

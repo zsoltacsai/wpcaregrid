@@ -77,6 +77,22 @@ No WordPress, hosting, FTP or database password is asked for or stored at any po
 
 A website is only "connected" after this real confirmation from the connector.
 
+### Scheduling on the WordPress site (WP-Cron) — onboarding guidance
+
+The Connector has no listener: it acts only when its two WP-Cron events run (heartbeat every 15 minutes, `CONNECTOR_HEARTBEAT_INTERVAL`; job poll every 5 minutes, `CONNECTOR_POLL_INTERVAL`). Standard WP-Cron is visitor-triggered: WordPress checks for due events when a page is requested. On a quiet site, heartbeats and polls run late, and queued work (backups, updates, checks) waits for the next visit.
+
+What the server already does: when work is queued, it sends one best-effort request to the site's `wp-cron.php` (since #533; details in [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md#low-traffic-sites-and-cron-wake-nudges)). This shortens the wait for that work only. It does not run the heartbeat on schedule, it is not a delivery guarantee, and it fails when `wp-cron.php` is blocked (firewall, security plugin, host rule). After 10 minutes of undelivered work the customer's website page shows the en/hu note `connector.delivery_delayed`.
+
+Recommended setup when onboarding a site (done by the customer or their hosting provider; WP CareGrid asks for no hosting or WordPress credentials and does not change the site's configuration):
+
+1. Configure a real system cron (hosting control panel "Cron jobs", or a server crontab) that requests WordPress cron **every 5 minutes**, for example `*/5 * * * * curl -fsS -o /dev/null https://example.com/wp-cron.php` (use the site's real address; for WordPress in a subdirectory, that directory's `wp-cron.php`). Where WP-CLI is available, `wp cron event run --due-now --path=/path/to/wordpress` is an equivalent.
+2. Verify that it runs: without site visits, the website's **Last contact** in the customer area and **Last heartbeat** in the operator console keep moving forward (heartbeat at least every 15 minutes).
+3. Only then, optionally, add `define('DISABLE_WP_CRON', true);` to `wp-config.php` to stop visitor-triggered spawning. Never set it before the system cron is verified.
+
+**Sites that already have `DISABLE_WP_CRON` set to `true`:** a working system cron that requests `wp-cron.php` is **required**. Without one, the heartbeat and the scheduled polls never run: the site's heartbeat goes stale and queued work is collected only when a server nudge reaches `wp-cron.php`, which is best-effort. Ask the customer or host to confirm the system cron before pairing, and check the heartbeat after pairing. The Connector reports the setting in its inventory compatibility facts (`compatibility.cron.wp_cron_disabled`); it is stored but not currently shown in the customer area, so check it in the inventory data or ask.
+
+This is operator and onboarding guidance, not a service promise: WP CareGrid cannot guarantee polling timing on a site whose cron it does not control.
+
 ## API
 
 Base: `/api/v1/connector`. JSON in, JSON out. Errors are always `{"error": {"code": "...", "message": "..."}}` (validation errors add `fields`), never stack traces.
@@ -200,7 +216,9 @@ php artisan connector:package                           # builds or verifies the
 php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin":"akismet/akismet.php"}'
 ```
 
-`wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.6`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.
+`wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.12`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase, except for an explicitly reviewed unpublished-release consolidation pinned to the exact base commit and final plugin Git tree in `scripts/connector-release-consolidations.json`. This permits the single combined 0.4.10 package; it does not permit later same-version source changes. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.
+
+### Manual ZIP replacement
 
 Customers download the private ZIP from their authenticated account. The exact configured M8 synthetic fixture also has a private Owner-only package download. For that fixture, the supported update path is WordPress Admin → Plugins → Add New Plugin → Upload Plugin, using the downloaded versioned ZIP. WordPress replaces plugin files while retaining the Connector's database options; no pairing reset or direct server file copy is used. Verify the response's `X-Connector-Version` and `X-Connector-Package-SHA256` headers against the release report before upload.
 
@@ -223,10 +241,33 @@ then upload the ZIP (Plugins → Add New → Upload Plugin), activate, and pair 
 
 | Version | Changes |
 | --- | --- |
+| 0.4.12 | Found by the local update rehearsal (docs/CONNECTOR_UPDATE_REHEARSAL.md): WordPress's background updater turns maintenance mode on before the download, so the 0.4.11 updater always deferred a cron update as `BUSY`. The download now ignores only core's own fresh `.maintenance` marker created in cron; other, stale or restore-gate markers still defer. Sites on 0.4.11 can still be updated from the WordPress admin, but not by the background updater: install 0.4.12 once by hand. |
+| 0.4.11 | Signed-updater review follow-up: fail-closed kill switch parsing, tolerant heartbeat update report, missing ext-zip/sodium refusal, per-item auto-update veto respected, bounded stale backup-run deferral, own-upgrade-only lock release, stale download directory cleanup, correct deferral reasons, translatable opt-out label. The Owner public key is pinned from this release; automatic updates stay off (kill switch default off). See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md#0411-follow-up). |
+| 0.4.10 | One package: scanner corrections with rules 2026.12.1 and the signed WordPress Connector updater. Older sites need one manual bootstrap; future automatic updates require Owner public-key provisioning, offline signing and enabled rollout. |
 | 0.4.1 | File restore containment check normalises Windows paths (`PathGuard::contained()`), as the security scanner already did: on Windows hosts every restored file was refused as unsafe. No change on Linux. |
 | 0.4.2 | Adds the project-local controlled poll runner and immutable package manifest; release metadata is canonical and package upgrades preserve the normal WordPress pairing state. |
 | 0.4.0 | Security scanning, quarantine and controlled file repair (SECURITY_ENGINE.md). |
 
 ## Future capabilities
 
-Not in this version, and not advertised: request signing with a per-connector key pair (`public_key`), self-update of the connector, automated disaster recovery. Backups and restores are in [BACKUP_ENGINE.md](BACKUP_ENGINE.md), admin access in [ADMIN_ACCESS.md](ADMIN_ACCESS.md), security scanning and remediation (connector 0.4.0) in [SECURITY_ENGINE.md](SECURITY_ENGINE.md). A new capability is only advertised once its jobs exist on both sides and are covered by tests.
+Not in this version, and not advertised: request signing with a per-connector key pair (`public_key`), automated disaster recovery. Backups and restores are in [BACKUP_ENGINE.md](BACKUP_ENGINE.md), admin access in [ADMIN_ACCESS.md](ADMIN_ACCESS.md), security scanning and remediation (connector 0.4.0) in [SECURITY_ENGINE.md](SECURITY_ENGINE.md). A new capability is only advertised once its jobs exist on both sides and are covered by tests.
+
+
+### 0.4.10 — combined scanner corrections and signed updater
+
+0.4.10 is one release/package containing both the scanner corrections below and
+the standard WordPress signed-update channel. See [CONNECTOR_UPDATES.md](CONNECTOR_UPDATES.md)
+for offline key custody/signing, the disabled-by-default rollout and the one-time
+manual bootstrap required by older connectors. Server deployment alone installs
+neither the scanner fixes nor updater hooks on customer sites.
+
+Rules version 2026.12.1 requires actual PHP handler/type arguments, excludes Wordfence CGI execution protection, and tracks image/text `Files`/`FilesMatch` scope for SetHandler without a padding-distance cutoff. PHP tags in images stay high/medium; only short-tag bytes structurally inside JPEG entropy receive a separate low/low indicator. No indicator auto-confirms malware. Details: [Malware scanning](MALWARE_SCANNING.md#connector-0410-false-positive-corrections-rules-2026121).
+
+Sites must install/update **Connector 0.4.10** to receive bundled rules **2026.12.1**; updating the server alone does not update site rules. Until the site reports 0.4.10 and compatibility evidence is refreshed, the existing compatibility policy **BLOCKs mutating operations** (updates, backups, restores and security remediation) for older Connectors. Monitoring/scanning continues with a warning using that site's old bundled rules. Keep this mutation gate unchanged. After the upgrade and evidence refresh, the operator/owner should run a new security scan and assess existing findings. Use the [manual WordPress ZIP replacement path](CONNECTOR.md#manual-zip-replacement) to update the site without resetting pairing.
+### 0.4.9 — individual Site Health findings
+
+SITE_HEALTH now includes fixed core per-item tests and bounded page-cache probing.
+Performance/other critical results are warnings; only critical security items may
+raise these findings to critical. Cached counts are informational. See
+[CONNECTOR_SITE_HEALTH.md](CONNECTOR_SITE_HEALTH.md) for the allowlist, privacy,
+execution deadline and heartbeat behavior.

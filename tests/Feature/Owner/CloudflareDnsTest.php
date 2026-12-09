@@ -24,6 +24,8 @@ class CloudflareDnsTest extends TestCase
     {
         parent::setUp();
         Http::preventStrayRequests();
+        // The integration switch is off by default (CloudflareDnsSwitchTest); these tests cover it switched on.
+        config(['cloudflare.enabled' => true]);
     }
 
     public function test_guest_customer_and_operator_cannot_access_dns_management(): void

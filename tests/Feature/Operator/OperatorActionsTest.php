@@ -96,6 +96,11 @@ class OperatorActionsTest extends TestCase
         $this->makeVerifiedBackupThroughApi($site, $backup);
         $this->assertSame(BackupStatus::Verified, $backup->refresh()->status);
 
+        // Upload verification can finish before the Connector reports its job result.
+        $this->post(route('operator.websites.backups.store', $site['website']))
+            ->assertSessionHas('operator_error', fn ($e) => $e['code'] === 'BACKUP_IN_PROGRESS');
+        $this->reportJob($site, $this->backupJob($backup)->refresh(), 'success', 'BACKUP_COMPLETE')->assertSuccessful();
+
         $this->post(route('operator.websites.backups.store', $site['website']))
             ->assertSessionHas('operator_error', fn ($e) => $e['code'] === 'TOO_SOON' && $e['kind'] === 'busy');
         $this->assertSame(1, Backup::count());
@@ -113,6 +118,41 @@ class OperatorActionsTest extends TestCase
     }
 
     /* ----- Updates ----- */
+
+    public function test_update_without_inventory_requests_a_check_instead_of_an_update(): void
+    {
+        $site = $this->consoleSite();
+        $site['website']->inventory->delete();
+        $this->asOperator();
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])
+            ->assertSessionHas('operator_error', fn ($error) => $error['code'] === 'COMPATIBILITY_CHECK_PENDING');
+        $this->assertSame(1, WebsiteJob::where('type', JobType::GetInventory)->count());
+        $this->assertSame(1, WebsiteJob::where('type', JobType::SiteHealth)->count());
+        $this->assertSame(2, WebsiteJob::count());
+        $this->assertSame(0, Backup::count());
+    }
+
+    public function test_stale_update_request_queues_only_one_compatibility_check_then_requires_retry(): void
+    {
+        $site = $this->consoleSite();
+        $website = $site['website'];
+        $website->capabilitySnapshot->update(['checked_at' => now()->subSeconds(301)]);
+        $this->asOperator();
+        $url = route('operator.websites.updates.store', $website);
+        $payload = ['kind' => 'plugin', 'target' => 'akismet/akismet.php'];
+        for ($i = 0; $i < 2; $i++) {
+            $this->post($url, $payload)->assertSessionHas('operator_error', fn ($error) => $error['code'] === 'COMPATIBILITY_CHECK_PENDING'
+                && $error['message'] === __('compatibility.operation_check_pending'));
+        }
+        $this->assertSame(1, WebsiteJob::where('type', JobType::GetInventory)->count());
+        $this->assertSame(1, WebsiteJob::where('type', JobType::SiteHealth)->count());
+        $this->assertSame(2, WebsiteJob::count());
+        $this->assertSame(0, Backup::count());
+        WebsiteJob::query()->update(['status' => JobStatus::Success]);
+        $this->refreshCapabilityEvidence($website->fresh());
+        $this->post($url, $payload)->assertSessionHas('status', __('operator.updates.queued'));
+        $this->assertSame(1, $website->jobs()->where('type', JobType::UpdatePlugin)->count());
+    }
 
     public function test_plugin_update_is_queued_as_a_connector_job_and_its_lifecycle_is_audited(): void
     {

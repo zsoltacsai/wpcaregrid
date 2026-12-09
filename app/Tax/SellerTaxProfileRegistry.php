@@ -63,7 +63,12 @@ final class SellerTaxProfileRegistry
                 && ! filled($identity['evidence_reference'] ?? null)) {
                 throw ValidationException::withMessages(['evidence_reference' => 'Verified seller facts require an identity evidence reference.']);
             }
+            // A version that a later correction has superseded is history, not a current claim on the period.
+            $supersededByLater = $profiles->pluck('supersedes_profile_id')->filter()->map(fn ($id) => (int) $id)->all();
             foreach ($profiles as $profile) {
+                if (in_array((int) $profile->id, $supersededByLater, true)) {
+                    continue;
+                }
                 $existingStart = $profile->effective_from;
                 $existingEnd = $profile->effective_to;
                 if (! $existingStart) {

@@ -9,7 +9,7 @@ WP CareGrid uses the complete Wordfence Intelligence **Scanner Feed**. The feed 
 - The response is one complete JSON object keyed by vulnerability UUID. There is no pagination or narrower query parameter. Wordfence documents the fields `id`, `title`, `software`, `informational`, `references`, `published`, and `copyrights`. Each software item provides `type`, `slug`, `affected_versions`, `patched`, and `patched_versions`.
 - Wordfence defines `software.slug` as a string identifier and does not publish a character grammar. The importer bounds identifiers to 128 UTF-8 bytes and rejects malformed encoding, empty non-core identifiers, control/format characters, and surrounding whitespace. Core identifiers are canonicalized to the internal `wordpress` inventory key. Canonical WordPress.org slugs retain the existing filename layout; other provider identifiers use SHA-256-derived names so their contents cannot affect filesystem paths. Existing canonical-slug indexes remain readable. Installed inventory identifiers use the same validation and unsupported values yield partial vulnerability coverage.
 - The Scanner Feed is intentionally detection-only. CVE, CVSS, description and other detailed fields belong to the Production Feed and are not assumed here. Missing CVE/CVSS stays missing and no severity is invented.
-- Wordfence applies usage limits and returns HTTP 429 when the application exceeds them. Its February 2026 notice states the default limit is one request per 30 minutes. The existing once-daily refresh is below that limit; do not add rapid retries or per-customer fetches. No stronger refresh recommendation is published in the feed docs.
+- Wordfence applies strict API usage limits and returns HTTP 429 when exceeded. Keep the once-daily schedule and avoid manual repeated downloads; continued requests can risk key suspension.
 - Wordfence reported a 123 MB complete JSON feed in February 2026. The importer streams records with a 160 MiB hard download ceiling, a 2 MiB per-record ceiling, a 100,000 record ceiling, and a 128 MiB compact-index ceiling. It checks disk headroom before a network download. Any exceeded limit, interrupted response, malformed record, or write failure rejects the generation and preserves the active index.
 
 ## Security and operational behavior
@@ -52,3 +52,18 @@ Do not run this during development. Run only after the PR is merged and deployed
 6. Verify the vulnerability source is available, a deliberate fixture-controlled scan reports a known affected version and a patched version does not, and unknown/missing versions yield partial/unavailable coverage rather than clean. The scheduled sync remains off by default; enable it with `SECURITY_VULNERABILITY_SCHEDULE_ENABLED=true` only after this check and required attribution display review.
 7. If any check fails, set source to `none` and scheduled sync to `false`, keep remediation disabled, verify scans report unavailable, and retain the last-known-good index for diagnosis. A stale feed must not be represented as current. Correct the cause before a new controlled import.
 8. Confirm the customer and operator displays include the per-record Wordfence link and required Defiant/MITRE notices and license text/links whenever applicable. If commercial redistribution or the account/key use is not approved, do not activate the feed; obtain written authorization from Wordfence or use another licensed provider.
+
+
+### Feed request safeguards
+The daily 04:10 schedule makes one attempt and never retries a failed run that day.
+Remote attempts, including failures, are separated by at least
+`SECURITY_VULNERABILITY_MIN_REQUEST_INTERVAL_HOURS` (default 6).
+Rate limits persist in the existing shared cache for
+`SECURITY_VULNERABILITY_RATE_LIMIT_COOLDOWN_HOURS` (default 12), or longer
+when Retry-After requests it. Keep the cache persistent across command processes.
+Successful feed validators and attempt/check times are stored in the private
+feed-adjacent `.http.json` metadata. Conditional 304 checks retain the active generation.
+Servers without validators receive normal downloads.
+Use `php artisan security:vulnerabilities:sync --force` only as a last-resort
+manual interval override. It still respects cooldown; bypassing that requires
+the explicit additional `--ignore-cooldown` option. Local file imports are exempt.

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Release\ProductionOwnerProfile;
 use App\Release\StagingActiveProfile;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ final class MarketingOnlyReleaseGate
 {
     private readonly bool $testRuntime;
 
-    private const PROFILES = ['marketing_only', 'invitation_beta', 'staging_admin_qa', 'staging_active'];
+    private const PROFILES = ['marketing_only', 'invitation_beta', 'staging_admin_qa', 'staging_active', 'production_owner'];
 
     private const STAGING_ADMIN_QA_READ_PATHS = [
         '/owner', '/owner/customers', '/owner/operators',
@@ -42,6 +43,9 @@ final class MarketingOnlyReleaseGate
         '/operator/logout',
         '/owner/logout',
     ];
+
+    /** Second sign-in step of the owner and operator areas: pages are read, the forms are posted. */
+    private const STAGING_ADMIN_QA_MFA_PATHS = ['/owner/mfa', '/owner/mfa/setup', '/operator/mfa', '/operator/mfa/setup'];
 
     private const PUBLIC_PATHS = [
         '/',
@@ -79,6 +83,25 @@ final class MarketingOnlyReleaseGate
 
         if (! $this->mustEnforce()) {
             return $next($request);
+        }
+
+        if ($profile === 'production_owner') {
+            if ($this->isAllowedPublicRequest($request)) {
+                return $request->getPathInfo() === '/up'
+                    ? response('', Response::HTTP_OK, ['Cache-Control' => 'no-store'])
+                    : $next($request);
+            }
+
+            if (! $this->hasUnambiguousTarget($request)
+                || ! app(ProductionOwnerProfile::class)->allowsRequest($request)) {
+                return $this->notFound();
+            }
+            $response = $next($request);
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+
+            return $response;
         }
 
         if ($profile === 'staging_admin_qa') {
@@ -157,11 +180,15 @@ final class MarketingOnlyReleaseGate
             return $method === 'POST';
         }
 
+        if (in_array($path, self::STAGING_ADMIN_QA_MFA_PATHS, true) && $method === 'POST') {
+            return true;
+        }
+
         if (! in_array($method, ['GET', 'HEAD'], true)) {
             return false;
         }
 
-        if (in_array($path, ['/up', '/login', '/owner/login', '/operator/login'], true)) {
+        if (in_array($path, ['/up', '/login', '/owner/login', '/operator/login', '/owner/mfa', '/owner/mfa/setup', '/owner/mfa/recovery-codes', '/operator/mfa', '/operator/mfa/setup', '/operator/mfa/recovery-codes'], true)) {
             return true;
         }
 

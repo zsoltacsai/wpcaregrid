@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\AiProviders\GuzzleProviderHealthTransport;
 use App\AiProviders\ProviderHealthTransport;
 use App\AiProviders\ProviderRegistry;
+use App\Backups\OperatorDownloads\OperatorBackupDownloads;
 use App\Backups\Storage\StorageManager;
 use App\Billing\PaymentMethodPortalGateway;
 use App\Billing\StripeApiSubscriptionReader;
@@ -12,6 +13,8 @@ use App\Billing\StripePaymentMethodPortalGateway;
 use App\Billing\StripeSubscriptionManagementGateway;
 use App\Billing\StripeSubscriptionReader;
 use App\Billing\SubscriptionManagementGateway;
+use App\Billing\WebhookEndpoints\StripeApiWebhookEndpointGateway;
+use App\Billing\WebhookEndpoints\StripeWebhookEndpointGateway;
 use App\Checkout\CheckoutGateway;
 use App\Checkout\PromotionGateway;
 use App\Checkout\StripeCheckoutGateway;
@@ -103,6 +106,7 @@ class AppServiceProvider extends ServiceProvider
         // One set of storage connections per request or queue job.
         $this->app->scoped(StorageManager::class);
 
+        $this->app->bind(StripeWebhookEndpointGateway::class, fn ($app, array $params) => new StripeApiWebhookEndpointGateway((string) ($params['secret'] ?? '')));
         $this->app->bind(SubscriptionManagementGateway::class, fn () => new StripeSubscriptionManagementGateway(
             config('services.stripe.secret'),
             (bool) config('services.stripe.allow_live_mode'),
@@ -197,6 +201,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
         ]);
 
+        // Second sign-in step: keyed by the login waiting in this session, never by a posted field.
+        RateLimiter::for('staff-mfa', fn (Request $request) => [
+            Limit::perMinute(5)->by('mfa|'.(is_int($id = $request->session()->get('staff_mfa.pending.user_id')) ? $id : 'none').'|'.$request->ip()),
+            Limit::perMinute(20)->by('mfa-ip|'.$request->ip()),
+        ]);
+
         RateLimiter::for('password-email', fn (Request $request) => [
             Limit::perMinute(3)->by(mb_strtolower((string) $request->input('email'))),
             Limit::perMinute(10)->by($request->ip()),
@@ -207,6 +217,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by($request->ip()),
             Limit::perHour(20)->by($request->ip()),
         ]);
+
+        RateLimiter::for('connector-release', fn (Request $request) => Limit::perMinute(6)->by($request->attributes->get('connector')?->uuid ?? $request->ip()));
 
         // Authenticated connector traffic: per connector (runs after connector.auth).
         RateLimiter::for('connector-api', fn (Request $request) => Limit::perMinute(30)->by(
@@ -236,6 +248,17 @@ class AppServiceProvider extends ServiceProvider
         foreach (Permission::cases() as $permission) {
             Gate::define($permission->gate(), fn (User $user) => $user->hasOperatorPermission($permission));
         }
+
+        // The internal backup download audits what its route gate turns away (the service never runs for those).
+        Gate::after(function (?User $user, string $ability, ?bool $result): void {
+            if ($user !== null && $result !== true && $ability === Permission::BackupsDownload->gate() && request()->routeIs('operator.websites.backups.download')) {
+                try {
+                    app(OperatorBackupDownloads::class)->auditGateRefusal($user);
+                } catch (\Throwable) {
+                    // The refusal itself stands whatever happens to its audit row.
+                }
+            }
+        });
 
         // Owner area: every route names one of these; only owners pass.
         foreach (OwnerAbility::cases() as $ability) {
@@ -275,6 +298,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('operator-backup', fn (Request $request) => [
             Limit::perMinute(6)->by('operator-backup:'.$request->user()?->id),
             Limit::perHour(10)->by('operator-backup:website:'.$operatorWebsite($request)),
+        ]);
+        // Internal backup downloads move whole customer archives: few, per operator and per website.
+        RateLimiter::for('operator-download', fn (Request $request) => [
+            Limit::perMinute(2)->by('operator-download:'.$request->user()?->id),
+            Limit::perHour(10)->by('operator-download:'.$request->user()?->id),
+            Limit::perHour(20)->by('operator-download:website:'.$operatorWebsite($request)),
         ]);
         RateLimiter::for('operator-update', fn (Request $request) => [
             Limit::perMinute(10)->by('operator-update:'.$request->user()?->id),

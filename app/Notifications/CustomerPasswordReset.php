@@ -14,6 +14,16 @@ final class CustomerPasswordReset extends ResetPassword
         parent::__construct($token);
     }
 
+    protected function resetUrl($notifiable)
+    {
+        if (config('marketing_release.profile') === 'production_owner') {
+            return route('password.reset.fragment').'#token='.rawurlencode($this->token)
+                .'&email='.rawurlencode($notifiable->getEmailForPasswordReset());
+        }
+
+        return parent::resetUrl($notifiable);
+    }
+
     protected function buildMailMessage($url): MailMessage
     {
         $locale = $this->mailLocale;

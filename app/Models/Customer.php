@@ -131,6 +131,11 @@ class Customer extends Model
         return $this->hasMany(BillingInvoice::class)->latest('stripe_created_at');
     }
 
+    public function reconciliationMarkers(): HasMany
+    {
+        return $this->hasMany(BillingReconciliationMarker::class)->latest('id');
+    }
+
     public function billingEmailOutbox(): HasMany
     {
         return $this->hasMany(BillingEmailOutbox::class)->latest('id');

@@ -36,6 +36,7 @@ class Connector extends Model
     {
         return [
             'capabilities' => 'array',
+            'update_status' => 'array',
             'last_seen_at' => 'datetime',
             'last_heartbeat_at' => 'datetime',
             'last_successful_poll_at' => 'datetime',

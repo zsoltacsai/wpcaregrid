@@ -24,12 +24,12 @@ Extra: `backup:monitor` deletes below `backup.upload.staging_path`; it is held u
 
 `system:check` (`staging_isolation` → "Scheduler tasks") lists the held tasks with a reason code: `environment_unproven`, `task_not_allowlisted`, `stripe_closed`, `mail_closed`, `connector_closed`, `external_closed`, `backup_staging_path_outside_storage`. Names and codes only.
 
-## Audit of the 21 scheduled tasks
+## Audit of the scheduled tasks
 
 | # | Command | Group | Runs by default on staging-next | Possible external side effect | Existing safeguard | Fix in this change | Test evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `connector:update-presence` | local | yes | none (marks websites disconnected in the DB) | only websites with an active connector | classification | policy matrix, route inventory |
-| 2 | `backup:schedule` | connector | **no** | queues connector backup jobs for paired sites; storage target if configured | needs an active connector, entitlement, capability; connector API closed by default | held until connector opt-in | group test |
+| 2 | `backup:schedule` | connector | **no** | queues connector backup jobs for paired sites; storage target if configured | needs an active connector, entitlement, capability; connector API closed by default; **independent gate `BACKUP_SCHEDULER_ENABLED` (default off) + `BackupSchedulerGate`**, optionally limited by `BACKUP_SCHEDULER_WEBSITE_IDS` | held until connector opt-in **and** `BACKUP_SCHEDULER_ENABLED` (opening the connector alone queues nothing) | group test |
 | 3 | `backup:monitor` | local | yes | deletes the backup staging directory of failed backups; re-dispatches `TransferBackup` (upload to the configured backup storage) for backups stuck uploaded/verifying, which only exist once a connector has produced backups; staging has no `BACKUP_STORAGE` configured | path from `BACKUP_STAGING_PATH` | held if the path is outside `storage/` | path test |
 | 4 | `backup:retention` | local | yes | none (report only, deletes nothing) | explicit "no backups were deleted" | classification | matrix |
 | 5 | `privacy:exports-expire` | local | yes | none (deletes expired temporary exports on the `local` disk only) | refuses any other disk | classification | matrix |
@@ -49,8 +49,10 @@ Extra: `backup:monitor` deletes below `backup.upload.staging_path`; it is held u
 | 19 | `billing:subscriptions:expire-grace` | local | yes | none (DB; queues a billing e-mail through the outbox) | outbox + mail guard | classification | matrix |
 | 20 | `platform:updates:check` | external | **no** until the external opt-in | read-only advisory lookup at the fixed public OSV endpoint (ecosystem, package name and version of Composer/npm components only) | `PLATFORM_UPDATES_ENABLED` (default off); fixed host, no redirects, 5 MB / 10 s limits, one lock, report-only (installs and updates nothing) | held until the external opt-in; classification | `PlatformUpdatesBackendTest`, `PlatformUpdatesStagingGateTest`, policy matrix |
 | 21 | `platform:updates:digest` | mail | only with a sink/allowlist | one daily summary e-mail to verified owners | `PLATFORM_UPDATES_ENABLED`; mail guard (sink or allowlist); one claim per recipient and day; failures logged and audited | held while mail is not confined; classification | `PlatformUpdateNotificationsTest`, policy matrix |
+| 22 | `compatibility:refresh` | connector | **no** | queues the read-only `GET_INVENTORY` + `SITE_HEALTH` pair on paired sites | `COMPATIBILITY_AUTO_REFRESH_ENABLED` (default off); connected, serviced, non-synthetic sites only; never during platform recovery | held until connector opt-in; classification | `CompatibilityAutoRefreshTest`, group test |
+| 23 | `monitoring:heartbeat` | external | **no** until the external opt-in | one outbound HTTPS GET per configured heartbeat URL (four heartbeats, each only while its health condition holds; none configured by default) | URL empty by default; https only, no redirects, 5 s timeout, URL never logged ([MONITORING_HEARTBEATS.md](MONITORING_HEARTBEATS.md)) | held until the external opt-in; classification | `MonitoringHeartbeatTest`, policy matrix |
 
-Tests: `tests/Feature/StagingSchedulerPolicyTest.php` (classification inventory of all 21, production/legacy/testing unchanged incl. mutex expiry, local-only default, each group opens only on its own condition, every identity deviation holds everything but the heartbeat, unknown/unreadable tasks, origin-based detection, backup path, mutex bound, `system:check` output without secrets, command-name parsing for `'` and `"` quoting).
+Tests: `tests/Feature/StagingSchedulerPolicyTest.php` (classification inventory of all 23 task names, production/legacy/testing unchanged incl. mutex expiry, local-only default, each group opens only on its own condition, every identity deviation holds everything but the heartbeat, unknown/unreadable tasks, origin-based detection, backup path, mutex bound, `system:check` output without secrets, command-name parsing for `'` and `"` quoting).
 
 Known limits: a blocked mail is dropped (logged), not retried; `billing:emails:drain` with an allowlist records customer mail that the guard dropped as handled. A task that is a closure other than the heartbeat is not allowlisted unless it has a classified name.
 
@@ -68,7 +70,7 @@ Code only: no migration, composer, npm or `.env` change. Backups first (`.env`, 
 ## Activation (Owner, root) — only after the checks above are green
 
 ```sh
-# 1. read-only: the units are as contracted. NOTE: schedule:list shows all 21 tasks (it does not evaluate the policy); the held tasks are shown by system:check ("Scheduler tasks")
+# 1. read-only: the units are as contracted. NOTE: schedule:list shows all 22 tasks (it does not evaluate the policy); the held tasks are shown by system:check ("Scheduler tasks")
 systemctl cat wpcg-staging-next-scheduler.service wpcg-staging-next-scheduler.timer
 systemd-analyze verify /etc/systemd/system/wpcg-staging-next-scheduler.service /etc/systemd/system/wpcg-staging-next-scheduler.timer
 sudo -u deploy /usr/bin/php8.5 /var/www/wpcaregrid-staging-new/artisan schedule:list

@@ -13,6 +13,8 @@ use App\Backups\BackupType;
 use App\Backups\CustomerDownloads\BackupDownloadGrants;
 use App\Backups\RestoreService;
 use App\Compatibility\CapabilityReadiness;
+use App\Compatibility\RequestCompatibilityCheck;
+use App\Connector\ConnectorError;
 use App\Http\Controllers\Controller;
 use App\Models\Backup;
 use App\Models\BackupObject;
@@ -80,6 +82,16 @@ class BackupController extends Controller
         try {
             $backups->request($website, BackupReason::Manual, 'customer:'.$request->user()->id);
         } catch (BackupRefused $e) {
+            if ($e->errorCode === 'COMPATIBILITY_UNKNOWN_OR_STALE') {
+                try {
+                    app(RequestCompatibilityCheck::class)->request($website, 'customer:'.$request->user()->id);
+                } catch (ConnectorError) {
+                    return back()->with('backup_error', __('compatibility.check_unavailable'));
+                }
+
+                return back()->with('status', __('compatibility.operation_check_pending'));
+            }
+
             return back()->with('backup_error', BackupText::refusal($e->errorCode));
         }
 

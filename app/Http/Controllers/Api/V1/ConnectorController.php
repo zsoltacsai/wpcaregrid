@@ -16,10 +16,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Connector;
 use App\Models\Website;
 use App\SyntheticFixtures\SyntheticFixturePolicy;
+use App\Websites\AuditLog;
 use App\Websites\ConnectorStatus;
 use App\Websites\WebsiteStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -29,6 +31,9 @@ use Illuminate\Validation\Rule;
  */
 class ConnectorController extends Controller
 {
+    /** Heartbeat `connector_update` members this server stores; others are ignored. */
+    private const UPDATE_STATUS_MEMBERS = ['enabled', 'result', 'attempt_id', 'target_version'];
+
     public function pair(Request $request, PairConnector $pairing): JsonResponse
     {
         PayloadBounds::assert($request, 16 * 1024, 8, 64, 8 * 1024);
@@ -77,9 +82,32 @@ class ConnectorController extends Controller
             'health' => ['nullable', 'array'],
             // Null until the site has run its first health check.
             ...($request->filled('health') ? HealthIngest::rules('health.') : []),
+            // Open member list: a newer Connector may report more members. They are
+            // dropped below; a closed list would reject the whole heartbeat.
+            'connector_update' => ['nullable', 'array', 'max:16'],
+            'connector_update.enabled' => ['required_with:connector_update', 'boolean'],
+            'connector_update.result' => ['nullable', Rule::in(['STARTED', 'INSTALLED', 'FAILED', 'INTEGRITY_FAILED', 'FILESYSTEM_NOT_DIRECT', 'BUSY', 'OPTED_OUT', 'UNAVAILABLE'])],
+            'connector_update.attempt_id' => ['nullable', 'uuid'],
+            'connector_update.target_version' => ['nullable', 'string', 'regex:/^\d+\.\d+\.\d+$/D'],
             'sent_at' => ['nullable', 'date'],
             'admin_access_url' => ['nullable', 'string', 'max:255', 'url:http,https'],
         ]);
+
+        if (isset($data['connector_update'])) {
+            $status = Arr::only($data['connector_update'], self::UPDATE_STATUS_MEMBERS);
+            $previousStatus = $connector->update_status ?? [];
+            // JSON object member order may change in storage (notably MySQL).
+            // Compare the same keys in a stable order, preserving strict values.
+            ksort($status);
+            ksort($previousStatus);
+            if (! empty($status['attempt_id']) && $status !== $previousStatus) {
+                AuditLog::record($connector->website, 'connector.update_reported', data: [
+                    'result_code' => $status['result'] ?? null, 'connector_version' => $data['connector_version'],
+                    'attempt_id' => $status['attempt_id'], 'target_version' => $status['target_version'] ?? null,
+                ]);
+            }
+            $connector->update_status = $status;
+        }
 
         $connector->forceFill([
             'admin_access_url' => $data['admin_access_url'] ?? null,

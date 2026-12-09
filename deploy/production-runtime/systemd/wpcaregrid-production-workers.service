@@ -1,0 +1,14 @@
+[Unit]
+Description=Start the WP CareGrid production queue workers at boot (unless fenced)
+After=supervisor.service
+Requires=supervisor.service
+# The fence markers win: while the helper (or an operator) has the jobs closed, nothing starts here.
+ConditionPathExists=!/var/lib/wpcaregrid-deploy/production/state/workers-disabled
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+ExecStart=/usr/local/sbin/wpcaregrid-production-jobs boot
+
+[Install]
+WantedBy=multi-user.target

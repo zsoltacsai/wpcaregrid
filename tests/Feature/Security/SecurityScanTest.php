@@ -60,7 +60,7 @@ class SecurityScanTest extends TestCase
 
         $scan->refresh();
         $this->assertSame(ScanStatus::Completed, $scan->status);
-        $this->assertSame('2026.10.1', $scan->rules_version);
+        $this->assertSame('2026.12.1', $scan->rules_version);
         $this->assertSame(config('connector.latest_version'), $scan->connector_version);
         $this->assertSame(['vulnerability'], $scan->summary['unavailable']);
         $this->assertSame(2, $scan->summary['findings']);
@@ -305,7 +305,7 @@ class SecurityScanTest extends TestCase
     {
         $job = WebsiteJob::where('type', 'SECURITY_SCAN')->sole();
         $this->reportJob($site, $job, 'success', 'SCAN_COMPLETED', ['security' => [
-            'scan_uuid' => $scan->uuid, 'part' => 1, 'complete' => true, 'scanner_version' => '0.4.0', 'rules_version' => '2026.10.1',
+            'scan_uuid' => $scan->uuid, 'part' => 1, 'complete' => true, 'scanner_version' => '0.4.0', 'rules_version' => '2026.12.1',
             'coverage' => $this->coverage(ScanType::Full), 'findings' => $findings,
         ]])->assertStatus(202);
     }

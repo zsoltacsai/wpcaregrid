@@ -10,6 +10,7 @@ use App\Connector\DisconnectWebsite;
 use App\Connector\HealthStatus;
 use App\Console\Commands\SystemCheck;
 use App\Http\Middleware\SecurityHeaders;
+use App\Jobs\NudgeWebsiteCron;
 use App\Jobs\TransferBackup;
 use App\Models\Connector;
 use App\Models\Website;
@@ -33,6 +34,10 @@ class ProductionHardeningTest extends TestCase
         parent::setUp();
         $this->setUpBackups(['manual' => true]);
         config(['services.cloudflare.api_token' => null]);
+        // The operator console row must not depend on a developer's .env (docs/PRODUCTION_OPERATOR_CONSOLE.md).
+        config(['marketing_release.production_operator_console_requested' => false, 'marketing_release.production_operator_console_enabled' => false,
+            'marketing_release.production_operator_surfaces' => null, 'marketing_release.production_operator_emails' => null,
+            'marketing_release.production_operator_website_ids' => null, 'marketing_release.production_operator_session_epoch' => '0']);
     }
 
     protected function tearDown(): void
@@ -214,6 +219,11 @@ class ProductionHardeningTest extends TestCase
         $backup = app(BackupService::class)->request($site['website'], BackupReason::Manual, 'test');
         $backup->forceFill(['status' => BackupStatus::Verifying, 'uploaded_at' => now()])->save();
 
+        // Pairing/setup legitimately queued cron wakes. Record only subsequent action effects.
+        Queue::assertPushed(NudgeWebsiteCron::class, 1);
+        $this->assertCount(1, Queue::pushedJobs(), 'Setup queued only the expected cron nudges.');
+        Queue::fake();
+
         // Still within the timeout: a worker may be on it, nothing happens.
         $this->artisan('backup:monitor')->assertSuccessful();
         $this->assertSame(BackupStatus::Verifying, $backup->refresh()->status);
@@ -259,14 +269,16 @@ class ProductionHardeningTest extends TestCase
 
         $this->assertSame(0, Artisan::call('system:check'));
         $table = Artisan::output();
-        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports'] as $part) {
+        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports', 'Operator console (production)', 'Owner changes (production)', 'Compatibility refresh'] as $part) {
             $this->assertStringContainsString($part, $table);
         }
 
         Artisan::call('system:check', ['--json' => true]);
         $json = Artisan::output();
         $checks = json_decode($json, true);
-        $this->assertCount(14, $checks);
+        $this->assertCount(17, $checks);
+        $this->assertSame('OK', collect($checks)->firstWhere('check', 'owner_mutations')['level'], 'owner changes closed by default is OK');
+        $this->assertSame('OK', collect($checks)->firstWhere('check', 'operator_console')['level'], 'closed by default is OK');
         foreach ($checks as $check) {
             $this->assertContains($check['level'], ['OK', 'WARNING', 'ERROR', 'NOT CONFIGURED']);
         }
@@ -348,12 +360,16 @@ class ProductionHardeningTest extends TestCase
 
     public function test_conservative_defaults_ship_in_the_configuration(): void
     {
-        foreach (['SECURITY_REMEDIATION_ENABLED', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN', 'BACKUP_RESTORE_ENABLED', 'SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN', 'PLATFORM_UPDATES_ENABLED'] as $switch) {
+        foreach (['SECURITY_REMEDIATION_ENABLED', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN', 'BACKUP_RESTORE_ENABLED', 'SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN', 'PLATFORM_UPDATES_ENABLED', 'PRODUCTION_PILOT_STRIPE_LIVE_APPROVED'] as $switch) {
             $this->assertMatchesRegularExpression("/^{$switch}=false$/m", (string) file_get_contents(base_path('.env.example')), "{$switch} is off in .env.example");
         }
 
-        foreach (['security.remediation.enabled' => 'config/security.php', 'admin_access.operator_full_admin' => 'config/admin_access.php', 'backup.restore.enabled' => 'config/backup.php'] as $key => $file) {
-            $this->assertStringContainsString(', false)', (string) collect(file(base_path($file)))->first(fn ($line) => str_contains($line, strtoupper(str_replace(['security.remediation.enabled', 'admin_access.operator_full_admin', 'backup.restore.enabled'], ['SECURITY_REMEDIATION_ENABLED', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN', 'BACKUP_RESTORE_ENABLED'], $key)))), "{$key} defaults to false");
+        // Read fail-closed with no "on" default (App\Support\StrictBool; values covered in SafetySwitchParsingTest).
+        foreach (['SECURITY_REMEDIATION_ENABLED' => 'config/security.php', 'ADMIN_ACCESS_OPERATOR_FULL_ADMIN' => 'config/admin_access.php', 'BACKUP_RESTORE_ENABLED' => 'config/backup.php', 'PRODUCTION_PILOT_STRIPE_LIVE_APPROVED' => 'config/marketing_release.php'] as $switch => $file) {
+            $this->assertStringContainsString("StrictBool::env('{$switch}')", (string) file_get_contents(base_path($file)), "{$switch} is read strictly");
+        }
+        foreach (['security.remediation.enabled', 'admin_access.operator_full_admin', 'backup.restore.enabled', 'marketing_release.production_pilot_stripe_live_approved'] as $key) {
+            $this->assertFalse(config($key), "{$key} is off in the test environment");
         }
     }
 }

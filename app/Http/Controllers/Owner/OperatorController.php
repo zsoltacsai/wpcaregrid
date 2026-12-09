@@ -25,7 +25,7 @@ class OperatorController extends Controller
         return view('owner.operators.index', [
             'operators' => User::where('role', User::ROLE_OPERATOR)->orderBy('name')->get(),
             'permissions' => Permission::cases(),
-            'sensitive' => OperatorAccounts::SENSITIVE,
+            'sensitive' => OperatorAccounts::CONFIRM_REQUIRED,
         ]);
     }
 
@@ -49,7 +49,7 @@ class OperatorController extends Controller
         return view('owner.operators.show', [
             'operator' => $operatorUser,
             'permissions' => Permission::cases(),
-            'sensitive' => OperatorAccounts::SENSITIVE,
+            'sensitive' => OperatorAccounts::CONFIRM_REQUIRED,
             'audit' => AdminAuditEvent::with('actor')->where('subject_type', 'operator')->where('subject_key', (string) $operatorUser->id)->latest('id')->limit(15)->get(),
         ]);
     }
@@ -114,7 +114,12 @@ class OperatorController extends Controller
      */
     private function confirmSensitive(array $requested, array $current, array $data): void
     {
-        $new = array_filter($requested, fn (Permission $p) => in_array($p, OperatorAccounts::SENSITIVE, true) && ! in_array($p, $current, true));
+        // On production no confirmation can grant the SENSITIVE ones: OperatorAccounts refuses (and audits) instead.
+        // The others that need confirming (backups.download) still do.
+        $needsConfirmation = OperatorAccounts::sensitiveRefused()
+            ? array_values(array_filter(OperatorAccounts::CONFIRM_REQUIRED, fn (Permission $p) => ! in_array($p, OperatorAccounts::SENSITIVE, true)))
+            : OperatorAccounts::CONFIRM_REQUIRED;
+        $new = array_filter($requested, fn (Permission $p) => in_array($p, $needsConfirmation, true) && ! in_array($p, $current, true));
 
         if ($new !== [] && ! filter_var($data['confirm_sensitive'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             throw ValidationException::withMessages(['confirm_sensitive' => __('owner.operators.errors.confirm_sensitive')]);

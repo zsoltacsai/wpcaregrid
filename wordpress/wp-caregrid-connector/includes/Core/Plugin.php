@@ -20,6 +20,7 @@ use WPCareGrid\Connector\Jobs\JobRunner;
 use WPCareGrid\Connector\Jobs\JobStore;
 use WPCareGrid\Connector\Licenses\LicenseDetector;
 use WPCareGrid\Connector\Pairing\PairingService;
+use WPCareGrid\Connector\Updates\ConnectorUpdater;
 use WPCareGrid\Connector\Updates\UpdateGuard;
 
 /**
@@ -44,6 +45,7 @@ final class Plugin
     {
         $plugin = self::instance();
 
+        $plugin->updater()->register();
         Scheduler::register();
         add_action(Scheduler::HEARTBEAT, [$plugin, 'run_heartbeat']);
         add_action(Scheduler::POLL, [$plugin, 'run_poll']);
@@ -78,6 +80,11 @@ final class Plugin
         if (! ControlledExecution::authorized()) {
             $this->runner()->poll();
         }
+    }
+
+    public function updater(): ConnectorUpdater
+    {
+        return $this->services['updater'] ??= new ConnectorUpdater($this->api());
     }
 
     public function credentials(): CredentialStore

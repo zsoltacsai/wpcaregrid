@@ -4,6 +4,7 @@ namespace App\Invoicing;
 
 use App\Billing\SzamlazzBillingSettings;
 use App\Invoicing\Providers\InvoiceSubmissionProvider;
+use App\Invoicing\Providers\SzamlazzDryRunProvider;
 use App\Models\BillingTaxConfigurationVersion;
 use App\Models\InvoiceIntent;
 use App\Models\InvoiceIntentEvent;
@@ -205,7 +206,8 @@ final class InvoiceIssuanceWorkflow
             return 'payment_date_required';
         }
         if (strtoupper($request->currency) !== 'HUF'
-            && (! $request->taxDecision->exchangeRate || ! $request->taxDecision->exchangeRateBank)) {
+            && (! $request->taxDecision->exchangeRateBank
+                || (! $request->taxDecision->exchangeRate && $request->taxDecision->exchangeRateBank !== SzamlazzDryRunProvider::PROVIDER_MNB_BANK))) {
             return 'approved_fx_data_required';
         }
 
