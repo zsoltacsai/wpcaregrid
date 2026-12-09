@@ -102,9 +102,18 @@ down for ~9.5 hours until started by hand.
   program state (systemd can report Supervisor started before its socket answers), runs `supervisorctl start` for both workers,
   then requires both to be `RUNNING`. Otherwise it prints `BOOT FAILED: …` on stderr and exits 5, so the unit is
   `failed` and visible in `systemctl --failed` / the journal. Already running workers are accepted.
-- `boot` still serialises on `jobs.lock`. If a `close` is waiting for a long backup job when Supervisor restarts,
-  `boot` waits behind it and may hit the 90 s start timeout: the unit then shows `failed`, but the fence is closed and
-  the workers correctly stay down (check with `wpcaregrid-production-jobs status`).
+- `boot` still serialises on `jobs.lock`. `close` writes the `workers-disabled` marker right after it takes the lock,
+  before it waits for running jobs. A Supervisor restart during a long `close` (e.g. while it waits for a backup job)
+  therefore finds the marker: the unit is **skipped** by its condition, not `failed`. The unit can only end up
+  `failed` by the 90 s start timeout if the restart coincides with a running `open` (or the first moments of `close`,
+  between taking the lock and writing the marker): `boot` then waits behind the lock. In both cases the fence state
+  wins; check with `wpcaregrid-production-jobs status`, and if the fence is open but the workers are down, run
+  `wpcaregrid-production-jobs open`.
+- Only systemd start/restart jobs of `supervisor.service` (including boot, `try-restart` and a `Restart=` auto-restart)
+  pull the unit in. **`systemctl reload supervisor`, `supervisorctl reload` and `supervisorctl update`** are not
+  `supervisor.service` start/restart jobs: they can stop/restart supervisord's programs, and because the workers are
+  `autostart=false` they then **stay stopped**. After any of these, run `wpcaregrid-production-jobs open` (it refuses
+  while a deploy lock or maintenance marker exists).
 - Consequence: a worker stopped by hand with `supervisorctl stop` comes back at the next Supervisor restart. To keep
   the workers down durably, use `wpcaregrid-production-jobs close`.
 
@@ -122,6 +131,19 @@ ls -l /etc/systemd/system/supervisor.service.wants/
 ```
 
 Keep copies of the two old files first (e.g. under `/root/`) and note their owner/mode (`stat -c '%U:%G %a'`) for the rollback; if they differ from the `install` lines above, use the measured values.
+
+**Before the acceptance test: record how `supervisor.service` stops.** Run `systemctl cat supervisor.service` and
+`systemctl show -p KillMode,TimeoutStopUSec supervisor` on the host and write the values here. With a distribution
+default such as `KillMode=process` and the 90 s default stop timeout, a Supervisor restart during a long backup job
+(`stopwaitsecs=3700`) kills only supervisord after the timeout; the old `queue:work backups` process can keep running
+as an orphan, and `boot` then starts a new backups worker next to it. For the `backups` connection this is safe
+(`retry_after` = `BACKUP_TRANSFER_TIMEOUT` + 600 = 4200 s > `--timeout=3660`, so the same job is not picked up twice;
+two workers only run different jobs). Changing `KillMode`/`TimeoutStopSec` would be a separate change.
+
+**Known separate item (not changed here):** the `database`/default connection has `retry_after` 90 s
+(`DB_QUEUE_RETRY_AFTER`, default 90) but the default worker runs with `--timeout=120`. That is already a
+misconfiguration, independent of this unit: a default job running longer than 90 s can be picked up again by any
+second worker (including an orphan left by the case above). Fix it separately (`retry_after` above the worker timeout).
 
 **Acceptance (root; restarts Supervisor, so the workers' running jobs are interrupted: pick a quiet window):**
 
