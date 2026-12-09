@@ -29,9 +29,12 @@ class StripeWebhookEndpoint extends Command
 
     public function handle(IntegrationCredentials $credentials, CatalogueGuard $guard): int
     {
-        $secret = $credentials->resolve('stripe_secret');
+        $secret = config('services.stripe.webhook_admin_key');
         if (! is_string($secret) || $secret === '') {
-            return $this->refuse('STRIPE_SECRET is not set.');
+            $secret = $credentials->resolve('stripe_secret');
+        }
+        if (! is_string($secret) || $secret === '') {
+            return $this->refuse('STRIPE_SECRET (or STRIPE_WEBHOOK_ADMIN_KEY) is not set.');
         }
 
         $mode = StripeMode::fromKey($secret);
@@ -131,11 +134,21 @@ class StripeWebhookEndpoint extends Command
         $this->line("Endpoint {$endpoint->id}  {$url}");
         $this->line("  status: {$endpoint->status}   api_version: ".($endpoint->apiVersion ?? 'default').'   livemode: '.($endpoint->livemode ? 'true' : 'false'));
         $this->line('  enabled events: '.count($endpoint->enabledEvents).'   planned: '.count($plan->planned));
-        foreach ($plan->missing as $event) {
+        $wildcard = in_array('*', $endpoint->enabledEvents, true);
+        if ($wildcard) {
+            $this->warn('  The endpoint subscribes to all events (*); --apply replaces it with the explicit list of '.count($plan->planned).' events.');
+        }
+        foreach ($wildcard ? [] : $plan->missing as $event) {
             $this->line("  + {$event}  (missing)");
         }
-        foreach ($plan->surplus as $event) {
+        foreach (array_diff($plan->surplus, ['*']) as $event) {
             $this->line("  - {$event}  (surplus)");
+        }
+        $configured = (string) config('services.stripe.api_version');
+        if ($endpoint->apiVersion === null) {
+            $this->warn("  The endpoint uses the account's default API version, not {$configured}; the version cannot be changed on an existing endpoint.");
+        } elseif ($endpoint->apiVersion !== $configured) {
+            $this->warn("  The endpoint's API version differs from the application's ({$configured}); the version cannot be changed on an existing endpoint. Not changed.");
         }
         if ($endpoint->status !== 'enabled') {
             $this->warn('  The endpoint is not enabled; this command does not change that.');
@@ -154,7 +167,9 @@ class StripeWebhookEndpoint extends Command
     private function normalise(string $url): ?string
     {
         $parts = parse_url(trim($url));
-        if (! is_array($parts) || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || empty($parts['host'])) {
+        // Only scheme, host, port and path take part; a URL with a query, fragment or credentials never matches.
+        if (! is_array($parts) || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || empty($parts['host'])
+            || isset($parts['query']) || isset($parts['fragment']) || isset($parts['user']) || isset($parts['pass'])) {
             return null;
         }
 
@@ -168,6 +183,7 @@ class StripeWebhookEndpoint extends Command
             'permission' => 'The key lacks permission: it needs Webhook Endpoints read (and write for --apply).',
             'rate_limited' => 'Stripe rate limit; try again shortly.',
             'api_connection' => 'Could not reach Stripe.',
+            'unexpected_response' => 'Unexpected response from Stripe; nothing was changed.',
             default => "Stripe request failed ({$reason}).",
         };
     }

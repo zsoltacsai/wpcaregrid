@@ -42,6 +42,9 @@ final class StripeApiWebhookEndpointGateway implements StripeWebhookEndpointGate
             }
         } catch (ApiErrorException $e) {
             throw new WebhookEndpointException($this->code($e));
+        } catch (\Throwable) {
+            // Never pass raw text on: it could quote request details.
+            throw new WebhookEndpointException('unexpected_response');
         }
 
         throw new WebhookEndpointException('too_many_endpoints');
@@ -53,6 +56,8 @@ final class StripeApiWebhookEndpointGateway implements StripeWebhookEndpointGate
             return $this->map($this->client()->webhookEndpoints->update($endpointId, ['enabled_events' => array_values($events)]));
         } catch (ApiErrorException $e) {
             throw new WebhookEndpointException($this->code($e));
+        } catch (\Throwable) {
+            throw new WebhookEndpointException('unexpected_response');
         }
     }
 
@@ -64,7 +69,7 @@ final class StripeApiWebhookEndpointGateway implements StripeWebhookEndpointGate
             status: (string) ($endpoint->status ?? 'unknown'),
             apiVersion: isset($endpoint->api_version) ? (string) $endpoint->api_version : null,
             livemode: (bool) ($endpoint->livemode ?? false),
-            enabledEvents: array_values(array_map('strval', (array) ($endpoint->enabled_events?->toArray() ?? []))),
+            enabledEvents: array_values(array_map('strval', (array) ($endpoint->enabled_events ?? []))),
         );
     }
 

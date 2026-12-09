@@ -78,6 +78,41 @@ class StripeWebhookEndpointCommandTest extends TestCase
         $this->assertSame(0, $this->gateway->updates);
     }
 
+    public function test_a_wildcard_endpoint_is_reported_as_such_not_as_twelve_missing_events(): void
+    {
+        $this->gateway->remote = [$this->endpoint(['*'])];
+
+        $this->artisan('stripe:webhook-endpoint')
+            ->expectsOutputToContain('subscribes to all events (*)')
+            ->doesntExpectOutputToContain('(missing)')
+            ->assertFailed();
+    }
+
+    public function test_an_api_version_differing_from_the_application_is_warned_about_not_changed(): void
+    {
+        config(['services.stripe.api_version' => '2030-01-01.future']);
+        $this->gateway->remote = [$this->endpoint(StripeWebhookEvents::subscribed())];
+
+        $this->artisan('stripe:webhook-endpoint')->expectsOutputToContain('API version differs')->assertSuccessful();
+    }
+
+    public function test_a_url_with_a_query_never_matches(): void
+    {
+        $this->gateway->remote = [$this->endpoint([], self::URL.'?x=1')];
+
+        $this->artisan('stripe:webhook-endpoint')->expectsOutputToContain('No Stripe test-mode webhook endpoint')->assertFailed();
+    }
+
+    public function test_the_optional_admin_key_is_used_and_still_mode_checked(): void
+    {
+        config(['services.stripe.webhook_admin_key' => 'rk_live_RESTRICTED789']);
+        $this->artisan('stripe:webhook-endpoint')->expectsOutputToContain('STRIPE_MODE')->assertFailed();
+
+        config(['services.stripe.webhook_admin_key' => 'rk_test_RESTRICTED789']);
+        $this->gateway->remote = [$this->endpoint(StripeWebhookEvents::subscribed())];
+        $this->artisan('stripe:webhook-endpoint')->assertSuccessful();
+    }
+
     public function test_an_optional_handled_event_is_not_surplus(): void
     {
         $this->gateway->remote = [$this->endpoint([...StripeWebhookEvents::subscribed(), 'invoice.finalized'])];
