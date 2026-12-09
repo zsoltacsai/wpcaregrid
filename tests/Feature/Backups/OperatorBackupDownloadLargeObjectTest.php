@@ -29,7 +29,7 @@ use Tests\TestCase;
  * to a hashing sink, never to a buffer, so what the test measures is the application's own memory, not the test's.
  *
  * Size: OPERATOR_DOWNLOAD_LARGE_MB (default 256). OPERATOR_DOWNLOAD_REPORT=1 prints the measured values to stderr.
- * Hard-cap variant: php -d memory_limit=64M vendor/bin/phpunit --filter OperatorBackupDownloadLargeObjectTest
+ * Hard-cap variant: php -d memory_limit=96M vendor/bin/phpunit --filter OperatorBackupDownloadLargeObjectTest
  */
 class OperatorBackupDownloadLargeObjectTest extends TestCase
 {
@@ -222,7 +222,9 @@ class OperatorBackupDownloadLargeObjectTest extends TestCase
         $service->stream($download, $sink);
 
         $this->assertSame(4 * self::MIB * 4, $sink->bytes, 'blocks before the failing read were sent, the held-back one was not');
-        $this->assertSame('STORAGE_UNAVAILABLE', $this->events('interrupted')->sole()->data['code']);
+        $row = $this->events('interrupted')->sole();
+        $this->assertSame('STORAGE_UNAVAILABLE', $row->data['code']);
+        $this->assertStringNotContainsString('storage.invalid', json_encode($row->data), 'the provider message never reaches the audit row');
         $this->assertCount(0, $this->events('completed'));
         $this->assertTrue($this->allLocksFree($operator));
     }

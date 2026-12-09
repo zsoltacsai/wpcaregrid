@@ -21,7 +21,7 @@ hand ([OPERATOR_ASSISTED_RESTORE.md](OPERATOR_ASSISTED_RESTORE.md)).
 - It is **not a restore** and does not enable one: `BACKUP_RESTORE_ENABLED` stays `false`, no Connector job is queued, no
   safety flag changes. It is also not the customer download (`BACKUP_CUSTOMER_DOWNLOADS_ENABLED` stays `false`).
 - Production data leaves the server through this path. That is why it has four independent switches (below), an audit row for
-  every attempt, and a rollback that takes effect at the next block of a running download.
+  every attempt, and a rollback in two parts: config changes stop **new** downloads, revoking the permission also stops a **running** one at its next block (see Rollback).
 
 ## The four switches (all must be on; any one off means "closed")
 
@@ -117,7 +117,9 @@ refusals** (`429`, redirects with a flash message) and the odd retry; `pm = stat
 128M` is generous; the worst case adds `4 * 128M` of address space to the 4 GB host's existing `10 * 256M` ceiling, which is
 far below what is actually resident. `request_terminate_timeout = 7200` equals the lock TTL on purpose: a worker killed
 at that point (no shutdown function runs) frees its slot at the same moment, so a stuck slot never outlives the kill by
-more than the TTL. `max_execution_time = 0` is safe here only because the pool serves exactly one route (nginx location
+more than the TTL. `request_terminate_timeout = 7200` also caps **every single download at 2 hours of wall clock**: an object needs
+an average of `size / 7200 s` of end-to-end throughput (about 7 GB at 1 MB/s, 36 GB at 5 MB/s), including the operator's own link. A slower
+transfer is killed (no shutdown function, so a lone `granted` row) and must be retried; plan large objects accordingly. `max_execution_time = 0` is safe here only because the pool serves exactly one route (nginx location
 below) and `request_terminate_timeout` is the wall-clock bound. Raise `max_children` only together with
 `BACKUP_OPERATOR_DOWNLOAD_MAX_CONCURRENT` (`max_children >= max_concurrent + 2`).
 
@@ -140,7 +142,9 @@ location ~* "^/operator/websites/[0-9a-f-]{36}/backups/[0-9a-f-]{36}/download/(f
         return 404;
     }
     # 2. Only the download POST is ever served here; the body is a CSRF form field.
-    limit_except POST { deny all; }
+    if ($request_method != POST) {
+        return 404;
+    }
     client_max_body_size 64k;
 
     # 3. A multi-GB response must not be buffered, cached, compressed or cut short by a proxy timer.
@@ -165,8 +169,10 @@ location ~* "^/operator/websites/[0-9a-f-]{36}/backups/[0-9a-f-]{36}/download/(f
 }
 ```
 
-`limit_except POST { deny all; }` answers 403 to other methods on this exact path; the application's own 404/405 for those is
-unchanged on the general block. Verify the exact vhost with `nginx -t` and reload; the vhost is outside the release helper,
+The method check is an `if ... return 404` placed **after** the allowlist `if` (both only return, so they are safe together). Do not use
+`limit_except POST { deny all; }`: it answers non-POST requests with 403, and from a non-allowlisted source the allowlist `if` does not run
+in that context, so the public would see 403 (a fingerprint) instead of the 404 the console policy requires. Variants such as a trailing
+slash fall through to the general `/operator` block, which is allowlisted and answers 404 through the application gate. Verify the exact vhost with `nginx -t` and reload; the vhost is outside the release helper,
 so record the diff in the operations log (as for the allowlist). The `Host` header stays `wpcaregrid.com` and no
 `Forwarded`/`X-Forwarded-*` header is added.
 
@@ -249,7 +255,8 @@ Do not skip a step; do not combine steps 3 to 5 in one change. Production change
 2. **nginx** (and the dedicated pool, if option 2): install the location above in the production vhost, `nginx -t`,
    reload. With **no application change yet**, the new path must still answer an empty 404 from a public address and from an
    allowlisted source (the application gate is closed): `curl -si -X POST https://wpcaregrid.com/operator/websites/<uuid>/backups/<uuid>/download/files`
-   from a public address and from the allowlist. Also re-run the existing `/operator` curl matrix: nothing else may change.
+   from a public address and from the allowlist. **Also `GET` and `HEAD` on the same path from a public address: both must be `404`**
+   (never 403). Also re-run the existing `/operator` curl matrix: nothing else may change.
 3. **Switch 1**: set `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` in the host `.env` (the literal `true`; the setting is
    listed in [PRODUCTION_ENV_TEMPLATE.md](PRODUCTION_ENV_TEMPLATE.md) among the safety switches). Rebuild the configuration cache. On its own this
    grants nothing: the surface is still closed, so the path still answers 404.
@@ -296,7 +303,7 @@ ORDER BY id DESC LIMIT 50;
 | object changed in storage | `interrupted` with `OBJECT_INTEGRITY_MISMATCH` (the last block was never sent: the file is short) |
 | storage error | `interrupted` with `STORAGE_UNAVAILABLE` |
 | worker hit the CPU limit, was reloaded | `interrupted` with `PROCESS_ENDED` (shutdown function) |
-| permission removed / operator unpinned during a download | `interrupted` with `NOT_AUTHORIZED` at the next block |
+| permission removed or operator disabled during a download | `interrupted` with `NOT_AUTHORIZED` at the next block (read from the database on every block) |
 | not allowed / not downloadable | `refused` with a fixed code (`NOT_AUTHORIZED`, `DOWNLOAD_DISABLED`, `BACKUP_NOT_DOWNLOADABLE`, `OBJECT_NOT_DOWNLOADABLE`, `DOWNLOAD_BUSY`, …) |
 
 - **A `granted` row without a following end row** means the process was killed without running shutdown functions
@@ -309,14 +316,24 @@ ORDER BY id DESC LIMIT 50;
 
 ## Rollback
 
-Fastest first; each step alone already stops new downloads, and a **running download ends at its next 4 MiB block**
-because authorization is re-read from the database for every block.
+What stops what (from the code, `OperatorBackupDownloads::resolve()`): on every 4 MiB block only the **database** state is re-read:
+the operator is active, still holds `backups.view` and `backups.download`, and the backup and object are still downloadable.
+The flag (`BACKUP_OPERATOR_DOWNLOADS_ENABLED`), the surface and website lists and the pinned e-mails come from `config()`, which a
+PHP process loads once; rebuilding the configuration cache does **not** change a request that is already streaming.
+
+- **New downloads** are stopped by any of steps 1 to 3 below.
+- **A running download** is stopped only by revoking `backups.download` (or disabling the operator) in Owner Admin: it ends at its
+  next block with `NOT_AUTHORIZED`. Otherwise it runs to its end, the 2 hour `request_terminate_timeout`, or the CPU limit on the
+  shared pool, unless the FPM worker is reloaded or killed (then the audit row may be missing, see above).
+- **Urgent stop = step 3 together with step 1.** Do the permission revoke first or at the same time; it is the only effective
+  mid-stream switch.
 
 1. **Close the surface (seconds, no deploy)**: remove `backup_download` from `PRODUCTION_OPERATOR_SURFACES`, rebuild the
-   configuration cache. The path answers an empty 404. This also ends operator sessions (new epoch).
+   configuration cache. The path answers an empty 404 for **new** requests. This also ends operator sessions (new epoch).
 2. **Switch off the flag**: `BACKUP_OPERATOR_DOWNLOADS_ENABLED=false`, rebuild the cache (refusals `DOWNLOAD_DISABLED`).
-3. **Revoke the permission**: Owner Admin → Operators → untick **Download backup files**. Unpinning the person's e-mail from
-   `PRODUCTION_OPERATOR_EMAILS` or `PRODUCTION_OPERATOR_CONSOLE_ENABLED=false` also stops everything.
+3. **Revoke the permission** (also stops a running download at its next block): Owner Admin → Operators → untick **Download backup files**,
+   or disable the operator. Unpinning the person's e-mail from `PRODUCTION_OPERATOR_EMAILS` or
+   `PRODUCTION_OPERATOR_CONSOLE_ENABLED=false` stops new access only.
 4. **Remove the nginx location and pool** (only after 1 to 3): `nginx -t`, reload; stop/remove the pool via the same confinement
    path it came in. Removing the location while the surface is open sends the route to the general `/operator` block, which still
    works, only without the unbuffered handling (long downloads then may be cut by default proxy buffers and timeouts).
@@ -335,5 +352,5 @@ The rollback never touches backups, queues, the Connector or any customer-visibl
 - [ ] nginx location installed and verified: public 404, allowlist unchanged, no new reachable path.
 - [ ] (option 2) Confinement package with the second socket reviewed and installed; pool answers; ordinary requests unaffected during a large download.
 - [ ] Named operators and website(s) decided by the Owner and written down.
-- [ ] Rollback steps 1 to 3 rehearsed on staging (a running download ends at the next block).
+- [ ] Rollback steps 1 to 3 rehearsed on staging (a running download ends at the next block after the permission is revoked; config changes only stop new ones).
 - [ ] Nothing customer-facing mentions the download; support wording unchanged.
