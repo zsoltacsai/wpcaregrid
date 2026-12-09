@@ -7,6 +7,10 @@
 - **Not built and not part of this:** the automated customer restore (host isolation provider, broker/HMR, post-restore health and failed-restore recovery, findings A and B in [RESTORE_HEALTH_RECOVERY_DESIGN.md](RESTORE_HEALTH_RECOVERY_DESIGN.md)). **Not rehearsed:** real host or customer site, S3/SFTP/SSE-C storage and large objects, a changed domain, WooCommerce/functional checks (only HTTP, content, one sign-in and the operator site check ran), mail/cron side effects. `SUPPORT_PROCESS.md` still says restore is not available as a customer feature; it was not changed.
 - Open for the Owner: grant `backups.download` only to the staff who do restores; decide who may run `backup:admin` on the app server; run the same runbook once on a staging copy of a real site before relying on it.
 
+# Launch preparation for the Owner (2026-12-08)
+
+- `docs/LAUNCH_OWNER_PREP.md`: live Stripe account worksheet (what must be true, what Claude needs by card, order of technical steps, decisions that shape live money) and a legal fact sheet for counsel (product facts the terms must match, processing map for the privacy notice/DPA, questions for counsel and the accountant). No legal text was drafted; no value, key or setting changed.
+
 # DR drill follow-ups (2026-12-08)
 
 - Platform backup manifests now record the release SHA (explicit `APP_RELEASE_SHA`, else the 40-hex release directory name the deployment helper installs under); new `ReleaseIdentity` + unit test, no migration. Takes effect with the next release.
