@@ -69,6 +69,12 @@ final class DeliverMonitoringAlerts extends Command
             ->where('last_attempt_at', '<=', now()->subMinutes(10))
             ->update(['status' => 'failed', 'failure_code' => 'delivery_interrupted', 'updated_at' => now()]);
 
+        // Repeatable recovery: any critical push that did not arrive (interrupted claim, crash between closing
+        // the push row and creating the e-mail row) gets its e-mail, under the same idempotency key.
+        MonitoringAlertDelivery::query()->with('incident')->where('channel', 'push')
+            ->whereIn('status', ['failed', 'skipped'])->where('created_at', '>=', now()->subDays(2))
+            ->orderBy('id')->limit(200)->get()->each(fn (MonitoringAlertDelivery $row) => $this->ensureCriticalEmailFallback($row));
+
         MonitoringAlertDelivery::query()->where('channel', 'push')->where('status', 'pending')
             ->orderBy('id')->limit(100)->pluck('id')->each(function (int $id): void {
                 $claimed = MonitoringAlertDelivery::query()->whereKey($id)->where('status', 'pending')->update([
@@ -91,7 +97,7 @@ final class DeliverMonitoringAlerts extends Command
                         if ($counts['sent'] > 0) {
                             $status = 'sent';
                             $code = null;
-                        } elseif ($counts['sent'] === 0 && $counts['failed'] === 0) {
+                        } elseif ($counts['sent'] === 0 && $counts['failed'] === 0 && $counts['rejected'] === 0 && $counts['gone'] === 0) {
                             $status = 'skipped';
                             $code = 'push_no_device';
                         }
@@ -104,16 +110,24 @@ final class DeliverMonitoringAlerts extends Command
                 ]);
 
                 // Critical alerts never end up with no channel: fall back to e-mail when push did not arrive.
-                if ($status !== 'sent' && $delivery && $delivery->incident?->severity === MonitoringSeverity::Critical) {
-                    MonitoringAlertDelivery::query()->firstOrCreate(
-                        ['idempotency_key' => hash('sha256', implode('|', [$delivery->transition_id, 'email', $delivery->recipient_user_id]))],
-                        [
-                            'incident_id' => $delivery->incident_id, 'transition_id' => $delivery->transition_id,
-                            'recipient_user_id' => $delivery->recipient_user_id, 'channel' => 'email', 'status' => 'pending',
-                        ],
-                    );
+                if ($status !== 'sent' && $delivery) {
+                    $this->ensureCriticalEmailFallback($delivery);
                 }
             });
+    }
+
+    private function ensureCriticalEmailFallback(MonitoringAlertDelivery $delivery): void
+    {
+        if ($delivery->incident?->severity !== MonitoringSeverity::Critical) {
+            return;
+        }
+        MonitoringAlertDelivery::query()->firstOrCreate(
+            ['idempotency_key' => hash('sha256', implode('|', [$delivery->transition_id, 'email', $delivery->recipient_user_id]))],
+            [
+                'incident_id' => $delivery->incident_id, 'transition_id' => $delivery->transition_id,
+                'recipient_user_id' => $delivery->recipient_user_id, 'channel' => 'email', 'status' => 'pending',
+            ],
+        );
     }
 
     /** Title, a short text and a link to Owner monitoring only: no domain, identifier or secret. */
@@ -126,7 +140,7 @@ final class DeliverMonitoringAlerts extends Command
             __('owner_notifications.push.'.$event, ['reason' => MonitoringReason::label($incident->reason_code)]),
             __('owner_notifications.push.body', ['severity' => __('owner_notifications.push.severity.'.$incident->severity->value)]),
             route('owner.monitoring.index', [], false),
-            substr(hash('sha256', 'monitoring-incident:'.$incident->id), 0, 32),
+            substr(hash_hmac('sha256', 'monitoring-incident:'.$incident->id, (string) config('app.key')), 0, 32),
         );
     }
 }

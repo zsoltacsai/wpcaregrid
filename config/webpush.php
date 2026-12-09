@@ -18,8 +18,8 @@ return [
         'subject' => $subjectValid ? $subject : null,
     ],
     // A subscription endpoint is called by the server, so only known push services are accepted (no SSRF).
-    'allowed_endpoint_host_suffixes' => [
-        'fcm.googleapis.com',
+    'allowed_endpoint_hosts' => ['fcm.googleapis.com'], // FCM uses one fixed host
+    'allowed_endpoint_host_suffixes' => [ // the host itself or a subdomain, on a dot boundary
         'push.services.mozilla.com',
         'push.apple.com',
         'notify.windows.com',

@@ -5,6 +5,7 @@ namespace Tests\Feature\Owner;
 use App\Connector\HealthStatus;
 use App\Mail\MonitoringIncidentMail;
 use App\Models\MonitoringAlertDelivery;
+use App\Models\MonitoringIncident;
 use App\Models\OwnerNotificationPreference;
 use App\Models\OwnerPushSubscription;
 use App\Models\User;
@@ -13,9 +14,15 @@ use App\Monitoring\MonitoringObservation;
 use App\Monitoring\MonitoringReason;
 use App\Monitoring\MonitoringScope;
 use App\Monitoring\MonitoringSeverity;
+use App\Notifications\Owner\Push\MinishlinkWebPushSender;
 use App\Notifications\Owner\Push\PushMessage;
 use App\Notifications\Owner\Push\PushOutcome;
 use App\Notifications\Owner\Push\WebPushSender;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -131,11 +138,11 @@ final class OwnerNotificationsTest extends TestCase
     {
         $this->asOwner();
 
-        foreach (['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://user@fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x'] as $endpoint) {
+        foreach (['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://user@fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'https://evilpush.apple.com/x', 'https://xpush.apple.com/x', 'https://push.apple.com.evil.com/x', 'https://evilfcm.googleapis.com/x', 'https://sub.fcm.googleapis.com/x', 'https://fcm.googleapis.com./x'] as $endpoint) {
             $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription($endpoint))->assertStatus(422);
         }
         $this->assertSame(0, OwnerPushSubscription::query()->count());
-        foreach (['https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/x', 'https://wns2.notify.windows.com/x'] as $endpoint) {
+        foreach (['https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/x', 'https://push.apple.com/x', 'https://wns2.notify.windows.com/x'] as $endpoint) {
             $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription($endpoint))->assertSuccessful();
         }
     }
@@ -295,7 +302,7 @@ final class OwnerNotificationsTest extends TestCase
         $owner = $this->asOwner(['email_verified_at' => now()]);
         $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription())->assertCreated();
         $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription('https://web.push.apple.com/gone'))->assertCreated();
-        $this->sender->outcomes = ['https://web.push.apple.com/gone' => PushOutcome::Gone, self::ENDPOINT => PushOutcome::Failed];
+        $this->sender->outcomes = ['https://web.push.apple.com/gone' => PushOutcome::Gone, self::ENDPOINT => PushOutcome::Rejected];
 
         app(MonitoringEngine::class)->record($this->observation());
         $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
@@ -339,6 +346,169 @@ final class OwnerNotificationsTest extends TestCase
             $this->assertStringNotContainsString($needle, $json);
         }
         $this->assertLessThan(300, strlen($json));
+    }
+
+    private function interruptedCriticalPush(bool $critical): MonitoringAlertDelivery
+    {
+        $owner = $this->owner(['email_verified_at' => now()]);
+        (new OwnerNotificationPreference)->forceFill(['user_id' => $owner->id, 'critical_email' => false, 'critical_push' => true, 'warning_email' => false, 'warning_push' => true, 'push_customized' => true])->save();
+        (new OwnerPushSubscription)->forceFill([
+            'user_id' => $owner->id, 'endpoint_hash' => OwnerPushSubscription::hashEndpoint(self::ENDPOINT),
+            'endpoint' => self::ENDPOINT, 'public_key' => 'k', 'auth_token' => 'a',
+        ])->save();
+        app(MonitoringEngine::class)->record($this->observation($critical ? MonitoringSeverity::Critical : MonitoringSeverity::Warning));
+        $push = MonitoringAlertDelivery::query()->where('channel', 'push')->firstOrFail();
+        // A worker claimed the push and died.
+        $push->forceFill(['status' => 'sending', 'attempts' => 1, 'last_attempt_at' => now()->subMinutes(30)])->save();
+
+        return $push;
+    }
+
+    public function test_an_interrupted_critical_push_gets_its_email_exactly_once(): void
+    {
+        Mail::fake();
+        $push = $this->interruptedCriticalPush(true);
+        $this->assertSame(0, MonitoringAlertDelivery::query()->where('channel', 'email')->count());
+
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        $this->assertSame('delivery_interrupted', $push->refresh()->failure_code);
+        $this->assertSame([], $this->sender->sent, 'the interrupted push is not replayed');
+        $this->assertSame(1, MonitoringAlertDelivery::query()->where('channel', 'email')->count());
+        Mail::assertSent(MonitoringIncidentMail::class, 1);
+    }
+
+    public function test_the_critical_fallback_is_repeatable_after_a_crash_between_closing_push_and_creating_email(): void
+    {
+        Mail::fake();
+        $push = $this->interruptedCriticalPush(true);
+        $push->forceFill(['status' => 'failed', 'failure_code' => 'push_failed'])->save(); // closed, but the e-mail row was never created
+
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        Mail::assertSent(MonitoringIncidentMail::class, 1);
+    }
+
+    public function test_an_interrupted_non_critical_push_gets_no_email_fallback(): void
+    {
+        Mail::fake();
+        $this->interruptedCriticalPush(false);
+
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        Mail::assertNothingSent();
+        $this->assertSame(0, MonitoringAlertDelivery::query()->where('channel', 'email')->count());
+    }
+
+    public function test_only_push_service_rejections_count_toward_device_removal(): void
+    {
+        $owner = $this->asOwner(['email_verified_at' => now()]);
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription())->assertCreated();
+        config(['webpush.failures_before_removal' => 3]);
+
+        // Our own outage, network, VAPID key or 5xx: never removes the device, however long it lasts.
+        $this->sender->outcome = PushOutcome::Failed;
+        for ($i = 0; $i < 6; $i++) {
+            $this->postJson(route('owner.notifications.push-test'))->assertOk();
+        }
+        $device = OwnerPushSubscription::query()->where('user_id', $owner->id)->firstOrFail();
+        $this->assertSame(0, $device->failure_count);
+
+        $this->sender->outcome = PushOutcome::Rejected;
+        $this->postJson(route('owner.notifications.push-test'))->assertOk();
+        $this->postJson(route('owner.notifications.push-test'))->assertOk();
+        $this->assertSame(2, $device->refresh()->failure_count);
+        $this->postJson(route('owner.notifications.push-test'))->assertOk();
+        $this->assertSame(0, OwnerPushSubscription::query()->count());
+    }
+
+    public function test_the_push_topic_is_a_keyed_hash_not_a_plain_hash_of_the_incident_id(): void
+    {
+        $this->asOwner(['email_verified_at' => now()]);
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription())->assertCreated();
+        $topics = [];
+        $this->app->instance(WebPushSender::class, new class($topics) implements WebPushSender
+        {
+            public function __construct(public array &$topics) {}
+
+            public function send(OwnerPushSubscription $subscription, PushMessage $message): PushOutcome
+            {
+                $this->topics[] = $message->topic;
+
+                return PushOutcome::Sent;
+            }
+        });
+
+        app(MonitoringEngine::class)->record($this->observation());
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        $incidentId = (int) MonitoringIncident::query()->value('id');
+        $this->assertCount(1, $topics);
+        $this->assertSame(32, strlen($topics[0]));
+        $this->assertNotSame(substr(hash('sha256', 'monitoring-incident:'.$incidentId), 0, 32), $topics[0]);
+        $this->assertSame(substr(hash_hmac('sha256', 'monitoring-incident:'.$incidentId, (string) config('app.key')), 0, 32), $topics[0]);
+    }
+
+    public function test_the_device_limit_holds_and_a_repeated_registration_is_idempotent(): void
+    {
+        $this->asOwner();
+        config(['webpush.max_subscriptions_per_user' => 2]);
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription('https://web.push.apple.com/1'))->assertCreated();
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription('https://web.push.apple.com/2'))->assertCreated();
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription('https://web.push.apple.com/3'))->assertStatus(422);
+        $this->postJson(route('owner.notifications.push-subscriptions.store'), $this->subscription('https://web.push.apple.com/2'))->assertOk();
+        $this->assertSame(2, OwnerPushSubscription::query()->count());
+    }
+
+    /** @return array{endpoint: string, p256dh: string, auth: string} */
+    private function realSubscriptionKeys(): array
+    {
+        $key = @openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+        if ($key === false) {
+            $this->markTestSkipped('This PHP/OpenSSL build cannot create EC keys.');
+        }
+        $details = openssl_pkey_get_details($key);
+        $point = "\x04".str_pad($details['ec']['x'], 32, "\0", STR_PAD_LEFT).str_pad($details['ec']['y'], 32, "\0", STR_PAD_LEFT);
+        $b64 = fn (string $raw) => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+
+        return ['endpoint' => self::ENDPOINT, 'p256dh' => $b64($point), 'auth' => $b64(random_bytes(16))];
+    }
+
+    public function test_the_real_sender_never_follows_redirects_and_maps_status_codes(): void
+    {
+        $keys = $this->realSubscriptionKeys();
+        $vapid = @openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+        $d = openssl_pkey_get_details($vapid);
+        $b64 = fn (string $raw) => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+        config(['webpush.enabled' => true, 'webpush.vapid' => [
+            'public_key' => $b64("\x04".str_pad($d['ec']['x'], 32, "\0", STR_PAD_LEFT).str_pad($d['ec']['y'], 32, "\0", STR_PAD_LEFT)),
+            'private_key' => $b64(str_pad($d['ec']['d'], 32, "\0", STR_PAD_LEFT)),
+            'subject' => 'mailto:ops@example.test',
+        ]]);
+        $subscription = (new OwnerPushSubscription)->forceFill(['endpoint' => $keys['endpoint'], 'public_key' => $keys['p256dh'], 'auth_token' => $keys['auth']]);
+        $message = new PushMessage('t', 'b', '/owner/monitoring');
+
+        $run = function (array $responses) use ($subscription, $message): array {
+            $history = [];
+            $stack = HandlerStack::create(new MockHandler($responses));
+            $stack->push(Middleware::history($history));
+            $client = new Client(['handler' => $stack] + MinishlinkWebPushSender::HTTP_OPTIONS);
+
+            return [(new MinishlinkWebPushSender($client))->send($subscription, $message), count($history)];
+        };
+        $R = Response::class;
+
+        [$outcome, $requests] = $run([new $R(302, ['Location' => 'https://evil.example/x']), new $R(201)]);
+        $this->assertSame(PushOutcome::Failed, $outcome);
+        $this->assertSame(1, $requests, 'the redirect target is never requested');
+        $this->assertSame(PushOutcome::Sent, $run([new $R(201)])[0]);
+        $this->assertSame(PushOutcome::Gone, $run([new $R(410)])[0]);
+        $this->assertSame(PushOutcome::Gone, $run([new $R(404)])[0]);
+        $this->assertSame(PushOutcome::Rejected, $run([new $R(400)])[0]);
+        foreach ([401, 403, 429, 500, 503] as $status) {
+            $this->assertSame(PushOutcome::Failed, $run([new $R($status)])[0], (string) $status);
+        }
     }
 
     public function test_vapid_private_key_is_never_exposed(): void

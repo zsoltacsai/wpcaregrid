@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Owner;
 use App\Http\Controllers\Controller;
 use App\Models\OwnerNotificationPreference;
 use App\Models\OwnerPushSubscription;
+use App\Models\User;
 use App\Notifications\Owner\OwnerAlertChannels;
 use App\Notifications\Owner\OwnerPushService;
 use App\Notifications\Owner\Push\PushMessage;
 use App\Owner\AdminAudit;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -38,8 +41,7 @@ final class NotificationSettingsController extends Controller
         }
 
         $user = $request->user('owner');
-        $preference = OwnerNotificationPreference::forUser($user);
-        $preference->forceFill($data + ['push_customized' => true])->save();
+        $this->savePreference($user, $data + ['push_customized' => true]);
 
         AdminAudit::record($user, 'owner_notifications.preferences_updated', 'user', (string) $user->id, array_map('intval', $data));
 
@@ -64,33 +66,44 @@ final class NotificationSettingsController extends Controller
 
         $user = $request->user('owner');
         $hash = OwnerPushSubscription::hashEndpoint($data['endpoint']);
-        $existing = OwnerPushSubscription::query()->where('user_id', $user->id)->where('endpoint_hash', $hash)->first();
-        if (! $existing && OwnerPushSubscription::query()->where('user_id', $user->id)->count() >= (int) config('webpush.max_subscriptions_per_user', 10)) {
-            throw ValidationException::withMessages(['endpoint' => __('owner_notifications.too_many_devices')]);
+
+        // One transaction per login (row lock) so parallel requests can neither exceed the device limit
+        // nor collide on the unique (user, endpoint) index; a lost race is retried once.
+        $attempt = function () use ($user, $hash, $data) {
+            return DB::transaction(function () use ($user, $hash, $data) {
+                User::query()->whereKey($user->id)->lockForUpdate()->first();
+                $existing = OwnerPushSubscription::query()->where('user_id', $user->id)->where('endpoint_hash', $hash)->first();
+                if (! $existing && OwnerPushSubscription::query()->where('user_id', $user->id)->count() >= (int) config('webpush.max_subscriptions_per_user', 10)) {
+                    throw ValidationException::withMessages(['endpoint' => __('owner_notifications.too_many_devices')]);
+                }
+                $subscription = $existing ?? new OwnerPushSubscription;
+                $subscription->forceFill([
+                    'user_id' => $user->id,
+                    'endpoint_hash' => $hash,
+                    'endpoint' => $data['endpoint'],
+                    'public_key' => $data['keys']['p256dh'],
+                    'auth_token' => $data['keys']['auth'],
+                    'device_name' => isset($data['device_name']) ? trim(strip_tags($data['device_name'])) ?: null : $subscription->device_name,
+                    'failure_count' => 0,
+                ])->save();
+
+                return [$subscription, $existing !== null];
+            });
+        };
+        try {
+            [$subscription, $existed] = $attempt();
+        } catch (UniqueConstraintViolationException) {
+            [$subscription, $existed] = $attempt();
         }
 
-        $subscription = $existing ?? new OwnerPushSubscription(['user_id' => $user->id, 'endpoint_hash' => $hash]);
-        $subscription->forceFill([
-            'user_id' => $user->id,
-            'endpoint_hash' => $hash,
-            'endpoint' => $data['endpoint'],
-            'public_key' => $data['keys']['p256dh'],
-            'auth_token' => $data['keys']['auth'],
-            'device_name' => isset($data['device_name']) ? trim(strip_tags($data['device_name'])) ?: null : $subscription->device_name,
-            'failure_count' => 0,
-        ])->save();
-
         // The first device turns push on once; after that the Owner's own choices apply.
-        $preference = OwnerNotificationPreference::forUser($user);
-        if (! $preference->push_customized) {
-            $preference->forceFill([
-                'critical_push' => true, 'warning_push' => true, 'info_push' => true, 'push_customized' => true,
-            ])->save();
+        if (! $channels->preference($user)->push_customized) {
+            $this->savePreference($user, ['critical_push' => true, 'warning_push' => true, 'info_push' => true, 'push_customized' => true]);
         }
 
         AdminAudit::record($user, 'owner_notifications.push_device_added', 'push_subscription', (string) $subscription->id);
 
-        return response()->json($this->state($request, $channels), $existing ? 200 : 201);
+        return response()->json($this->state($request, $channels), $existed ? 200 : 201);
     }
 
     public function destroySubscription(Request $request, string $subscription, OwnerAlertChannels $channels): JsonResponse
@@ -118,6 +131,18 @@ final class NotificationSettingsController extends Controller
         return response()->json(['result' => $result] + $this->state($request, $channels));
     }
 
+    /** @param  array<string, bool>  $values */
+    private function savePreference(User $user, array $values): void
+    {
+        $save = fn () => OwnerNotificationPreference::forUser($user)->forceFill($values)->save();
+        try {
+            $save();
+        } catch (UniqueConstraintViolationException) {
+            // A parallel first save created the row meanwhile: apply on top of it.
+            $save();
+        }
+    }
+
     private function endpointAllowed(string $endpoint): bool
     {
         $parts = parse_url($endpoint);
@@ -125,6 +150,9 @@ final class NotificationSettingsController extends Controller
         if (($parts['scheme'] ?? '') !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass'])
             || (isset($parts['port']) && (int) $parts['port'] !== 443) || filter_var($host, FILTER_VALIDATE_IP) !== false) {
             return false;
+        }
+        if (in_array($host, (array) config('webpush.allowed_endpoint_hosts', []), true)) {
+            return true;
         }
         foreach ((array) config('webpush.allowed_endpoint_host_suffixes', []) as $suffix) {
             if ($host === $suffix || str_ends_with($host, '.'.$suffix)) {
