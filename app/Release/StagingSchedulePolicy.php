@@ -51,6 +51,8 @@ final class StagingSchedulePolicy
         'security:vulnerabilities:sync' => self::EXTERNAL,
         'monitoring:run' => self::LOCAL,
         'monitoring:deliver-alerts' => self::MAIL,
+        // Outbound ping to the Owner's external heartbeat monitor (URL configured per heartbeat; none by default).
+        'monitoring:heartbeat' => self::EXTERNAL,
         self::HEARTBEAT => self::LOCAL,
         'internal-plans:sync' => self::LOCAL,
         'offers:expire' => self::STRIPE,

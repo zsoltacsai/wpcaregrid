@@ -55,7 +55,7 @@ final class PlatformBackupsController extends Controller
             ! $encryptionKeyConfigured => 'encryption_key_missing',
             ! $this->mysqlVerificationConfigured() => 'verification_not_configured',
             ! $latest => 'stale',
-            $ageHours >= 24 => 'stale',
+            $ageHours >= PlatformDatabaseBackup::maxVerifiedAgeHours() => 'stale',
             ! $storageAvailable => 'unavailable',
             ! (bool) $settings->get('backups.app_key_escrow_attested') => 'degraded',
             default => 'healthy',
