@@ -52,12 +52,14 @@ op_login() {
   code="$("$R/s.sh" totp "$name")"
   _curl -c "$jar" -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}\n' --data-urlencode "_token=$tok" --data-urlencode "code=$code" "$API/operator/mfa"
 }
-# op_post NAME PATH [curl --data args...]: POST a console form with a fresh CSRF token from the website's security page.
+# op_post NAME PATH [curl --data args...]: POST a console form with a fresh CSRF token from the website's security page
+# (or from /operator/websites/<uuid>/<OP_FORM_PAGE> when OP_FORM_PAGE is set; empty = the website page itself).
 # Prints "<http status> <flash text or ->" (the flash is read from the page the redirect leads to).
 op_post() {
   local name="$1" path="$2" jar="$R/jar-$1" tok code loc flash; shift 2
-  tok="$(_curl -c "$jar" -b "$jar" "$API/operator/websites/$WEBSITE_UUID/security" | _token)"
-  read -r code loc < <(_curl -c "$jar" -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}\n' -H "Referer: $API/operator/websites/$WEBSITE_UUID/security" \
+  local page="/operator/websites/$WEBSITE_UUID${OP_FORM_PAGE-/security}"
+  tok="$(_curl -c "$jar" -b "$jar" "$API$page" | _token)"
+  read -r code loc < <(_curl -c "$jar" -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}\n' -H "Referer: $API$page" \
     --data-urlencode "_token=$tok" "$@" "$API$path")
   flash="-"
   if [ "$code" = 302 ] && [ -n "$loc" ]; then
@@ -66,14 +68,25 @@ op_post() {
   fi
   echo "$code $flash"
 }
+# owner_login: sign in as the fixture owner (password + TOTP) on the Owner Admin; cookie jar $R/jar-owner
+owner_login() {
+  local jar="$R/jar-owner" tok code
+  rm -f "$jar"
+  tok="$(_curl -c "$jar" -b "$jar" "$API/owner/login" | _token)"
+  _curl -c "$jar" -b "$jar" -o /dev/null --data-urlencode "_token=$tok" --data-urlencode "email=$(jq -r .owner.email "$R/operators.json")" --data-urlencode "password=$(jq -r .owner.password "$R/operators.json")" "$API/owner/login"
+  tok="$(_curl -c "$jar" -b "$jar" "$API/owner/mfa" | _token)"
+  code="$("$R/s.sh" totp owner)"
+  _curl -c "$jar" -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}\n' --data-urlencode "_token=$tok" --data-urlencode "code=$code" "$API/owner/mfa"
+}
 # Run the Laravel queue (TransferBackup etc.) until empty, as the production workers would.
 pump_queue() { artisan queue:work database --queue=backups,default --stop-when-empty --timeout=600 -q >> "$R/worker.log" 2>&1; }
 # One Connector poll (as WP-Cron runs it), then the server queue; repeat until the site has no pending jobs.
+# WP_WRAPPER selects another WordPress driver (the operator-assisted restore target) than the fixture's own w.sh.
 settle() {
   local i
   for i in $(seq 1 "${1:-30}"); do
-    "$R/w.sh" heartbeat > /dev/null
-    "$R/w.sh" poll >> "$R/poll.log"
+    "${WP_WRAPPER:-$R/w.sh}" heartbeat > /dev/null
+    "${WP_WRAPPER:-$R/w.sh}" poll >> "$R/poll.log"
     pump_queue
     [ "$("$R/s.sh" pending-jobs | jq '.pending + .queue')" = 0 ] && return 0
   done
