@@ -8,6 +8,9 @@
 # SECURITY_REMEDIATION_ENABLED=true is written ONLY into the fixture's own .env; no committed default changes.
 #
 #   setup.sh      build the fixture (idempotent: refuses to overwrite; run teardown.sh first)
+#                 REHEARSAL_PROFILE=operator-restore builds the operator-assisted restore fixture instead
+#                 (docs/OPERATOR_ASSISTED_RESTORE.md): BACKUP_RESTORE_ENABLED and SECURITY_REMEDIATION_ENABLED stay false,
+#                 BACKUP_OPERATOR_DOWNLOADS_ENABLED starts false, a small plugin set, an extra support operator and owner.
 #   teardown.sh   stop the listeners and remove the git worktree
 #
 # Requires: PHP on a branch the compatibility policy lists as tested (config/compatibility.php; otherwise every
@@ -30,6 +33,12 @@ grep -q "'tested_php_branches' => \[.*'$branch'" "$REPO/config/compatibility.php
 MDB="${REHEARSAL_MARIADB:-$HOME/.cache/wpcaregrid-rehearsal/mariadb}"
 CACHE="${REHEARSAL_CACHE:-$HOME/.cache/wpcaregrid-rehearsal}"
 [ -x "$MDB/bin/mariadbd" ] || { echo "MariaDB not found at $MDB (set REHEARSAL_MARIADB to an extracted 11.4 bintar, see docs/REMEDIATION_REHEARSAL.md)" >&2; exit 2; }
+PROFILE="${REHEARSAL_PROFILE:-remediation}"
+case "$PROFILE" in
+  remediation) PLUGINS_FILE="$HERE/plugins.txt";;
+  operator-restore) PLUGINS_FILE="$HERE/plugins-operator-restore.txt";;
+  *) echo "unknown REHEARSAL_PROFILE '$PROFILE' (remediation|operator-restore)" >&2; exit 2;;
+esac
 mkdir -p "$R" "$CACHE/plugins"
 printf 'R=%q\nHERE=%q\nREPO=%q\nMDB=%q\nCACHE=%q\nPHP=%q\n' "$R" "$HERE" "$REPO" "$MDB" "$CACHE" "$PHP" > "$R/env.sh"
 . "$HERE/lib.sh"
@@ -76,12 +85,23 @@ BACKUP_STORAGE=local
 BACKUP_LOCAL_ROOT=$R/backup-storage
 BACKUP_STAGING_PATH=$R/backup-staging
 BACKUP_STAGING_MIN_FREE_MB=100
+ENV
+if [ "$PROFILE" = operator-restore ]; then
+  # No live restore, no remediation, no isolation provider: staff restore by hand from the downloaded objects.
+  cat >> "$R/server/.env" <<ENV
+BACKUP_RESTORE_ENABLED=false
+SECURITY_REMEDIATION_ENABLED=false
+BACKUP_OPERATOR_DOWNLOADS_ENABLED=false
+ENV
+else
+  cat >> "$R/server/.env" <<ENV
 BACKUP_RESTORE_ENABLED=true
 COMPATIBILITY_RESTORE_ISOLATION_PROVIDER_IDS=rehearsal-fixture-gate
 SECURITY_REMEDIATION_ENABLED=true
 SECURITY_REMEDIATION_ALLOW_DISABLE_PLUGIN=false
 SECURITY_REMEDIATION_BACKUP_MAX_AGE=60
 ENV
+fi
 artisan migrate --force -q
 echo "Laravel fixture at $(git -C "$R/server" rev-parse --short HEAD) (detached, unchanged), SQLite $R/laravel.sqlite"
 
@@ -109,7 +129,7 @@ while read -r slug version; do
   [ -s "$zip" ] || curl -sfL --max-time 300 -o "$zip" "https://downloads.wordpress.org/plugin/$slug.$version.zip"
   unzip -q -o "$zip" -d "$S/wp-content/plugins/"
   fx "$PHP" "$HERE/verify-plugin.php" "$S/wp-content/plugins/$slug" "$slug" "$version"
-done < "$HERE/plugins.txt"
+done < "$PLUGINS_FILE"
 cat > "$S/wp-config.php" <<PHP
 <?php
 // FIXTURE ONLY (remediation rehearsal): throw-away site, throw-away database.
@@ -163,4 +183,9 @@ sleep 2
 CODE="$("$R/s.sh" seed | tail -1)"
 "$R/w.sh" pair "$CODE"
 "$R/w.sh" heartbeat
-echo "fixture ready in $R (remediation ON in the fixture .env only; quarantine dir $R/quarantine, outside the web root $S)"
+if [ "$PROFILE" = operator-restore ]; then
+  "$R/s.sh" seed-support > /dev/null
+  echo "operator-restore fixture ready in $R (live restore, remediation and operator downloads all OFF in the fixture .env; support operator and owner seeded)"
+else
+  echo "fixture ready in $R (remediation ON in the fixture .env only; quarantine dir $R/quarantine, outside the web root $S)"
+fi

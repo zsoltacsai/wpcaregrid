@@ -1,0 +1,6 @@
+# Pinned WordPress.org plugins for the operator-assisted restore fixture (docs/OPERATOR_ASSISTED_RESTORE.md): "slug version".
+# A small, realistic set (editor, spam filter, forms) with their own options and data; every file is verified against
+# downloads.wordpress.org/plugin-checksums at setup. Same pins as plugins.txt.
+classic-editor 1.7.0
+akismet 5.7.2
+contact-form-7 6.2.6

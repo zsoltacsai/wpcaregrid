@@ -1,0 +1,381 @@
+# Operator-assisted restore rehearsal, 2026-12-08T23:57:27Z
+# PHP 8.5.13, MariaDB 11.4.9-MariaDB, Laravel source 15326c65, tar 1.35, Linux kernel
+$ $R/s.sh config
+{"remediation_enabled":false,"allow_disable_plugin":false,"backup_max_age_minutes":60,"restore_enabled":false,"config_cached":false,"operator_downloads_enabled":false}
+  PASS  live restore OFF and remediation OFF in the fixture (neither is enabled by this rehearsal)
+
+## 1 demo content on the fixture WordPress, and its fingerprint
+$ $R/w.sh seed-content
+{"users":6,"posts":14,"pages":5,"attachments":20,"comments":4}
+  PASS  demo content seeded
+   seed took 94.0s (fixture only: generates 18 PNGs with their sizes and a 24 MiB incompressible file)
+$ $R/w.sh status
+{"version":"0.4.12","connected":true,"last_error":null,"maintenance":false}
+  PASS  Connector connected
+
+## 1b warm-up before the fingerprint: the first front-end request and the first operator site check make WordPress write lazily created data (a block theme's global styles post and theme_mods option); the baseline is taken after them
+   login: 302 https://localhost:8543/operator
+$ $R/s.sh health
+{"overall":"attention","dimensions":{"connector":"healthy","wordpress":"attention","backups":"attention","updates":"healthy","security":"unknown","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T23:59:22+00:00"}}
+   Unified Site Health of the demo site before anything is done (the baseline the restored site is compared with)
+   baseline fingerprint (files) and database checksum
+{"label":"A-before","files":897,"wp_content_files":895,"root_files":2,"bytes":43786780,"policy_excluded_present":0,"list_sha256":"a432f1719df4e67d3c5d2c52e8ac22d02f8f05ead5c84ba05af1288063d7e332"}
+  PASS  no file the backup policy would leave out is present (fingerprint covers exactly the archive scope)
+{"dbsum":"deb8117fb29d5ecb0d3baf1c5c73e91af6a923e3bc92893516b71a9455598fd4","rows":{"posts":50,"postmeta":144,"comments":4,"commentmeta":0,"terms":10,"term_taxonomy":10,"term_relationships":48,"termmeta":0,"users":6,"usermeta":86,"options":129}}
+  PASS  fingerprint is stable (second run, same list hash) (a432f1719df4e67d3c5d2c52e8ac22d02f8f05ead5c84ba05af1288063d7e332)
+  PASS  database checksum is stable (second run) (deb8117fb29d5ecb0d3baf1c5c73e91af6a923e3bc92893516b71a9455598fd4)
+{"home":200,"rest":200,"login":200}
+  PASS  demo site answers (home, REST, login page)
+   pretty permalinks, 14 posts (1 draft), 5 pages, 20 attachments, 6 users, serialized options and post meta that contain the site URL
+
+## 2 verified FULL backup through the operator console (support operator, password + TOTP)
+  PASS  support operator holds no download permission yet (false)
+$ POST /operator/websites/01a25817-02ab-7b6c-86c4-1dcc1eb8eb2d/backups 
+302 Backup queued through the backup service.
+  PASS  backup1: backup accepted
+$ $R/s.sh backup-uuid verified full
+{"uuid":"01a25819-a60c-7c72-8443-f6129a3345e4","reason":"manual","files_size":40567366,"database_size":18441,"total_size":40585807,"created_at":"2026-12-09T00:00:05.000+00:00","started_at":"2026-12-09T00:00:12.000+00:00","uploaded_at":"2026-12-09T00:00:47.000+00:00","verified_at":"2026-12-09T00:00:51.000+00:00","wordpress_version":"7.1.5","manifest":{"format":"wp-caregrid-backup/1","backup_uuid":"01a25819-a60c-7c72-8443-f6129a3345e4","website_uuid":"01a25817-02ab-7b6c-86c4-1dcc1eb8eb2d","type":"full","reason":"manual","installation_id":"10533abd-bce9-45ee-abea-ac8440013e25","connector_version"
+  PASS  backup1: FULL backup reached verified
+   harness wall clock POST -> verified: 52.7s (includes the harness's own 1-second-spaced Connector polls and queue runs)
+   backup: files 40567366 B, database 18441 B, total 40585807 B; created 00:00:05.000, started 00:00:12.000, uploaded 00:00:47.000, verified 00:00:51.000 (server clock)
+  PASS  site files unchanged by the backup (list hash equals step 1) (a432f1719df4e67d3c5d2c52e8ac22d02f8f05ead5c84ba05af1288063d7e332)
+  PASS  database content unchanged by the backup (checksum equals step 1) (deb8117fb29d5ecb0d3baf1c5c73e91af6a923e3bc92893516b71a9455598fd4)
+$ $R/s.sh backups 1
+{"backups":[{"id":1,"uuid":"01a25819-a60c-7c72-8443-f6129a3345e4","type":"full","reason":"manual","status":"verified","error":null,"verified_at":"2026-12-09T00:00:51+00:00","objects":[{"name":"database","size":18441,"sha256":"3081f3aceb92927e89c5e4064293c3fb8e1d111ba832c462cde016a68c4e73e2"},{"name":"files","size":40567366,"sha256":"17b6aade87cdadc8c4a721ee41cd8eff6e6d8fd5d6681dd990191f0ff01b3c39"},{"name":"manifest","size":1775,"sha256":"54bc9cb061413ebfdd0f29fd9891ecd06e6edc74ed29cdc4a998e5e456afbe28"}]}]}
+  PASS  manifest, files archive and database dump are all verified objects
+
+## 3 damage the demo site after the backup (visible damage), then a safety backup of the damaged state
+$ $R/w.sh mutate
+{"mutations":["deleted uploads/2026/12/photo-1.png","deleted uploads/2026/12/photo-2.png","deleted uploads/2026/12/photo-3.png","deleted plugins/akismet (whole directory)","modified plugins/classic-editor/classic-editor.php; added uploads/unexpected-after-backup.txt","deleted posts demo-post-3 and page contact; edited demo-post-5; deleted user csilla.szabo; changed blogname, posts_per_page, rehearsal_demo_settings; deleted akismet_strictness"]}
+   - deleted uploads/2026/12/photo-1.png
+   - deleted uploads/2026/12/photo-2.png
+   - deleted uploads/2026/12/photo-3.png
+   - deleted plugins/akismet (whole directory)
+   - modified plugins/classic-editor/classic-editor.php; added uploads/unexpected-after-backup.txt
+   - deleted posts demo-post-3 and page contact; edited demo-post-5; deleted user csilla.szabo; changed blogname, posts_per_page, rehearsal_demo_settings; deleted akismet_strictness
+   damaged site: 848 files (was 897)
+  PASS  files differ from the backup
+  PASS  database differs from the backup (differs)
+   files only in the damaged state (+) or only in the backup state (-):
+   - wp-content/plugins/akismet/abilities/class-akismet-ability-comment-check.php
+   - wp-content/plugins/akismet/abilities/class-akismet-ability-get-stats.php
+   - wp-content/plugins/akismet/abilities/class-akismet-ability.php
+   - wp-content/plugins/akismet/abilities/interface-akismet-ability.php
+   - wp-content/plugins/akismet/akismet.php
+   - wp-content/plugins/akismet/changelog.txt
+   ... 51 path differences in total
+{"home":200,"rest":200,"login":200}
+   the safety backup of the damaged state (pre-condition of every restore): a second FULL backup
+$ POST /operator/websites/01a25817-02ab-7b6c-86c4-1dcc1eb8eb2d/backups 
+302 Already in progress: A backup was started recently. Wait before starting another. TOO_SOON
+  PASS  the console refuses a second manual backup inside the cooldown (BACKUP_MANUAL_COOLDOWN_MINUTES, 60): TOO_SOON
+   staff take the safety backup with 'php artisan backup:admin run <website uuid> --type=full' (reason 'recovery', no customer cooldown); the same engine, the same verification
+   
+      INFO  Queued backup 01a2581a-f2e5-7764-98f4-6c6ff08f728d.  
+   
+$ $R/s.sh backup-uuid verified full
+{"uuid":"01a2581a-f2e5-7764-98f4-6c6ff08f728d","reason":"recovery","files_size":40444721,"database_size":19818,"total_size":40464539,"created_at":"2026-12-09T00:01:30.000+00:00","started_at":"2026-12-09T00:01:35.000+00:00","uploaded_at":"2026-12-09T00:02:11.000+00:00","verified_at":"2026-12-09T00:02:15.000+00:00","wordpress_version":"7.1.5","manifest":{"format":"wp-caregrid-backup/1","backup_uuid":"01a2581a-f2e5-7764-98f4-6c6ff08f728d","website_uuid":"01a25817-02ab-7b6c-86c4-1dcc1eb8eb2d","type":"full","reason":"recovery","installation_id":"10533abd-bce9-45ee-abea-ac8440013e25","connector_vers
+  PASS  safety: FULL backup of the damaged state reached verified
+   harness wall clock request -> verified: 51.5s; files 40444721 B, database 19818 B; created 00:01:30.000, uploaded 00:02:11.000, verified 00:02:15.000 (server clock)
+  PASS  safety backup is a different backup from the one to restore
+
+## 4 permission, switch, operator download (checksum verified) and audit
+-- 4a no permission, switch off: refused at the route
+   403 11921 0.190910 
+  PASS  download refused with 403 (no backups.download) (403)
+-- 4b the Owner grants backups.download in Owner Admin (real UI route; the permission needs the confirmation box)
+   owner login: 302 https://localhost:8543/owner
+   PUT without the confirmation box: HTTP 302
+  PASS  without the confirmation the permission is NOT granted (false)
+   PUT with the confirmation box: HTTP 302
+  PASS  with the confirmation the permission is granted (true)
+-- 4c permission held but BACKUP_OPERATOR_DOWNLOADS_ENABLED still false
+$ POST /operator/websites/01a25817-02ab-7b6c-86c4-1dcc1eb8eb2d/backups/01a25819-a60c-7c72-8443-f6129a3345e4/download/files 
+302 Not permitted: Backup downloads are switched off on this server (BACKUP_OPERATOR_DOWNLOADS_ENABLED). DOWNLOAD_DISABLED
+  PASS  refused in the console: downloads are switched off on this server
+   waiting 62 s: the download route allows 2 attempts a minute per operator and that attempt counted
+-- 4d switch on (fixture .env only), restore stays off
+$ $R/s.sh config
+{"remediation_enabled":false,"allow_disable_plugin":false,"backup_max_age_minutes":60,"restore_enabled":false,"config_cached":false,"operator_downloads_enabled":true}
+  PASS  downloads enabled, live restore still off
+-- 4e download the verified objects through the real operator route
+   files: HTTP/bytes/seconds/header-sha256 = 200 40567366 2.143440 17b6aade87cdadc8c4a721ee41cd8eff6e6d8fd5d6681dd990191f0ff01b3c39
+  PASS  files: HTTP 200 (200)
+  PASS  files: size equals the verified object size (40567366)
+  PASS  files: sha256 of the saved file equals the verified checksum (17b6aade87cdadc8c4a721ee41cd8eff6e6d8fd5d6681dd990191f0ff01b3c39)
+  PASS  files: X-Backup-Object-SHA256 header equals the verified checksum (17b6aade87cdadc8c4a721ee41cd8eff6e6d8fd5d6681dd990191f0ff01b3c39)
+   database: HTTP/bytes/seconds/header-sha256 = 200 18441 0.184127 3081f3aceb92927e89c5e4064293c3fb8e1d111ba832c462cde016a68c4e73e2
+  PASS  database: HTTP 200 (200)
+  PASS  database: size equals the verified object size (18441)
+  PASS  database: sha256 of the saved file equals the verified checksum (3081f3aceb92927e89c5e4064293c3fb8e1d111ba832c462cde016a68c4e73e2)
+  PASS  database: X-Backup-Object-SHA256 header equals the verified checksum (3081f3aceb92927e89c5e4064293c3fb8e1d111ba832c462cde016a68c4e73e2)
+   manifest immediately after two downloads: 429 6603 0.143576 
+  PASS  third download inside one minute is throttled (2/min per operator): 429 (429)
+   waiting 62 s for the per-minute limit ...
+   manifest: 200 1775 0.172301 54bc9cb061413ebfdd0f29fd9891ecd06e6edc74ed29cdc4a998e5e456afbe28
+  PASS  manifest: HTTP 200 after the wait (200)
+  PASS  manifest: sha256 of the saved file equals the verified checksum (54bc9cb061413ebfdd0f29fd9891ecd06e6edc74ed29cdc4a998e5e456afbe28)
+  PASS  downloaded manifest checksums equal the downloaded files (sha256sum -c) (2)
+-- 4f audit rows (Owner audit: admin_audit_events) and what the customer can see
+   {"event":"operator.backup_download_refused","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"files","code":"NOT_AUTHORIZED"}}
+   {"event":"owner.signed_in","actor_id":6,"subject":"6","data":null}
+   {"event":"operator.permissions_changed","actor_id":6,"subject":"5","data":{"operator":5,"granted":["backups.download"],"revoked":[]}}
+   {"event":"operator.backup_download_refused","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"files","code":"DOWNLOAD_DISABLED"}}
+   {"event":"operator.backup_download_granted","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"files","size":40567366}}
+   {"event":"operator.backup_download_completed","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"files","bytes":40567366,"size":40567366}}
+   {"event":"operator.backup_download_granted","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"database","size":18441}}
+   {"event":"operator.backup_download_completed","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"database","bytes":18441,"size":18441}}
+   {"event":"operator.backup_download_granted","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"manifest","size":1775}}
+   {"event":"operator.backup_download_completed","actor_id":5,"subject":"01a25819","data":{"operator":5,"website":1,"backup":1,"object":"manifest","bytes":1775,"size":1775}}
+  PASS  refused (403 gate), permission change, refused (switch off), 3 x granted, 3 x completed are all written
+  PASS  completed rows carry byte counts equal to the object sizes
+  PASS  download and permission audit data holds ids, object kind, code and byte counts only
+  PASS  no fixture credential (operator, owner, WordPress, DB password, APP_KEY, TOTP secret) appears in the audit rows (0)
+  PASS  no URL, path, storage root or 64-hex checksum in the audit rows (0)
+  PASS  customer-visible website events carry nothing about the download
+$ $R/s.sh jobs 40
+{"jobs":[{"id":9,"type":"BACKUP_FULL","status":"success","result_code":"BACKUP_UPLOADED","error":null},{"id":8,"type":"SITE_HEALTH","status":"success","result_code":"HEALTH_CHECKED","error":null},{"id":7,"type":"GET_INVENTORY","status":"success","result_code":"INVENTORY_COLLECTED","error":null},{"id":6,"type":"BACKUP_FULL","status":"success","result_code":"BACKUP_UPLOADED","error":null},{"id":5,"type":"SITE_HEALTH","status":"success","result_code":"HEALTH_CHECKED","error":null},{"id":4,"type":"GET_INVENTORY","status":"success","result_code":"INVENTORY_COLLECTED","error":null},{"id":3,"type":"L
+  PASS  no RESTORE job exists on the server (no live restore path was used)
+
+## 5 manual restore onto a SECOND, blank WordPress (staff steps, wp-cli-free)
+   target preparation is the host's job (a blank WordPress of the same version, an empty database, a wp-config.php of its own); not counted in the restore time
+$ $R/w-b.sh install-blank
+{"wordpress":"7.1.5","db_server":"11.4.9-MariaDB","table_prefix":"wp_","posts":3}
+  PASS  blank target: same WordPress version as the backup, one blank install, same table prefix
+   target prepared in 5.5s
+
+## R1 verify the downloaded objects against the manifest
+$ jq -r ".checksums | to_entries[] | select(.key != \"algorithm\") | \"\(.value)  \(.key)\"" manifest.json | sha256sum -c -
+   files.tar.gz: OK
+   database.sql.gz: OK
+   [time] R1: 0.5s
+
+## R2 read the manifest: what must the target match?
+$ jq "{wordpress_version, table_prefix: .database.table_prefix, engine: .database.engine, server_version: .database.server_version, charset: .database.charset, tables: .database.tables, rows: .database.rows, files: .files | {file_count, uncompressed_size, wp_config, policy, skipped}}" manifest.json
+   {"wordpress_version":"7.1.5","table_prefix":"wp_","engine":"mariadb","server_version":"11.4.9-MariaDB","charset":"utf8mb4","tables":12,"rows":487,"files":{"file_count":898,"uncompressed_size":44568576,"wp_config":"redacted","policy":"standard-1","skipped":{"symlinks":0,"too_large":0,"unreadable":0,"excluded":0}}}
+   | {
+   |   "format": "wp-caregrid-backup/1",
+   |   "backup_uuid": "01a25819-a60c-7c72-8443-f6129a3345e4",
+   |   "website_uuid": "01a25817-02ab-7b6c-86c4-1dcc1eb8eb2d",
+   |   "type": "full",
+   |   "reason": "manual",
+   |   "installation_id": "10533abd-bce9-45ee-abea-ac8440013e25",
+   |   "connector_version": "0.4.12",
+   |   "wordpress_version": "7.1.5",
+   |   "php_version": "8.5.13",
+   |   "created_at": "2026-12-09T00:00:14+00:00",
+   |   "completed_at": "2026-12-09T00:00:47+00:00",
+   |   "site": {
+   |     "multisite": false,
+   |     "table_prefix": "wp_"
+   |   },
+   |   "files": {
+   |     "object": "files.tar.gz",
+   |     "size": 40567366,
+   |     "sha256": "17b6aade87cdadc8c4a721ee41cd8eff6e6d8fd5d6681dd990191f0ff01b3c39",
+   |     "compression": "gzip",
+   |     "uncompressed_size": 44568576,
+   |     "format": "ustar",
+   |     "file_count": 898,
+   |     "policy": "standard-1",
+   |     "wp_config": "redacted",
+   |     "skipped": {
+   |       "symlinks": 0,
+   |       "too_large": 0,
+   |       "unreadable": 0,
+   |       "excluded": 0
+   |     }
+   |   },
+   |   "database": {
+   |     "object": "database.sql.gz",
+   |     "size": 18441,
+   |     "sha256": "3081f3aceb92927e89c5e4064293c3fb8e1d111ba832c462cde016a68c4e73e2",
+   |     "compression": "gzip",
+   |     "engine": "mariadb",
+   |     "server_version": "11.4.9-MariaDB",
+   |     "charset": "utf8mb4",
+   |     "table_prefix": "wp_",
+   |     "tables": 12,
+   |     "rows": 487,
+   |     "excluded": [
+   |       "transients",
+   |       "connector_state"
+   |     ]
+   |   },
+   |   "total_size": 40585807,
+   |   "checksums": {
+   |     "algorithm": "sha256",
+   |     "files.tar.gz": "17b6aade87cdadc8c4a721ee41cd8eff6e6d8fd5d6681dd990191f0ff01b3c39",
+   |     "database.sql.gz": "3081f3aceb92927e89c5e4064293c3fb8e1d111ba832c462cde016a68c4e73e2"
+   |   }
+   | }
+   [time] R2: 0.0s
+
+## R3 target pre-flight: version, table prefix, empty database, disk
+$ grep -E "table_prefix" $TARGET/wp-config.php; mariadb ... -e "SHOW TABLES" (target database)
+   $table_prefix = 'wp_';
+   12 tables in the blank target database
+$ mariadb ... -e "SELECT @@max_allowed_packet"   vs. the longest statement in the dump
+   target max_allowed_packet: 16777216 bytes
+   longest statement in the dump: 250095 bytes (one INSERT holds up to 500 rows)
+$ df -h --output=avail $TARGET | tail -1
+   free space:  361G
+   [time] R3: 1.0s
+
+## R4 maintenance on (WordPress's own flag file) while the target is changed
+$ printf "<?php \$upgrading = %s;\n" "$(date +%s)" > $TARGET/.maintenance
+   [time] R4: 0.0s
+
+## R5 inspect the files archive BEFORE unpacking it
+$ tar -tzf files.tar.gz | wc -l ; tar -tzf files.tar.gz | grep -E "^/|(^|/)\.\.(/|$)" | wc -l ; tar -tzf files.tar.gz | cut -d/ -f1 | sort | uniq -c
+   entries: 1031
+   absolute or ".." paths: 0
+         3 root
+      1028 wp-content
+$ tar -tvzf files.tar.gz | head -4   (owner, group, mode as stored)
+   drwxr-xr-x 0/0               0 2026-12-09 00:56 wp-content/
+   -rw-r--r-- 0/0              28 2026-12-09 00:56 wp-content/index.php
+   drwxr-xr-x 0/0               0 2026-12-09 00:59 wp-content/mu-plugins/
+   -rw-r--r-- 0/0              30 2026-12-09 00:59 wp-content/mu-plugins/rehearsal-demo-notes.txt
+$ tar -tzf files.tar.gz | grep "^root/"
+   root/.htaccess
+   root/robots.txt
+   root/wp-config.php
+   [time] R5: 2.5s
+
+## R6 unpack into a staging directory (never straight over the target)
+$ mkdir stage && tar -xzf files.tar.gz -C stage --no-same-owner --no-same-permissions
+   stage/root
+   stage/wp-content
+   [time] R6: 1.5s
+$ cat stage/root/wp-config.php | grep -E "removed-by|table_prefix|define"   (what the backup keeps of wp-config.php)
+   define('DB_NAME', 'wordpress'); define('DB_USER', 'removed-by-wp-caregrid'); define('DB_PASSWORD', 'removed-by-wp-caregrid'); define('DB_HOST', 'local
+   define('WP_DEBUG', true); define('WP_DEBUG_DISPLAY', false); define('WP_DEBUG_LOG', '$R/wp-debug.log');
+   define('FS_METHOD', 'direct');
+   define('DISABLE_WP_CRON', true);
+   define('WP_CAREGRID_API_URL', 'https://localhost:8543/api/v1/connector');
+   define('WP_CAREGRID_QUARANTINE_DIR', '$R/quarantine');
+   define('WP_CAREGRID_BACKUP_DIR', '$R/connector-tmp');
+   $table_prefix = 'wp_';
+   NOTE: the secret values are replaced by 'removed-by-wp-caregrid'; this file must NOT be copied over the target's own wp-config.php
+
+## R7 copy into the target: wp-content as a whole, and only the allowed root files; NOT root/wp-config.php
+$ cp -a stage/wp-content/. $TARGET/wp-content/ ; cp -a stage/root/.htaccess stage/root/robots.txt $TARGET/
+   [time] R7: 1.0s
+$ find $TARGET/wp-content -type f | wc -l   (target before: 445)
+   895
+
+## R8 import the database dump (gunzip | mariadb); the dump drops and recreates each table of the site
+$ zcat database.sql.gz | head -3 ; zcat database.sql.gz | grep -c "^DROP TABLE IF EXISTS"
+   -- WP CareGrid database backup
+   SET NAMES utf8mb4;
+   SET FOREIGN_KEY_CHECKS = 0;
+   DROP TABLE statements: 12
+$ zcat database.sql.gz | grep -o "COLLATE=[a-z0-9_]*" | sort | uniq -c
+        12 COLLATE=utf8mb4_unicode_520_ci
+$ zcat database.sql.gz | grep -o "wp_caregrid_[a-z_]*" | sort | uniq -c   (what of the Connector is in the dump: only cron hook names; no credential or job option)
+         2 wp_caregrid_heartbeat
+         2 wp_caregrid_poll
+$ gunzip -c database.sql.gz | MYSQL_PWD=<redacted> mariadb -S <socket> -u <db user> <db name>
+   import exit status: 0
+   [time] R8: 2.4s
+   12 tables in the target database after the import
+
+## R9 URLs: does the restored siteurl/home equal the address the site is served from?
+$ mariadb ... -e "SELECT option_name, option_value FROM wp_options WHERE option_name IN (\"siteurl\",\"home\")"
+   home	https://localhost:8544
+   siteurl	https://localhost:8544
+   same address here, so no search-and-replace is needed. What a changed address would need (serialized values) is shown after the checks.
+   [time] R9: 0.9s
+
+## R10 file permissions and ownership of what was copied
+$ find $TARGET/wp-content -type f ! -perm 0644 | wc -l ; find ... -type d ! -perm 0755 | wc -l ; stat -c %U $TARGET/wp-content/uploads   (must be the web server user)
+   files not 0644: 0
+   directories not 0755: 0
+   owner of the copied files: the user that unpacked them (here also the web server user)
+   [time] R10: 0.1s
+
+## R11 maintenance off; the web server now serves the restored copy
+$ rm $TARGET/.maintenance
+   the fixture stands in for 'point the vhost at the restored copy': the original site's listener is stopped and the restored site's started on the same address
+   [time] R11: 2.2s
+
+## R12 verify: files and database must equal the backed-up state; then HTTP
+{"label":"B-restored","files":897,"wp_content_files":895,"root_files":2,"bytes":43786780,"policy_excluded_present":0,"list_sha256":"a432f1719df4e67d3c5d2c52e8ac22d02f8f05ead5c84ba05af1288063d7e332"}
+  PASS  file list hash equals the original (step 1) (a432f1719df4e67d3c5d2c52e8ac22d02f8f05ead5c84ba05af1288063d7e332)
+  PASS  file count equals the original (897)
+  PASS  database content checksum equals the original (step 1) (deb8117fb29d5ecb0d3baf1c5c73e91af6a923e3bc92893516b71a9455598fd4)
+   rows per table: {"posts":50,"postmeta":144,"comments":4,"commentmeta":0,"terms":10,"term_taxonomy":10,"term_relationships":48,"termmeta":0,"users":6,"usermeta":86,"options":129}
+  PASS  manifest rows equals the total row count of the restored tables (487)
+  PASS  manifest file_count equals the restored files (wp-content + root files + the redacted wp-config.php) (898)
+$ (cd stage && find wp-content -type f -print0 | xargs -0 sha256sum) | (cd $TARGET && sha256sum -c --quiet -)
+  PASS  every unpacked wp-content file is byte-identical in the target (sha256sum -c exit status) (0)
+{"home":200,"rest":200,"login":200}
+  PASS  restored site: home page, REST API, login page answer 200 (HTTP only)
+  PASS  pretty-permalink post URL answers 200 (200)
+   the post page contains its title
+  PASS  REST lists the 14 published posts (13 demo posts + WordPress's own first post; the draft is not public) (14)
+  PASS  the post deleted after the backup is back (demo-post-3) (200)
+  PASS  the page deleted after the backup is back (contact) (200)
+  PASS  the edited post has its original title again (demo-post-5) (Demo post 5 Update notes)
+  PASS  the site title changed after the backup is the original again (Remediation Rehearsal Site)
+  PASS  the plugin deleted after the backup is back (akismet main file) (yes)
+  PASS  an uploaded image is served byte-identical (wp-content/uploads/2026/12/photo-5.png) (c6a8c36e8ab854f80a09ecad14209d0bedfba771dfaf777b27c30bb91104f6db)
+   [time] verification R12: 9.6s
+   [time] manual restore R1..R12 in total: 21.9s (includes the checks)
+
+## R13 the Connector on the restored site: the dump holds none of its options
+$ $R/w-b.sh status
+{"version":"0.4.12","connected":false,"last_error":null,"maintenance":false}
+  PASS  restored site is NOT connected (credential and job options are left out of the dump)
+   so on a live site a manual import also drops the Connector's pairing: the site must be paired again from the console
+{"result":{"ok":true,"code":"<hidden>","message":"Connected to WP CareGrid."},"connected":true}
+{"heartbeat":"sent","version":"0.4.12","last_error":null}
+$ $R/s.sh health
+{"overall":"attention","dimensions":{"connector":"healthy","wordpress":"attention","backups":"healthy","updates":"healthy","security":"unknown","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-09T00:05:33+00:00"}}
+  PASS  operator site check (inventory + SITE_HEALTH) reaches the restored site
+  PASS  after re-pairing the database content equals the original except the cron option (the Connector schedules its own heartbeat and poll events when paired) (cabd6bb8326826742f1356bd4ca98a5965895d0225492aa15b1685a40acc12fa)
+
+## R13b sign in with a restored account (this writes data: the dashboard's quick-draft widget creates an auto-draft, so it comes after the checksums)
+  PASS  a restored user can sign in (302 to the dashboard) (302)
+  PASS  the editor's dashboard answers 200 (200)
+
+## R14 changing the address later: why a plain text replace of the dump breaks serialized options
+   original value (with the site URL inside a serialized array) unserializes: true
+   after sed-style replace unserializes: false  (string lengths no longer match)
+   unserialize -> replace -> serialize round-trips: true
+
+## R15 the same objects onto the DAMAGED original instead of a blank site (in place): what differs
+   pre-condition: the safety backup of the damaged state (step 3) is verified: 01a2581a
+$ cp -a stage/wp-content/. $SITE/wp-content/ ; gunzip -c database.sql.gz | mariadb ... <the site database>
+   [time] in-place files + database: 1.7s
+   files that differ from the backed-up state after the copy:
+   896a897
+   > afe51c75903245f5558104c8bd4c339f9fccb712c379efcaf814f6ec3b16752d  wp-content/uploads/unexpected-after-backup.txt
+  PASS  in place: only the file created after the backup is left over (files are overwritten, never deleted) (1)
+  PASS  in place: database content equals the backed-up state (deb8117fb29d5ecb0d3baf1c5c73e91af6a923e3bc92893516b71a9455598fd4)
+$ $R/w.sh status
+{"version":"0.4.12","connected":false,"last_error":null,"maintenance":false}
+  PASS  in place: the Connector lost its pairing (its options live in the table the import dropped)
+  PASS  in place: after deleting that file the file list equals the backed-up state (a432f1719df4e67d3c5d2c52e8ac22d02f8f05ead5c84ba05af1288063d7e332)
+
+## 6 summary
+   numbers of this run (small local fixture, loopback, local storage, one machine; not a performance claim):
+   - site: 897 files, 43786780 bytes on disk; database 12 tables, 487 rows
+   - backup 1 (console, verified FULL): files.tar.gz 40567366 B, database.sql.gz 18441 B; request->started 7 s, started->uploaded 35 s, uploaded->verified 4 s, request->verified 46 s
+   - safety backup (backup:admin, verified FULL of the damaged site): files 40444721 B, database 19818 B, request->verified 45 s
+   - operator download of files.tar.gz 2.143440 s, database.sql.gz 0.184127 s (curl total time)
+   - manual restore onto the blank site, steps R1-R12 including checks: 21.9 s; database import alone: 2.1 s
+$ $R/s.sh config
+{"remediation_enabled":false,"allow_disable_plugin":false,"backup_max_age_minutes":60,"restore_enabled":false,"config_cached":false,"operator_downloads_enabled":true}
+  PASS  live restore and remediation are still OFF at the end
+   credentials checked against logs: 20
+   laravel.log: 0 credential matches
+   worker.log: 0 credential matches
+   poll.log: 0 credential matches
+   wpserver.log: 0 credential matches
+   wpserver-b.log: 0 credential matches
+   socat.log: 0 credential matches
+  PASS  no fixture credential in any fixture log (0)
+
+# operator-assisted restore result: 69 passed, 0 failed

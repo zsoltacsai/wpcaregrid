@@ -308,6 +308,8 @@ Launch has **no customer-facing restore or download promise**. Instead, staff ca
 
 Tests: `OperatorBackupDownloadTest`, `ProductionOperatorBackupDownloadTest`, the route census in `ProductionOperatorConsoleTest`.
 
+Staff runbook for restoring by hand from these objects, rehearsed on a local fixture: [OPERATOR_ASSISTED_RESTORE.md](OPERATOR_ASSISTED_RESTORE.md). It is not the automated customer restore (host isolation provider, broker/HMR, [RESTORE_HEALTH_RECOVERY_DESIGN.md](RESTORE_HEALTH_RECOVERY_DESIGN.md)), which is not built.
+
 ## Operations
 
 | Command | |
