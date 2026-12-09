@@ -1,0 +1,320 @@
+<?php
+
+namespace Tests\Feature\Owner;
+
+use App\Auth\Totp;
+use App\Http\Middleware\MarketingOnlyReleaseGate;
+use App\Models\AdminAuditEvent;
+use App\Models\User;
+use App\Release\ProductionOwnerMutations;
+use App\Release\ProductionOwnerSurfaces;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
+use Mockery;
+use Tests\TestCase;
+
+/**
+ * The named Owner Admin read surfaces and write names on production, with the real release gate in front of every
+ * request (docs/PRODUCTION_OPERATOR_CONSOLE.md, "Owner surfaces" and "Owner mutations"). Same method as
+ * ProductionOwnerOperatorsManageTest: an enforcing MarketingOnlyReleaseGate with the production identity first, the
+ * real application (session, owner guard, MFA, pin, abilities, throttles, audit) only when the gate lets a request through.
+ * The exact path and method census is in Tests\Feature\ProductionOwnerSurfaceGatesTest.
+ */
+class ProductionOwnerAdminSurfacesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const OWNER = 'owner@example.com';
+
+    private const PASSWORD = 'owner-password-1234';
+
+    private const PINNED = 'ops@example.com';
+
+    private const PRODUCTION_IDENTITY = [
+        'database.default' => 'mysql',
+        'database.connections.mysql.host' => '127.0.0.1',
+        'database.connections.mysql.port' => '3308',
+        'database.connections.mysql.database' => 'wpcg_prod_main',
+        'database.connections.mysql.url' => null,
+        'database.connections.mysql.unix_socket' => '',
+        'marketing_release.enforcement_mode' => 'enforced',
+    ];
+
+    private const PROBE_SQL = 'SELECT @@server_uuid AS server_uuid, DATABASE() AS database_name, @@port AS server_port';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Mail::fake();
+        Http::fake();
+        Request::enableHttpMethodParameterOverride();
+        config([
+            'marketing_release.profile' => 'production_owner',
+            'marketing_release.production_owner_enabled' => true,
+            'marketing_release.production_owner_email' => self::OWNER,
+            'marketing_release.production_owner_db_uuid_sha256' => hash('sha256', 'production-uuid'),
+            'marketing_release.production_owner_surfaces' => ProductionOwnerSurfaces::DEFAULT,
+            'marketing_release.production_owner_mutations' => null,
+            'marketing_release.production_pilot_enabled' => false,
+            // O2 comes before P1: operators are invited while the console itself is still closed.
+            'marketing_release.production_operator_console_requested' => false,
+            'marketing_release.production_operator_console_enabled' => false,
+            'marketing_release.production_operator_emails' => self::PINNED,
+            'marketing_release.production_operator_surfaces' => null,
+            'marketing_release.production_operator_session_epoch' => '0',
+            'security.remediation.enabled' => false, 'admin_access.operator_full_admin' => false, 'backup.restore.enabled' => false,
+            'app.env' => 'production', 'app.deployment_environment' => 'production',
+            'app.url' => 'https://wpcaregrid.com', 'app.debug' => false,
+            'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax', 'session.driver' => 'database',
+            'staff_mfa.required' => true,
+        ]);
+    }
+
+    private function productionProbe(): DatabaseManager
+    {
+        $connection = Mockery::mock();
+        $connection->shouldReceive('selectOne')->with(self::PROBE_SQL)
+            ->andReturn((object) ['server_uuid' => 'production-uuid', 'database_name' => 'wpcg_prod_main', 'server_port' => 3308]);
+        $manager = Mockery::mock(DatabaseManager::class);
+        $manager->shouldReceive('connection')->with('mysql')->andReturn($connection);
+
+        return $manager;
+    }
+
+    /**
+     * One request: the enforcing production gate first, then (only if it lets the request through) the application.
+     * $query is appended to the URI as given (to test a query-string method override); $server adds request headers.
+     */
+    private function request(string $method, string $uri, array $data = [], string $query = '', array $server = []): TestResponse
+    {
+        $gateRequest = Request::create('https://wpcaregrid.com'.$uri.$query, $method, $data, server: array_merge([
+            'REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on',
+        ], $server));
+        $application = [];
+        foreach (array_keys(self::PRODUCTION_IDENTITY) as $key) {
+            $application[$key] = config($key);
+        }
+        $database = DB::getFacadeRoot();
+        $restore = function () use ($application, $database): void {
+            config($application);
+            DB::swap($database);
+        };
+        config(self::PRODUCTION_IDENTITY);
+        DB::swap($this->productionProbe());
+        $inner = null;
+        try {
+            $response = (new MarketingOnlyReleaseGate(false))->handle($gateRequest, function () use ($method, $uri, $data, $query, $server, $restore, &$inner) {
+                $restore();
+                $inner = $this->call($method, $uri.$query, $data, [], [], $server);
+
+                return $inner->baseResponse;
+            });
+        } finally {
+            $restore();
+            Auth::forgetGuards();
+        }
+
+        return $inner ?? TestResponse::fromBaseResponse($response);
+    }
+
+    private function assertClosed(TestResponse $response, string $label = ''): void
+    {
+        $this->assertSame(404, $response->getStatusCode(), $label);
+        $this->assertSame('', $response->getContent(), $label.': the gate answers an empty 404');
+    }
+
+    /**
+     * Audit data is a JSON column. MySQL's JSON type does not keep object key
+     * order (it stores keys sorted by length, then bytes), SQLite keeps the
+     * written order, so compare keys order-insensitively and values strictly.
+     */
+    private function assertAuditData(array $expected, mixed $actual): void
+    {
+        $this->assertIsArray($actual);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
+    /** The pinned owner signs in with the password and enrols TOTP, every step through the gate. */
+    private function signInOwner(): User
+    {
+        $owner = User::factory()->owner()->create(['email' => self::OWNER, 'password' => self::PASSWORD]);
+        $this->request('POST', '/owner/login', ['email' => self::OWNER, 'password' => self::PASSWORD])->assertRedirect(route('owner.mfa.setup'));
+        $page = $this->request('GET', '/owner/mfa/setup')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~data-testid="mfa-secret">([A-Z2-7 ]+)<~', $page, $match));
+        $this->request('POST', '/owner/mfa/setup', ['code' => Totp::code(str_replace(' ', '', $match[1]), Totp::step(time()))])
+            ->assertRedirect(route('owner.mfa.recovery'));
+        $this->request('GET', '/owner')->assertOk();
+        Cache::flush(); // the route throttles count the sign-in steps; each test starts its changes with a fresh budget
+
+        return $owner;
+    }
+
+    private function openEverything(): void
+    {
+        config([
+            'marketing_release.production_owner_surfaces' => array_keys(ProductionOwnerSurfaces::SURFACES),
+            'marketing_release.production_owner_mutations' => implode(',', array_keys(ProductionOwnerMutations::MUTATIONS)),
+        ]);
+    }
+
+    public function test_by_default_the_new_pages_and_changes_are_the_empty_404_and_nothing_is_written(): void
+    {
+        $this->signInOwner();
+        foreach (['/owner/pricing', '/owner/coupons', '/owner/offers', '/owner/billing/invoice-intents', '/owner/billing/markers', '/owner/content', '/owner/seo', '/owner/system',
+            '/owner/monitoring', '/owner/system/platform-updates', '/owner/privacy-requests', '/owner/legal-documents', '/owner/settings', '/owner/integrations'] as $page) {
+            $this->assertClosed($this->request('GET', $page), $page);
+        }
+        $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => 'wordfence_feed', 'value' => 'wf-key-not-saved']), 'integrations');
+        $this->assertClosed($this->request('POST', '/owner/settings/general', ['_method' => 'PUT', 'settings' => ['general.business_name' => 'X']]), 'settings');
+        $this->assertSame(0, DB::table('integration_credentials')->count());
+        $this->assertSame(0, DB::table('owner_settings')->count());
+        $this->request('GET', '/owner')->assertOk();
+    }
+
+    public function test_every_opened_page_renders_without_any_outbound_call(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        foreach (['/owner/pricing', '/owner/pricing/stripe-catalogue', '/owner/coupons', '/owner/coupons/create', '/owner/offers', '/owner/offers/create', '/owner/billing/invoice-intents',
+            '/owner/billing/markers', '/owner/content', '/owner/seo', '/owner/system', '/owner/monitoring', '/owner/system/platform-updates', '/owner/privacy-requests',
+            '/owner/privacy-requests/closure', '/owner/settings/privacy-retention', '/owner/legal-documents', '/owner/settings', '/owner/settings/general', '/owner/settings/mail',
+            '/owner/settings/billing_tax', '/owner/integrations'] as $page) {
+            $this->request('GET', $page)->assertOk();
+        }
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+    }
+
+    public function test_the_sidebar_lists_exactly_the_open_sections(): void
+    {
+        $this->signInOwner();
+        $sections = [
+            'pricing_read' => '/owner/pricing', 'coupons_read' => '/owner/coupons', 'offers_read' => '/owner/offers', 'billing_read' => '/owner/billing/invoice-intents',
+            'content_read' => '/owner/content', 'seo_read' => '/owner/seo', 'system_read' => '/owner/system', 'monitoring_read' => '/owner/monitoring',
+            'platform_updates_read' => '/owner/system/platform-updates', 'privacy_read' => '/owner/privacy-requests', 'legal_read' => '/owner/legal-documents',
+            'settings_read' => '/owner/settings', 'integrations_read' => '/owner/integrations',
+        ];
+        $href = static fn (string $path): string => 'href="'.url($path).'"';
+
+        $page = $this->request('GET', '/owner')->assertOk()->getContent();
+        foreach ($sections as $path) {
+            $this->assertStringNotContainsString($href($path), $page, $path);
+        }
+
+        foreach ($sections as $surface => $path) {
+            config(['marketing_release.production_owner_surfaces' => ['dashboard', $surface]]);
+            $page = $this->request('GET', '/owner')->assertOk()->getContent();
+            foreach ($sections as $other => $otherPath) {
+                $expected = $other === $surface;
+                $this->assertSame($expected, str_contains($page, $href($otherPath)), "{$surface} open, link {$otherPath}");
+            }
+        }
+
+        $this->openEverything();
+        $page = $this->request('GET', '/owner')->assertOk()->getContent();
+        foreach ($sections as $path) {
+            $this->assertStringContainsString($href($path), $page, $path);
+        }
+        // Pages that call a third party stay unlinked and unreachable.
+        foreach (['/owner/infrastructure/platform-backups', '/owner/dns/cloudflare'] as $path) {
+            $this->assertStringNotContainsString($href($path), $page, $path);
+            $this->assertClosed($this->request('GET', $path), $path);
+        }
+    }
+
+    public function test_an_integration_key_can_be_entered_and_never_appears_anywhere(): void
+    {
+        $owner = $this->signInOwner();
+        $this->openEverything();
+        $secret = 'wf-feed-KEY-0123456789-do-not-leak';
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
+
+        $response = $this->request('POST', '/owner/integrations', ['id' => 'wordfence_feed', 'value' => $secret]);
+
+        $response->assertRedirect(route('owner.integrations.index'))->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString($secret, (string) $response->getContent());
+        $stored = (string) DB::table('integration_credentials')->where('id', 'wordfence_feed')->value('value');
+        $this->assertNotSame('', $stored);
+        $this->assertStringNotContainsString($secret, $stored, 'stored encrypted, never in clear text');
+        $this->assertSame($secret, Crypt::decryptString($stored));
+        // The page shows that a key is set, never the key.
+        $page = $this->request('GET', '/owner/integrations')->assertOk()->getContent();
+        $this->assertStringNotContainsString($secret, $page);
+        $this->assertStringNotContainsString(substr($secret, 0, 12), $page);
+        // Audit rows name the credential id and the actor only.
+        $audit = AdminAuditEvent::where('event', 'integration_credential.updated')->sole();
+        $this->assertSame($owner->id, $audit->actor_user_id);
+        foreach (AdminAuditEvent::all() as $row) {
+            $this->assertStringNotContainsString($secret, json_encode($row->getAttributes(), JSON_THROW_ON_ERROR));
+        }
+        $this->assertSame([], array_values(array_filter($logged, fn (string $line): bool => str_contains($line, $secret))), 'never logged');
+        // A rejected value is not echoed back either.
+        Cache::flush();
+        $bad = $this->request('POST', '/owner/integrations', ['id' => 'not_a_field', 'value' => $secret]);
+        $this->assertStringNotContainsString($secret, (string) $bad->getContent());
+        $this->assertStringNotContainsString($secret, json_encode(session()->all(), JSON_THROW_ON_ERROR));
+        Http::assertNothingSent();
+    }
+
+    public function test_removing_a_key_and_the_provider_health_check_stay_closed(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $this->request('POST', '/owner/integrations', ['id' => 'wordfence_feed', 'value' => 'wf-key-1234567890'])->assertRedirect();
+        Cache::flush();
+        $this->assertClosed($this->request('POST', '/owner/integrations/wordfence_feed', ['_method' => 'DELETE']), 'form DELETE');
+        $this->assertClosed($this->request('DELETE', '/owner/integrations/wordfence_feed'), 'real DELETE');
+        $this->assertClosed($this->request('POST', '/owner/integrations/ai/openai/health'), 'health check');
+        $this->assertSame(1, DB::table('integration_credentials')->where('id', 'wordfence_feed')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_a_settings_change_goes_through_the_real_route_and_is_audited(): void
+    {
+        $owner = $this->signInOwner();
+        $this->openEverything();
+
+        $this->request('POST', '/owner/settings/general', ['_method' => 'PUT', 'settings' => [
+            'general.business_name' => 'WP CareGrid Test', 'general.support_email' => 'support@example.com', 'general.timezone' => 'Europe/Budapest', 'general.country' => 'HU',
+        ]])->assertRedirect(route('owner.settings.index', ['section' => 'general']))->assertSessionHasNoErrors();
+
+        $this->assertSame('"WP CareGrid Test"', DB::table('owner_settings')->where('id', 'general.business_name')->value('value'));
+        $this->assertSame($owner->id, AdminAuditEvent::where('event', 'owner_setting.updated')->where('subject_key', 'general.business_name')->sole()->actor_user_id);
+        // A real PUT, or the backups section, never reaches the controller.
+        $this->assertClosed($this->request('PUT', '/owner/settings/general', ['settings' => ['general.business_name' => 'Real PUT']]), 'real PUT');
+        $this->assertClosed($this->request('POST', '/owner/settings/backups', ['_method' => 'PUT', 'settings' => ['backups.primary.enabled' => '1']]), 'backups section');
+        $this->assertSame('"WP CareGrid Test"', DB::table('owner_settings')->where('id', 'general.business_name')->value('value'));
+        Http::assertNothingSent();
+    }
+
+    public function test_the_owner_identity_pin_still_applies_to_the_new_pages(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $this->request('GET', '/owner/pricing')->assertOk();
+
+        // A second owner login with another e-mail never gets past the sign-in, so no new page is reachable for it.
+        auth('owner')->logout();
+        User::factory()->owner()->create(['email' => 'other-owner@example.com', 'password' => self::PASSWORD]);
+        $this->request('POST', '/owner/login', ['email' => 'other-owner@example.com', 'password' => self::PASSWORD])->assertSessionHasErrors('email');
+        $this->assertGuest('owner');
+        $this->request('GET', '/owner/pricing')->assertRedirect(route('owner.login'));
+        $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => 'wordfence_feed', 'value' => 'x'], '', ['HTTP_X_FORWARDED_FOR' => '203.0.113.9']), 'forwarded header');
+    }
+}

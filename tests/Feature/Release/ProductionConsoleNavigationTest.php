@@ -5,6 +5,7 @@ namespace Tests\Feature\Release;
 use App\Models\User;
 use App\Operator\Permission;
 use App\Release\ProductionOwnerProfile;
+use App\Release\ProductionOwnerSurfaces;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\Concerns\ActsAsOwner;
@@ -58,7 +59,13 @@ class ProductionConsoleNavigationTest extends TestCase
             'operators' => [['dashboard', 'operators_read'], ['/owner', '/owner/operators']],
             'every owner surface' => [['dashboard', 'customers_read', 'websites_read', 'operators_read'], ['/owner', '/owner/customers', '/owner/websites', '/owner/operators']],
             'without the dashboard' => [['operators_read'], ['/owner/operators']],
-            'unknown names open nothing' => [['dashboard', 'pricing_read', 'system'], ['/owner']],
+            'unknown names open nothing' => [['dashboard', 'pricing', 'platform_backups_read', 'dns_read', 'system'], ['/owner']],
+            'named sections follow the menu order' => [['coupons_read', 'dashboard', 'pricing_read', 'privacy_read'], ['/owner', '/owner/pricing', '/owner/coupons', '/owner/privacy-requests', '/owner/settings/privacy-retention']],
+            'every section that can be named' => [array_keys(ProductionOwnerSurfaces::SURFACES), [
+                '/owner', '/owner/customers', '/owner/websites', '/owner/operators', '/owner/pricing', '/owner/coupons', '/owner/offers',
+                '/owner/billing/invoice-intents', '/owner/content', '/owner/seo', '/owner/system', '/owner/system/platform-updates',
+                '/owner/privacy-requests', '/owner/settings/privacy-retention', '/owner/legal-documents', '/owner/monitoring', '/owner/settings', '/owner/integrations',
+            ]],
         ] as $label => [$surfaces, $expected]) {
             config(['marketing_release.production_owner_surfaces' => $surfaces]);
             $page = $this->throughGate('GET', $expected[0])->assertOk()->getContent();

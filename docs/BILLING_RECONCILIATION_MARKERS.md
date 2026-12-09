@@ -44,7 +44,7 @@ Markers are never shown in the customer portal or in any customer e-mail, and no
 
 ## Production gate
 
-On the `production_owner` profile the marker pages and actions are **not** opened: `ProductionOwnerSurfaces` and `ProductionOwnerMutations` are unchanged (the mutation registry is deliberately limited to operator management). The dashboard count and, with `customers_read`, the customer-page section are reads on already-open pages; acknowledge/resolve buttons are hidden there. Opening the list or the two POST routes in production needs an explicit Owner decision and a gate change of its own.
+On the `production_owner` profile nothing is open until named: the marker list is the surface `billing_read` in `PRODUCTION_OWNER_SURFACES` (with the invoice intents), and acknowledge/resolve are the write name `billing_markers_manage` in `PRODUCTION_OWNER_MUTATIONS` (exact POST paths, no other method). The release that added those names changed no default. The dashboard count and, with `customers_read`, the customer-page section are reads on already-open pages. See [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), "Owner Admin write names".
 
 ## Not covered
 

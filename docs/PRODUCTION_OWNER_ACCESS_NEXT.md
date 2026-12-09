@@ -61,9 +61,32 @@ are not surfaces.
 | `customers_read` | `/owner/customers`, `/owner/customers/{uuid}` |
 | `websites_read` | `/owner/websites`, `/owner/websites/{uuid}` |
 | `operators_read` | `/owner/operators`, `/owner/operators/{id}` |
+| `pricing_read` | `/owner/pricing`, `/owner/pricing/prices/{price key}`, `/owner/pricing/stripe-catalogue`, `/owner/pricing/stripe-catalogue/{ulid}` |
+| `coupons_read` | `/owner/coupons`, `/owner/coupons/create`, `/owner/coupons/{code}` |
+| `offers_read` | `/owner/offers`, `/owner/offers/create`, `/owner/offers/{uuid}` |
+| `billing_read` | `/owner/billing/invoice-intents`, `/owner/billing/invoice-intents/{id}`, `/owner/billing/markers` |
+| `content_read` | `/owner/content`, `/owner/content/{section}/{locale}`, `/owner/preview/{locale}` (signed draft preview) |
+| `seo_read` | `/owner/seo`, `/owner/seo/{section}/{locale}` |
+| `system_read` | `/owner/system` |
+| `monitoring_read` | `/owner/monitoring` |
+| `platform_updates_read` | `/owner/system/platform-updates`, `/owner/system/platform-updates/advisories/{id}` |
+| `privacy_read` | `/owner/privacy-requests`, `/owner/privacy-requests/closure`, `/owner/privacy-requests/{uuid}`, `/owner/privacy-requests/{uuid}/execution-plans/{id}`, `/owner/settings/privacy-retention` |
+| `legal_read` | `/owner/legal-documents`, `/owner/legal-documents/{id}/edit` |
+| `settings_read` | `/owner/settings`, `/owner/settings/{general\|localization\|pricing\|mail\|backups\|billing_tax\|system}` |
+| `integrations_read` | `/owner/integrations` (shows whether a key is set, never the key) |
+
+The new names (everything after `operators_read`) were added on 2026-12-09 so the whole Owner Admin can be read on
+production. They are **closed until named**: the variable's default is still `dashboard`, so releasing the code changes
+nothing. The owner sidebar shows a link only when its surface is named (same allowlist, no second route list).
+
+**No surface by design (a plain GET calls a third party):** `/owner/infrastructure/platform-backups` (looks up the newest
+backup object in S3), `/owner/dns/cloudflare/**` (Cloudflare API), `/owner/billing/m11-lifecycle-validation` and
+`/owner/billing/synthetic-szamlazz-test` (provider test tooling), and outside the menu `/owner/backup-policies`,
+`/owner/vat-verifications`, `/owner/websites/{uuid}/connector-package`. Writes: see "Owner Admin write names" in
+[PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md), including the list that needs a separate decision.
 
 Rules: an unknown or misspelled name opens nothing; an empty value opens only the sign-in paths; no surface opens a
-POST/PUT/DELETE, a sibling path (`/permissions`, `/internal-plans`, `/connector-package`) or anything that calls out.
+POST/PUT/DELETE, a sibling path (`/permissions`, `/internal-plans`, `/connector-package`, `/publish`, `/send`) or anything that calls out.
 Opening one more surface is a configuration change and an explicit decision, not a code change. The operator console
 is not a surface here: it has its own gate and identity pin ([PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md)). The release that adds this variable changes no default:
 without it the profile behaves as before (dashboard only).
