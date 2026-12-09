@@ -253,9 +253,88 @@ answers no for every route, method and override while unset).
   names. Never the raw value.
 - Not tied to the safety switches on purpose: disabling an operator must keep working whatever else is wrong.
 
-Every other owner change (pricing, Stripe, coupons, offers, PROBONO, customers, websites, CMS, SEO, legal, settings,
-integrations, AI, Cloudflare DNS, platform backups, privacy, billing) stays a 404 whatever this list says. Opening any
-of them needs a new name in code, a review and its own Owner decision.
+### Owner Admin write names (2026-12-09)
+
+Owner decision: in production every Owner Admin menu item is reachable for reading **and** writing, each opened by
+**name** in this one variable (and `PRODUCTION_OWNER_SURFACES` for the page reads). This code release opens nothing: a
+name does nothing until the environment lists it, and the absent or empty variable behaves exactly as before. The route's
+own ability, throttle, confirmation field, audit row and service-side validation are untouched; a name only lets the
+request past the release gate. Methods are exact: POST, or PUT as the browser form override described above. There is
+**no** `DELETE`/`PATCH` in the registry.
+
+| Name | Method | Path (`{key}` = the shape the route accepts, nothing else) | Route ability |
+|---|---|---|---|
+| `pricing_manage` | PUT (form) | `/owner/pricing/prices/{price key}` (save a draft) | `owner.pricing.manage` |
+| | POST | `/owner/pricing/prices/{price key}/discard` | `owner.pricing.manage` |
+| `coupons_manage` | PUT (form) | `/owner/coupons/{code}` (the mutable fields only; `create` is not a code) | `owner.coupons.manage` |
+| `offers_manage` | POST | `/owner/offers` (create), `/owner/offers/{uuid}/complete` | `owner.offers.manage` |
+| | PUT (form) | `/owner/offers/{uuid}` | `owner.offers.manage` |
+| `billing_manage` | POST | `/owner/billing/invoice-intents/{id}/tax-review`, `.../tax-review/{id}/approve`, `.../local-dry-run`, `.../refresh-tax-snapshot` | `owner.billing.invoices.view` |
+| `billing_markers_manage` | POST | `/owner/billing/markers/{uuid}/acknowledge`, `/owner/billing/markers/{uuid}/resolve` | `owner.billing.invoices.view` |
+| `content_manage` | PUT (form) | `/owner/content/{section}/{locale}` (save draft or publish) | `owner.content.manage` |
+| | POST | `/owner/content/{section}/{locale}/unpublish`, `/discard` | `owner.content.manage` |
+| `seo_manage` | PUT (form), POST | the same three under `/owner/seo/{section}/{locale}` | `owner.seo.manage` |
+| `legal_manage` | POST | `/owner/legal-documents` (new version), `/owner/legal-documents/{id}/approve`, `/publish`, `/retire` | `owner.settings.manage` |
+| | PUT (form) | `/owner/legal-documents/{id}` | `owner.settings.manage` |
+| `settings_manage` | PUT (form) | `/owner/settings/{general\|localization\|pricing\|billing_tax\|system}` (not `backups`: read-only in the controller; not `mail`: separate decision, see below) | `owner.settings.manage` |
+| | POST | `/owner/settings/billing-tax/seller-profiles` | `owner.settings.manage` |
+| `privacy_manage` | POST | `/owner/privacy-requests/closure/preview`, `/owner/privacy-requests/closure` (record a case), `/owner/privacy-requests/{uuid}/transition`, `/restrict-account-access`, `/restore-account-access`, `/exports/retry`, `/exports/revoke`, `/execution-plans` (report-only preview), `/execution-plans/{id}/cancel` | `owner.privacy.requests.manage` |
+| | POST | `/owner/settings/privacy-retention/RET-nn/draft`, `/owner/settings/privacy-retention/{uuid}/preview`, `/activate-reporting` (reporting gate only) | `owner.settings.manage` |
+| `integrations_manage` | POST | `/owner/integrations` **only with body field `id=wordfence_feed`** (the gate reads the form field: exactly one string, exactly that id; missing, empty, array, other case, padded, query-string-only or JSON `id` is the empty 404) | `owner.integrations.manage` |
+| `monitoring_manage` | POST | `/owner/monitoring/maintenance` (a maintenance window) | `owner.system.view` |
+
+A credential entered through `integrations_manage` is encrypted at rest (`Crypt`), never rendered back, never logged and
+never put in an audit row (tests cover a rejected, oversized, control-character, array and empty-id input as well). The id
+allowlist is the constant `ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS`; widening it is a code change and a review.
+
+Why the other credentials are closed (`IntegrationCredentials::apply()` overlays every stored value onto the config on each
+request, so a stored value takes effect at once):
+
+- `s3_sse_c` is the single backup encryption key (no key id): replacing it makes every earlier backup unreadable.
+- `stripe_webhook` is only checked for presence by the pilot gate: replacing it stops real payment events (bad signature) and
+  makes events signed with a known secret acceptable.
+- `stripe_secret` / `stripe_publishable`: a non-test key makes the **whole pilot gate fail closed**: customer portal, checkout,
+  `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the key is test again, so monitoring and
+  scheduled backups of the pilot site stop. It does not open live money.
+- `s3_access`, `s3_secret`, `platform_backup_s3_*`, `ses_*` (also overlays queue and cache keys), `smtp_password`, `postmark`,
+  `resend`, Számlázz.hu, the AI keys and `cloudflare_api_token` re-point or break mail, storage or provider access.
+
+Other notes for naming these:
+
+- `settings_manage` does not include the **mail** section: an SMTP host change keeps the stored SMTP password and sends every
+  message (password reset and invitation links too) to the new host, and the service-side check is lexical only.
+- `legal_manage publish`, `content_manage publish` and `pricing_manage` change what customers see or accept.
+- `operators_read` (older) accepts leading zeros (`/owner/operators/007` binds the same operator); harmless, kept as is.
+
+**Known limit:** `offers_manage` PUT can change the amount of an offer the customer has already seen (`Offered`). That is the
+existing, local service behaviour; because `send` is not opened it only affects offers sent before this gate was opened. Treat
+it as a decision for the Owner, not a silent default.
+
+**Needs a separate decision (no name exists, every one is a 404 with any list):**
+
+| Route(s) | Why it is not behind a name |
+|---|---|
+| `POST /owner/pricing/prices/{key}/publish` | verifies the price at Stripe before it goes live (outbound call) |
+| `POST /owner/pricing/verify-stripe`, `/owner/pricing/stripe-catalogue/preview`, `.../{operation}/apply`, `.../products/{type}`, `.../prices/{key}` | Stripe reads and writes (catalogue creation, linking verifies at Stripe) |
+| `POST /owner/coupons`, `/{code}/activate`, `/{code}/deactivate`, `DELETE /owner/coupons/{code}` | create, switch and remove the Stripe coupon and promotion code; delete is permanent |
+| `POST /owner/offers/{uuid}/send` | e-mails the customer |
+| `POST /owner/offers/{uuid}/cancel` | expires a Stripe Checkout Session |
+| `POST /owner/billing/invoice-intents/{id}/reconcile` | asks the invoice provider (Számlázz.hu) |
+| `POST /owner/billing/m11-lifecycle-validation`, `/owner/billing/synthetic-szamlazz-test` (+ `submit`, `cancel`, `reconcile`) | provider calls; test invoices |
+| `POST /owner/system/platform-updates/check` | queries the OSV vulnerability feed |
+| `PUT /owner/infrastructure/platform-backups/settings`, `POST .../run`, `.../test-connection` | S3 destination, backup run and connection probe (the page itself looks up S3 on every GET, so it has no read surface either) |
+| `POST /owner/settings/mail/test` | sends an e-mail |
+| `DELETE /owner/integrations/{id}`, `POST /owner/integrations/ai/{provider}/health` | deleting a stored credential; outbound AI provider call |
+| `POST /owner/integrations` for every id except `wordfence_feed` (Stripe keys and webhook secret, `s3_*`, `s3_sse_c`, `platform_backup_s3_*`, `ses_*`, SMTP/Postmark/Resend, Számlázz.hu, AI keys, Cloudflare) | backup encryption key, payment-event trust, mail and storage access (reasons above) |
+| `PUT /owner/settings/mail` | re-points all outgoing mail and keeps the stored SMTP password |
+| `POST /owner/privacy-requests/{uuid}/execution-plans/{id}/approve` | approves a data-erasure plan |
+| `/owner/dns/cloudflare/**` (all reads and writes) | Cloudflare API on every request, DNS writes |
+| `PUT /owner/customers/{uuid}`, `POST .../vat-verification/recheck`, `/owner/vat-verifications/{id}/resolve`, `.../internal-plans*`, `/owner/backup-policies/**`, `/owner/websites/{uuid}/pairing-code`, `/backups`, `/security-scans`, `/connector-package` | not part of the Owner menu list opened here; customer data, VIES (outbound), PROBONO, backup retention, website operations. Each needs its own decision. |
+
+The whole classification is enforced by tests: `ProductionOwnerMutationsTest` lists every owner mutation route as
+either behind a name or on the needs-a-decision list (a new route fails until classified), and
+`ProductionOwnerSurfaceGatesTest` does the same for GET routes and proves that, with every name switched on, exactly
+the named routes are open and every excluded route is still the empty 404.
 
 ## Audit rows
 

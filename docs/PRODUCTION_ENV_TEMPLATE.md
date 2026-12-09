@@ -18,6 +18,8 @@ It deliberately contains **no values**: read the current values from the live ho
 `PRODUCTION_PILOT_ENABLED`, `PRODUCTION_PILOT_ALLOWED_EMAILS`, `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED`, `PRODUCTION_OPERATOR_CONSOLE_ENABLED`, `PRODUCTION_OPERATOR_EMAILS`,
 `PRODUCTION_OPERATOR_SURFACES`, `PRODUCTION_OPERATOR_WEBSITE_IDS`, `PRODUCTION_OPERATOR_SESSION_EPOCH`.
 
+`PRODUCTION_OWNER_SURFACES` and `PRODUCTION_OWNER_MUTATIONS` are lists of **names** (lowercase, comma separated, no blanks); the names and the routes each opens are in [PRODUCTION_OWNER_ACCESS_NEXT.md](PRODUCTION_OWNER_ACCESS_NEXT.md) and [PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md). Absent or empty `PRODUCTION_OWNER_MUTATIONS` opens no change; a malformed list or an unknown name closes all of them. Recover the live lists from the host's `.env`; never reconstruct them from memory.
+
 ## Safety switches (keep closed after a recovery until reviewed)
 
 `SECURITY_REMEDIATION_ENABLED` (false), `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` (false), `BACKUP_RESTORE_ENABLED` (false), `BACKUP_OPERATOR_DOWNLOADS_ENABLED` (false; [OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md](OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md)), `STRIPE_ALLOW_LIVE_MODE`, `SZAMLAZZ_PROVIDER_ENABLED` (false),
