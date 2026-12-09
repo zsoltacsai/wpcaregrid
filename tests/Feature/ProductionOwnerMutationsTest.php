@@ -95,6 +95,8 @@ class ProductionOwnerMutationsTest extends TestCase
         'POST owner/billing/synthetic-szamlazz-test', 'POST owner/billing/synthetic-szamlazz-test/{run}/submit', 'POST owner/billing/synthetic-szamlazz-test/{run}/cancel', 'POST owner/billing/synthetic-szamlazz-test/{run}/reconcile',
         'POST owner/dns/cloudflare/infrastructure/plan', 'POST owner/dns/cloudflare/infrastructure/apply', 'POST owner/dns/cloudflare/records/plan', 'POST owner/dns/cloudflare/records/apply',
         'POST owner/dns/cloudflare/records/delete/plan', 'POST owner/dns/cloudflare/records/delete/apply',
+        // Owner notifications (docs/OWNER_NOTIFICATIONS.md): no production name yet; PR B decides.
+        'PUT owner/notifications/settings', 'POST owner/notifications/push-subscriptions', 'DELETE owner/notifications/push-subscriptions/{subscription}', 'POST owner/notifications/push-test',
     ];
 
     /** Owner mutation routes that are sign-in steps (always part of the profile, not a mutation surface). */

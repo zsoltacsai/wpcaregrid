@@ -56,6 +56,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         'owner/dns/cloudflare', 'owner/dns/cloudflare/zones/{zone}', 'owner/dns/cloudflare/infrastructure', // Cloudflare API
         'owner/billing/m11-lifecycle-validation', 'owner/billing/synthetic-szamlazz-test', 'owner/billing/synthetic-szamlazz-test/{run}/pdf',
         'owner/backup-policies', 'owner/backup-policies/previews/{preview}', 'owner/vat-verifications', 'owner/websites/{website}/connector-package',
+        'owner/notifications/settings', // the signed-in Owner's notification settings; no surface name yet (PR B)
     ];
 
     private const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];

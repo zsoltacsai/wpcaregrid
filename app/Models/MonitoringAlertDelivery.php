@@ -14,6 +14,11 @@ final class MonitoringAlertDelivery extends Model
         return $this->belongsTo(MonitoringIncident::class, 'incident_id');
     }
 
+    public function transition(): BelongsTo
+    {
+        return $this->belongsTo(MonitoringTransition::class, 'transition_id');
+    }
+
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recipient_user_id');

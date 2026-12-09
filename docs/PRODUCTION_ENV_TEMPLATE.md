@@ -25,9 +25,13 @@ It deliberately contains **no values**: read the current values from the live ho
 `SECURITY_REMEDIATION_ENABLED` (false), `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` (false), `BACKUP_RESTORE_ENABLED` (false), `BACKUP_OPERATOR_DOWNLOADS_ENABLED` (false; [OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md](OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md)), `STRIPE_ALLOW_LIVE_MODE`, `SZAMLAZZ_PROVIDER_ENABLED` (false),
 `SZAMLAZZ_DRY_RUN` (true), `SZAMLAZZ_ISSUANCE_ENABLED` (false), `BACKUP_SCHEDULER_ENABLED`, `PLATFORM_RECOVERY_MODE` (true during a recovery, see PLATFORM_DISASTER_RECOVERY.md).
 
+## Owner Web Push (docs/OWNER_NOTIFICATIONS.md)
+
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:` or `https://`). Push stays off unless all three are set. The private key is a secret (escrow with the other keys; never in the repo or a log); losing or replacing it only forces every device to re-subscribe. Stored push subscriptions are encrypted with `APP_KEY` (key D).
+
 ## Secrets (escrow, see OWNER_KEY_CUSTODY.md; never copy into this repo)
 
-`APP_KEY` (key D), the platform backup keyring (`PLATFORM_DB_BACKUP_ENCRYPTION_*`, key B), the customer-backup SSE-C key (key C), database, storage, Stripe, mail and invoicing credentials.
+`APP_KEY` (key D), `VAPID_PRIVATE_KEY`, the platform backup keyring (`PLATFORM_DB_BACKUP_ENCRYPTION_*`, key B), the customer-backup SSE-C key (key C), database, storage, Stripe, mail and invoicing credentials.
 
 ## Recovery use
 

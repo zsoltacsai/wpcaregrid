@@ -1,3 +1,11 @@
+## Update — 2026-12-09 (Owner notifications: preferences + Web Push backend, PR A)
+
+- **Scope:** per-Owner notification preferences (e-mail/push × critical/warning/info), Web Push (VAPID) subscriptions and dispatch inside the existing monitoring alert outbox. Details: [OWNER_NOTIFICATIONS.md](OWNER_NOTIFICATIONS.md). Backend only; the PWA surface is PR B and not started.
+- **Behaviour:** defaults unchanged (e-mail on, push off until a device is registered). Critical can never end up with no channel (settings reject it; e-mail fallback at dispatch). Recipient set is unchanged: every verified `role=owner` user (this is why one alert reaches two addresses: monitoring does not exclude owner-role logins that have a customer, `PlatformUpdateNotifier` does). Not changed here; separate decision.
+- **Dependency:** `minishlink/web-push` ^11 (+ `web-token/*`, `spomky-labs/*`, `php-http/*`); `composer audit` clean. New migration `2026_12_09_000001_create_owner_notification_tables`.
+- **Config needed before push works:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in the server env (`php artisan webpush:generate-vapid-keys`). Without them push stays off.
+- **Release gate:** the new `/owner/notifications/*` routes belong to no `production_owner` surface and no `ProductionOwnerMutations` entry, so they are closed on production until PR B adds a surface key (closed by default). The 4 write routes are in `ProductionOwnerMutationsTest::NEEDS_DECISION` and `GET owner/notifications/settings` in `CLOSED_READS` of the surface-gate census.
+
 # Owner Admin on production: named read surfaces and write names (2026-12-09)
 
 - Owner decision: in the production Owner Admin every menu item is reachable for reading and writing. Implemented as **names** in the existing `PRODUCTION_OWNER_SURFACES` / `PRODUCTION_OWNER_MUTATIONS` variables; **this release opens nothing** (default surfaces stay `dashboard`, mutations stay empty; a bad list or unknown name still closes every owner mutation). Enabling is a separate `.env` step by the Owner.

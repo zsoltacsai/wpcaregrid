@@ -17,6 +17,7 @@ use App\Http\Controllers\Owner\LegalDocumentController;
 use App\Http\Controllers\Owner\LoginController;
 use App\Http\Controllers\Owner\M11LifecycleValidationController;
 use App\Http\Controllers\Owner\MonitoringController;
+use App\Http\Controllers\Owner\NotificationSettingsController;
 use App\Http\Controllers\Owner\OperatorController;
 use App\Http\Controllers\Owner\OwnerSettingsController;
 use App\Http\Controllers\Owner\PlatformBackupsController;
@@ -181,6 +182,15 @@ Route::prefix('owner')->name('owner.')->group(function () {
         Route::post('/legal-documents/{legalDocument}/retire', [LegalDocumentController::class, 'retire'])->middleware(['can:owner.settings.manage', 'throttle:owner-sensitive'])->name('legal-documents.retire');
         Route::get('/monitoring', [MonitoringController::class, 'index'])->middleware('can:owner.system.view')->name('monitoring.index');
         Route::post('/monitoring/maintenance', [MonitoringController::class, 'storeMaintenance'])->middleware(['can:owner.system.view', 'throttle:owner-sensitive'])->name('monitoring.maintenance.store');
+
+        // The signed-in owner's own notification settings and push devices (docs/OWNER_NOTIFICATIONS.md).
+        Route::prefix('notifications')->name('notifications.')->middleware('can:owner.system.view')->group(function () {
+            Route::get('/settings', [NotificationSettingsController::class, 'show'])->name('settings.show');
+            Route::put('/settings', [NotificationSettingsController::class, 'update'])->middleware('throttle:owner-sensitive')->name('settings.update');
+            Route::post('/push-subscriptions', [NotificationSettingsController::class, 'storeSubscription'])->middleware('throttle:owner-sensitive')->name('push-subscriptions.store');
+            Route::delete('/push-subscriptions/{subscription}', [NotificationSettingsController::class, 'destroySubscription'])->middleware('throttle:owner-sensitive')->name('push-subscriptions.destroy');
+            Route::post('/push-test', [NotificationSettingsController::class, 'sendTest'])->middleware('throttle:owner-sensitive')->name('push-test');
+        });
 
         Route::prefix('infrastructure/platform-backups')->name('platform-backups.')->middleware('can:owner.platform_backups.manage')->group(function () {
             Route::get('/', [PlatformBackupsController::class, 'index'])->name('index');
