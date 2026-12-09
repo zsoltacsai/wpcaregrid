@@ -306,8 +306,9 @@ final class OperatorBackupDownloads
             throw new BackupDownloadRefused('BACKUP_NOT_FOUND');
         }
 
-        // Production: the console's own gate is asked again on every block (pinned operator, surface still named, website
-        // still listed), so closing the console or unpinning an e-mail also ends a running download.
+        // Production: the console's own gate is asked again on every block, but it reads config(), which this PHP process
+        // loaded once: closing the console or unpinning an e-mail stops NEW downloads only. A running one ends at its next
+        // block only through the database state read above (operator disabled, backups.download revoked).
         if (config('marketing_release.profile') === 'production_owner') {
             $console = app(ProductionOperatorConsole::class);
             if ($console->allowsUser($operator) === false || $console->allowsWebsiteAction($website, 'backup_download') === false) {
