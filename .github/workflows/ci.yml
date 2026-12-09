@@ -386,34 +386,46 @@ jobs:
           python3 scripts/tests/production-helper-2-1-38-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-39-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-40-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-41-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-38-installer-test.py
           python3 scripts/tests/production-helper-2-1-39-installer-test.py
           python3 scripts/tests/production-helper-2-1-40-installer-test.py
+          python3 scripts/tests/production-helper-2-1-41-installer-test.py
           python3 scripts/tests/production-helper-2-1-38-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-39-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-40-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-41-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-38-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-39-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-40-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-41-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-38-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-39-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-40-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-41-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-38-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-39-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-40-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-41-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-38-deploy-release-test.py
           python3 scripts/tests/production-helper-2-1-39-deploy-release-test.py
           python3 scripts/tests/production-helper-2-1-40-deploy-release-test.py
+          python3 scripts/tests/production-helper-2-1-41-deploy-release-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-5-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-6-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-7-test.py
           python3 scripts/tests/production-helper-2-1-38-owner-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-39-owner-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-40-owner-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-41-owner-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-40-operator-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-41-operator-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-38-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-39-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-40-predecessor-test.py
+          python3 scripts/tests/production-helper-2-1-41-predecessor-test.py
+          python3 scripts/tests/production-helper-2-1-41-vendor-transition-test.py
+          python3 scripts/tests/production-vendor-refresh-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py
           python3 scripts/tests/production-deployment-profile-isolation-test.py
           python3 scripts/tests/production-deployment-controller-test.py
