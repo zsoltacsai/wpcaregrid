@@ -19,6 +19,7 @@ use App\Http\Controllers\Owner\M11LifecycleValidationController;
 use App\Http\Controllers\Owner\MonitoringController;
 use App\Http\Controllers\Owner\NotificationSettingsController;
 use App\Http\Controllers\Owner\OperatorController;
+use App\Http\Controllers\Owner\OwnerPwaController;
 use App\Http\Controllers\Owner\OwnerSettingsController;
 use App\Http\Controllers\Owner\PlatformBackupsController;
 use App\Http\Controllers\Owner\PlatformUpdatesController;
@@ -64,6 +65,9 @@ Route::prefix('owner')->name('owner.')->group(function () {
     });
 
     Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:owner')->name('logout');
+
+    // Brand icons of the notifications web app: nothing private, fetched by iOS without a session. Gated by the release surface only.
+    Route::get('/notifications/icons/{file}', [OwnerPwaController::class, 'icon'])->where('file', 'icon-(?:180|192|512)\.png')->name('notifications.icon');
 
     Route::middleware(['auth:owner', 'owner'])->group(function () {
         Route::get('/mfa/recovery-codes', [StaffMfaController::class, 'recovery'])->defaults('staff_guard', 'owner')->name('mfa.recovery');
@@ -188,7 +192,12 @@ Route::prefix('owner')->name('owner.')->group(function () {
             Route::get('/settings', [NotificationSettingsController::class, 'show'])->name('settings.show');
             Route::put('/settings', [NotificationSettingsController::class, 'update'])->middleware('throttle:owner-sensitive')->name('settings.update');
             Route::post('/push-subscriptions', [NotificationSettingsController::class, 'storeSubscription'])->middleware('throttle:owner-sensitive')->name('push-subscriptions.store');
-            Route::delete('/push-subscriptions/{subscription}', [NotificationSettingsController::class, 'destroySubscription'])->middleware('throttle:owner-sensitive')->name('push-subscriptions.destroy');
+            // POST, not DELETE: the production release registry only knows POST and the form-override PUT.
+            Route::post('/push-subscriptions/{subscription}/remove', [NotificationSettingsController::class, 'destroySubscription'])->middleware('throttle:owner-sensitive')->name('push-subscriptions.destroy');
+            Route::get('/alerts', [OwnerPwaController::class, 'alerts'])->name('alerts');
+            Route::get('/preferences', [OwnerPwaController::class, 'preferences'])->name('preferences');
+            Route::get('/manifest.webmanifest', [OwnerPwaController::class, 'manifest'])->name('manifest');
+            Route::get('/sw.js', [OwnerPwaController::class, 'serviceWorker'])->name('service-worker');
             Route::post('/push-test', [NotificationSettingsController::class, 'sendTest'])->middleware('throttle:owner-sensitive')->name('push-test');
         });
 

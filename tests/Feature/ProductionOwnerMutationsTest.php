@@ -69,6 +69,10 @@ class ProductionOwnerMutationsTest extends TestCase
         'POST owner/settings/privacy-retention/{policy}/activate-reporting' => 'privacy_manage',
         'POST owner/integrations' => 'integrations_manage',
         'POST owner/monitoring/maintenance' => 'monitoring_manage',
+        'PUT owner/notifications/settings' => 'notifications_manage',
+        'POST owner/notifications/push-subscriptions' => 'notifications_manage',
+        'POST owner/notifications/push-subscriptions/{subscription}/remove' => 'notifications_manage',
+        'POST owner/notifications/push-test' => 'notifications_manage',
     ];
 
     /**
@@ -95,8 +99,6 @@ class ProductionOwnerMutationsTest extends TestCase
         'POST owner/billing/synthetic-szamlazz-test', 'POST owner/billing/synthetic-szamlazz-test/{run}/submit', 'POST owner/billing/synthetic-szamlazz-test/{run}/cancel', 'POST owner/billing/synthetic-szamlazz-test/{run}/reconcile',
         'POST owner/dns/cloudflare/infrastructure/plan', 'POST owner/dns/cloudflare/infrastructure/apply', 'POST owner/dns/cloudflare/records/plan', 'POST owner/dns/cloudflare/records/apply',
         'POST owner/dns/cloudflare/records/delete/plan', 'POST owner/dns/cloudflare/records/delete/apply',
-        // Owner notifications (docs/OWNER_NOTIFICATIONS.md): no production name yet; PR B decides.
-        'PUT owner/notifications/settings', 'POST owner/notifications/push-subscriptions', 'DELETE owner/notifications/push-subscriptions/{subscription}', 'POST owner/notifications/push-test',
     ];
 
     /** Owner mutation routes that are sign-in steps (always part of the profile, not a mutation surface). */
@@ -170,6 +172,8 @@ class ProductionOwnerMutationsTest extends TestCase
 
             return match ($match[1]) {
                 'operatorUser' => '12',
+                'subscription' => '8',
+                'file' => 'icon-192.png',
                 'invoiceIntent', 'taxReview', 'plan', 'legalDocument', 'advisory' => (string) (6 + $n),
                 'price' => 'wordpress.basic.monthly.hu',
                 'coupon' => 'SPRING25',

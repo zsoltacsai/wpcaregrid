@@ -73,6 +73,15 @@ final class ProductionOwnerSurfaces
         ],
         'system_read' => ['paths' => ['/owner/system'], 'patterns' => []],
         'monitoring_read' => ['paths' => ['/owner/monitoring'], 'patterns' => []],
+        // The Owner notifications web app: alerts list, settings page and JSON, manifest, service worker, brand icons.
+        // Needs monitoring_read as well for the alert links to resolve.
+        'notifications_read' => [
+            'paths' => [
+                '/owner/notifications/alerts', '/owner/notifications/preferences', '/owner/notifications/settings',
+                '/owner/notifications/manifest.webmanifest', '/owner/notifications/sw.js',
+            ],
+            'patterns' => ['~^/owner/notifications/icons/icon-(?:180|192|512)\.png$~D'],
+        ],
         'platform_updates_read' => [
             'paths' => ['/owner/system/platform-updates'],
             'patterns' => ['~^/owner/system/platform-updates/advisories/'.self::ID.'$~D'],

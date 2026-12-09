@@ -34,6 +34,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         'seo_read' => ['owner/seo', 'owner/seo/{section}/{locale}'],
         'system_read' => ['owner/system'],
         'monitoring_read' => ['owner/monitoring'],
+        'notifications_read' => ['owner/notifications/alerts', 'owner/notifications/preferences', 'owner/notifications/settings', 'owner/notifications/manifest.webmanifest', 'owner/notifications/sw.js', 'owner/notifications/icons/{file}'],
         'platform_updates_read' => ['owner/system/platform-updates', 'owner/system/platform-updates/advisories/{advisory}'],
         'privacy_read' => ['owner/privacy-requests', 'owner/privacy-requests/closure', 'owner/privacy-requests/{privacyRequest}', 'owner/privacy-requests/{privacyRequest}/execution-plans/{plan}', 'owner/settings/privacy-retention'],
         'legal_read' => ['owner/legal-documents', 'owner/legal-documents/{legalDocument}/edit'],
@@ -56,7 +57,6 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         'owner/dns/cloudflare', 'owner/dns/cloudflare/zones/{zone}', 'owner/dns/cloudflare/infrastructure', // Cloudflare API
         'owner/billing/m11-lifecycle-validation', 'owner/billing/synthetic-szamlazz-test', 'owner/billing/synthetic-szamlazz-test/{run}/pdf',
         'owner/backup-policies', 'owner/backup-policies/previews/{preview}', 'owner/vat-verifications', 'owner/websites/{website}/connector-package',
-        'owner/notifications/settings', // the signed-in Owner's notification settings; no surface name yet (PR B)
     ];
 
     private const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -123,6 +123,8 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
 
             return match ($match[1]) {
                 'operatorUser' => '12',
+                'subscription' => '8',
+                'file' => 'icon-192.png',
                 'invoiceIntent', 'taxReview', 'plan', 'legalDocument', 'advisory' => (string) (6 + $n),
                 'price' => 'wordpress.basic.monthly.hu',
                 'coupon' => 'SPRING25',
