@@ -19,13 +19,14 @@
 
     <section aria-labelledby="operations-title" class="mt-6">
         <h2 id="operations-title" class="mb-3 text-xs font-semibold tracking-[0.08em] text-muted uppercase">{{ __('owner.dashboard.operations') }}</h2>
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
             <x-operator.metric :label="__('owner.dashboard.metrics.healthy_websites')" :value="$metrics['healthy_websites']" tone="positive" data-metric="healthy_websites" />
             <x-operator.metric :label="__('owner.dashboard.metrics.attention_websites')" :value="$metrics['attention_websites']" tone="warning" data-metric="attention_websites" />
             <x-operator.metric :label="__('owner.dashboard.metrics.critical_websites')" :value="$metrics['critical_websites']" tone="danger" data-metric="critical_websites" />
             <x-operator.metric :label="__('owner.dashboard.metrics.failed_backups')" :value="$metrics['failed_backups']" tone="danger" :href="config('marketing_release.profile') === 'production_owner' ? null : route('owner.websites.index', ['backup' => 'failed'])" data-metric="failed_backups" />
             <x-operator.metric :label="__('owner.dashboard.metrics.open_security_findings')" :value="$metrics['open_security_findings']" tone="warning" data-metric="open_security_findings" />
             <x-operator.metric :label="__('owner.dashboard.metrics.expired_licenses')" :value="$metrics['expired_licenses']" tone="warning" data-metric="expired_licenses" />
+            <x-operator.metric :label="__('owner.dashboard.metrics.open_billing_markers')" :value="$metrics['open_billing_markers']" tone="warning" :href="config('marketing_release.profile') === 'production_owner' ? null : route('owner.billing.markers.index')" data-metric="open_billing_markers" />
         </div>
         @if ($metrics['unknown_websites'] > 0)
             <p class="mt-2 text-xs text-muted">{{ __('owner.dashboard.unknown_websites', ['count' => $metrics['unknown_websites']]) }}</p>

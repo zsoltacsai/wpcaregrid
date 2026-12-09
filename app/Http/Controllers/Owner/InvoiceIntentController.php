@@ -9,6 +9,7 @@ use App\Invoicing\InvoiceIntentStatus;
 use App\Invoicing\InvoiceIntentWorkflow;
 use App\Invoicing\InvoiceIssuanceWorkflow;
 use App\Invoicing\SzamlazzTaxCodeRegistry;
+use App\Models\BillingReconciliationMarker;
 use App\Models\InvoiceIntent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ final class InvoiceIntentController extends Controller
         return view('owner.billing.invoice-intents', [
             'intents' => $query->latest('id')->paginate(25)->withQueryString(),
             'reviewQueue' => $reviewQueue,
+            'openMarkers' => BillingReconciliationMarker::where('status', BillingReconciliationMarker::STATUS_OPEN)->count(),
         ]);
     }
 

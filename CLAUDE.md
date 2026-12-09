@@ -381,6 +381,7 @@ Important events:
 - `customer.subscription.deleted`
 - `invoice.paid`
 - `invoice.payment_failed`
+- `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` (visibility only: an Owner-visible reconciliation marker, never an automatic subscription, entitlement, invoice or e-mail action; docs/BILLING_RECONCILIATION_MARKERS.md)
 
 Unknown future Stripe statuses are logged and not guessed.
 

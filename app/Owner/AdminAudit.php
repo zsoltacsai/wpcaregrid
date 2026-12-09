@@ -63,6 +63,7 @@ final class AdminAudit
         'billing.subscription_change_requested', 'billing.subscription_change_failed', 'billing.cancellation_scheduled', 'billing.reactivation_requested',
         'billing.subscription_activated', 'billing.payment_failure', 'billing.grace_started', 'billing.grace_expired', 'billing.payment_recovered', 'billing.payment_received',
         'billing.m11_validation_run',
+        'billing_marker.recorded', 'billing_marker.updated', 'billing_marker.acknowledged', 'billing_marker.resolved',
         'probono.assigned', 'probono.changed', 'probono.ended', 'probono.started', 'probono.expired',
         'platform_update.notification_failed', 'platform_update.notification_unrecorded',
         'offer.created', 'offer.updated', 'offer.sent', 'offer.accepted', 'offer.declined', 'offer.paid', 'offer.cancelled', 'offer.expired', 'offer.completed',

@@ -70,6 +70,7 @@ Commercial operations (coupons, PROBONO, recovery offers) are owner-only: operat
 - **Active customers / subscriptions / websites**: a subscription that grants access (active or trialing), on an active customer.
 - **Healthy / attention / critical websites**: Unified Site Health (`App\SiteHealth\SiteHealth`) of active websites; no second health calculation. Websites with nothing known are counted separately as unknown.
 - **Failed backups**: websites whose latest backup failed (as in the operator console). **Open security findings**: the security engine's count. **Expired licenses**: sum of detected expired licenses in inventories.
+- **Open refunds and disputes**: Stripe refund/dispute markers not yet acknowledged (visibility only; list under Invoice intents, [BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)).
 
 ## Customers
 
@@ -141,7 +142,7 @@ The Service Credentials page also reports only whether the Laravel `APP_KEY` is 
 
 ## Audit log
 
-`admin_audit_events` (`App\Owner\AdminAudit`): owner user, actor type, event, subject type and key (content key and locale, price key, customer UUID, operator ID), data (identifiers, field names, codes), IP address and time. Never passwords, tokens, secrets or card data. Events: `owner.signed_in`, `content.*`, `price.*`, `customer.updated`, `operator.*`, `stripe.verified`, `integration_credential.updated`, `integration_credential.cleared`. Credential events contain the actor, action, field identifier and timestamp only, never plaintext or ciphertext. Website operations started by an owner are recorded in the website audit log (`website_events`) by the services.
+`admin_audit_events` (`App\Owner\AdminAudit`): owner user, actor type, event, subject type and key (content key and locale, price key, customer UUID, operator ID), data (identifiers, field names, codes), IP address and time. Never passwords, tokens, secrets or card data. Events: `billing_marker.recorded|updated|acknowledged|resolved` ([BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)), `owner.signed_in`, `content.*`, `price.*`, `customer.updated`, `operator.*`, `stripe.verified`, `integration_credential.updated`, `integration_credential.cleared`. Credential events contain the actor, action, field identifier and timestamp only, never plaintext or ciphertext. Website operations started by an owner are recorded in the website audit log (`website_events`) by the services.
 
 The dashboard shows the latest owner changes; customer and operator pages show their own.
 

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\StaffMfaController;
 use App\Http\Controllers\Owner\AiProviderHealthController;
 use App\Http\Controllers\Owner\BackupRetentionPolicyController;
+use App\Http\Controllers\Owner\BillingMarkerController;
 use App\Http\Controllers\Owner\CloudflareDnsController;
 use App\Http\Controllers\Owner\ContentController;
 use App\Http\Controllers\Owner\CouponController;
@@ -210,6 +211,10 @@ Route::prefix('owner')->name('owner.')->group(function () {
         Route::post('/billing/invoice-intents/{invoiceIntent}/local-dry-run', [InvoiceIntentController::class, 'runLocalDryRun'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.invoice-intents.local-dry-run');
         Route::post('/billing/invoice-intents/{invoiceIntent}/refresh-tax-snapshot', [InvoiceIntentController::class, 'refreshTaxSnapshot'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.invoice-intents.refresh-tax-snapshot');
         Route::post('/billing/invoice-intents/{invoiceIntent}/reconcile', [InvoiceIntentController::class, 'reconcile'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.invoice-intents.reconcile');
+        // Refund and dispute markers (docs/BILLING_RECONCILIATION_MARKERS.md): visibility and a human workflow only.
+        Route::get('/billing/markers', [BillingMarkerController::class, 'index'])->middleware('can:owner.billing.invoices.view')->name('billing.markers.index');
+        Route::post('/billing/markers/{marker}/acknowledge', [BillingMarkerController::class, 'acknowledge'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.markers.acknowledge');
+        Route::post('/billing/markers/{marker}/resolve', [BillingMarkerController::class, 'resolve'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.markers.resolve');
         Route::get('/billing/m11-lifecycle-validation', [M11LifecycleValidationController::class, 'index'])->middleware('can:owner.billing.lifecycle_validation.manage')->name('billing.m11-lifecycle-validation.index');
         Route::post('/billing/m11-lifecycle-validation', [M11LifecycleValidationController::class, 'run'])->middleware(['can:owner.billing.lifecycle_validation.manage', 'throttle:owner-sensitive'])->name('billing.m11-lifecycle-validation.run');
         Route::get('/billing/synthetic-szamlazz-test', [SyntheticSzamlazzTestController::class, 'index'])->middleware('can:owner.billing.synthetic_tests.manage')->name('billing.synthetic-szamlazz-test.index');

@@ -99,6 +99,7 @@ return [
             'failed_backups' => 'Failed backups',
             'open_security_findings' => 'Open security findings',
             'expired_licenses' => 'Expired licenses',
+            'open_billing_markers' => 'Open refunds and disputes',
         ],
     ],
 
@@ -1341,6 +1342,29 @@ return [
             'record_conflict' => 'The records changed or conflict with this preview. Refresh and review again.',
             'invalid_record' => 'The DNS record is invalid or outside the approved zone.',
         ],
+    ],
+
+    'billing_markers' => [
+        'title' => 'Refunds and disputes',
+        'lead' => 'Refunds and disputes that Stripe has reported. They are recorded for review only: nothing here changes a subscription, an invoice, access or a customer notice.',
+        'review_only' => 'Recorded for review. WP CareGrid has not changed the subscription, the invoice or the customer\'s access, and has not sent the customer anything.',
+        'customer_section' => 'Refunds and disputes (Stripe)',
+        'filter' => 'Marker status', 'open_count' => ':count open',
+        'filters' => ['open' => 'Open', 'acknowledged' => 'Acknowledged', 'resolved' => 'Resolved', 'all' => 'All'],
+        'empty' => 'No refunds or disputes in this list.',
+        'kinds' => ['refund' => 'Refund', 'dispute' => 'Dispute'],
+        'statuses' => ['open' => 'Open', 'acknowledged' => 'Acknowledged', 'resolved' => 'Resolved'],
+        'refund_scopes' => ['full' => 'Fully refunded', 'partial' => 'Partially refunded', 'unknown' => 'Refund extent not reported'],
+        'dispute_statuses' => [
+            'warning_needs_response' => 'Inquiry: response needed', 'warning_under_review' => 'Inquiry: under review', 'warning_closed' => 'Inquiry closed',
+            'needs_response' => 'Response needed', 'under_review' => 'Under review', 'won' => 'Closed: won', 'lost' => 'Closed: lost', 'prevented' => 'Prevented',
+            'unknown' => 'Status not recognised',
+        ],
+        'amount_unknown' => 'amount not reported',
+        'customer' => 'Customer', 'not_linked' => 'Not linked to a customer', 'charge_amount' => 'Original charge', 'reason' => 'Reason',
+        'dispute_id' => 'Dispute', 'charge_id' => 'Charge', 'payment_intent' => 'Payment intent', 'invoice' => 'Stripe invoice', 'last_event' => 'Last Stripe event',
+        'acknowledge' => 'Acknowledge', 'resolve' => 'Mark resolved',
+        'saved' => 'Marker updated.', 'unchanged' => 'The marker was already in that state.',
     ],
 
     'invoice_intents' => [

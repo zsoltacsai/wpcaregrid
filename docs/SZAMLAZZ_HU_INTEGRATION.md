@@ -90,7 +90,7 @@ Future states are reserved for a separately approved phase: `ready_for_dry_run`,
 | `invoice.paid` | After the billing snapshot is applied, create one intent. Zero-total paid invoices are represented too; invoice obligation is unresolved. |
 | `invoice.payment_failed` | Persist the payment failure through existing billing logic; create no paid invoice intent. |
 | Recovered `invoice.paid` | Resolve to the same Stripe invoice idempotency key; do not create another intent. |
-| `charge.refunded` | Add a human reconciliation marker; never issue a correction automatically. |
+| `charge.refunded` | Add a human reconciliation marker (the invoice-intent follow-up marker, plus the Owner-visible refund marker of [BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)); never issue a correction automatically. |
 
 ## Provider boundary and official contract
 
