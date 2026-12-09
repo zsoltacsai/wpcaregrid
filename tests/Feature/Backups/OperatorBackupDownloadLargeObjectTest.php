@@ -29,7 +29,7 @@ use Tests\TestCase;
  * to a hashing sink, never to a buffer, so what the test measures is the application's own memory, not the test's.
  *
  * Size: OPERATOR_DOWNLOAD_LARGE_MB (default 256). OPERATOR_DOWNLOAD_REPORT=1 prints the measured values to stderr.
- * Hard-cap variant: php -d memory_limit=96M vendor/bin/phpunit --filter OperatorBackupDownloadLargeObjectTest
+ * Hard-cap variant: php -d memory_limit=96M -d opcache.enable_cli=1 vendor/bin/phpunit --filter OperatorBackupDownloadLargeObjectTest
  */
 class OperatorBackupDownloadLargeObjectTest extends TestCase
 {

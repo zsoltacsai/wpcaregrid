@@ -52,7 +52,7 @@ compares peak memory of a 16 MiB and a 256 MiB object.
 # default size 256 MiB; prints the measured values
 OPERATOR_DOWNLOAD_REPORT=1 vendor/bin/phpunit tests/Feature/Backups/OperatorBackupDownloadLargeObjectTest.php
 # bigger object, and a hard cap proving the memory is not just "small enough"
-OPERATOR_DOWNLOAD_LARGE_MB=320 OPERATOR_DOWNLOAD_REPORT=1 php -d memory_limit=96M vendor/bin/phpunit --filter OperatorBackupDownloadLargeObjectTest
+OPERATOR_DOWNLOAD_LARGE_MB=320 OPERATOR_DOWNLOAD_REPORT=1 php -d memory_limit=96M -d opcache.enable_cli=1 vendor/bin/phpunit --filter OperatorBackupDownloadLargeObjectTest
 ```
 
 Measured on the development machine (2026-12-09, PHP 8.6 CLI, local storage, no secrets involved):
@@ -61,7 +61,7 @@ Measured on the development machine (2026-12-09, PHP 8.6 CLI, local storage, no 
 |---|---:|---:|---:|
 | 16 MiB | +12.1 MiB | 0.97 s | 0.96 s |
 | 256 MiB | +12.1 MiB | 15.3 s | 15.1 s |
-| 320 MiB, run under `memory_limit=96M` | +12.1 MiB (passed) | 20.6 s | 20.2 s |
+| 320 MiB, run under `memory_limit=96M` with `opcache.enable_cli=1` (without opcache the framework alone needs more) | +12.1 MiB (passed) | 20.6 s | 20.2 s |
 
 - **Memory does not grow with the object**: the same +12.1 MiB at 16 times the size, and a 320 MiB object passes under a
   96 MiB limit (the framework and the test already use about 65 MiB of that). Two 4 MiB blocks plus the 256 KiB output pieces
