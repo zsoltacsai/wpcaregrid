@@ -88,14 +88,15 @@ final class FindingDecisions
 
     /**
      * The group decisions this website offers right now, one row per allowed code with open findings: how many a
-     * group decision would change and how many open findings with the same code are left for single decisions.
+     * group decision would change, the digest of exactly that set (groupDigest(); the form sends it back) and how many
+     * open findings with the same code are left for single decisions.
      *
-     * @return list<array{code: string, eligible: int, excluded: int}>
+     * @return list<array{code: string, eligible: int, digest: string, excluded: int}>
      */
     public function groups(Website $website): array
     {
         $open = $website->securityFindings()->whereIn('code', self::GROUP_CODES)->where('status', FindingStatus::Open->value)
-            ->get(['id', 'type', 'code', 'severity', 'confidence', 'status', 'evidence']);
+            ->orderBy('id')->get(['id', 'uuid', 'type', 'code', 'severity', 'confidence', 'status', 'evidence']);
 
         $groups = [];
         foreach (self::GROUP_CODES as $code) {
@@ -103,23 +104,38 @@ final class FindingDecisions
             if ($findings->isEmpty()) {
                 continue;
             }
-            $eligible = $findings->filter(fn (SecurityFinding $f) => self::groupEligible($f))->count();
-            $groups[] = ['code' => $code, 'eligible' => $eligible, 'excluded' => $findings->count() - $eligible];
+            $eligible = $findings->filter(fn (SecurityFinding $f) => self::groupEligible($f))->values();
+            $groups[] = ['code' => $code, 'eligible' => $eligible->count(), 'digest' => self::groupDigest($eligible), 'excluded' => $findings->count() - $eligible->count()];
         }
 
         return $groups;
     }
 
     /**
-     * Decide every group-eligible open finding of this website with this code. $expected is the count the operator
-     * saw and confirmed: a different count now (a scan ran in between) refuses, nothing changes. Repeating a finished
-     * decision finds nothing open and changes nothing (returns 0, no audit row).
+     * The digest of one group: SHA-256 over the "uuid:sha256" line of every finding (each file's hash as stored now),
+     * in finding id order. The page shows the set with this digest and the operator confirms it; the decision recomputes
+     * it under the row lock, so a finding that left or joined the set, or a file hash that changed, refuses even when
+     * the count is the same. The same value is the audit row's findings_digest.
+     *
+     * @param  Collection<int, SecurityFinding>  $findings
+     */
+    public static function groupDigest(Collection $findings): string
+    {
+        return hash('sha256', $findings->sortBy('id')->map(fn (SecurityFinding $f) => $f->uuid.':'.$f->sha256())->implode("\n"));
+    }
+
+    /**
+     * Decide every group-eligible open finding of this website with this code. $expected and $expectedDigest are the
+     * count and the set digest (groupDigest()) the operator saw and confirmed: the set is selected again under a row
+     * lock, and a different count or digest now (a finding resolved, a new one reported, a file hash changed) refuses
+     * with GROUP_CHANGED, nothing changes. Repeating a finished decision finds nothing open and changes nothing
+     * (returns 0, no audit row).
      *
      * @return int the number of findings changed
      *
      * @throws SecurityRefused
      */
-    public function decideGroup(Website $website, string $code, FindingStatus $status, User $by, string $reason, int $expected): int
+    public function decideGroup(Website $website, string $code, FindingStatus $status, User $by, string $reason, int $expected, string $expectedDigest): int
     {
         if (! $by->hasOperatorPermission(Permission::SecurityManage)) {
             throw new SecurityRefused('NOT_AUTHORIZED');
@@ -136,7 +152,7 @@ final class FindingDecisions
         }
 
         $actor = Actor::user($by)->label();
-        $changed = DB::transaction(function () use ($website, $code, $status, $by, $reason, $expected, $actor): int {
+        $changed = DB::transaction(function () use ($website, $code, $status, $by, $reason, $expected, $expectedDigest, $actor): int {
             /** @var Collection<int, SecurityFinding> $findings */
             $findings = $website->securityFindings()->where('code', $code)->where('status', FindingStatus::Open->value)
                 ->orderBy('id')->lockForUpdate()->get()
@@ -145,7 +161,9 @@ final class FindingDecisions
             if ($findings->isEmpty()) {
                 return 0;
             }
-            if ($findings->count() !== $expected) {
+            // The confirmed set, not only its size: same members, same file hashes (each finding is locked above).
+            $digest = self::groupDigest($findings);
+            if ($findings->count() !== $expected || ! hash_equals($digest, $expectedDigest)) {
                 throw new SecurityRefused('GROUP_CHANGED');
             }
 
@@ -156,8 +174,6 @@ final class FindingDecisions
                 $this->apply($finding, $status, $by, $reason);
             }
 
-            // The decided set and each file's hash at decision time, as one digest (the hashes stay on the findings).
-            $digest = hash('sha256', $findings->map(fn (SecurityFinding $f) => $f->uuid.':'.$f->sha256())->implode("\n"));
             AuditLog::record($website, 'security.finding_group_status', actor: $actor, data: [
                 'code' => $code, 'type' => FindingType::SuspiciousFile->value, 'from' => FindingStatus::Open->value, 'to' => $status->value,
                 'count' => $findings->count(), 'reason' => $reason, 'findings_digest' => $digest,

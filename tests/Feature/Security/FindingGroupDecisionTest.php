@@ -78,11 +78,38 @@ class FindingGroupDecisionTest extends TestCase
         return $site;
     }
 
+    /**
+     * Post a group decision. Without an explicit digest it sends the digest the page shows right now for that code
+     * (the operator just loaded the page); tests that simulate a stale page pass the digest they captured earlier.
+     */
     private function triage(Website $website, array $overrides = [])
     {
+        $overrides += ['digest' => $this->shownDigest($website, $overrides['code'] ?? self::IMAGE)];
+
         return $this->post(route('operator.websites.security.triage', $website), $overrides + [
             'code' => self::IMAGE, 'status' => 'false_positive', 'reason' => self::REASON, 'count' => 3, 'confirm' => '1',
         ]);
+    }
+
+    /** The set digest the security page offers for this code now (a well-formed placeholder for codes it does not offer). */
+    private function shownDigest(Website $website, string $code): string
+    {
+        foreach (app(FindingDecisions::class)->groups($website) as $group) {
+            if ($group['code'] === $code) {
+                return $group['digest'];
+            }
+        }
+
+        return str_repeat('0', 64);
+    }
+
+    /** JSON columns do not keep key order on MySQL (keys come back sorted): compare the stored object, not its order. */
+    private function assertSameData(array $expected, ?array $actual, string $message = ''): void
+    {
+        $this->assertNotNull($actual, $message);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual, $message);
     }
 
     private function manager(): User
@@ -101,9 +128,10 @@ class FindingGroupDecisionTest extends TestCase
         $jobs = WebsiteJob::count();
         $this->assertSame(6, $website->refresh()->security_open_findings);
         $operator = $this->manager();
+        $shown = $this->shownDigest($website, self::IMAGE);
         Queue::fake();
 
-        $this->triage($website)->assertRedirect()->assertSessionHas('status', '3 findings with code '.self::IMAGE.' marked False positive.');
+        $this->triage($website, ['digest' => $shown])->assertRedirect()->assertSessionHas('status', '3 findings with code '.self::IMAGE.' marked False positive.');
 
         $this->assertSame([
             'wp-content/uploads/.htaccess' => 'open',
@@ -127,9 +155,10 @@ class FindingGroupDecisionTest extends TestCase
         $this->assertSame($operator->id, $audit->actor_user_id);
         $this->assertSame('operator', $audit->actor_type);
         $decided = $website->securityFindings()->where('status', 'false_positive')->orderBy('id')->get();
-        $this->assertSame([
+        $this->assertSame($shown, hash('sha256', $decided->map(fn ($f) => $f->uuid.':'.$f->sha256())->implode("\n")), 'the confirmed digest is the decided set');
+        $this->assertSameData([
             'code' => self::IMAGE, 'type' => 'suspicious_file', 'from' => 'open', 'to' => 'false_positive', 'count' => 3,
-            'reason' => self::REASON, 'findings_digest' => hash('sha256', $decided->map(fn ($f) => $f->uuid.':'.$f->sha256())->implode("\n")),
+            'reason' => self::REASON, 'findings_digest' => $shown,
         ], $audit->data);
 
         // Nothing runs on the website: no job, no remediation, nothing queued.
@@ -176,11 +205,13 @@ class FindingGroupDecisionTest extends TestCase
     {
         $website = $this->pilotSite()['website'];
         $this->manager();
-        $this->triage($website)->assertSessionHas('status');
+        $shown = $this->shownDigest($website, self::IMAGE);
+        $this->triage($website, ['digest' => $shown])->assertSessionHas('status');
         $before = $website->securityFindings()->orderBy('id')->get(['status', 'status_changed_at', 'status_note'])->toArray();
         $this->travel(5)->minutes();
 
-        $this->triage($website)->assertSessionHas('status', 'No open findings with code '.self::IMAGE.' are left for a group decision. Nothing changed.');
+        // The same form posted again (double submit, back button): nothing is open, nothing changes.
+        $this->triage($website, ['digest' => $shown])->assertSessionHas('status', 'No open findings with code '.self::IMAGE.' are left for a group decision. Nothing changed.');
 
         $this->assertSame($before, $website->securityFindings()->orderBy('id')->get(['status', 'status_changed_at', 'status_note'])->toArray());
         $this->assertSame(1, WebsiteEvent::where('event', 'security.finding_group_status')->count());
@@ -191,13 +222,79 @@ class FindingGroupDecisionTest extends TestCase
         $site = $this->pilotSite();
         $website = $site['website'];
         $this->manager();
+        $shown = $this->shownDigest($website, self::IMAGE);
 
         // A scan found one more noisy JPEG after the page was loaded with 3.
         $this->scanWith($site, [$this->lowFile('wp-content/uploads/2024/01/a.jpg'), $this->lowFile('wp-content/uploads/2024/01/b.jpg'),
             $this->lowFile('wp-content/uploads/2024/02/c.jpg'), $this->lowFile('wp-content/uploads/2024/03/e.jpg')]);
 
-        $this->triage($website)->assertSessionHas('operator_error', fn ($flash) => $flash['code'] === 'GROUP_CHANGED');
+        $this->triage($website, ['digest' => $shown])->assertSessionHas('operator_error', fn ($flash) => $flash['code'] === 'GROUP_CHANGED');
         $this->assertSame(0, $website->securityFindings()->whereNotIn('status', ['open', 'resolved'])->count());
+        $this->assertSame(0, WebsiteEvent::where('event', 'security.finding_group_status')->count());
+    }
+
+    public function test_a_swapped_set_with_the_same_count_changes_nothing(): void
+    {
+        $site = $this->pilotSite();
+        $website = $site['website'];
+        $this->manager();
+        $shown = $this->shownDigest($website, self::IMAGE); // a, b, c
+
+        // After the page was loaded: c.jpg is gone (resolved by a complete scan) and e.jpg is new. Still 3 eligible.
+        $this->scanWith($site, [$this->lowFile('wp-content/uploads/2024/01/a.jpg'), $this->lowFile('wp-content/uploads/2024/01/b.jpg'),
+            $this->lowFile('wp-content/uploads/2024/03/e.jpg')]);
+        $this->assertSame('resolved', $this->statuses($website)['wp-content/uploads/2024/02/c.jpg']);
+        $this->assertSame(3, collect(app(FindingDecisions::class)->groups($website))->firstWhere('code', self::IMAGE)['eligible']);
+        $before = $this->statuses($website);
+
+        $this->triage($website, ['digest' => $shown, 'count' => 3])->assertSessionHas('operator_error', fn ($flash) => $flash['code'] === 'GROUP_CHANGED');
+
+        $this->assertSame($before, $this->statuses($website), 'the never-shown e.jpg stays open, nothing is decided');
+        $this->assertSame('open', $this->statuses($website)['wp-content/uploads/2024/03/e.jpg']);
+        $this->assertSame(0, WebsiteEvent::where('event', 'security.finding_group_status')->count());
+
+        // The page loaded again shows the new set; deciding that one works.
+        $this->triage($website)->assertSessionHas('status');
+        $this->assertSame('false_positive', $this->statuses($website)['wp-content/uploads/2024/03/e.jpg']);
+    }
+
+    public function test_a_file_hash_that_changed_after_the_page_was_loaded_changes_nothing(): void
+    {
+        $site = $this->pilotSite();
+        $website = $site['website'];
+        $this->manager();
+        $shown = $this->shownDigest($website, self::IMAGE);
+
+        // Same three findings, but b.jpg now has another hash: the operator never saw this file content.
+        $this->scanWith($site, [$this->lowFile('wp-content/uploads/2024/01/a.jpg'), $this->lowFile('wp-content/uploads/2024/01/b.jpg', sha: str_repeat('e', 64)),
+            $this->lowFile('wp-content/uploads/2024/02/c.jpg')]);
+        $b = $website->securityFindings()->where('path', 'wp-content/uploads/2024/01/b.jpg')->sole();
+        $this->assertSame([FindingStatus::Open, str_repeat('e', 64)], [$b->status, $b->sha256()]);
+
+        $this->triage($website, ['digest' => $shown, 'count' => 3])->assertSessionHas('operator_error', fn ($flash) => $flash['code'] === 'GROUP_CHANGED');
+
+        $this->assertSame(0, $website->securityFindings()->whereIn('status', ['false_positive', 'ignored'])->count());
+        $this->assertSame(0, WebsiteEvent::where('event', 'security.finding_group_status')->count());
+    }
+
+    public function test_the_digest_is_required_and_a_forged_one_changes_nothing(): void
+    {
+        $website = $this->pilotSite()['website'];
+        $this->manager();
+        $before = $this->statuses($website);
+        $shown = $this->shownDigest($website, self::IMAGE);
+
+        foreach (['', 'abc', strtoupper($shown), substr($shown, 0, 63), $shown.'0', str_repeat('g', 64)] as $malformed) {
+            $this->triage($website, ['digest' => $malformed])->assertSessionHasErrors('digest');
+        }
+        $this->post(route('operator.websites.security.triage', $website), ['code' => self::IMAGE, 'status' => 'false_positive', 'reason' => self::REASON, 'count' => 3, 'confirm' => '1'])
+            ->assertSessionHasErrors('digest');
+        // Well formed, right count, but not this set (for example the other code's digest, or the empty set's).
+        foreach ([$this->shownDigest($website, 'UPLOADS_HTACCESS'), hash('sha256', ''), str_repeat('a', 64)] as $forged) {
+            $this->triage($website, ['digest' => $forged])->assertSessionHas('operator_error', fn ($flash) => $flash['code'] === 'GROUP_CHANGED');
+        }
+
+        $this->assertSame($before, $this->statuses($website));
         $this->assertSame(0, WebsiteEvent::where('event', 'security.finding_group_status')->count());
     }
 
@@ -269,7 +366,7 @@ class FindingGroupDecisionTest extends TestCase
         $decisions = app(FindingDecisions::class);
         foreach ([$this->operator([Permission::SecurityView, Permission::SecurityScan, Permission::SecurityRemediate]), $website->customer->user] as $user) {
             try {
-                $decisions->decideGroup($website, self::IMAGE, FindingStatus::FalsePositive, $user, self::REASON, 3);
+                $decisions->decideGroup($website, self::IMAGE, FindingStatus::FalsePositive, $user, self::REASON, 3, $this->shownDigest($website, self::IMAGE));
                 $this->fail('decided without security.manage');
             } catch (SecurityRefused $e) {
                 $this->assertSame('NOT_AUTHORIZED', $e->errorCode);
@@ -325,7 +422,7 @@ class FindingGroupDecisionTest extends TestCase
 
         // Control characters do not count towards the minimum, and the stored reason is plain text.
         try {
-            app(FindingDecisions::class)->decideGroup($website, self::IMAGE, FindingStatus::Ignored, $this->operator([Permission::SecurityManage]), "\x00\x01\x02\x03\x04\x05\x06\x07\x08 ok", 3);
+            app(FindingDecisions::class)->decideGroup($website, self::IMAGE, FindingStatus::Ignored, $this->operator([Permission::SecurityManage]), "\x00\x01\x02\x03\x04\x05\x06\x07\x08 ok", 3, $this->shownDigest($website, self::IMAGE));
             $this->fail('accepted a reason without content');
         } catch (SecurityRefused $e) {
             $this->assertSame('REASON_REQUIRED', $e->errorCode);
@@ -359,7 +456,7 @@ class FindingGroupDecisionTest extends TestCase
         $entry = $incident->events()->latest('id')->first();
         $this->assertSame($events + 1, $incident->events()->count());
         $this->assertSame('finding', $entry->type);
-        $this->assertSame(['group' => self::IMAGE, 'count' => 2, 'from' => 'open', 'to' => 'false_positive'], $entry->data);
+        $this->assertSameData(['group' => self::IMAGE, 'count' => 2, 'from' => 'open', 'to' => 'false_positive'], $entry->data);
         $this->assertSame(1, SecurityIncident::count(), 'no incident is opened or closed');
     }
 
@@ -372,7 +469,8 @@ class FindingGroupDecisionTest extends TestCase
         $page->assertSee('data-triage-code="'.self::IMAGE.'"', false)->assertSee('data-triage-code="UPLOADS_HTACCESS"', false)
             ->assertSee('3 open findings')->assertSee('1 more open finding with this code needs a single decision', false)
             ->assertSee('Mark 3 findings')->assertSee('Mark 1 finding')
-            ->assertSee('action="'.route('operator.websites.security.triage', $website).'"', false);
+            ->assertSee('action="'.route('operator.websites.security.triage', $website).'"', false)
+            ->assertSee('name="digest" value="'.$this->shownDigest($website, self::IMAGE).'"', false);
         $block = $this->between($page->getContent());
         $this->assertStringNotContainsString('name="findings[]"', $block, 'the group form names no finding');
         foreach (['safe', 'clean', 'secure', 'malware-free'] as $claim) {

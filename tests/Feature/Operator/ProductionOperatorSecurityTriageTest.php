@@ -102,7 +102,10 @@ class ProductionOperatorSecurityTriageTest extends TestCase
 
     private function decision(int $count = 3): array
     {
-        return ['code' => self::IMAGE, 'status' => 'false_positive', 'reason' => 'JPEG noise in the media library, reviewed.', 'count' => $count, 'confirm' => '1'];
+        // The set digest the listed website's page shows for the code (FindingDecisions::groups()).
+        $digest = collect(app(FindingDecisions::class)->groups($this->listed))->firstWhere('code', self::IMAGE)['digest'];
+
+        return ['code' => self::IMAGE, 'status' => 'false_positive', 'reason' => 'JPEG noise in the media library, reviewed.', 'count' => $count, 'digest' => $digest, 'confirm' => '1'];
     }
 
     private function decided(Website $website): int

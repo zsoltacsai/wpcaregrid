@@ -99,8 +99,9 @@ class SecurityFindingController extends Controller
 
     /**
      * Group decision: every group-eligible open finding of this website with one allowed code becomes false positive
-     * or ignored. The browser names only the code, the status, the reason and the count it confirmed; the service
-     * picks the findings and refuses any other code. Nothing is queued: no job, scan or remediation starts.
+     * or ignored. The browser names only the code, the status, the reason and the count and set digest it showed and
+     * the operator confirmed; the service picks the findings, refuses any other code and refuses when the set or a file
+     * hash changed. Nothing is queued: no job, scan or remediation starts.
      */
     public function triage(Request $request, Website $website, FindingDecisions $decisions): RedirectResponse
     {
@@ -113,12 +114,13 @@ class SecurityFindingController extends Controller
             'status' => ['required', Rule::in(array_map(fn (FindingStatus $s) => $s->value, FindingDecisions::GROUP_STATUSES))],
             'reason' => ['required', 'string', 'min:'.FindingDecisions::GROUP_REASON_MIN, 'max:'.FindingDecisions::GROUP_REASON_MAX],
             'count' => ['required', 'integer', 'min:1', 'max:100000'],
+            'digest' => ['required', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
             'confirm' => ['accepted'],
         ]);
         $status = FindingStatus::from($data['status']);
 
         try {
-            $changed = $decisions->decideGroup($website, $data['code'], $status, $request->user(), $data['reason'], (int) $data['count']);
+            $changed = $decisions->decideGroup($website, $data['code'], $status, $request->user(), $data['reason'], (int) $data['count'], $data['digest']);
         } catch (SecurityRefused $e) {
             return back()->with('operator_error', Refusal::flash($e->errorCode));
         }

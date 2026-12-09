@@ -136,7 +136,9 @@ evidence fresh; backups still need this button right before them.
 ([SECURITY_FINDINGS.md](SECURITY_FINDINGS.md#group-decision)). What it does: marks every open `suspicious_file` finding of
 one website with one allowed code (`IMAGE_PHP_TAG_IN_IMAGE_DATA`, `UPLOADS_HTACCESS`), low severity **and** low
 confidence, as `false_positive` or `ignored`, with a required reason (10–500 characters) and a confirmation; the server
-picks the findings, the browser names only the code, the status, the reason and the count it showed. What it does not
+picks the findings, the browser names only the code, the status, the reason, and the count and set digest it showed
+(SHA-256 over the findings' `uuid:sha256`); under the row lock a different set or file hash, even with the same count,
+refuses (`GROUP_CHANGED`) and changes nothing, so no finding that was not on the page is decided. What it does not
 do: it decides no malware, vulnerability, integrity or medium-or-higher finding, no other code, never `confirmed`;
 it queues no job, scan, remediation or quarantine and changes nothing on the website; it does not open single finding
 decisions (`…/findings/{uuid}/status` stays a 404 on production). A finding reopens by itself when a later scan reports

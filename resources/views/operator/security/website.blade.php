@@ -77,7 +77,7 @@
             </form>
 
             @if ($triageGroups !== [])
-                {{-- Group decision: the server picks the findings (website + code + open); this form names only the code and the count shown. --}}
+                {{-- Group decision: the server picks the findings (website + code + open); this form names only the code, and the count and set digest shown. --}}
                 <div id="triage" class="mb-4 rounded-sm border border-line bg-canvas p-3" data-testid="finding-triage">
                     <h3 class="text-sm font-semibold text-primary">{{ __('operator.security.triage_title') }}</h3>
                     <p class="mt-1 text-xs text-muted">{{ __('operator.security.triage_lead') }}</p>
@@ -99,6 +99,7 @@
                                         @csrf
                                         <input type="hidden" name="code" value="{{ $group['code'] }}">
                                         <input type="hidden" name="count" value="{{ $group['eligible'] }}">
+                                        <input type="hidden" name="digest" value="{{ $group['digest'] }}">
                                         <div class="flex flex-wrap items-end gap-2">
                                             <div>
                                                 <label for="triage-status-{{ $group['code'] }}" class="block text-xs text-muted">{{ __('operator.security.triage_status') }}</label>
