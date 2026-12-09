@@ -15,7 +15,10 @@ use Illuminate\Support\Facades\DB;
  *   new                       → open (occurrence 1)
  *   seen again                → last_seen_at, occurrence_count + 1
  *   resolved, seen again      → open again
- *   false positive / ignored  → stays, unless the evidence changed (file hash)
+ *   false positive / ignored  → stays while the same file (hash) is reported with
+ *                               the same or a lower severity and confidence; open
+ *                               again when the file hash changed or the report is
+ *                               more severe or more certain than what was decided
  *   quarantined / remediated  → open again: the problem is back
  *   not seen by a complete scan of its scanner → resolved
  */
@@ -53,27 +56,40 @@ final class FindingRecorder
             }
 
             $sameScan = $finding->last_scan_id === $scan->id;
-            $evidenceChanged = isset($reported->evidence['sha256'], $finding->evidence['sha256']) && $reported->evidence['sha256'] !== $finding->evidence['sha256'];
+            $evidence = $this->keepKnownHash($finding->evidence, $reported->evidence);
+            $evidenceChanged = isset($evidence['sha256'], $finding->evidence['sha256']) && $evidence['sha256'] !== $finding->evidence['sha256'];
+            $decided = in_array($finding->status, [FindingStatus::FalsePositive, FindingStatus::Ignored], true);
+            $escalated = $decided && $this->escalated($finding, $reported);
 
             $reopen = ! $sameScan && match ($finding->status) {
                 FindingStatus::Resolved, FindingStatus::Quarantined, FindingStatus::Remediated => true,
-                FindingStatus::FalsePositive, FindingStatus::Ignored => $evidenceChanged,
+                FindingStatus::FalsePositive, FindingStatus::Ignored => $evidenceChanged || $escalated,
                 default => false,
             };
+            // A standing decision covers the severity and confidence it was made at: a lower report does not lower
+            // them (otherwise a later report at the decided level would look like an escalation).
+            $keepDecided = $decided && ! $reopen;
 
             $finding->forceFill([
                 'last_scan_id' => $scan->id,
                 'code' => $reported->code,
                 'component' => $reported->component,
-                'severity' => $reported->severity,
+                'severity' => $keepDecided ? $finding->severity : $reported->severity,
                 // An operator's confirmation is never overwritten by a scanner's estimate.
-                'confidence' => $finding->confidence === Confidence::Confirmed ? Confidence::Confirmed : $reported->confidence,
+                'confidence' => match (true) {
+                    $finding->confidence === Confidence::Confirmed, $keepDecided => $finding->confidence,
+                    default => $reported->confidence,
+                },
                 'title' => $reported->title,
                 'description' => $reported->description,
-                'evidence' => $reported->evidence ?: null,
+                'evidence' => $evidence ?: null,
                 'last_seen_at' => $now,
                 'occurrence_count' => $finding->occurrence_count + ($sameScan ? 0 : 1),
-            ] + ($reopen ? ['status' => FindingStatus::Open, 'resolved_at' => null, 'status_changed_at' => $now, 'status_changed_by_user_id' => null, 'status_note' => $evidenceChanged ? 'Reopened: the file changed.' : 'Reopened: seen again.'] : []))->save();
+            ] + ($reopen ? ['status' => FindingStatus::Open, 'resolved_at' => null, 'status_changed_at' => $now, 'status_changed_by_user_id' => null, 'status_note' => match (true) {
+                $evidenceChanged => 'Reopened: the file changed.',
+                $escalated => 'Reopened: reported with a higher severity or confidence than decided.',
+                default => 'Reopened: seen again.',
+            }] : []))->save();
 
             if ($reopen) {
                 AuditLog::record($scan->website, 'security.finding_opened', data: ['finding' => $finding->uuid, 'type' => $finding->type->value, 'code' => $finding->code, 'reopened' => true]);
@@ -81,6 +97,35 @@ final class FindingRecorder
 
             return $finding;
         });
+    }
+
+    /**
+     * Is this report more severe or more certain than the finding as stored (for a decided finding: as decided)?
+     * A rating where the finding had none ("Not rated") counts as more severe; losing a rating does not.
+     */
+    private function escalated(SecurityFinding $finding, ReportedFinding $reported): bool
+    {
+        $severityUp = $reported->severity !== null && ($finding->severity === null || $reported->severity->rank() > $finding->severity->rank());
+
+        return $severityUp || $reported->confidence->rank() > $finding->confidence->rank();
+    }
+
+    /**
+     * The reported evidence, keeping the last known file hash when the report has none (a scan that could not hash
+     * the file says nothing about its content). Without this a hash-less report would erase the hash a decision was
+     * made on, and a later changed file could no longer reopen it.
+     *
+     * @param  array<string, mixed>|null  $stored
+     * @param  array<string, mixed>  $reported
+     * @return array<string, mixed>
+     */
+    private function keepKnownHash(?array $stored, array $reported): array
+    {
+        if (! isset($reported['sha256']) && is_string($stored['sha256'] ?? null)) {
+            $reported['sha256'] = $stored['sha256'];
+        }
+
+        return $reported;
     }
 
     /**

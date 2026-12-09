@@ -146,6 +146,7 @@ return [
         'vulnerability_item_unpatched' => ':name :version: még nincs javított verzió',
         'source_link' => 'Wordfence-adatlap',
         'source_link_numbered' => ':number. Wordfence-adatlap',
+        'source_links_more' => '+:count további Wordfence-adatlap',
         'new_tab' => 'új lapon nyílik meg',
         'attribution_intro' => 'A sérülékenységi adatok forrása a Wordfence Intelligence. A szerzői jogi közlemények és licencek a forrás eredeti, angol nyelvű szövegével:',
         'not_configured' => 'A sérülékenység-ellenőrzés még nincs beállítva, ezért nem része a vizsgálatnak.',

@@ -146,6 +146,7 @@ return [
         'vulnerability_item_unpatched' => ':name :version: no fixed version yet',
         'source_link' => 'Wordfence record',
         'source_link_numbered' => 'Wordfence record :number',
+        'source_links_more' => '{1} +:count more Wordfence record|[2,*] +:count more Wordfence records',
         'new_tab' => 'opens in a new tab',
         'attribution_intro' => 'Vulnerability data: Wordfence Intelligence. Copyright notices and licenses as published by the source:',
         'not_configured' => 'Vulnerability checks are not set up yet, so they are not included.',

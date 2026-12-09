@@ -48,13 +48,18 @@
                     @php
                         $evidence = $records->first();
                         $sources = $records->map(fn ($e) => VulnerabilityAttribution::recordUrl($e))->filter()->unique()->values();
+                        // At most RECORD_LINKS_PER_ITEM links per line; the rest is counted, not linked.
+                        $moreSources = max(0, $sources->count() - VulnerabilityAttribution::RECORD_LINKS_PER_ITEM);
                     @endphp
                     <li>{{ ! empty($evidence['patched_versions'])
                         ? __('security.customer.vulnerability_item', ['name' => $evidence['component_name'] ?? '', 'version' => $evidence['installed_version'] ?? '', 'patched' => $evidence['patched_versions']])
                         : __('security.customer.vulnerability_item_unpatched', ['name' => $evidence['component_name'] ?? '', 'version' => $evidence['installed_version'] ?? '']) }}
-                        @foreach ($sources as $index => $url)
+                        @foreach ($sources->take(VulnerabilityAttribution::RECORD_LINKS_PER_ITEM) as $index => $url)
                             <span class="text-muted">·</span> <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="{{ $link }}">{{ $sources->count() > 1 ? __('security.customer.source_link_numbered', ['number' => $index + 1]) : __('security.customer.source_link') }}<span class="sr-only"> ({{ __('security.customer.new_tab') }})</span></a>
                         @endforeach
+                        @if ($moreSources > 0)
+                            <span class="text-muted">· {{ trans_choice('security.customer.source_links_more', $moreSources, ['count' => $moreSources]) }}</span>
+                        @endif
                     </li>
                 @endforeach
             </ul>
@@ -66,7 +71,7 @@
                             <span class="font-medium text-ink">{{ $item['notice'] }}</span>
                             @if ($item['license'] !== '') {{ $item['license'] }} @endif
                             @if ($item['license_link'])
-                                <a href="{{ $item['license_link'] }}" target="_blank" rel="noopener noreferrer" class="{{ $link }} break-all">{{ $item['license_link'] }}</a>
+                                <a href="{{ $item['license_link'] }}" target="_blank" rel="noopener noreferrer" class="{{ $link }} break-all">{{ $item['license_link'] }}<span class="sr-only" lang="{{ app()->getLocale() }}"> ({{ __('security.customer.new_tab') }})</span></a>
                             @elseif ($item['license_url'])
                                 <span class="break-all">{{ $item['license_url'] }}</span>
                             @endif
