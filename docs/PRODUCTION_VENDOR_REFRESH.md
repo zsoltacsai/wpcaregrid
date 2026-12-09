@@ -1,7 +1,12 @@
-# Production shared-vendor refresh (runbook, not executed)
+# Production shared-vendor refresh (runbook)
 
-Status: **plan only**. Nothing in this document has been run on a host. Every root step needs an explicit Owner GO
-for the exact digests named here.
+Status: **executed once on production, 2026-12-09** (swap 16:05 CET, 87 → 97 packages, new tree `94a04109…`; the
+first 97-package release deployed afterwards was `c2c8e05e`, not `e64901e3`, because the helper only releases the
+current primary head). Record: docs/PROJECT_STATUS.md. Every root step of a later refresh needs an explicit Owner GO
+for the exact digests named in it.
+
+Host facts: the production PHP-FPM unit is **`wpcaregrid-production-php8.5-fpm.service`**; the distro unit
+`php8.5-fpm` is disabled on the host and must not be used. The only rollback section is 6.3 (there is no 6.5).
 
 Tools in this repository:
 
@@ -216,9 +221,9 @@ RR 'test -d '$P'/vendor-staging && test -z "$(ls -A '$P'/vendor-staging)" || { e
 
 # 4. the swap window: jobs fenced, PHP-FPM stopped around the exchange, fresh OPcache after it
 RR 'set -e; wpcaregrid-production-jobs close; \
-    systemctl stop php8.5-fpm; \
+    systemctl stop wpcaregrid-production-php8.5-fpm; \
     exch '$P'/vendor-staging/vendor '$P'/shared/vendor; \
-    systemctl start php8.5-fpm; \
+    systemctl start wpcaregrid-production-php8.5-fpm; \
     mv '$P'/vendor-staging/vendor '$P'/vendor-archive/'$OLDTREE'; \
     python3 -I /root/production_vendor_refresh_check.py tree '$P'/shared/vendor --require-root'
 # tree_sha256 == NEWTREE. The jobs fence stays CLOSED.
@@ -230,7 +235,8 @@ RR 'python3 -I <installed controller path>/production_deploy_controller_2_1_41.p
 # HOLD/FAIL: the fence stays closed. STOP, read the reason, decide 6.3 rollback. Open the fence by hand
 # (`wpcaregrid-production-jobs open`) only after that decision, never to "test".
 
-# 6. GO for the deploy: stage and deploy e64901e3 through the controller as for any Phase B release.
+# 6. GO for the deploy: stage and deploy the current primary head (the helper refuses any other release,
+#    `primary_sha_is_not_latest`) through the controller as for any Phase B release. On 2026-12-09 that was c2c8e05e.
 ```
 
 **What requests see during step 4.** Composer's `autoload_real.php` and `autoload_static.php` carry a class name derived
@@ -238,7 +244,7 @@ from the lock's `content-hash`, so an old and a new half must never meet in one 
 stopped, not reloaded, across the `exch`:
 
 - Before the stop: requests run entirely on the old tree.
-- `systemctl stop php8.5-fpm` (SIGTERM, immediate): requests in flight at that moment are cut and nginx answers
+- `systemctl stop wpcaregrid-production-php8.5-fpm` (SIGTERM, immediate): requests in flight at that moment are cut and nginx answers
   **502**; new requests get **502** until the start. Expected length: the stop, one `exch` (a rename) and the start,
   normally a few seconds. Pick a low-traffic time and tell the Owner in advance.
 - After the start: a fresh FPM master with an empty OPcache, every request entirely on the new tree.
@@ -246,15 +252,15 @@ stopped, not reloaded, across the `exch`:
   process straddles the exchange. `wpcaregrid-production-jobs close` waits for the running job (up to 150 s; a
   backup job up to 3700 s), so start the window when no backup is running.
 - If `set -e` stops the chain after the stop but before the start, PHP-FPM is down: check `exch` happened or not
-  (`tree` on `shared/vendor`), then `systemctl start php8.5-fpm` and continue with step 5 or 6.3.
+  (`tree` on `shared/vendor`), then `systemctl start wpcaregrid-production-php8.5-fpm` and continue with step 5 or 6.3.
 
 ### 6.3 Rollback
 
-- **Before `e64901e3` is deployed:** the same window in reverse, fence closed and FPM stopped around the exchange:
+- **Before a 97-package release is deployed:** the same window in reverse, fence closed and FPM stopped around the exchange:
 
   ```sh
-  RR 'set -e; wpcaregrid-production-jobs close; systemctl stop php8.5-fpm; \
-      exch '$P'/vendor-archive/'$OLDTREE' '$P'/shared/vendor; systemctl start php8.5-fpm; \
+  RR 'set -e; wpcaregrid-production-jobs close; systemctl stop wpcaregrid-production-php8.5-fpm; \
+      exch '$P'/vendor-archive/'$OLDTREE' '$P'/shared/vendor; systemctl start wpcaregrid-production-php8.5-fpm; \
       mv '$P'/vendor-archive/'$OLDTREE' '$P'/vendor-archive/'$NEWTREE'; \
       python3 -I /root/production_vendor_refresh_check.py tree '$P'/shared/vendor --require-root'
   RR 'python3 -I <installed controller path>/production_deploy_controller_2_1_41.py preflight \
@@ -262,7 +268,7 @@ stopped, not reloaded, across the `exch`:
   ```
 
   `tree` must equal `$OLDTREE`; open the fence only on PASS. 2.1.40 passes again only now.
-- **After `e64901e3` is active:** never put the 87-package vendor back while `e64901e3` is live (its lock would
+- **After a 97-package release is active** (since 2026-12-09: `c2c8e05e`): never put the 87-package vendor back while it is live (its lock would
   mismatch and the Web Push classes would be missing). Roll the application back only through helper 2.1.41, which
   accepts the superset vendor for the older, already released release. Do not fall back to 2.1.40 while the vendor
   has 97 packages.
@@ -300,4 +306,4 @@ the host that the loaded 1.0.31 profiles carry the same rule (6.1).
    source), install disabled-first, enable.
 3. The exact `ARCHIVE` and `NEWTREE` after sections 4 and 5.
 4. GO for the swap window (6.2), with the rollback in 6.3 ready.
-5. GO for deploying `e64901e3` after the post-swap `preflight` PASS.
+5. GO for deploying the current primary head after the post-swap `preflight` PASS (2026-12-09: `c2c8e05e`, with the V3 review records of every merged PR it brings).
