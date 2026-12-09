@@ -4,6 +4,7 @@ namespace App\Owner;
 
 use App\Billing\SubscriptionStatus;
 use App\Connector\HealthStatus;
+use App\Models\BillingReconciliationMarker;
 use App\Models\Customer;
 use App\Models\Subscription;
 use App\Models\Website;
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
  *   service access (active or trialing), on an active customer.
  * - Healthy / attention / critical: Unified Site Health of active websites
  *   (App\SiteHealth\SiteHealth; no second calculation).
+ * - Open billing markers: refunds/disputes reported by Stripe not yet acknowledged.
  * - Failed backups: websites whose latest backup failed (as in the operator console).
  */
 final class BusinessMetrics
@@ -53,6 +55,8 @@ final class BusinessMetrics
             'failed_backups' => tap(Website::query(), fn (Builder $q) => BackupState::Failed->scope($q))->count(),
             'open_security_findings' => $this->security->openFindings(),
             'expired_licenses' => (int) WebsiteInventory::sum('licenses_expired'),
+            // Refunds and disputes reported by Stripe that nobody has acknowledged yet (visibility only).
+            'open_billing_markers' => BillingReconciliationMarker::where('status', BillingReconciliationMarker::STATUS_OPEN)->count(),
         ];
     }
 

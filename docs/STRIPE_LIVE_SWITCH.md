@@ -46,7 +46,7 @@ and `system:check`.
 1. **GO and prerequisites:** Stripe account activated (business details, bank account, payout), Radar, receipts and the notification e-mail monitored. Invoice path decided (blocker 2): a paid subscription needs a compliant invoice before any real customer pays.
 2. **Rehearse on test keys first (Claude):** one purchase on the exact release, decline, replay, cancellation (STRIPE_TEST_MODE.md).
 3. **Live Products and Prices:** two Products (WordPress, WooCommerce) and 12 HUF Prices matching `config/pricing.php` (amounts, monthly/annual). Via Owner > Pricing > Stripe Catalogue (needs `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED=true` for the apply, then back to `false`) or by hand in the dashboard.
-4. **Live webhook endpoint:** `https://wpcaregrid.com/stripe/webhook`, exactly the nine events in STRIPE_TEST_MODE.md. Note the signing secret.
+4. **Live webhook endpoint:** `https://wpcaregrid.com/stripe/webhook`, exactly the twelve events in STRIPE_TEST_MODE.md. Note the signing secret.
 5. **Keys by card, never chat or repo:** Claude requests `sk_live_...`, `pk_live_...` and the live `whsec_...`. Old test values go to `/root/*.bak` (keep for rollback).
 6. **Price IDs:** put the live Product/Price IDs into the `STRIPE_PRODUCT_*` / `STRIPE_PRICE_*` variables (all enabled currencies, each Price in its own currency).
 7. **Last two changes, in this order:** `STRIPE_ALLOW_LIVE_MODE=true` and `STRIPE_MODE=live`, then `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`. Rebuild config, jobs reopened. The pilot is closed (404) in between, which is the intended safe state.
@@ -65,5 +65,5 @@ and `system:check`.
 
 - The webhook secret is only checked for presence: a test `whsec_` with live keys would pass the gate and live events would then be rejected by signature. `pricing:verify-stripe` and the real purchase in step 9 are the proof.
 - Release helper: confirm the production release helper's environment checks accept the live set (it validated test-mode values until now). Check on a rehearsal release, not on the day.
-- Refunds and disputes are handled in the Stripe dashboard only; `charge.refunded` and `charge.dispute.*` are not among the nine events. Owner process or a later milestone.
+- Refunds and disputes are decided and paid in the Stripe dashboard. The application only records a reconciliation marker for the Owner from `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed` (three of the twelve events); it never refunds, cancels or issues a correction by itself ([BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)). The Owner's process for acting on a marker is still an Owner decision.
 - Dunning grace period (when service stops after failed payments) is an Owner decision.

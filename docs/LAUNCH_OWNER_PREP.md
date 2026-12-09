@@ -17,7 +17,7 @@ Stripe's own screens change, so this lists *what* must be true, not where to cli
 | 3 | Public business details | Name, support e-mail, support phone/URL and statement descriptor are the real ones | The descriptor is what customers see on their card statement; keep it recognisably "WP CareGrid". |
 | 4 | Customer receipts | Decide whether Stripe sends payment receipts in addition to our invoice | Our invoice (Számlázz.hu) is the legal document; a Stripe receipt is only a payment confirmation. |
 | 5 | Radar and 3-D Secure | Defaults reviewed; decide whether to block/review payments by country | No automation depends on it. |
-| 6 | Notification e-mail | A monitored mailbox receives Stripe account and dispute notices | Disputes and refunds are handled in the dashboard only today (no `charge.refunded` / `charge.dispute.*` events in the nine-event list). |
+| 6 | Notification e-mail | A monitored mailbox receives Stripe account and dispute notices | Disputes and refunds are handled in the dashboard; the application records a marker for the Owner from `charge.refunded` and `charge.dispute.created/closed` (part of the twelve-event list) and takes no action itself. |
 | 7 | Tax settings | **Stripe Tax stays off** | The charge is the final price; VAT/AAM is handled by the invoice provider. Turning Stripe Tax on would add tax on top and break the one-price-source rule. |
 | 8 | Payment methods | Cards (and any wallet) the Owner wants; no method that is asynchronous or hard to reconcile unless the webhook coverage is understood | `checkout.session.async_payment_*` events are already handled. |
 | 9 | Customer portal | Decide whether the Stripe-hosted portal is used at all | The product's own customer area does not link to it; leave off unless decided. |
@@ -33,7 +33,7 @@ All by one-time card (`request_secret`), never chat or repository:
 ### A3. Order of the technical steps
 
 1. Rehearse on test keys on the exact release (Claude, STRIPE_TEST_MODE.md): purchase, decline, replay, cancellation.
-2. Live webhook endpoint `https://wpcaregrid.com/stripe/webhook` with exactly the nine events listed in STRIPE_TEST_MODE.md (Owner in Stripe; copy the signing secret to the card).
+2. Live webhook endpoint `https://wpcaregrid.com/stripe/webhook` with exactly the twelve events listed in STRIPE_TEST_MODE.md (Owner in Stripe; copy the signing secret to the card).
 3. Live Products/Prices: 2 Products and 12 Prices per currency, 48 in total (Owner > Pricing > Stripe Catalogue, or by hand). The Catalogue apply needs `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED=true` for the apply only.
 4. Host `.env` changes, last two in this order: `STRIPE_ALLOW_LIVE_MODE=true` + `STRIPE_MODE=live`, then `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` (Claude through the release path; the pilot is closed with 404 in between by design).
 5. `pricing:verify-stripe` must print `ok` for every price, `system:check` green.

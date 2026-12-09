@@ -120,7 +120,7 @@ It remains the first blocker until the Owner's GO, the Stripe account, live pric
 | Invoicing | **gap** | `InvoiceProvider` abstraction with Számlázz.hu dry-run and a synthetic TEST E2E (PROJECT_STATUS 2026-10-08); no live provider, no invoice for coupon or offer sales; `docs/tax/` and TAX_ENGINE_FOUNDATION are foundation only; seller tax facts are not seeded | Owner decision: provider, account, seller identity and the AAM statement; Claude: live provider switch with the same gating discipline |
 | Tax statement | owner decision | CLAUDE.md §5: Hungarian price is final, no VAT added under the AAM model; the platform does not calculate tax | Owner: written confirmation with the accountant before the first paid invoice |
 | Dunning / failed payment behaviour | ready (test mode) | Failed-payment scenario in STRIPE_TEST_MODE; `past_due` pauses onboarding | Owner decision: grace period and when service stops (not specified in the repository) |
-| Refunds, disputes | gap | Handled in the Stripe dashboard only; no events for `charge.refunded` / `charge.dispute.*` in the nine-event list | Owner decision on process; Claude: confirm webhook coverage or document the manual path |
+| Refunds, disputes | partial (visibility) | `charge.refunded`, `charge.dispute.created/closed` (twelve-event list) record an Owner-visible reconciliation marker, no automatic action: [BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md), `BillingReconciliationMarkersTest`. Production gate unchanged (list and actions closed there) | Owner: add the three events to the live endpoint; decide the process for acting on a marker and whether to open the list in production |
 
 ## 8. Legal and privacy pages, export routes
 

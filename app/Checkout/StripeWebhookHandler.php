@@ -5,6 +5,7 @@ namespace App\Checkout;
 use App\Billing\CheckoutDiscountSnapshotSync;
 use App\Billing\InvoiceEvents;
 use App\Billing\ProvisionCustomer;
+use App\Billing\ReconciliationMarkers;
 use App\Billing\SubscriptionSync;
 use App\Invoicing\InvoiceIntentWorkflow;
 use App\Models\CheckoutIntent;
@@ -34,6 +35,7 @@ final class StripeWebhookHandler
         private readonly PromotionReservations $reservations,
         private readonly CheckoutDiscountSnapshotSync $discountSnapshots,
         private readonly InvoiceIntentWorkflow $invoiceIntents,
+        private readonly ReconciliationMarkers $markers,
     ) {}
 
     /** @return bool False when the event had already been processed. */
@@ -59,6 +61,8 @@ final class StripeWebhookHandler
                 'invoice.payment_failed',
                 'invoice.finalized',
                 'charge.refunded',
+                'charge.dispute.created',
+                'charge.dispute.closed',
             ], true) ? 3 : 1;
 
             DB::transaction(function () use ($event) {
@@ -99,9 +103,18 @@ final class StripeWebhookHandler
             'invoice.paid' => $this->invoices->paid($object, (int) ($event->created ?? time()), $event->id),
             'invoice.payment_failed' => $this->invoices->failed($object, (int) ($event->created ?? time()), $event->id),
             'invoice.finalized' => $this->invoices->record($object, (int) ($event->created ?? time()), $event->id),
-            'charge.refunded' => $this->refundReviewRequired($object, $event->id),
+            'charge.refunded' => $this->refunded($object, $event),
+            // Visibility only: a human reconciliation marker, never a subscription, entitlement or invoice change.
+            'charge.dispute.created',
+            'charge.dispute.closed' => $this->markers->dispute($object, $event->type, $event->id, (int) ($event->created ?? time())),
             default => null,
         };
+    }
+
+    private function refunded(object $charge, Event $event): void
+    {
+        $this->markers->refund($charge, $event->id, (int) ($event->created ?? time()));
+        $this->refundReviewRequired($charge, $event->id);
     }
 
     private function refundReviewRequired(object $charge, string $eventId): void

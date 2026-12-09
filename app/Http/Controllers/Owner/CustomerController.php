@@ -67,6 +67,7 @@ class CustomerController extends Controller
             'events' => WebsiteEvent::with(['website', 'actorUser'])->whereIn('website_id', $customer->websites->pluck('id'))->latest('id')->limit(20)->get(),
             'audit' => AdminAuditEvent::with('actor')->where('subject_type', 'customer')->where('subject_key', $customer->uuid)->latest('id')->limit(10)->get(),
             'countries' => (array) __('countries'),
+            'billingMarkers' => $customer->reconciliationMarkers()->limit(20)->get(),
             'billingIdentity' => $identity,
             'billingIdentityComplete' => $billingCompleteness->customerIsComplete($customer),
             'billingIdentityMissing' => $billingCompleteness->missingForCustomer($customer),

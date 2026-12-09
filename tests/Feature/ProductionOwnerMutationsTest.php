@@ -177,7 +177,7 @@ class ProductionOwnerMutationsTest extends TestCase
                 $this->assertStringNotContainsString('[^/]', $pattern);
             }
         }
-        $this->assertCount(89, $actual, 'owner mutation routes (POST/PUT/DELETE); classify a new one above');
+        $this->assertCount(91, $actual, 'owner mutation routes (POST/PUT/DELETE); classify a new one above');
     }
 
     public function test_by_default_the_registry_adds_nothing_to_any_route(): void

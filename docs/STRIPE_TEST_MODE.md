@@ -13,7 +13,7 @@ How WP CareGrid is connected to Stripe in **test mode** (a Stripe sandbox), how 
 1. In the Stripe Dashboard switch to the test sandbox (top-left account switcher → Sandboxes, or `https://dashboard.stripe.com/test/apikeys`). Developers → API keys: put the secret key (`sk_test_…`) into `STRIPE_SECRET` and the publishable key (`pk_test_…`) into `STRIPE_KEY`. Keep `STRIPE_ALLOW_LIVE_MODE=false`; a `_live_` key is refused at checkout.
 2. Reuse/create two Products, **WordPress** and **WooCommerce**, with monthly and annual recurring Prices for every plan and currency below. Each interval count is 1. Keep HUF's existing Stripe amount convention (8 990 Ft = `899000`); EUR/USD/GBP use cents/pence (e.g. €49 = `4900`). Reuse matching active TEST Prices rather than creating duplicates. Do not set tax behavior or enable Stripe Tax in this milestone.
 3. Put Product IDs into `STRIPE_PRODUCT_WORDPRESS` / `STRIPE_PRODUCT_WOOCOMMERCE` and each Price ID into its generated variable `STRIPE_PRICE_<PRODUCT>_<PLAN>_<INTERVAL>_<CURRENCY>` (for example `STRIPE_PRICE_WORDPRESS_BASIC_MONTHLY_EUR`).
-4. Add a webhook endpoint (Developers → Webhooks) at `<APP_URL>/stripe/webhook` with exactly the nine events below. Put its signing secret (`whsec_…`) into `STRIPE_WEBHOOK_SECRET`.
+4. Add a webhook endpoint (Developers → Webhooks) at `<APP_URL>/stripe/webhook` with exactly the twelve events below. Put its signing secret (`whsec_…`) into `STRIPE_WEBHOOK_SECRET`.
 5. `php artisan config:cache` (if caches are used), then `php artisan pricing:verify-stripe`. All 48 rows must say `ok`: the Price exists, is active in TEST mode, recurring on the right interval, in the configured currency and amount, and belongs to the configured Product. Any mismatch: **stop** and fix Stripe (create a new Price); never change the catalogue to make the check pass. The same check (`StripePriceVerifier::verify()`) runs when an owner publishes a price and for "Check prices in Stripe" in the Owner area.
 6. `php artisan system:check`: Stripe and Mail must be OK.
 
@@ -62,7 +62,9 @@ Every annual amount is exactly 10× its monthly amount (“2 months free”); no
 
 ### Webhook events
 
-`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`.
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`.
+
+The last three are visibility only: they record a refund or dispute marker for the Owner (Owner > Invoice intents > Refunds and disputes) and change no subscription, invoice, access or customer e-mail ([BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)). An endpoint registered before this change has the earlier nine events and must be edited to add them; without them refunds and disputes stay invisible to the application, nothing else breaks.
 
 Every event is signature-checked (`STRIPE_WEBHOOK_SECRET`), recorded by event ID in the same transaction as its effects (a redelivery is skipped; a failure rolls everything back and Stripe retries), and handled without assuming delivery order. Billing webhook transactions make at most three bounded attempts for database deadlocks; other failures are not retried as success. Contending subscription events lock in this order: CheckoutIntent, Customer/User, Subscription, BillingInvoice, then promotion reservation. Unique-key races re-read the winning Stripe row with a locking/current read, while the unique Stripe ID constraints remain enforced. Webhook emails are queued after commit so a rolled-back deadlock attempt cannot send duplicate mail.
 
@@ -125,7 +127,7 @@ Roll it in the Dashboard (Webhooks → endpoint → Signing secret → Roll; Str
 
 ## Coupons, the 100% case and recovery offers (2026-10-05)
 
-Validated against real Stripe test mode (API level: `StripePromotionGateway`, `StripeCheckoutGateway` and `StripeOfferPaymentGateway` against the live test API; browser level: `tests/e2e/owner-commercial.spec.ts` through a temporary Cloudflare tunnel, a registered test webhook endpoint with the same nine events, Mailpit). No new webhook events are needed: offers use `checkout.session.completed` and `async_payment_succeeded`.
+Validated against real Stripe test mode (API level: `StripePromotionGateway`, `StripeCheckoutGateway` and `StripeOfferPaymentGateway` against the live test API; browser level: `tests/e2e/owner-commercial.spec.ts` through a temporary Cloudflare tunnel, a registered test webhook endpoint with the nine events configured at that time, Mailpit). No new webhook events are needed: offers use `checkout.session.completed` and `async_payment_succeeded`.
 
 - Coupons created by the owner area exist in Stripe as the requested percentage and duration, with an active promotion code; deactivating and re-activating in the owner area switches the Stripe promotion code; a duplicate code is refused before a second Stripe call.
 - 10% once on Business monthly: Checkout total 17,091 Ft (discount 1,899 Ft); paid with the test card; the signed webhook created the customer once and the coupon's use count became 1.
