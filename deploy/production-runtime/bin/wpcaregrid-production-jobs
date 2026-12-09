@@ -6,7 +6,10 @@
 #   open    refuses while a release holds deploy.lock or a Phase B maintenance marker exists. Otherwise removes
 #           both markers, unmasks and enables the scheduler timer, starts the workers and verifies them; on any
 #           failure it closes the fence again and exits 1.
-#   boot    what wpcaregrid-production-workers.service runs: start the workers unless a fence marker exists.
+#   boot    what wpcaregrid-production-workers.service runs (at boot and after every supervisor.service start or
+#           restart): unless the workers fence marker exists, wait up to 30 s for supervisord to answer, start both
+#           workers and verify they are RUNNING. Exit 5 (unit failed) if supervisord does not answer or a worker
+#           is not RUNNING.
 #   status  print the fence state.
 #
 # close, open and boot serialise on jobs.lock. Starting a worker directly with supervisorctl is an operator
@@ -99,10 +102,28 @@ open_jobs() {
     status || true
 }
 
+supervisor_ready() { # supervisord answers with a real program state (its socket can lag the unit start)
+    local attempt
+    for ((attempt = 0; attempt < 30; attempt++)); do
+        case $(program_state "${PROGRAMS[0]}") in
+            STOPPED|STARTING|RUNNING|BACKOFF|STOPPING|EXITED|FATAL|UNKNOWN) return 0 ;;
+        esac
+        sleep 1
+    done
+    return 1
+}
+
 boot_jobs() {
     if [[ -e $WORKERS_MARKER ]]; then echo 'workers-disabled present; not starting workers'; return 0; fi
-    local program
+    supervisor_ready || { echo 'BOOT FAILED: supervisord did not answer within 30 s; workers not started' >&2; return 5; }
+    local program state ok=1
     for program in "${PROGRAMS[@]}"; do supervisorctl start "$program" >/dev/null 2>&1 || true; done
+    for program in "${PROGRAMS[@]}"; do
+        state=$(program_state "$program")
+        [[ $state == RUNNING ]] || { echo "BOOT FAILED: $program is ${state:-unknown}, not RUNNING" >&2; ok=0; }
+    done
+    [[ $ok -eq 1 ]] || return 5
+    echo "workers RUNNING: ${PROGRAMS[*]}"
 }
 
 status() {

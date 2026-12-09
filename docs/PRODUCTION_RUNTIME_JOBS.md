@@ -10,9 +10,9 @@ part of a helper release: it is installed by root and observed by the helper onl
 | Part | Where | Notes |
 |---|---|---|
 | Scheduler | `wpcaregrid-production-scheduler.timer` / `.service` (`/usr/lib/systemd/system`) | one `schedule:run` per minute as `www-data`, `AppArmorProfile=wpcaregrid-php-cli-production-runtime`, honours the `scheduler-paused` marker |
-| Workers | Supervisor `wpcaregrid-production-default`, `wpcaregrid-production-backups` | `autostart=false`; started by `wpcaregrid-production-jobs open` and at boot by `wpcaregrid-production-workers.service` unless `workers-disabled` exists |
+| Workers | Supervisor `wpcaregrid-production-default`, `wpcaregrid-production-backups` | `autostart=false`; started by `wpcaregrid-production-jobs open`, and by `wpcaregrid-production-workers.service` at boot **and after every `supervisor.service` start/restart**, unless `workers-disabled` exists (see [Workers](#workers)) |
 | Profile | `/etc/apparmor.d/wpcaregrid-php-cli-production-runtime` | enforce. php8.5, mysqldump, mysql, sh/dash and setfacl (children inherit the profile), TCP/HTTPS, write only to `shared/storage` and `/tmp`; no bash, python, curl, other environments, deploy state or credentials |
-| Fence tool | `/usr/local/sbin/wpcaregrid-production-jobs close\|open\|status` | root only |
+| Fence tool | `/usr/local/sbin/wpcaregrid-production-jobs close\|open\|boot\|status` | root only; `boot` is for the workers unit |
 
 The deploy, build and phase2b CLI profiles are unchanged: the deploy profile still has no TCP and no `mysqldump`.
 The runtime profile has the same trust position as the production FPM profile (both read `.env` and have inet);
@@ -73,11 +73,70 @@ Closing waits for the running worker job (`stopwaitsecs`: 150 s default queue, 3
 close, open and the boot start serialise on `jobs.lock`. `close` verifies the same conditions the helper does (both
 units masked+inactive, workers STOPPED, autostart=false, exact marker bytes/owner/mode). Starting a worker by hand with
 `supervisorctl` is an operator action outside this tool and is not fenced.
-After a reboot the timer and the workers come up on their own unless the markers exist.
+After a reboot, or a restart of `supervisor.service`, the timer and the workers come up on their own unless the markers exist.
 
 `preflight` was run with the fence closed and these units/profile installed: PASS. A release also rebuilds
 `bootstrap/cache/config.php` from the shared `.env`; a changed `.env` only takes effect after that or after the
 manual rebuild below.
+
+## Workers
+
+Both workers are `autostart=false` (the helper requires that), so Supervisor itself never starts them. They are
+started by `wpcaregrid-production-jobs open` and by `wpcaregrid-production-workers.service`
+(`/usr/lib/systemd/system`, `Type=oneshot`, `RemainAfterExit=no`, `After=`/`Requires=supervisor.service`,
+`ConditionPathExists=!…/state/workers-disabled`, `TimeoutStartSec=90`).
+
+**Incident 2026-12-09:** at 06:16–06:17 CET unattended-upgrades + needrestart restarted `supervisor.service` twice.
+The workers unit was only `WantedBy=multi-user.target`, i.e. it ran at boot and never again, so both workers stayed
+down for ~9.5 hours until started by hand.
+
+**Behaviour now:**
+
+- `[Install] WantedBy=multi-user.target supervisor.service`: enabling the unit links it into
+  `/etc/systemd/system/supervisor.service.wants/`, so every start **or restart** job of `supervisor.service`
+  (needrestart, unattended-upgrades, an operator, boot) pulls it in again. Because it is `RemainAfterExit=no` it is
+  inactive between runs and is started anew each time.
+- Fence closed (`workers-disabled` present, e.g. during a release): the condition is not met, systemd skips the unit
+  (not a failure) and the workers stay `STOPPED`. `boot` checks the marker once more under `jobs.lock`.
+- Fence open: `wpcaregrid-production-jobs boot` waits up to 30 s for supervisord's socket to answer with a real
+  program state (systemd can report Supervisor started before its socket answers), runs `supervisorctl start` for both workers,
+  then requires both to be `RUNNING`. Otherwise it prints `BOOT FAILED: …` on stderr and exits 5, so the unit is
+  `failed` and visible in `systemctl --failed` / the journal. Already running workers are accepted.
+- `boot` still serialises on `jobs.lock`. If a `close` is waiting for a long backup job when Supervisor restarts,
+  `boot` waits behind it and may hit the 90 s start timeout: the unit then shows `failed`, but the fence is closed and
+  the workers correctly stay down (check with `wpcaregrid-production-jobs status`).
+- Consequence: a worker stopped by hand with `supervisorctl stop` comes back at the next Supervisor restart. To keep
+  the workers down durably, use `wpcaregrid-production-jobs close`.
+
+**Install (root on the production host; not done yet):**
+
+```
+install -o root -g root -m 0644 deploy/production-runtime/systemd/wpcaregrid-production-workers.service \
+    /usr/lib/systemd/system/wpcaregrid-production-workers.service
+install -o root -g root -m 0755 deploy/production-runtime/bin/wpcaregrid-production-jobs \
+    /usr/local/sbin/wpcaregrid-production-jobs
+systemctl daemon-reload
+systemctl reenable wpcaregrid-production-workers.service    # adds the supervisor.service.wants/ link
+systemctl show -p WantedBy --value wpcaregrid-production-workers.service   # must list supervisor.service
+ls -l /etc/systemd/system/supervisor.service.wants/
+```
+
+Keep copies of the two old files first (e.g. under `/root/`) and note their owner/mode (`stat -c '%U:%G %a'`) for the rollback; if they differ from the `install` lines above, use the measured values.
+
+**Acceptance (root; restarts Supervisor, so the workers' running jobs are interrupted: pick a quiet window):**
+
+1. Fence open (`wpcaregrid-production-jobs status`: both markers absent): `systemctl restart supervisor`, then within
+   ~30 s `supervisorctl status` shows both `wpcaregrid-production-*` workers `RUNNING`;
+   `systemctl status wpcaregrid-production-workers.service` shows a successful run (`workers RUNNING: …` in the journal).
+2. Fence closed: `wpcaregrid-production-jobs close`, `systemctl restart supervisor`; both workers stay `STOPPED`, the
+   unit shows the condition as not met. Then `wpcaregrid-production-jobs open`.
+
+**Rollback:** copy the two saved files back to the same paths with the same owner/mode, `systemctl daemon-reload`,
+`systemctl reenable wpcaregrid-production-workers.service` (removes the `supervisor.service.wants/` link), check
+`systemctl show -p WantedBy --value wpcaregrid-production-workers.service` no longer lists `supervisor.service`.
+
+The helper does not pin or hash these files (they are outside the pinned confinement package and the helper
+release); it only observes the fence (`production_jobs_fence`).
 
 ## Platform database backup (Hetzner Object Storage)
 
