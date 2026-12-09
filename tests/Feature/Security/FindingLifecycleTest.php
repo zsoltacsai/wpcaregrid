@@ -3,6 +3,7 @@
 namespace Tests\Feature\Security;
 
 use App\Models\SecurityFinding;
+use App\Models\WebsiteEvent;
 use App\Operator\Permission;
 use App\Security\Confidence;
 use App\Security\FindingDecisions;
@@ -10,6 +11,7 @@ use App\Security\FindingStatus;
 use App\Security\ScanType;
 use App\Security\SecurityRefused;
 use App\Security\SecurityScanService;
+use App\Security\Severity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\RunsSecurityScans;
 use Tests\TestCase;
@@ -126,6 +128,68 @@ class FindingLifecycleTest extends TestCase
         app(FindingDecisions::class)->decide($finding, FindingStatus::FalsePositive, $operator);
         $this->scanWith($site, [], ScanType::Malware);
         $this->assertSame(FindingStatus::FalsePositive, SecurityFinding::sole()->status);
+    }
+
+    public function test_a_decision_holds_for_the_same_hash_and_severity_only(): void
+    {
+        $site = $this->securitySite();
+        $sha = str_repeat('a', 64);
+        $this->scanWith($site, [$this->suspiciousFile(severity: 'high', confidence: 'medium', sha: $sha)], ScanType::Malware);
+        $operator = $this->operator([Permission::SecurityManage]);
+        app(FindingDecisions::class)->decide(SecurityFinding::sole(), FindingStatus::FalsePositive, $operator, 'Known cache file of the theme.');
+
+        // Same file, same or lower rating: the decision stands and keeps the level it was made at.
+        $this->scanWith($site, [$this->suspiciousFile(severity: 'high', confidence: 'medium', sha: $sha)], ScanType::Malware);
+        $this->scanWith($site, [$this->suspiciousFile(severity: 'low', confidence: 'low', sha: $sha)], ScanType::Malware);
+        $finding = SecurityFinding::sole();
+        $this->assertSame(FindingStatus::FalsePositive, $finding->status);
+        $this->assertSame(Severity::High, $finding->severity);
+        $this->assertSame(Confidence::Medium, $finding->confidence);
+        // Back at the decided level after a lower report: still the same decision, not an escalation.
+        $this->scanWith($site, [$this->suspiciousFile(severity: 'high', confidence: 'medium', sha: $sha)], ScanType::Malware);
+        $this->assertSame(FindingStatus::FalsePositive, SecurityFinding::sole()->status);
+
+        // Same file, but now reported as critical (e.g. a new rule matched it): the decision did not cover that.
+        $this->scanWith($site, [$this->suspiciousFile(code: 'PHP_REQUEST_EXECUTION', severity: 'critical', confidence: 'medium', sha: $sha)], ScanType::Malware);
+        $finding = SecurityFinding::sole();
+        $this->assertSame(FindingStatus::Open, $finding->status);
+        $this->assertSame(Severity::Critical, $finding->severity);
+        $this->assertSame('Reopened: reported with a higher severity or confidence than decided.', $finding->status_note);
+        $this->assertNull($finding->status_changed_by_user_id);
+        $this->assertSame($sha, $finding->sha256());
+        $this->assertSame(1, WebsiteEvent::where('event', 'security.finding_opened')->get()->filter(fn ($e) => ($e->data['reopened'] ?? false) === true)->count());
+
+        // Ignored, same file, same severity, higher confidence: reopened as well.
+        app(FindingDecisions::class)->decide($finding, FindingStatus::Ignored, $operator);
+        $this->scanWith($site, [$this->suspiciousFile(code: 'PHP_REQUEST_EXECUTION', severity: 'critical', confidence: 'high', sha: $sha)], ScanType::Malware);
+        $finding = SecurityFinding::sole();
+        $this->assertSame(FindingStatus::Open, $finding->status);
+        $this->assertSame(Confidence::High, $finding->confidence);
+    }
+
+    public function test_a_report_without_a_file_hash_keeps_the_known_hash(): void
+    {
+        $site = $this->securitySite();
+        $this->scanWith($site, [$this->suspiciousFile(sha: str_repeat('a', 64))], ScanType::Malware);
+        app(FindingDecisions::class)->decide(SecurityFinding::sole(), FindingStatus::FalsePositive, $this->operator([Permission::SecurityManage]), 'Known cache file of the theme.');
+
+        // The scan could not hash the file this time: nothing is known about a change, the decision stands and the
+        // hash it was made on is kept (the rest of the evidence follows the report).
+        $withoutHash = $this->suspiciousFile();
+        unset($withoutHash['evidence']['sha256']);
+        $withoutHash['evidence']['size'] = 240;
+        $this->scanWith($site, [$withoutHash], ScanType::Malware);
+        $finding = SecurityFinding::sole();
+        $this->assertSame(FindingStatus::FalsePositive, $finding->status);
+        $this->assertSame(str_repeat('a', 64), $finding->sha256());
+        $this->assertSame(240, $finding->evidence['size']);
+
+        // A later scan sees a different file: it is reopened, because the hash was not lost.
+        $this->scanWith($site, [$this->suspiciousFile(sha: str_repeat('b', 64))], ScanType::Malware);
+        $finding = SecurityFinding::sole();
+        $this->assertSame(FindingStatus::Open, $finding->status);
+        $this->assertSame('Reopened: the file changed.', $finding->status_note);
+        $this->assertSame(str_repeat('b', 64), $finding->sha256());
     }
 
     public function test_only_operators_with_security_manage_decide_and_never_to_remediated(): void

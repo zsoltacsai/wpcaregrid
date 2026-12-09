@@ -159,7 +159,7 @@
                                                     @foreach ($finding->evidence as $key => $value)
                                                         {{-- Only the Wordfence record and license URLs become links, rebuilt and whitelisted on the server. --}}
                                                         @php $evidenceLink = $finding->type === FindingType::Vulnerability ? VulnerabilityAttribution::evidenceLink($finding->evidence, (string) $key) : null; @endphp
-                                                        <div><dt class="inline text-muted">{{ $key }}:</dt> <dd class="inline break-all">@if ($evidenceLink)<a href="{{ $evidenceLink }}" target="_blank" rel="noopener noreferrer" class="text-primary underline underline-offset-2">{{ $evidenceLink }}</a>@else{{ is_array($value) ? implode(', ', $value) : (is_bool($value) ? ($value ? 'yes' : 'no') : $value) }}@endif</dd></div>
+                                                        <div><dt class="inline text-muted">{{ $key }}:</dt> <dd class="inline break-all">@if ($evidenceLink)<a href="{{ $evidenceLink }}" target="_blank" rel="noopener noreferrer" class="text-primary underline underline-offset-2">{{ $evidenceLink }}<span class="sr-only"> (opens in a new tab)</span></a>@else{{ is_array($value) ? implode(', ', $value) : (is_bool($value) ? ($value ? 'yes' : 'no') : $value) }}@endif</dd></div>
                                                     @endforeach
                                                 </dl>
                                             </details>

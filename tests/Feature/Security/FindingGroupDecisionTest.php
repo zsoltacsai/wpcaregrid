@@ -201,6 +201,29 @@ class FindingGroupDecisionTest extends TestCase
         $this->assertSame(1, WebsiteEvent::where('event', 'security.finding_opened')->get()->filter(fn ($e) => ($e->data['reopened'] ?? false) === true)->count());
     }
 
+    public function test_a_group_decision_holds_for_the_same_hash_and_low_low_only(): void
+    {
+        $site = $this->pilotSite();
+        $website = $site['website'];
+        $this->manager();
+        $this->triage($website)->assertSessionHas('status');
+
+        // a.jpg reported without a hash: still decided, its hash kept. b.jpg same hash but medium confidence (e.g. it
+        // now also fails integrity): reopened, and with medium it is no longer group-eligible. c.jpg unchanged.
+        $noHash = $this->lowFile('wp-content/uploads/2024/01/a.jpg');
+        unset($noHash['evidence']['sha256']);
+        $this->scanWith($site, [$noHash, $this->lowFile('wp-content/uploads/2024/01/b.jpg', confidence: 'medium'), $this->lowFile('wp-content/uploads/2024/02/c.jpg')]);
+
+        $a = $website->securityFindings()->where('path', 'wp-content/uploads/2024/01/a.jpg')->sole();
+        $this->assertSame(FindingStatus::FalsePositive, $a->status);
+        $this->assertSame(hash('sha256', 'wp-content/uploads/2024/01/a.jpg'), $a->sha256());
+        $b = $website->securityFindings()->where('path', 'wp-content/uploads/2024/01/b.jpg')->sole();
+        $this->assertSame(FindingStatus::Open, $b->status);
+        $this->assertSame('Reopened: reported with a higher severity or confidence than decided.', $b->status_note);
+        $this->assertFalse(FindingDecisions::groupEligible($b));
+        $this->assertSame('false_positive', $this->statuses($website)['wp-content/uploads/2024/02/c.jpg']);
+    }
+
     public function test_repeating_a_decision_changes_nothing(): void
     {
         $website = $this->pilotSite()['website'];
