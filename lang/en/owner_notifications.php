@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'critical_needs_channel' => 'Critical alerts need at least one channel (e-mail or push).',
+    'critical_needs_channel' => 'Critical alerts need at least one channel (email or push).',
     'push_not_configured' => 'Web Push is not configured on this server.',
     'endpoint_not_allowed' => 'This push endpoint is not a supported push service.',
     'invalid_key' => 'The push subscription key is not valid.',
@@ -11,7 +11,7 @@ return [
         'opened' => 'Alert: :reason',
         'escalated' => 'Alert updated: :reason',
         'resolved' => 'Resolved: :reason',
-        'body' => ':severity alert. Open Owner monitoring for details.',
+        'body' => ':severity alert. Open the alerts list for details.',
         'severity' => ['critical' => 'Critical', 'warning' => 'Attention', 'info' => 'Info'],
     ],
     'pwa' => [
@@ -33,11 +33,11 @@ return [
             'title' => 'Notification settings',
             'lead' => 'Choose where each severity reaches you. These settings belong to your login only.',
             'channels' => 'Channels by severity',
-            'email' => 'E-mail',
+            'email' => 'Email',
             'push' => 'Push',
             'critical_note' => 'Critical alerts always keep one channel: the last one cannot be switched off.',
             'unreachable' => 'No channel reaches you for:',
-            'critical_fallback' => 'Critical alerts are still sent by e-mail while push cannot be delivered.',
+            'critical_fallback' => 'Critical alerts are still sent by email while push cannot be delivered.',
             'saved' => 'Saved.',
             'load_failed' => 'Could not load the settings.',
         ],
@@ -51,7 +51,7 @@ return [
             'last_success' => 'last delivered',
             'remove' => 'Remove',
             'enabled' => 'Push is enabled on this device.',
-            'not_configured' => 'Push is not configured on the server yet (no VAPID keys). E-mail keeps working.',
+            'not_configured' => 'Push is not configured on the server yet (no VAPID keys). Email keeps working.',
             'unsupported' => 'This browser does not support Web Push.',
             'denied' => 'Notifications are blocked for this site. Allow them in the system or browser settings, then reload.',
             'ios_intro' => 'On iPhone and iPad (iOS 16.4 or later) push works only after you add this app to the Home Screen and open it from there. See the steps below.',
@@ -64,10 +64,11 @@ return [
                 'Use iOS or iPadOS 16.4 or later and open this page in Safari.',
                 'Tap Share, then Add to Home Screen, then Add.',
                 'Open WP CareGrid from the Home Screen icon (not from Safari).',
+                'Sign in again inside the app (password and MFA code). The installed app does not share Safari\'s cookies.',
                 'Go to Settings, tap Enable push and allow notifications.',
                 'Send a test to check that it arrives.',
             ],
-            'note' => 'iOS shows the permission prompt only in the installed app, and only after you tap the button. Delivery is best effort, which is why critical alerts keep the e-mail fallback.',
+            'note' => 'iOS shows the permission prompt only in the installed app, and only after you tap the button. Delivery is best effort, which is why critical alerts keep the email fallback.',
         ],
     ],
 ];

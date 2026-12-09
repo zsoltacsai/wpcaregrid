@@ -9,6 +9,13 @@
                 'not_configured' => __('owner_notifications.pwa.push.not_configured'),
                 'test_sent' => __('owner_notifications.pwa.push.test_sent'),
                 'test_failed' => __('owner_notifications.pwa.push.test_failed'),
+                'device_unnamed' => __('owner_notifications.pwa.push.device_unnamed'),
+                'last_success' => __('owner_notifications.pwa.push.last_success'),
+                'severity' => [
+                    'critical' => __('owner_notifications.pwa.severity.critical'),
+                    'warning' => __('owner_notifications.pwa.severity.warning'),
+                    'info' => __('owner_notifications.pwa.severity.info'),
+                ],
             ]),
         })"
         x-init="init()"
@@ -48,7 +55,7 @@
 
         <p x-show="unreachable.length" x-cloak role="alert" data-testid="unreachable-warning" class="mt-3 rounded-sm border border-warning/40 bg-warning-soft p-3 text-sm text-warning-ink">
             {{ __('owner_notifications.pwa.prefs.unreachable') }}
-            <span class="font-medium" x-text="unreachable.join(', ')"></span>
+            <span class="font-medium" x-text="unreachableLabels()"></span>
         </p>
         <p x-show="unreachable.includes('critical')" x-cloak class="mt-2 text-xs text-muted">{{ __('owner_notifications.pwa.prefs.critical_fallback') }}</p>
 
@@ -76,8 +83,8 @@
                 <ul class="mt-1 divide-y divide-line" data-testid="device-list">
                     <template x-for="device in devices" :key="device.id">
                         <li class="flex items-center justify-between gap-3 py-2 text-sm">
-                            <span><span x-text="device.device_name || '{{ __('owner_notifications.pwa.push.device_unnamed') }}'"></span>
-                                <span class="block text-xs text-muted" x-show="device.last_success_at" x-text="'{{ __('owner_notifications.pwa.push.last_success') }} ' + device.last_success_at.slice(0, 16).replace('T', ' ') + ' UTC'"></span></span>
+                            <span><span x-text="device.device_name || messages.device_unnamed"></span>
+                                <span class="block text-xs text-muted" x-show="device.last_success_at" x-text="messages.last_success + ' ' + device.last_success_at.slice(0, 16).replace('T', ' ') + ' UTC'"></span></span>
                             <button type="button" class="h-9 rounded-sm border border-line-strong px-3 text-xs font-medium text-primary" :disabled="busy" @click="removeDevice(device.id)">{{ __('owner_notifications.pwa.push.remove') }}</button>
                         </li>
                     </template>

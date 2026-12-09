@@ -348,7 +348,7 @@ final class OwnerNotificationsTest extends TestCase
         $json = $this->sender->sent[0]->toJson();
         $payload = json_decode($json, true);
         $this->assertSame(['title', 'body', 'url'], array_keys($payload));
-        $this->assertSame('/owner/monitoring', $payload['url']);
+        $this->assertSame('/owner/notifications/alerts', $payload['url']);
         foreach (['site-uuid-1234', 'website.http', $this->privateKey, 'fcm.googleapis.com'] as $needle) {
             $this->assertStringNotContainsString($needle, $json);
         }
@@ -494,7 +494,7 @@ final class OwnerNotificationsTest extends TestCase
             'subject' => 'mailto:ops@example.test',
         ]]);
         $subscription = (new OwnerPushSubscription)->forceFill(['endpoint' => $keys['endpoint'], 'public_key' => $keys['p256dh'], 'auth_token' => $keys['auth']]);
-        $message = new PushMessage('t', 'b', '/owner/monitoring');
+        $message = new PushMessage('t', 'b', '/owner/notifications/alerts');
 
         $run = function (array $responses) use ($subscription, $message): array {
             $history = [];

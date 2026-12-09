@@ -2,10 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Owner notifications web app on a phone-sized screen (docs/OWNER_NOTIFICATIONS.md): the alerts list, the settings
- * switches, the push registration flow and the device list. The browser's push stack is faked in the page, so no
- * push service is contacted. Not part of CI (like the other owner specs): it needs a running application and an Owner.
+ * switches, the push registration flow and the device list. The browser's push stack is faked in the page, so the
+ * browser never contacts a push service. "Send test" does make the SERVER post to the fake endpoint's host
+ * (fcm.googleapis.com): run the server with outbound HTTPS blocked (for example HTTPS_PROXY=http://127.0.0.1:9);
+ * the spec then expects the failed result. Not part of CI (like the other owner specs): it needs a running application and an Owner.
  *
-
  * Expects an Owner without saved notification settings or devices, and two open incidents (one critical).
  *
  *   E2E_BASE_URL=http://127.0.0.1:8099 E2E_OWNER_EMAIL=... E2E_OWNER_PASSWORD=... npx playwright test tests/e2e/owner-notifications.spec.ts

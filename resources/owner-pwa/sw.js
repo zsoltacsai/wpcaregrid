@@ -1,21 +1,33 @@
 /*
- * WP CareGrid Owner notifications: service worker.
+ * WP CareGrid notifications: service worker.
  * It only receives Web Push and opens the link of a clicked notification. There is deliberately no fetch handler
  * and no cache: nothing about the Owner area is ever stored or served offline.
  */
 'use strict';
 
-const FALLBACK_URL = '/owner/monitoring';
+const FALLBACK_URL = '/owner/notifications/alerts';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-/** Only a path on this origin under /owner/ is ever opened. */
+/**
+ * Only a path on this origin that stays under /owner/ is ever opened. The value is resolved like the browser would
+ * resolve it, so '..' segments, encoded dots, backslashes, '//host', 'javascript:' and 'data:' cannot leave the area.
+ */
 function safeUrl(value) {
-    if (typeof value !== 'string' || !value.startsWith('/owner/') || value.startsWith('//')) {
+    if (typeof value !== 'string' || !value.startsWith('/owner/') || value.length > 512) {
         return FALLBACK_URL;
     }
-    return value;
+    let url;
+    try {
+        url = new URL(value, self.location.origin);
+    } catch (error) {
+        return FALLBACK_URL;
+    }
+    if (url.origin !== self.location.origin || !url.pathname.startsWith('/owner/')) {
+        return FALLBACK_URL;
+    }
+    return url.pathname + url.search;
 }
 
 self.addEventListener('push', (event) => {

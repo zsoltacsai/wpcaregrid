@@ -8,6 +8,13 @@ const SW_URL = '/owner/notifications/sw.js';
 const SW_SCOPE = '/owner/notifications/';
 export const SEVERITIES = ['critical', 'warning', 'info'];
 
+/** True when a subscription's applicationServerKey (ArrayBuffer) equals the current key. */
+export function sameKey(existing, key) {
+    if (!existing) return true; // unknown (browser does not expose it): keep the subscription
+    const a = new Uint8Array(existing);
+    return a.length === key.length && a.every((v, i) => v === key[i]);
+}
+
 /** base64url public key -> the Uint8Array pushManager.subscribe() wants. */
 export function urlBase64ToUint8Array(value) {
     const padded = `${value}${'='.repeat((4 - (value.length % 4)) % 4)}`.replace(/-/g, '+').replace(/_/g, '/');
@@ -61,6 +68,10 @@ export default function ownerNotifications(config = {}) {
         preferences: Object.fromEntries(SEVERITIES.map((s) => [s, { email: true, push: false }])),
         devices: [],
         unreachable: [],
+        messages: config.messages || {},
+        unreachableLabels() {
+            return this.unreachable.map((s) => this.messages.severity?.[s] || s).join(', ');
+        },
         support: 'ready',
         permission: 'default',
 
@@ -169,11 +180,14 @@ export default function ownerNotifications(config = {}) {
                 }
                 const registration = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
                 await navigator.serviceWorker.ready;
-                const subscription = (await registration.pushManager.getSubscription())
-                    || await registration.pushManager.subscribe({
-                        userVisibleOnly: true,
-                        applicationServerKey: urlBase64ToUint8Array(this.publicKey),
-                    });
+                const key = urlBase64ToUint8Array(this.publicKey);
+                let subscription = await registration.pushManager.getSubscription();
+                // A rotated VAPID key leaves a subscription the server can no longer reach: replace it.
+                if (subscription && !sameKey(subscription.options?.applicationServerKey, key)) {
+                    await subscription.unsubscribe();
+                    subscription = null;
+                }
+                subscription = subscription || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
                 // toJSON(): base64url keys, the only encoding the server accepts.
                 const body = { ...subscription.toJSON(), device_name: deviceLabel(navigator.userAgent) };
                 this.apply(await this.request(SUBSCRIPTIONS_URL, {

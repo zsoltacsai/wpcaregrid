@@ -125,7 +125,7 @@ final class NotificationSettingsController extends Controller
         $result = $push->sendToUser($request->user('owner'), new PushMessage(
             __('owner_notifications.test.title'),
             __('owner_notifications.test.body'),
-            route('owner.monitoring.index', [], false),
+            route('owner.notifications.alerts', [], false),
         ));
 
         return response()->json(['result' => $result] + $this->state($request, $channels));

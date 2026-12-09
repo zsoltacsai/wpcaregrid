@@ -42,8 +42,8 @@ final class OwnerPwaController extends Controller
     public function manifest(): JsonResponse
     {
         return response()->json([
-            'name' => 'WP CareGrid Owner',
-            'short_name' => 'CareGrid',
+            'name' => 'WP CareGrid',
+            'short_name' => 'WP CareGrid',
             'description' => __('owner_notifications.pwa.manifest_description'),
             'id' => '/owner/notifications/alerts',
             'start_url' => '/owner/notifications/alerts',

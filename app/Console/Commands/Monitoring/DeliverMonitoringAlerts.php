@@ -151,7 +151,7 @@ final class DeliverMonitoringAlerts extends Command
         return new PushMessage(
             __('owner_notifications.push.'.$event, ['reason' => MonitoringReason::label($incident->reason_code)]),
             __('owner_notifications.push.body', ['severity' => __('owner_notifications.push.severity.'.app(OwnerAlertChannels::class)->alertSeverity($incident, $delivery->transition)->value)]),
-            route('owner.monitoring.index', [], false),
+            route('owner.notifications.alerts', [], false),
             substr(hash_hmac('sha256', 'monitoring-incident:'.$incident->id, (string) config('app.key')), 0, 32),
         );
     }

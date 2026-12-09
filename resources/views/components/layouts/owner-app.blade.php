@@ -15,7 +15,7 @@
         <meta name="theme-color" content="#17212B">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-title" content="CareGrid">
+        <meta name="apple-mobile-web-app-title" content="WP CareGrid">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <link rel="manifest" href="{{ route('owner.notifications.manifest', [], false) }}" crossorigin="use-credentials">
         <link rel="apple-touch-icon" href="{{ route('owner.notifications.icon', ['file' => 'icon-180.png'], false) }}">
