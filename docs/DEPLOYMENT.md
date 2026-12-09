@@ -301,6 +301,7 @@ Live restore is off (`BACKUP_RESTORE_ENABLED=false`) until the staging rehearsal
 - Health endpoint for the load balancer / uptime monitor: `GET /up`.
 - `php artisan system:check --json` for monitoring (exit 1 on any ERROR, and in production on NOT CONFIGURED). It reads configuration and the database only; it never contacts Stripe or storage, so it is cheap to run every few minutes.
 - Watch: failed jobs, the scheduler heartbeat, connectors not reporting in, failed backups (owner dashboard / System page).
+- Silent stops (scheduler, queue worker, platform database backup, customer backup scheduler) are watched from outside by outbound heartbeat pings that are sent only while the condition holds; a missing ping alerts. Off until a URL is set in `.env`: [MONITORING_HEARTBEATS.md](MONITORING_HEARTBEATS.md).
 
 ## Updating a running installation
 
