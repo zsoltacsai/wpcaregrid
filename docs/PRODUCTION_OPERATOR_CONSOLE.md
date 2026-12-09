@@ -276,23 +276,39 @@ request past the release gate. Methods are exact: POST, or PUT as the browser fo
 | `seo_manage` | PUT (form), POST | the same three under `/owner/seo/{section}/{locale}` | `owner.seo.manage` |
 | `legal_manage` | POST | `/owner/legal-documents` (new version), `/owner/legal-documents/{id}/approve`, `/publish`, `/retire` | `owner.settings.manage` |
 | | PUT (form) | `/owner/legal-documents/{id}` | `owner.settings.manage` |
-| `settings_manage` | PUT (form) | `/owner/settings/{general\|localization\|pricing\|mail\|billing_tax\|system}` (`backups` is read-only in the controller and not opened here) | `owner.settings.manage` |
+| `settings_manage` | PUT (form) | `/owner/settings/{general\|localization\|pricing\|billing_tax\|system}` (not `backups`: read-only in the controller; not `mail`: separate decision, see below) | `owner.settings.manage` |
 | | POST | `/owner/settings/billing-tax/seller-profiles` | `owner.settings.manage` |
 | `privacy_manage` | POST | `/owner/privacy-requests/closure/preview`, `/owner/privacy-requests/closure` (record a case), `/owner/privacy-requests/{uuid}/transition`, `/restrict-account-access`, `/restore-account-access`, `/exports/retry`, `/exports/revoke`, `/execution-plans` (report-only preview), `/execution-plans/{id}/cancel` | `owner.privacy.requests.manage` |
 | | POST | `/owner/settings/privacy-retention/RET-nn/draft`, `/owner/settings/privacy-retention/{uuid}/preview`, `/activate-reporting` (reporting gate only) | `owner.settings.manage` |
-| `integrations_manage` | POST | `/owner/integrations` (enter or replace a credential, including `wordfence_feed`) | `owner.integrations.manage` |
+| `integrations_manage` | POST | `/owner/integrations` **only with body field `id=wordfence_feed`** (the gate reads the form field: exactly one string, exactly that id; missing, empty, array, other case, padded, query-string-only or JSON `id` is the empty 404) | `owner.integrations.manage` |
 | `monitoring_manage` | POST | `/owner/monitoring/maintenance` (a maintenance window) | `owner.system.view` |
 
-Credentials entered through `integrations_manage` are encrypted at rest (`Crypt`), never rendered back, never logged and
-never put in an audit row (tests assert all four, with the real route behind the real gate). Notes the Owner should keep
-in mind when naming these:
+A credential entered through `integrations_manage` is encrypted at rest (`Crypt`), never rendered back, never logged and
+never put in an audit row (tests cover a rejected, oversized, control-character, array and empty-id input as well). The id
+allowlist is the constant `ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS`; widening it is a code change and a review.
 
-- `settings_manage` includes the **mail** section: it can point production mail at another SMTP host (the service refuses
-  unsafe targets). Name it deliberately.
-- `integrations_manage` accepts every credential field the page lists, including the Stripe keys. The pilot gate re-reads
-  the Stripe configuration on each request, so a live key entered while the pilot is test-only closes the pilot (fail
-  closed); it does not open live money.
+Why the other credentials are closed (`IntegrationCredentials::apply()` overlays every stored value onto the config on each
+request, so a stored value takes effect at once):
+
+- `s3_sse_c` is the single backup encryption key (no key id): replacing it makes every earlier backup unreadable.
+- `stripe_webhook` is only checked for presence by the pilot gate: replacing it stops real payment events (bad signature) and
+  makes events signed with a known secret acceptable.
+- `stripe_secret` / `stripe_publishable`: a non-test key makes the **whole pilot gate fail closed**: customer portal, checkout,
+  `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the key is test again, so monitoring and
+  scheduled backups of the pilot site stop. It does not open live money.
+- `s3_access`, `s3_secret`, `platform_backup_s3_*`, `ses_*` (also overlays queue and cache keys), `smtp_password`, `postmark`,
+  `resend`, Számlázz.hu, the AI keys and `cloudflare_api_token` re-point or break mail, storage or provider access.
+
+Other notes for naming these:
+
+- `settings_manage` does not include the **mail** section: an SMTP host change keeps the stored SMTP password and sends every
+  message (password reset and invitation links too) to the new host, and the service-side check is lexical only.
 - `legal_manage publish`, `content_manage publish` and `pricing_manage` change what customers see or accept.
+- `operators_read` (older) accepts leading zeros (`/owner/operators/007` binds the same operator); harmless, kept as is.
+
+**Known limit:** `offers_manage` PUT can change the amount of an offer the customer has already seen (`Offered`). That is the
+existing, local service behaviour; because `send` is not opened it only affects offers sent before this gate was opened. Treat
+it as a decision for the Owner, not a silent default.
 
 **Needs a separate decision (no name exists, every one is a 404 with any list):**
 
@@ -309,6 +325,8 @@ in mind when naming these:
 | `PUT /owner/infrastructure/platform-backups/settings`, `POST .../run`, `.../test-connection` | S3 destination, backup run and connection probe (the page itself looks up S3 on every GET, so it has no read surface either) |
 | `POST /owner/settings/mail/test` | sends an e-mail |
 | `DELETE /owner/integrations/{id}`, `POST /owner/integrations/ai/{provider}/health` | deleting a stored credential; outbound AI provider call |
+| `POST /owner/integrations` for every id except `wordfence_feed` (Stripe keys and webhook secret, `s3_*`, `s3_sse_c`, `platform_backup_s3_*`, `ses_*`, SMTP/Postmark/Resend, Számlázz.hu, AI keys, Cloudflare) | backup encryption key, payment-event trust, mail and storage access (reasons above) |
+| `PUT /owner/settings/mail` | re-points all outgoing mail and keeps the stored SMTP password |
 | `POST /owner/privacy-requests/{uuid}/execution-plans/{id}/approve` | approves a data-erasure plan |
 | `/owner/dns/cloudflare/**` (all reads and writes) | Cloudflare API on every request, DNS writes |
 | `PUT /owner/customers/{uuid}`, `POST .../vat-verification/recheck`, `/owner/vat-verifications/{id}/resolve`, `.../internal-plans*`, `/owner/backup-policies/**`, `/owner/websites/{uuid}/pairing-code`, `/backups`, `/security-scans`, `/connector-package` | not part of the Owner menu list opened here; customer data, VIES (outbound), PROBONO, backup retention, website operations. Each needs its own decision. |

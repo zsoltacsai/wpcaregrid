@@ -6,6 +6,7 @@ use App\Auth\Totp;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Models\AdminAuditEvent;
 use App\Models\User;
+use App\Owner\IntegrationCredentials;
 use App\Release\ProductionOwnerMutations;
 use App\Release\ProductionOwnerSurfaces;
 use Illuminate\Database\DatabaseManager;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Mockery;
+use Stripe\ApiRequestor;
+use Stripe\HttpClient\ClientInterface;
 use Tests\TestCase;
 
 /**
@@ -57,6 +60,14 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         parent::setUp();
         Mail::fake();
         Http::fake();
+        // The Stripe SDK does not use Laravel's Http client: any request it tries to make fails the test.
+        ApiRequestor::setHttpClient(new class implements ClientInterface
+        {
+            public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
+            {
+                throw new \LogicException('Outbound Stripe request attempted: '.$method.' '.$absUrl);
+            }
+        });
         Request::enableHttpMethodParameterOverride();
         config([
             'marketing_release.profile' => 'production_owner',
@@ -78,6 +89,12 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
             'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax', 'session.driver' => 'database',
             'staff_mfa.required' => true,
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        ApiRequestor::setHttpClient(null);
+        parent::tearDown();
     }
 
     private function productionProbe(): DatabaseManager
@@ -190,7 +207,10 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         foreach (['/owner/pricing', '/owner/pricing/stripe-catalogue', '/owner/coupons', '/owner/coupons/create', '/owner/offers', '/owner/offers/create', '/owner/billing/invoice-intents',
             '/owner/billing/markers', '/owner/content', '/owner/seo', '/owner/system', '/owner/monitoring', '/owner/system/platform-updates', '/owner/privacy-requests',
             '/owner/privacy-requests/closure', '/owner/settings/privacy-retention', '/owner/legal-documents', '/owner/settings', '/owner/settings/general', '/owner/settings/mail',
-            '/owner/settings/billing_tax', '/owner/integrations'] as $page) {
+            '/owner/settings/billing_tax', '/owner/integrations',
+            // detail and section pages
+            '/owner/pricing/prices/wordpress.basic.monthly.hu', '/owner/pricing/prices/woocommerce.secure.annual.hu', '/owner/content/home.hero/en', '/owner/content/home.hero/hu',
+            '/owner/seo/seo.home/en', '/owner/seo/seo.pricing/hu', '/owner/settings/localization', '/owner/settings/pricing', '/owner/settings/backups', '/owner/settings/system'] as $page) {
             $this->request('GET', $page)->assertOk();
         }
         Http::assertNothingSent();
@@ -270,6 +290,66 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         $this->assertStringNotContainsString($secret, (string) $bad->getContent());
         $this->assertStringNotContainsString($secret, json_encode(session()->all(), JSON_THROW_ON_ERROR));
         Http::assertNothingSent();
+    }
+
+    public function test_every_other_credential_id_and_a_malformed_id_stay_closed_and_write_nothing(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $ids = array_keys(IntegrationCredentials::FIELDS);
+        $this->assertGreaterThan(5, count($ids));
+        foreach (array_diff($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS) as $id) {
+            $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => $id, 'value' => 'should-never-be-stored-'.$id]), $id);
+        }
+        foreach ([[], ['id' => ''], ['id' => ['s3_sse_c']], ['id' => ['wordfence_feed']], ['id' => 'WORDFENCE_FEED'], ['id' => ' wordfence_feed']] as $i => $body) {
+            $this->assertClosed($this->request('POST', '/owner/integrations', $body + ['value' => 'x-never']), 'malformed '.$i);
+        }
+        $this->assertSame(0, DB::table('integration_credentials')->count(), 'nothing was written');
+        $this->assertSame(0, AdminAuditEvent::where('event', 'like', 'integration_credential.%')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_the_mail_settings_section_is_readable_but_not_writable(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $this->request('GET', '/owner/settings/mail')->assertOk();
+        $this->assertClosed($this->request('POST', '/owner/settings/mail', ['_method' => 'PUT', 'settings' => [
+            'mail.mode' => 'external_smtp', 'mail.host' => 'smtp.example.org', 'mail.port' => '587', 'mail.scheme' => 'smtp', 'mail.from_address' => 'a@example.org', 'mail.from_name' => 'X',
+        ]]), 'mail write');
+        $this->assertSame(0, DB::table('owner_settings')->where('id', 'like', 'mail.%')->count());
+    }
+
+    public function test_rejected_credential_input_is_never_echoed_or_stored(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $marker = 'LEAK-MARKER-9f3a7c';
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
+        foreach ([
+            'control characters' => ['id' => 'wordfence_feed', 'value' => $marker."\x00\x07 tail"],
+            'too large' => ['id' => 'wordfence_feed', 'value' => $marker.str_repeat('A', 9000)],
+            'array value' => ['id' => 'wordfence_feed', 'value' => [$marker, 'x']],
+            'empty value' => ['id' => 'wordfence_feed', 'value' => ''],
+            'missing value' => ['id' => 'wordfence_feed', 'extra' => $marker],
+        ] as $label => $body) {
+            Cache::flush();
+            $response = $this->request('POST', '/owner/integrations', $body);
+            $this->assertStringNotContainsString($marker, (string) $response->getContent(), $label);
+            $this->assertStringNotContainsString($marker, json_encode(session()->all(), JSON_THROW_ON_ERROR), $label);
+            $this->assertStringNotContainsString($marker, (string) $this->request('GET', '/owner/integrations')->getContent(), "{$label}: follow-up page");
+            $this->assertSame(0, DB::table('integration_credentials')->count(), "{$label}: nothing stored");
+        }
+        // An empty id: closed at the gate before the controller sees it.
+        Cache::flush();
+        $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => '', 'value' => $marker]), 'empty id');
+        foreach (AdminAuditEvent::all() as $row) {
+            $this->assertStringNotContainsString($marker, json_encode($row->getAttributes(), JSON_THROW_ON_ERROR));
+        }
+        $this->assertSame([], array_values(array_filter($logged, fn (string $line): bool => str_contains($line, $marker))));
     }
 
     public function test_removing_a_key_and_the_provider_health_check_stay_closed(): void

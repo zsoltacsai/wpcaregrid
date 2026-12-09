@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\MarketingOnlyReleaseGate;
+use App\Owner\IntegrationCredentials;
 use App\Owner\OwnerSettings;
 use App\Release\ProductionOwnerMutations;
 use App\Release\ProductionOwnerProfile;
@@ -99,6 +100,11 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
 
     private function gate(string $path, string $method = 'GET', array $parameters = [], array $server = []): int
     {
+        // The credential form is only open for an allowed id: send one unless the case says otherwise ('_noid').
+        if ($method === 'POST' && $path === '/owner/integrations' && ! array_key_exists('id', $parameters) && ! array_key_exists('_noid', $parameters)) {
+            $parameters['id'] = ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS[0];
+        }
+        unset($parameters['_noid']);
         $scheme = ($server['HTTPS'] ?? 'on') === 'off' ? 'http' : 'https';
         $request = Request::create($scheme.'://'.($server['HTTP_HOST'] ?? 'wpcaregrid.com').$path, $method, $parameters, server: array_merge([
             'REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on',
@@ -119,7 +125,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
                 'invoiceIntent', 'taxReview', 'plan', 'legalDocument', 'advisory' => (string) (6 + $n),
                 'price' => 'wordpress.basic.monthly.hu',
                 'coupon' => 'SPRING25',
-                'section' => str_starts_with($uri, 'owner/settings') ? 'mail' : 'home.hero',
+                'section' => str_starts_with($uri, 'owner/settings') ? 'general' : 'home.hero',
                 'locale' => 'en',
                 'policyKey' => 'RET-07',
                 'operation' => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
@@ -416,11 +422,43 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         foreach (OwnerSettings::GROUPS as $group) {
             $this->assertSame(204, $this->gate("/owner/settings/{$group}"), "read {$group}");
             // Backups settings are read-only in the controller and in the gate.
-            $this->assertSame($group === 'backups' ? 404 : 204, $this->gate("/owner/settings/{$group}", 'POST', ['_method' => 'PUT']), "write {$group}");
+            // backups is read-only in the controller; mail is a separate decision (it re-points every outgoing message).
+            $this->assertSame(in_array($group, ['backups', 'mail'], true) ? 404 : 204, $this->gate("/owner/settings/{$group}", 'POST', ['_method' => 'PUT']), "write {$group}");
         }
         $this->assertSame(204, $this->gate('/owner/settings'));
         $this->assertSame(404, $this->gate('/owner/settings/unknown'));
         $this->assertSame(404, $this->gate('/owner/settings/unknown', 'POST', ['_method' => 'PUT']));
+    }
+
+    public function test_the_credential_form_opens_for_a_fixed_id_allowlist_only(): void
+    {
+        config(['marketing_release.production_owner_mutations' => 'integrations_manage']);
+        $this->assertSame(['wordfence_feed'], ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, 'widening this list needs its own review');
+        $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => 'wordfence_feed', 'value' => 'x']));
+        $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => 'wordfence_feed']));
+
+        // Every other credential id the page can store stays closed (Stripe, webhook secret, S3 and SSE-C, mail, invoicing, AI, Cloudflare).
+        $ids = array_keys(IntegrationCredentials::FIELDS);
+        $this->assertContains('s3_sse_c', $ids);
+        $this->assertContains('stripe_webhook', $ids);
+        foreach (array_diff($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS) as $id) {
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), $id);
+        }
+        // Fail closed: missing, empty, unknown, array, other case, padded, near-miss, JSON, query-string id.
+        foreach ([
+            ['_noid' => 1, 'value' => 'x'], ['id' => '', 'value' => 'x'], ['id' => 'unknown', 'value' => 'x'], ['id' => ['wordfence_feed'], 'value' => 'x'],
+            ['id' => ['wordfence_feed', 's3_sse_c']], ['id' => ['s3_sse_c', 'wordfence_feed']], ['id' => 'Wordfence_feed'], ['id' => 'WORDFENCE_FEED'], ['id' => ' wordfence_feed'],
+            ['id' => 'wordfence_feed '], ['id' => "wordfence_feed\n"], ['id' => 'wordfence_feed,s3_sse_c'], ['id' => 'wordfence_feed2'], ['id' => 'wordfence'], ['id' => 0], ['id' => true],
+        ] as $i => $parameters) {
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', $parameters), 'case '.$i);
+        }
+        $this->assertSame(404, $this->gate('/owner/integrations?id=wordfence_feed', 'POST', ['_noid' => 1, 'value' => 'x']), 'id only in the query string');
+        $this->assertSame(404, $this->gate('/owner/integrations?id=s3_sse_c', 'POST', ['id' => 'wordfence_feed']), 'a second id in the query string');
+        $json = Request::create('https://wpcaregrid.com/owner/integrations', 'POST', server: ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on', 'CONTENT_TYPE' => 'application/json'], content: json_encode(['id' => 'wordfence_feed', 'value' => 'x']));
+        $this->assertSame(404, (new MarketingOnlyReleaseGate(false))->handle($json, fn () => response('', 204))->getStatusCode(), 'JSON body');
+        // The allowlist applies to the credential form only: the other open paths do not read an id.
+        config(['marketing_release.production_owner_mutations' => 'monitoring_manage']);
+        $this->assertSame(404, $this->gate('/owner/integrations', 'POST'), 'the name is not open');
     }
 
     // (c) a bad list closes everything --------------------------------------------------------------------------

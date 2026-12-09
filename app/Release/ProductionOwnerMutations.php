@@ -41,8 +41,21 @@ final class ProductionOwnerMutations
 
     private const LOCALE = '[a-z]{2}';
 
-    /** Every settings section except backups, which the controller refuses to write anyway (read-only there). */
-    private const SETTINGS_SECTION = '(?:general|localization|pricing|mail|billing_tax|system)';
+    /**
+     * The settings sections that may be written. Not backups (read-only in the controller) and not mail (it re-points
+     * every outgoing message, reset and invitation links included, and keeps the stored SMTP password): a separate decision.
+     */
+    private const SETTINGS_SECTION = '(?:general|localization|pricing|billing_tax|system)';
+
+    /**
+     * Credential ids that POST /owner/integrations may carry while integrations_manage is open. Fixed, exact, lowercase.
+     * Every other id (Stripe keys and webhook secret, backup storage and its SSE-C key, mail and SMTP, invoicing, AI keys,
+     * Cloudflare) is a separate decision. Widening this list is a code change with its own review.
+     */
+    public const INTEGRATION_CREDENTIAL_IDS = ['wordfence_feed'];
+
+    /** The route that takes a credential id in the request body. */
+    private const INTEGRATIONS_PATH = '/owner/integrations';
 
     /** A privacy retention policy key (RetentionPolicyDefaults), such as RET-07. */
     private const POLICY_KEY = 'RET-[0-9]{2}';
@@ -128,7 +141,7 @@ final class ProductionOwnerMutations
             ],
             'PUT' => ['~^/owner/legal-documents/'.self::ID.'$~D'],
         ],
-        // Settings sections and the seller tax profile. The mail test (sends a message) is not here.
+        // Settings sections (not backups, not mail) and the seller tax profile. The mail test (sends a message) is not here.
         'settings_manage' => [
             'POST' => ['~^/owner/settings/billing-tax/seller-profiles$~D'],
             'PUT' => ['~^/owner/settings/'.self::SETTINGS_SECTION.'$~D'],
@@ -151,8 +164,9 @@ final class ProductionOwnerMutations
             ],
             'PUT' => [],
         ],
-        // Integration credentials: entering or replacing a key. The value is encrypted at rest and never shown, logged or
-        // audited. Removing a key (DELETE) and the AI provider health check (an outbound call) are not here.
+        // Integration credentials: entering or replacing one of INTEGRATION_CREDENTIAL_IDS (today wordfence_feed only; the gate
+        // reads the body field id). The value is encrypted at rest and never shown, logged or audited. Every other credential,
+        // removing a key (DELETE) and the AI provider health check are not here.
         'integrations_manage' => [
             'POST' => ['~^/owner/integrations$~D'],
             'PUT' => [],
@@ -221,11 +235,28 @@ final class ProductionOwnerMutations
     public function allowsRequest(Request $request): bool
     {
         return match ($request->method()) {
-            'POST' => $request->getRealMethod() === 'POST' && $this->matches('POST', $request->getPathInfo()),
+            'POST' => $request->getRealMethod() === 'POST' && $this->matches('POST', $request->getPathInfo()) && $this->bodyAllowed($request),
             // A PUT only through the exact browser form override, never a real PUT.
             'PUT' => $this->allowsFormOverride($request),
             default => false,
         };
+    }
+
+    /**
+     * Some paths carry what they act on in the body. For the credential form that is the form field `id`: it has to be one
+     * string, exactly one of INTEGRATION_CREDENTIAL_IDS, in the form body (not the query string, not JSON). Missing, empty,
+     * an array, other case or padding: closed.
+     */
+    private function bodyAllowed(Request $request): bool
+    {
+        if ($request->getPathInfo() !== self::INTEGRATIONS_PATH) {
+            return true;
+        }
+        $id = $request->request->all()['id'] ?? null;
+
+        return ! $request->query->has('id')
+            && is_string($id)
+            && in_array($id, self::INTEGRATION_CREDENTIAL_IDS, true);
     }
 
     private function matches(string $method, string $path): bool

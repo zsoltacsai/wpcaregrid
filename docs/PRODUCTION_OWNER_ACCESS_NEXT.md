@@ -75,6 +75,8 @@ are not surfaces.
 | `settings_read` | `/owner/settings`, `/owner/settings/{general\|localization\|pricing\|mail\|backups\|billing_tax\|system}` |
 | `integrations_read` | `/owner/integrations` (shows whether a key is set, never the key) |
 
+`operators_read` accepts leading zeros in the id (`/owner/operators/007`); it binds the same operator and is left as is.
+
 The new names (everything after `operators_read`) were added on 2026-12-09 so the whole Owner Admin can be read on
 production. They are **closed until named**: the variable's default is still `dashboard`, so releasing the code changes
 nothing. The owner sidebar shows a link only when its surface is named (same allowlist, no second route list).

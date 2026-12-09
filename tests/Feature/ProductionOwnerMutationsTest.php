@@ -141,6 +141,11 @@ class ProductionOwnerMutationsTest extends TestCase
 
     private static function request(string $path, string $method = 'GET', array $parameters = [], array $server = []): Request
     {
+        // The credential form is only open for an allowed id: send one unless the case says otherwise.
+        if ($method === 'POST' && $path === '/owner/integrations' && ! array_key_exists('id', $parameters) && ! array_key_exists('_noid', $parameters)) {
+            $parameters['id'] = ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS[0];
+        }
+        unset($parameters['_noid']);
         $scheme = ($server['HTTPS'] ?? 'on') === 'off' ? 'http' : 'https';
 
         return Request::create($scheme.'://'.($server['HTTP_HOST'] ?? 'wpcaregrid.com').$path, $method, $parameters, server: array_merge([
@@ -166,7 +171,7 @@ class ProductionOwnerMutationsTest extends TestCase
                 'invoiceIntent', 'taxReview', 'plan', 'legalDocument', 'advisory' => (string) (6 + $n),
                 'price' => 'wordpress.basic.monthly.hu',
                 'coupon' => 'SPRING25',
-                'section' => str_starts_with($uri, 'owner/settings') ? 'mail' : 'home.hero',
+                'section' => str_starts_with($uri, 'owner/settings') ? 'general' : 'home.hero',
                 'locale' => 'en',
                 'policyKey' => 'RET-07',
                 'operation' => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
