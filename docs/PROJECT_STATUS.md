@@ -17,6 +17,16 @@ Follows the entry "helper 2.1.41 enabled, shared vendor swapped, `c2c8e05e` LIVE
 - **Env 22:53 CET:** `SECURITY_VULNERABILITY_SCHEDULE_ENABLED=true`. Daily sync at 04:10 UTC; **first scheduled run 2026-12-10 05:10 CET, not yet observed** (check its result and the feed state).
 - **Recurring release gotcha:** with 2.1.41 the first `deploy` of f4b1f6a2, c912f9e1 and 8c4d20d9 each stopped with HOLD `file_mode_invalid` before any change (no journal, no 503); the identical retry passed.
 - **Still unchanged:** `SECURITY_REMEDIATION_ENABLED=false`, operator full admin off, live restore off; single finding decisions are never opened on production.
+- **Next milestone: remote update enablement for production ([GitHub issue #592](https://github.com/zsoltacsai/wpcaregrid/issues/592)), not started.** Scope:
+  - a production Operator update surface, closed by default, at first for the pilot website only;
+  - functional verification after updates (WooCommerce: Product → Cart → Checkout → Payment → Order → Email); a functional check is never claimed when only a health check ran;
+  - a plan for a failed update / rollback (restore is off; it needs a rehearsal first);
+  - a time-limit guard for the update handler;
+  - pinning `target_version`;
+  - showing an expired license;
+  - per-package limits on what may run automatically and what needs an operator.
+
+  `SECURITY_REMEDIATION_ENABLED`, live restore and operator full admin stay `false`.
 
 ## Update — 2026-12-09 (Wordfence attribution display: runbook step 8 met)
 
