@@ -48,7 +48,7 @@ Every finding has a **severity** (how bad it would be) and a separate **confiden
 | --- | --- |
 | Scans | `app/Security/SecurityScanService.php`, `ScanResultIngest.php`, `ScanType.php`, `ScanStatus.php`, `app/Models/SecurityScan.php` |
 | Findings | `FindingRecorder.php`, `FindingDecisions.php`, `FindingType.php`, `FindingStatus.php`, `Severity.php`, `Confidence.php`, `PlainText.php`, `app/Models/SecurityFinding.php` |
-| Vulnerabilities | `app/Security/Vulnerabilities/` (`VulnerabilitySource`, `WordfenceFeed`, `NoVulnerabilitySource`, `VulnerabilityScanner`) |
+| Vulnerabilities | `app/Security/Vulnerabilities/` (`VulnerabilitySource`, `WordfenceFeed`, `NoVulnerabilitySource`, `VulnerabilityScanner`, `VulnerabilityAttribution` for the Wordfence link and notice display) |
 | Posture | `SecurityPosture.php`; `app/SiteHealth/` (Unified Site Health) |
 | Incidents | `IncidentService.php`, `IncidentStatus.php`, `app/Models/SecurityIncident.php`, `SecurityIncidentEvent.php` |
 | Remediation | `RemediationService.php`, `RemediationType.php`, `RemediationStatus.php`, `app/Models/SecurityRemediation.php`, `SecurityQuarantine.php` |
