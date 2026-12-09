@@ -23,12 +23,18 @@ class PlatformDatabaseBackup extends Model
         return $this->hasMany(PlatformBackupDelivery::class);
     }
 
+    /** The one freshness threshold (config platform_backup.max_verified_age_hours). */
+    public static function maxVerifiedAgeHours(): int
+    {
+        return max(1, (int) config('platform_backup.max_verified_age_hours', 26));
+    }
+
     public function recoveryHealth(): PlatformRecoveryHealth
     {
         return match ($this->status) {
             'verified' => match (true) {
                 ! $this->verified_at => PlatformRecoveryHealth::Degraded,
-                $this->verified_at->lt(now()->subHours(24)) => PlatformRecoveryHealth::Stale,
+                $this->verified_at->lt(now()->subHours(self::maxVerifiedAgeHours())) => PlatformRecoveryHealth::Stale,
                 default => PlatformRecoveryHealth::Healthy,
             },
             'verification_failed' => PlatformRecoveryHealth::VerificationFailed,

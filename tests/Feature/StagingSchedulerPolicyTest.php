@@ -32,7 +32,7 @@ class StagingSchedulerPolicyTest extends TestCase
 
     private const CONNECTOR = ['backup:schedule', 'security:schedule', 'compatibility:refresh'];
 
-    private const EXTERNAL = ['platform:database-backup-schedule', 'security:vulnerabilities:sync', 'platform:updates:check'];
+    private const EXTERNAL = ['platform:database-backup-schedule', 'security:vulnerabilities:sync', 'platform:updates:check', 'monitoring:heartbeat'];
 
     protected function setUp(): void
     {
@@ -46,6 +46,10 @@ class StagingSchedulerPolicyTest extends TestCase
             'security.vulnerabilities.source' => 'wordfence',
             'security.vulnerabilities.feed_url' => 'https://feed.invalid/x',
             'security.vulnerabilities.scheduled_sync_enabled' => true,
+            'monitoring.heartbeat.urls.scheduler' => 'https://uptime.example/heartbeat/test',
+            'monitoring.heartbeat.urls.queue' => 'https://uptime.example/heartbeat/test',
+            'monitoring.heartbeat.urls.platform_backup' => 'https://uptime.example/heartbeat/test',
+            'monitoring.heartbeat.urls.customer_backup' => 'https://uptime.example/heartbeat/test',
         ]);
     }
 
@@ -55,7 +59,9 @@ class StagingSchedulerPolicyTest extends TestCase
 
         $this->assertSame([], array_diff($scheduled, array_keys(StagingSchedulePolicy::TASKS)), 'a scheduled task without a classification');
         $this->assertSame([], array_diff(array_keys(StagingSchedulePolicy::TASKS), $scheduled), 'a classification for a task that is not scheduled');
-        $this->assertCount(22, $scheduled);
+        // monitoring:heartbeat is registered once per heartbeat (four), all with the same classification.
+        $this->assertCount(23, array_unique($scheduled));
+        $this->assertCount(4, array_keys($scheduled, 'monitoring:heartbeat', true));
         $this->assertEqualsCanonicalizing(
             array_merge(self::LOCAL, self::STRIPE, self::MAIL, self::CONNECTOR, self::EXTERNAL),
             array_keys(StagingSchedulePolicy::TASKS),

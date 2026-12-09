@@ -278,7 +278,7 @@ final class SystemStatus
             ]);
     }
 
-    private function queue(): StatusCheck
+    public function queue(): StatusCheck
     {
         $connection = (string) config('queue.default');
         $driver = (string) config("queue.connections.{$connection}.driver");
@@ -347,7 +347,7 @@ final class SystemStatus
         }, $details);
     }
 
-    private function scheduler(): StatusCheck
+    public function scheduler(): StatusCheck
     {
         $beat = Cache::get(self::SCHEDULER_HEARTBEAT);
         $last = is_string($beat) ? CarbonImmutable::parse($beat) : null;

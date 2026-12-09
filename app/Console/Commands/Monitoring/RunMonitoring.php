@@ -152,7 +152,7 @@ final class RunMonitoring extends Command
     private function platformBackup(MonitoringEngine $engine): void
     {
         $latest = PlatformDatabaseBackup::query()->where('status', 'verified')->latest('verified_at')->first();
-        $healthy = $latest?->verified_at?->greaterThan(now()->subHours(24)) ?? false;
+        $healthy = $latest?->verified_at?->greaterThan(now()->subHours(PlatformDatabaseBackup::maxVerifiedAgeHours())) ?? false;
         $engine->record(new MonitoringObservation(
             'platform.backup', MonitoringScope::Platform, 'platform', 'database',
             $healthy ? HealthStatus::Healthy : HealthStatus::Attention,

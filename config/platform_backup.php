@@ -12,6 +12,11 @@ return [
     'mysql_dump_binary' => env('PLATFORM_DB_BACKUP_MYSQLDUMP', 'mysqldump'),
     'mysql_binary' => env('PLATFORM_DB_BACKUP_MYSQL', 'mysql'),
     'timeout' => (int) env('PLATFORM_DB_BACKUP_TIMEOUT', 3600),
+    // One named freshness threshold: the newest verified platform backup must be younger than this many hours. It drives
+    // PlatformDatabaseBackup::recoveryHealth() (Stale), the platform.backup monitor, the Owner page and the platform_backup
+    // heartbeat. 26 = daily cadence plus slack (docs/PLATFORM_DISASTER_RECOVERY.md). A weekly cadence under the Owner's
+    // 7-day RPO needs a larger value (for example 192 = 7 days + 24 h); that is a deliberate Owner choice, not a default.
+    'max_verified_age_hours' => max(1, min(24 * 60, (int) (is_numeric(env('PLATFORM_DB_BACKUP_MAX_AGE_HOURS')) ? env('PLATFORM_DB_BACKUP_MAX_AGE_HOURS') : 26))),
     'verification_connection' => env('PLATFORM_DB_BACKUP_VERIFY_CONNECTION'),
     'verification_database_prefix' => env('PLATFORM_DB_BACKUP_VERIFY_DATABASE_PREFIX', ''),
     'verification_isolated' => (bool) env('PLATFORM_DB_BACKUP_VERIFY_ISOLATED', false),
