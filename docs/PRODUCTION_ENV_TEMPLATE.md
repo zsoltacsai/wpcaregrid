@@ -22,7 +22,7 @@ It deliberately contains **no values**: read the current values from the live ho
 
 ## Safety switches (keep closed after a recovery until reviewed)
 
-`SECURITY_REMEDIATION_ENABLED` (false), `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` (false), `BACKUP_RESTORE_ENABLED` (false), `STRIPE_ALLOW_LIVE_MODE`, `SZAMLAZZ_PROVIDER_ENABLED` (false),
+`SECURITY_REMEDIATION_ENABLED` (false), `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` (false), `BACKUP_RESTORE_ENABLED` (false), `BACKUP_OPERATOR_DOWNLOADS_ENABLED` (false; [OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md](OPERATOR_BACKUP_DOWNLOAD_ENABLEMENT.md)), `STRIPE_ALLOW_LIVE_MODE`, `SZAMLAZZ_PROVIDER_ENABLED` (false),
 `SZAMLAZZ_DRY_RUN` (true), `SZAMLAZZ_ISSUANCE_ENABLED` (false), `BACKUP_SCHEDULER_ENABLED`, `PLATFORM_RECOVERY_MODE` (true during a recovery, see PLATFORM_DISASTER_RECOVERY.md).
 
 ## Secrets (escrow, see OWNER_KEY_CUSTODY.md; never copy into this repo)
