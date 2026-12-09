@@ -77,6 +77,12 @@ class SecurityFinding extends Model
         return $this->belongsTo(SecurityScan::class, 'last_scan_id');
     }
 
+    /** The operator who made the last status decision (null when the engine changed it). */
+    public function statusChangedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'status_changed_by_user_id');
+    }
+
     public function incidents(): BelongsToMany
     {
         return $this->belongsToMany(SecurityIncident::class, 'security_incident_finding', 'finding_id', 'incident_id');
