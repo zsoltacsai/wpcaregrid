@@ -95,6 +95,8 @@ Vulnerabilities are reported **only** from a configured, trusted source:
 
 Matching uses the inventory the connector already reports (core version, plugin slugs and versions, theme stylesheets and versions); the engine does no discovery of its own. A finding is reported only when the installed version is inside a range the source publishes (`version_compare`). Title, CVE, CVSS score, rating and patched versions come from the source as they are; a vulnerability without a rating has **no severity** ("Not rated"), never a guessed one. Confidence is `high` (the version matched a published range).
 
+**Platform monitor (`platform.security-feed`):** an unavailable source is always `Attention` (never healthy). With source `none` the reason is `security.feed_not_configured` ("Vulnerability scanner not configured"); with a configured source whose data is missing, stale or invalid it is `security.feed_stale` ("Vulnerability feed is stale or unavailable"), and the evidence carries the source name and the fixed `unavailableReason()` code (no secrets). Both use the same incident, so a later configuration changes the reason in place and recovery resolves it.
+
 Other sources (WPScan, Patchstack) can be added behind `VulnerabilitySource`; none is included.
 
 ## Security posture and Unified Site Health
