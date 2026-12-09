@@ -176,6 +176,16 @@ final class ProductionOwnerMutations
             'POST' => ['~^/owner/monitoring/maintenance$~D'],
             'PUT' => [],
         ],
+        // The signed-in Owner's own notification settings and push devices (docs/OWNER_NOTIFICATIONS.md). Sending the test push
+        // calls the browser vendors' push service for the Owner's own devices only, with a fixed text.
+        'notifications_manage' => [
+            'POST' => [
+                '~^/owner/notifications/push-subscriptions$~D',
+                '~^/owner/notifications/push-subscriptions/'.self::ID.'/remove$~D',
+                '~^/owner/notifications/push-test$~D',
+            ],
+            'PUT' => ['~^/owner/notifications/settings$~D'],
+        ],
     ];
 
     /** Whether the environment asked for any owner mutation (also when the profile or the list refuses it). */

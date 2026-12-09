@@ -1,3 +1,11 @@
+## Update — 2026-12-09 (Owner notifications: PWA surface, PR B)
+
+- **Scope:** mobile Owner PWA on top of PR A (#581): Alerts list, notification settings (six switches, enable push, test push, devices, iOS guide), web app manifest + icons, push-only service worker (no fetch handler, no cache). Blade + Alpine, no React. Details: [OWNER_NOTIFICATIONS.md](OWNER_NOTIFICATIONS.md).
+- **Release gate:** new `production_owner` read surface `notifications_read` and write name `notifications_manage`, **closed by default** (nothing opened). The four former NEEDS_DECISION routes and the CLOSED_READS settings entry moved into these names. Unsubscribe changed from `DELETE` to `POST .../remove` (registry has no DELETE/PATCH); settings use POST + `_method=PUT`.
+- **Not added:** no acknowledge action (no such route exists), no offline mode, no recipient change. Only the VAPID public key reaches a page.
+- **Tests:** `OwnerNotificationsPwaTest`, JS unit tests, Playwright spec with a faked push service; census tests updated. Committed `public/build` rebuilt (Node 22).
+- **Owner to do:** name the surfaces/mutations in the server env when ready; set VAPID keys; real-iPhone trial with the Owner (iOS 16.4+, Home Screen install).
+
 ## Update — 2026-12-09 (Owner notifications: preferences + Web Push backend, PR A)
 
 - **Scope:** per-Owner notification preferences (e-mail/push × critical/warning/info), Web Push (VAPID) subscriptions and dispatch inside the existing monitoring alert outbox. Details: [OWNER_NOTIFICATIONS.md](OWNER_NOTIFICATIONS.md). Backend only; the PWA surface is PR B and not started.

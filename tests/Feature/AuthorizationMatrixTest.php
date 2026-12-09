@@ -110,6 +110,10 @@ class AuthorizationMatrixTest extends TestCase
                 }
 
                 foreach ($areaRoutes as $route) {
+                    // Brand icons of the notifications web app are public by design (iOS fetches them without a session).
+                    if ($route->getName() === 'owner.notifications.icon') {
+                        continue;
+                    }
                     $this->app['auth']->forgetGuards();
                     $this->flushSession();
                     if ($who !== 'anonymous') {

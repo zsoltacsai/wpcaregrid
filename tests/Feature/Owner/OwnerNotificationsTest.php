@@ -164,7 +164,7 @@ final class OwnerNotificationsTest extends TestCase
         $theirs->save();
         $this->asOwner();
 
-        $this->deleteJson(route('owner.notifications.push-subscriptions.destroy', $theirs->id))->assertNotFound();
+        $this->postJson(route('owner.notifications.push-subscriptions.destroy', $theirs->id))->assertNotFound();
         $this->assertSame(1, OwnerPushSubscription::query()->count());
         $this->getJson(route('owner.notifications.settings.show'))->assertJsonPath('devices', []);
 

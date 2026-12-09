@@ -282,6 +282,8 @@ request past the release gate. Methods are exact: POST, or PUT as the browser fo
 | | POST | `/owner/settings/privacy-retention/RET-nn/draft`, `/owner/settings/privacy-retention/{uuid}/preview`, `/activate-reporting` (reporting gate only) | `owner.settings.manage` |
 | `integrations_manage` | POST | `/owner/integrations` **only with body field `id=wordfence_feed`** (the gate reads the form field: exactly one string, exactly that id; missing, empty, array, other case, padded, query-string-only or JSON `id` is the empty 404) | `owner.integrations.manage` |
 | `monitoring_manage` | POST | `/owner/monitoring/maintenance` (a maintenance window) | `owner.system.view` |
+| `notifications_manage` | POST | `/owner/notifications/push-subscriptions`, `/owner/notifications/push-subscriptions/{id}/remove`, `/owner/notifications/push-test` | `owner.system.view` |
+| | PUT (form `_method`) | `/owner/notifications/settings` | `owner.system.view` |
 
 A credential entered through `integrations_manage` is encrypted at rest (`Crypt`), never rendered back, never logged and
 never put in an audit row (tests cover a rejected, oversized, control-character, array and empty-id input as well). The id

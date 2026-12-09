@@ -46,10 +46,45 @@ This change deliberately does **not** change the recipient set. What it adds: ea
 | GET | `/owner/notifications/settings` | preferences, devices, `push.configured`, VAPID **public** key, `unreachable_severities` |
 | PUT | `/owner/notifications/settings` | all six booleans (`{critical,warning,info}_{email,push}`) |
 | POST | `/owner/notifications/push-subscriptions` | `{endpoint, keys:{p256dh,auth}, device_name?}` (409 when push is not configured) |
-| DELETE | `/owner/notifications/push-subscriptions/{id}` | remove one of the caller's devices |
+| POST | `/owner/notifications/push-subscriptions/{id}/remove` | remove one of the caller's devices (a POST: the release-gate registry has no DELETE/PATCH) |
 | POST | `/owner/notifications/push-test` | send a test push to the caller's devices |
 
-The release gate is unchanged. On `marketing_only` every Owner path is closed; on `production_owner` only the paths of the surfaces named in `PRODUCTION_OWNER_SURFACES` are open (`ProductionOwnerSurfaces`), and `/owner/notifications/*` is in none of them, so these endpoints answer 404 there. The three mutating routes are not in `ProductionOwnerMutations`, so they stay closed too. PR B adds the surface key (closed by default). The routes sit behind the existing Owner login (including its MFA) and `can:owner.system.view`. Settings changes are audited (`owner_notifications.*`, ids and booleans only).
+The routes sit behind the existing Owner login (including its MFA) and `can:owner.system.view`. Settings changes are audited (`owner_notifications.*`, ids and booleans only). Release gate: see "PWA surface" below.
+
+## PWA surface (Blade + Alpine, Owner only)
+
+Mobile pages under `/owner/notifications/`, rendered in their own shell (`components/layouts/owner-app`, bottom tab bar, safe-area aware):
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/owner/notifications/alerts` | open monitoring alerts, critical first (title, state, since/last seen; no subject ids, no evidence). No acknowledge action: no such route exists and none was invented. |
+| GET | `/owner/notifications/preferences` | six switches, "Enable push" (user-gesture button), test push, devices, iOS guide, warnings |
+| GET | `/owner/notifications/manifest.webmanifest` | web app manifest (`start_url` = alerts, `scope` = `/owner/`, standalone, brand colours) |
+| GET | `/owner/notifications/sw.js` | service worker (served with `Service-Worker-Allowed: /owner/notifications/`, `no-store`) |
+| GET | `/owner/notifications/icons/icon-{180,192,512}.png` | public brand icons (derived from `design/brand/icons/wpcaregrid-app-icon.svg`, opaque, nothing private; iOS may fetch them without cookies) |
+
+- **Service worker:** handles only `push` and `notificationclick`. No `fetch` handler, no Cache API, no offline mode. A push always shows a notification (iOS requires it). The click target is accepted only if it is a path starting with `/owner/` (otherwise `/owner/monitoring`), then it focuses an open window or opens one.
+- **No secrets in the page:** only the VAPID **public** key is rendered, and only when push is configured. The private key, subscription keys and endpoints are never in a template. The CSP is unchanged (`script-src 'self'` + nonce, no external hosts; `worker-src`/`manifest-src` fall back to `'self'`).
+- **Client:** the browser sends `subscription.toJSON()` to `POST /owner/notifications/push-subscriptions`. Settings are saved as a real POST with `_method=PUT` (the gate's registry accepts nothing else). A 409 from subscribe/test is shown as "Push is not configured on the server (VAPID keys missing)". `unreachable_severities` is shown as a warning, worded as e-mail fallback for critical; critical cannot lose its last channel (the switch is locked and the server also refuses).
+- **Release gate (`production_owner`):** closed by default. Read surface `notifications_read` (alerts, preferences, settings JSON, manifest, service worker, icons) and write name `notifications_manage` (`push-subscriptions`, `push-subscriptions/{id}/remove`, `push-test`, `PUT settings`). To open on production the Owner sets, in the server environment, `PRODUCTION_OWNER_SURFACES=...,notifications_read` and `PRODUCTION_OWNER_MUTATIONS=...,notifications_manage`. The alerts page links to Owner monitoring only when `monitoring_read` is also named. Nothing is opened by this change; `ProductionOwnerMutationsTest` and `ProductionOwnerSurfaceGatesTest` census every route.
+- The manifest link uses `crossorigin="use-credentials"`, so the manifest is fetched with the session cookie.
+
+### Installing on an iPhone / iPad (iOS/iPadOS 16.4+)
+
+1. Open `https://<owner host>/owner/notifications/preferences` in **Safari** and sign in (password + MFA).
+2. Share → **Add to Home Screen** → Add.
+3. Open "WP CareGrid Owner" **from the Home Screen icon** (not from Safari).
+4. Settings → **Enable push** → allow notifications. iOS only shows the prompt in the installed app and only after the button tap.
+5. **Send test**. It should arrive within seconds.
+
+### Troubleshooting
+
+- *No "Enable push" prompt:* not opened from the Home Screen icon, iOS < 16.4, or notifications were denied earlier (iOS Settings → Notifications → WP CareGrid Owner; if it is not listed, remove the icon and add it again).
+- *"Push is not configured":* VAPID keys missing in the server env (409). Critical alerts still arrive by e-mail.
+- *Test sent but nothing arrives:* Focus/Do Not Disturb, notifications switched off for the app, or the push service refused the subscription (a 404/410 removes the device; remove it and enable push again). Delivery is best effort.
+- *Reinstalled the app:* it has a new subscription; enable push again and remove the old device entry.
+- *Page 404 on production:* the surface/mutation names above are not set (closed by default).
+- Real-device verification is a separate step with the Owner; the automated browser test uses a faked push service.
 
 ## Configuration and VAPID keys
 
@@ -69,7 +104,7 @@ php artisan webpush:generate-vapid-keys
 
 The private key is printed once to stdout (notes go to stderr) and is not stored anywhere. Put the two lines into the server `.env`/secret store. Changing the pair invalidates all existing subscriptions; devices must re-subscribe. `.env.example` lists the variables with empty values. The names are also listed in [PRODUCTION_ENV_TEMPLATE.md](PRODUCTION_ENV_TEMPLATE.md).
 
-## iOS limits (relevant for PR B)
+## iOS limits
 
 - Web Push works on iOS/iPadOS **16.4+** and only for a web app **added to the Home Screen**; the permission prompt can only be requested from the installed app, from a user gesture (button).
 - No push in a normal Safari tab, no silent push, and the user can disable notifications in system settings at any time; delivery is best effort. This is why critical alerts keep the e-mail fallback.
@@ -79,6 +114,9 @@ The private key is printed once to stdout (notes go to stderr) and is not stored
 
 `tests/Feature/Owner/OwnerNotificationsTest.php`: defaults, critical-not-mutable, per-user isolation, encrypted storage, endpoint allow-list, dispatch per settings (email off → push only; push off → e-mail only), critical fallback, dedup, gone/failed endpoint cleanup, payload content, VAPID private key never in responses, config gating. The key-generation test needs an OpenSSL build able to create EC keys and is skipped otherwise.
 
-Note for the UI (PR B): with critical push on but no device, `unreachable_severities` can list `critical` although dispatch forces e-mail; word it as "e-mail fallback".
+Note: with critical push on but no device, `unreachable_severities` can list `critical` although dispatch forces e-mail; the UI words it as "e-mail fallback".
 
-Note for the browser client (PR B): send `subscription.toJSON()` (base64url keys). Standard base64 (`+`, `/`) is rejected by the server.
+The browser client sends `subscription.toJSON()` (base64url keys). Standard base64 (`+`, `/`) is rejected by the server.
+
+
+PWA tests: `tests/Feature/Owner/OwnerNotificationsPwaTest.php` (pages, manifest, service worker content, icons, no secrets/external resources, isolation), `tests/js/owner-notifications.test.js` (`npm test`), `tests/e2e/owner-notifications.spec.ts` (Playwright, phone viewport, faked Notification/PushManager; needs a seeded Owner, see the file header).
