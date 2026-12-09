@@ -154,6 +154,7 @@ if stage 4; then
   run "$R/s.sh" config; expect "downloads enabled, live restore still off" '.operator_downloads_enabled==true and .restore_enabled==false'
 
   echo "-- 4e download the verified objects through the real operator route"
+  umask 077   # runbook step 2: the raw objects hold the customer's whole database; only the owner may read them
   rm -rf "$DL/b1"; mkdir -p "$DL/b1"
   for o in files database; do
     out="$(dl "$o" "$DL/b1/$o")"; echo "   $o: HTTP/bytes/seconds/header-sha256 = $out"
@@ -172,6 +173,8 @@ if stage 4; then
   read -r code bytes secs hsha <<<"$out"; expect_eq "manifest: HTTP 200 after the wait" "$code" "200"
   expect_eq "manifest: sha256 of the saved file equals the verified checksum" "$(sha256sum "$DL/b1/manifest" | cut -d' ' -f1)" "${hsha}"
   mv "$DL/b1/files" "$DL/b1/files.tar.gz"; mv "$DL/b1/database" "$DL/b1/database.sql.gz"; mv "$DL/b1/manifest" "$DL/b1/manifest.json"
+  expect_eq "the raw downloaded objects are 0600 (umask 077 as the runbook prescribes)" "$(stat -c %a "$DL/b1/"* | sort -u | tr '\n' ' ')" "600 "
+  umask 022
   expect_eq "downloaded manifest checksums equal the downloaded files (sha256sum -c)" "$(cd "$DL/b1" && jq -r '.checksums | to_entries[] | select(.key != "algorithm") | "\(.value)  \(.key)"' manifest.json | sha256sum -c - 2>&1 | grep -c ': OK')" "2"
 
   echo "-- 4f audit rows (Owner audit: admin_audit_events) and what the customer can see"
@@ -212,30 +215,48 @@ if stage 5; then
   note "target prepared in $(elapsed "$t")s"
   BASE_FILES="$(find "$S2/wp-content" -type f | wc -l)"
 
+  umask 077   # runbook step 2: the working directory and the raw objects are private (mktemp -d gives 0700 on a real workstation)
   rm -rf "$WORK"; mkdir -p "$WORK"; cp "$DL/b1/"* "$WORK/"
+  expect_eq "working directory 0700, raw objects 0600" "$(stat -c %a "$WORK") $(stat -c %a "$WORK/"* | sort -u | tr '\n' ' ')" "700 600 "
+  BACKUP_UUID="$UUID_B"   # WEBSITE_UUID and BACKUP_UUID are the values the ticket names (runbook pre-condition 1)
   T_ALL="$(now)"; TICK="$(now)"
   tk() { printf '   [time] %s: %ss\n' "$1" "$(elapsed "$TICK")"; TICK="$(now)"; }
   cd "$WORK" || exit 1
 
   step "R1 verify the downloaded objects against the manifest"
   echo '$ jq -r ".checksums | to_entries[] | select(.key != \"algorithm\") | \"\(.value)  \(.key)\"" manifest.json | sha256sum -c -'
-  jq -r '.checksums | to_entries[] | select(.key != "algorithm") | "\(.value)  \(.key)"' manifest.json | sha256sum -c - | sed 's/^/   /'; tk R1
+  jq -r '.checksums | to_entries[] | select(.key != "algorithm") | "\(.value)  \(.key)"' manifest.json | sha256sum -c - | sed 's/^/   /'
+  echo '$ jq -e --arg w "$WEBSITE_UUID" --arg b "$BACKUP_UUID" ".website_uuid == \$w and .backup_uuid == \$b" manifest.json   (must print true: the objects are the ticket'"'"'s website and backup)'
+  ident="$(jq -e --arg w "$WEBSITE_UUID" --arg b "$BACKUP_UUID" '.website_uuid == $w and .backup_uuid == $b' manifest.json)"; echo "   $ident"
+  expect_eq "manifest website_uuid and backup_uuid equal the ticket's values" "$ident" "true"
+  echo '$ sha256sum manifest.json   vs.   php artisan backup:admin show "$BACKUP_UUID" | grep -o "object manifest.*sha256:[0-9a-f]*"   (the manifest cannot vouch for itself)'
+  MSHA="$(sha256sum manifest.json | cut -d' ' -f1)"; echo "   downloaded manifest.json: $MSHA"
+  SSHA="$(artisan backup:admin show "$BACKUP_UUID" | grep -o 'object manifest.*sha256:[0-9a-f]*' | sed 's/.*sha256://')"; echo "   server (backup:admin show, object manifest): $SSHA"
+  expect_eq "downloaded manifest.json SHA-256 equals the verified value on the server" "$MSHA" "$SSHA"; tk R1
 
   step "R2 read the manifest: what must the target match?"
-  echo '$ jq "{wordpress_version, table_prefix: .database.table_prefix, engine: .database.engine, server_version: .database.server_version, charset: .database.charset, tables: .database.tables, rows: .database.rows, files: .files | {file_count, uncompressed_size, wp_config, policy, skipped}}" manifest.json'
-  jq -c '{wordpress_version, table_prefix: .database.table_prefix, engine: .database.engine, server_version: .database.server_version, charset: .database.charset, tables: .database.tables, rows: .database.rows, files: (.files|{file_count, uncompressed_size, wp_config, policy, skipped})}' manifest.json | sed 's/^/   /'
+  echo '$ jq "{wordpress_version, table_prefix: .database.table_prefix, engine: .database.engine, server_version: .database.server_version, charset: .database.charset, tables: .database.tables, rows: .database.rows, files_compression: .files.compression, database_compression: .database.compression, files: .files | {file_count, uncompressed_size, wp_config, policy, skipped}}" manifest.json'
+  jq -c '{wordpress_version, table_prefix: .database.table_prefix, engine: .database.engine, server_version: .database.server_version, charset: .database.charset, tables: .database.tables, rows: .database.rows, files_compression: .files.compression, database_compression: .database.compression, files: (.files|{file_count, uncompressed_size, wp_config, policy, skipped})}' manifest.json | sed 's/^/   /'
+  PREFIX="$(jq -r .database.table_prefix manifest.json)"; echo "   PREFIX=$PREFIX"
   jq . manifest.json | head -60 | sed 's/^/   | /'; tk R2
 
   step "R3 target pre-flight: version, table prefix, empty database, disk"
   echo '$ grep -E "table_prefix" $TARGET/wp-config.php; mariadb ... -e "SHOW TABLES" (target database)'
   grep -E 'table_prefix' "$S2/wp-config.php" | sed 's/^/   /'
   MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore -N -e "SELECT CONCAT(COUNT(*), ' tables in the blank target database') FROM information_schema.tables WHERE table_schema='wordpress_restore'" | sed 's/^/   /'
+  echo '$ comm -23 <(mariadb ... -N -e "SHOW TABLES LIKE '"'"'${PREFIX}%'"'"'" | sort) <(zcat database.sql.gz | sed -n "s/^DROP TABLE IF EXISTS `\(.*\)`;/\1/p" | sort)   (prefixed tables the dump will NOT replace: must be empty)'
+  MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore -N -e "SHOW TABLES LIKE '${PREFIX}%'" | sort > "$R/tmp/target-tables.txt"
+  zcat database.sql.gz | sed -n 's/^DROP TABLE IF EXISTS `\(.*\)`;.*/\1/p' | sort > "$R/tmp/dump-tables.txt"
+  echo "   prefixed tables in the target: $(wc -l < "$R/tmp/target-tables.txt") (a fresh WordPress install); tables the dump drops and recreates: $(wc -l < "$R/tmp/dump-tables.txt")"
+  expect_eq "no prefixed table of the target is left over that the dump would not replace" "$(comm -23 "$R/tmp/target-tables.txt" "$R/tmp/dump-tables.txt" | wc -l)" "0"
   echo '$ mariadb ... -e "SELECT @@max_allowed_packet"   vs. the longest statement in the dump'
   MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore -N -e "SELECT CONCAT('target max_allowed_packet: ', @@max_allowed_packet, ' bytes')" | sed 's/^/   /'
   zcat database.sql.gz | awk '{ if (length($0) > m) m = length($0) } END {print "   longest statement in the dump: " m " bytes (one INSERT holds up to 500 rows)"}'
   echo '$ df -h --output=avail $TARGET | tail -1'; df -h --output=avail "$S2" | tail -1 | sed 's/^/   free space: /'; tk R3
 
   step "R4 maintenance on (WordPress's own flag file) while the target is changed"
+  echo '$ umask 022   # from here on everything that lands in the target must be readable by the web server user; $WORK itself stays 0700'
+  umask 022
   echo '$ printf "<?php \$upgrading = %s;\n" "$(date +%s)" > $TARGET/.maintenance'
   printf '<?php $upgrading = %s;\n' "$(date +%s)" > "$S2/.maintenance"; tk R4
 
@@ -244,11 +265,13 @@ if stage 5; then
   tar -tzf files.tar.gz | wc -l | sed 's/^/   entries: /'
   tar -tzf files.tar.gz | grep -cE '^/|(^|/)\.\.(/|$)' | sed 's/^/   absolute or ".." paths: /'
   tar -tzf files.tar.gz | cut -d/ -f1 | sort | uniq -c | sed 's/^/   /'
+  echo '$ tar -tvzf files.tar.gz | grep -c "^[lh]"   (symlink or hard-link entries: must be 0)'
+  expect_eq "no symlink or hard-link entry in the archive" "$(tar -tvzf files.tar.gz | grep -c '^[lh]')" "0"
   echo '$ tar -tvzf files.tar.gz | head -4   (owner, group, mode as stored)'; tar -tvzf files.tar.gz | head -4 | sed 's/^/   /'
   echo '$ tar -tzf files.tar.gz | grep "^root/"'; tar -tzf files.tar.gz | grep '^root/' | sed 's/^/   /'; tk R5
 
   step "R6 unpack into a staging directory (never straight over the target)"
-  echo '$ mkdir stage && tar -xzf files.tar.gz -C stage --no-same-owner --no-same-permissions'
+  echo '$ mkdir stage && tar -xzf files.tar.gz -C stage --no-same-owner --no-same-permissions   (umask 022: the archive'"'"'s 0644/0755 come out as stored)'
   mkdir stage && tar -xzf files.tar.gz -C stage --no-same-owner --no-same-permissions; ls -A stage | sed 's/^/   stage\//'; tk R6
   echo '$ cat stage/root/wp-config.php | grep -E "removed-by|table_prefix|define"   (what the backup keeps of wp-config.php)'
   grep -E "removed-by-wp-caregrid|table_prefix|WP_CAREGRID|define\('(WP_DEBUG|FS_METHOD|DISABLE_WP_CRON)" stage/root/wp-config.php | cut -c1-150 | sed "s#$R#\$R#g; s/^/   /"
@@ -264,20 +287,25 @@ if stage 5; then
   zcat database.sql.gz | head -3 | cut -c1-120 | sed 's/^/   /'; zcat database.sql.gz | grep -c '^DROP TABLE IF EXISTS' | sed 's/^/   DROP TABLE statements: /'
   echo '$ zcat database.sql.gz | grep -o "COLLATE=[a-z0-9_]*" | sort | uniq -c'; zcat database.sql.gz | grep -o 'COLLATE=[a-z0-9_]*' | sort | uniq -c | sed 's/^/   /'
   echo '$ zcat database.sql.gz | grep -o "wp_caregrid_[a-z_]*" | sort | uniq -c   (what of the Connector is in the dump: only cron hook names; no credential or job option)'; zcat database.sql.gz | grep -o 'wp_caregrid_[a-z_]*' | sort | uniq -c | sed 's/^/   /'
-  echo '$ gunzip -c database.sql.gz | MYSQL_PWD=<redacted> mariadb -S <socket> -u <db user> <db name>'
+  echo '$ read -rs MYSQL_PWD; export MYSQL_PWD   # typed or pasted once, never on a command line'
+  echo '$ gunzip -c database.sql.gz | mariadb -S <socket> -u <db user> <db name>'
   tdb="$(now)"; gunzip -c database.sql.gz | MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore; echo "   import exit status: $?"
   state_set import_seconds "$(elapsed "$tdb")"; tk R8
   MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore -N -e "SELECT CONCAT(COUNT(*), ' tables in the target database after the import') FROM information_schema.tables WHERE table_schema='wordpress_restore'" | sed 's/^/   /'
 
   step "R9 URLs: does the restored siteurl/home equal the address the site is served from?"
-  echo '$ mariadb ... -e "SELECT option_name, option_value FROM wp_options WHERE option_name IN (\"siteurl\",\"home\")"'
-  MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore -N -e "SELECT option_name, option_value FROM wp_options WHERE option_name IN ('siteurl','home')" | sed 's/^/   /'
+  echo '$ mariadb ... -e "SELECT option_name, option_value FROM ${PREFIX}options WHERE option_name IN (\"siteurl\",\"home\")"   (PREFIX from the manifest)'
+  MYSQL_PWD="$DBPW2" "$MDB/bin/mariadb" --no-defaults -S "$R/mariadb.sock" -uwprestore wordpress_restore -N -e "SELECT option_name, option_value FROM ${PREFIX}options WHERE option_name IN ('siteurl','home')" | sed 's/^/   /'
   note "same address here, so no search-and-replace is needed. What a changed address would need (serialized values) is shown after the checks."; tk R9
 
   step "R10 file permissions and ownership of what was copied"
   echo '$ find $TARGET/wp-content -type f ! -perm 0644 | wc -l ; find ... -type d ! -perm 0755 | wc -l ; stat -c %U $TARGET/wp-content/uploads   (must be the web server user)'
-  find "$S2/wp-content" -type f ! -perm 0644 | wc -l | sed 's/^/   files not 0644: /'; find "$S2/wp-content" -type d ! -perm 0755 | wc -l | sed 's/^/   directories not 0755: /'
-  [ "$(stat -c %U "$S2/wp-content/uploads")" = "$(id -un)" ] && echo "   owner of the copied files: the user that unpacked them (here also the web server user)" || echo "   owner of the copied files DIFFERS from the unpacking user"; tk R10
+  nf="$(find "$S2/wp-content" -type f ! -perm 0644 | wc -l)"; nd="$(find "$S2/wp-content" -type d ! -perm 0755 | wc -l)"
+  echo "   files not 0644: $nf; directories not 0755: $nd"
+  expect_eq "no file or directory of the copy is outside 0644/0755 (the umask 077 of step 2 did not leak into the copy)" "$nf $nd" "0 0"
+  echo '$ chown -R "<web user>:" $TARGET/wp-content   (always: as root the files are root-owned; as any other user they are that user'"'"'s)'
+  chown -R "$(id -un):" "$S2/wp-content"
+  echo "   owner of uploads after the chown: the web server user (here the fixture's own user, who also runs php -S)"; tk R10
 
   step "R11 maintenance off; the web server now serves the restored copy"
   echo '$ rm $TARGET/.maintenance'; rm -f "$S2/.maintenance"

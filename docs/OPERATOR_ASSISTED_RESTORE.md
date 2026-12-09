@@ -39,10 +39,10 @@ manual path does not replace any of that and does not make the product's `RESTOR
    `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` must be set on the server. On production the console's `backup_download`
    surface and the website pin must also be open ([PRODUCTION_OPERATOR_CONSOLE.md](PRODUCTION_OPERATOR_CONSOLE.md)).
 5. **A workstation you may keep customer data on.** The objects contain the customer's whole database: user e-mails,
-   **password hashes**, comments, orders. Use an encrypted disk, `umask 077`, a directory of your own; never e-mail,
+   **password hashes**, comments, orders. Use an encrypted disk, `umask 077` for the downloaded objects (step 2), a directory of your own; never e-mail,
    chat or ticket-attach the files; delete the working directory when the restore is accepted.
 6. **Target ready:** a WordPress of **the same version as the manifest** (`wordpress_version`), the **same table prefix**
-   (`database.table_prefix`), an empty database with `utf8mb4`, its own `wp-config.php` (own database credentials, own
+   (`database.table_prefix`), a database with `utf8mb4` that is empty or holds only a fresh install's tables (on the customer's live database see R3 and R8: the dump replaces the site tables), its own `wp-config.php` (own database credentials, own
    fresh salts), a writable `wp-content`, and enough free disk for archive + unpacked copy + database.
 7. `SECURITY_REMEDIATION_ENABLED` and `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` stay `false`. If hosting access is needed
    (SFTP/SSH, database), it is the customer's or the host's access given for this purpose, never a password the customer
@@ -60,7 +60,8 @@ On the application server, as the deployment user: `php artisan backup:admin run
 `php artisan backup:admin show <the new backup uuid>` until the backup is `verified`. This needs the Connector to be
 alive on the damaged site. (The console's "back up now" button also works, but it is refused `TOO_SOON` for 60 minutes
 after any other manual backup, `BACKUP_MANUAL_COOLDOWN_MINUTES`; `backup:admin` is reason `recovery` and has no such
-cooldown.) If the site or the Connector is gone, there is nothing to snapshot through the product: take a copy of
+cooldown.) The safety backup has an `expires_at` (shown by `backup:admin show`): tell the Owner not to let it lapse, and keep it until
+the restore is accepted. If the site or the Connector is gone, there is nothing to snapshot through the product: take a copy of
 `wp-content` and a database export through the hosting access and note that in the ticket.
 
 ### 2. Download the objects (Operator Console)
@@ -78,8 +79,12 @@ rehearsal:
 - Rename the saved files to `files.tar.gz`, `database.sql.gz`, `manifest.json`.
 
 ```bash
-umask 077; WORK="$(mktemp -d "$HOME/restore-XXXXXX")"; cd "$WORK"     # then put the three files here
+umask 077; WORK="$(mktemp -d "$HOME/restore-XXXXXX")"; cd "$WORK"     # then put the three files here (0600 in a 0700 directory)
 ```
+
+`umask 077` is for the raw objects only (they hold the customer's whole database). It is switched back to `umask 022`
+before R4, so that nothing that lands in the target (`.maintenance`, the unpacked files) ends up `0600`/`0700`; `$WORK`
+itself stays private.
 
 ### R1. Verify the downloads against the manifest
 
@@ -89,22 +94,43 @@ jq -r '.checksums | to_entries[] | select(.key != "algorithm") | "\(.value)  \(.
 
 Both lines must say `OK`. Anything else: stop and download again; if it repeats, tell the Owner (the object may have changed in storage).
 
+The manifest cannot vouch for itself, and a manifest of another backup would make the checksums above pass too. So two more
+checks are **mandatory**:
+
+```bash
+# 1. the objects are the ticket's website and backup (WEBSITE_UUID / BACKUP_UUID from the ticket; must print true)
+jq -e --arg w "$WEBSITE_UUID" --arg b "$BACKUP_UUID" '.website_uuid == $w and .backup_uuid == $b' manifest.json
+# 2. the downloaded manifest.json is the verified object: both lines must show the same SHA-256
+sha256sum manifest.json                                                                       # on the workstation
+php artisan backup:admin show "$BACKUP_UUID" | grep -o 'object manifest.*sha256:[0-9a-f]*'    # on the app server
+```
+
+(The `X-Backup-Object-SHA256` header of the manifest download carries the same value, if you kept it.) A mismatch in
+either: stop, and tell the Owner.
+
 ### R2. Read what the target must match
 
 ```bash
 jq '{wordpress_version, table_prefix: .database.table_prefix, engine: .database.engine, server_version: .database.server_version,
      charset: .database.charset, tables: .database.tables, rows: .database.rows,
+     files_compression: .files.compression, database_compression: .database.compression,
      files: .files | {file_count, uncompressed_size, wp_config, policy, skipped}}' manifest.json
+PREFIX="$(jq -r .database.table_prefix manifest.json)"
 ```
 
-The archive holds `wp-content/` and three root files, **not WordPress core**: install the same core version first.
+`files_compression` / `database_compression` say how the objects are packed (`gzip` here: `tar -xzf`, `gunzip`); if one is
+`none`, use `tar -xf` / plain `mariadb < database.sql` instead.
+The archive holds `wp-content/` and up to four allowed root files (`.htaccess`, `.user.ini`, `web.config`, `robots.txt`;
+two existed on the fixture) plus the redacted `root/wp-config.php`, **not WordPress core**: install the same core version first.
 `wp_config: redacted` means `root/wp-config.php` has its secrets replaced by `removed-by-wp-caregrid`.
 
 ### R3. Target pre-flight
 
 Same WordPress version as `wordpress_version`; `$table_prefix` in the target's `wp-config.php` equals `table_prefix` (a
 different prefix makes the import create tables the site never reads, and it would leave the old ones in place); the
-target database is empty (`SHOW TABLES`); free disk. Check the target's `max_allowed_packet` against the longest
+target database holds **no prefixed table that the dump will not replace**: compare `SHOW TABLES LIKE '${PREFIX}%'` with the
+dump's `DROP TABLE IF EXISTS` list (R8). A fresh WordPress install's tables are all replaced; a prefixed table the dump does
+not drop stays and can confuse the site (on the customer's live database check this before the import); free disk. Check the target's `max_allowed_packet` against the longest
 statement in the dump:
 
 ```bash
@@ -115,6 +141,7 @@ mariadb -u "$DB_USER" "$DB_NAME" -N -e 'SELECT @@max_allowed_packet'            
 ### R4. Maintenance on (while the target is changed)
 
 ```bash
+umask 022        # back from the 077 of step 2: the web server must be able to read .maintenance and the files you copy
 printf '<?php $upgrading = %s;\n' "$(date +%s)" > "$TARGET/.maintenance"
 ```
 
@@ -127,17 +154,24 @@ silently reopens the site, so refresh the file or work on a copy that is not pub
 tar -tzf files.tar.gz | wc -l                                        # entries
 tar -tzf files.tar.gz | grep -cE '^/|(^|/)\.\.(/|$)'                 # must be 0 (absolute or ".." paths)
 tar -tzf files.tar.gz | cut -d/ -f1 | sort | uniq -c                 # wp-content/ and root/ only
+tar -tvzf files.tar.gz | grep -c '^[lh]'                             # must be 0 (symbolic or hard link entries)
 tar -tvzf files.tar.gz | head -4                                     # owner/group are stored as 0/0
 ```
 
 ### R6. Unpack into a staging directory, never straight over the target
 
 ```bash
+umask 022                     # (already set before R4)
 mkdir stage && tar -xzf files.tar.gz -C stage --no-same-owner --no-same-permissions
 ```
 
-`--no-same-owner` matters: the archive stores owner `0/0`; as `root`, plain `tar -x` would create root-owned files that
-PHP cannot write. The archive does not carry the original modes either; the files come out as `0644`/`0755`.
+The archive stores owner `0/0` and fixed modes `0644` (files) / `0755` (directories). Ownership: an ordinary user's
+files are always owned by that user. **Run as `root`, they are owned by `root` whichever owner option is used**
+(`--no-same-owner` only stops tar from restoring the stored owner; the extracting user, `root`, owns the result), and PHP,
+running as the web user, then cannot write them. That is why R10 always ends with `chown -R <web user>:`. Modes:
+`--no-same-permissions` applies the umask to the stored modes, so under `umask 022` they come out `0644`/`0755`; under the
+`umask 077` of step 2 they would come out `0600`/`0700`, and `cp -a` in R7 would carry that into the target. That is why
+the umask is switched back before R4.
 Look at `stage/root/wp-config.php` for **settings worth carrying over by hand** (custom `define()`s such as constants of
 other plugins, `WP_HOME`, multisite) but **never copy that file over the target's `wp-config.php`**: its database user,
 password and the eight keys/salts are gone, and copying it takes the site down.
@@ -159,12 +193,14 @@ not a restore.
 ```bash
 zcat database.sql.gz | head -3                                   # "-- WP CareGrid database backup", SET NAMES utf8mb4 ...
 zcat database.sql.gz | grep -c '^DROP TABLE IF EXISTS'            # 12 here: each site table is dropped and recreated
-gunzip -c database.sql.gz | MYSQL_PWD=... mariadb -u "$DB_USER" "$DB_NAME"
+read -rs MYSQL_PWD; export MYSQL_PWD                              # typed once, never on a command line (or use a 0600 --defaults-extra-file)
+gunzip -c database.sql.gz | mariadb -u "$DB_USER" "$DB_NAME"
 ```
 
 The dump `DROP`s and recreates **every table of the site** (only tables with the site prefix; no other database, no
 `GRANT`, no `SET GLOBAL`). On the customer's live database that is the destructive moment: be sure of step 1. The dump is
-self-contained (`SET NAMES utf8mb4`, collation `utf8mb4_unicode_520_ci`); it was made by the engine in the manifest
+self-contained (`SET NAMES` with the charset of the manifest's `database.charset`, `utf8mb4` here; the collations in the dump,
+`utf8mb4_unicode_520_ci` on the fixture, are whatever the original tables had); it was made by the engine in the manifest
 (`engine`, `server_version`). Importing it into a much older MySQL/MariaDB is possible but was not tried here.
 
 **The Connector's own options are not in the dump** (credential, job and backup-index records; transients are left out
@@ -174,7 +210,7 @@ blank site and on the damaged original): see step R13.
 ### R9. URLs
 
 ```bash
-mariadb -u "$DB_USER" "$DB_NAME" -N -e "SELECT option_name, option_value FROM wp_options WHERE option_name IN ('siteurl','home')"
+mariadb -u "$DB_USER" "$DB_NAME" -N -e "SELECT option_name, option_value FROM ${PREFIX}options WHERE option_name IN ('siteurl','home')"
 ```
 
 If they equal the address the site is served from, nothing is needed. If the address differs (staging copy, new
@@ -188,11 +224,17 @@ that demonstration.
 ### R10. File permissions
 
 ```bash
-find "$TARGET/wp-content" -type f ! -perm 0644 | wc -l ; find "$TARGET/wp-content" -type d ! -perm 0755 | wc -l ; stat -c %U "$TARGET/wp-content/uploads"
+find "$TARGET/wp-content" -type f ! -perm 0644 | wc -l ; find "$TARGET/wp-content" -type d ! -perm 0755 | wc -l      # both must be 0
+chown -R "<web user>:" "$TARGET/wp-content"                                                                         # always
+stat -c %U "$TARGET/wp-content/uploads"                                                                             # the web server's user
 ```
 
-The owner must be the web server's user (on most hosts: `chown -R <web user>: "$TARGET/wp-content"` when you unpacked
-as another user). Uploads that cannot be written are the usual "everything looks restored but media upload fails".
+Both counts are 0 on a blank target after a correct unpack (the rehearsal asserts it, with the umask of step 2 and R6 as
+prescribed above). If not (a `umask 077` leaked into the unpack, or the target held other modes), set them deliberately:
+`find "$TARGET/wp-content" -type f -exec chmod 0644 {} +` and `... -type d -exec chmod 0755 {} +`.
+The `chown` is **unconditional**: the copy is owned by whoever unpacked it (`root` when run as `root`), and the web server's
+user (on most hosts `www-data`, or the hosting account's own user) must own it. Uploads that cannot be written are the
+usual "everything looks restored but media upload fails".
 
 ### R11. Maintenance off, switch the site over
 
@@ -209,7 +251,7 @@ Mechanical checks (these prove the **bytes** came back):
 - **Files:** `file_count` in the manifest equals the `wp-content` files + the root files + the redacted `wp-config.php`;
   and every unpacked file is byte-identical in the target:
   `(cd stage && find wp-content -type f -print0 | xargs -0 sha256sum) | (cd "$TARGET" && sha256sum -c --quiet -)` (no output, exit 0).
-- **Database:** the manifest's `rows` equals the total row count of the restored tables (`SELECT COUNT(*)` per table, not
+- **Database:** the manifest's `rows` (487 here, across 12 tables) equals the total row count of the restored tables (`SELECT COUNT(*)` per table, not
   `table_rows`).
 - **HTTP:** home page, `/wp-json/`, `/wp-login.php` answer `200`, a pretty-permalink post URL answers `200` with its title,
   an uploaded image is served byte-identical.
@@ -258,7 +300,7 @@ and 32). Never ask the customer for their WordPress, hosting or database passwor
 |---|---|---|
 | 1 | The console's "back up now" is refused `TOO_SOON` for 60 minutes after another manual backup, which blocks a console safety backup right after a restore attempt. | Use `backup:admin run` (reason `recovery`, no cooldown) on the app server. |
 | 2 | The download limit is 2 a minute per operator; the third object gets `429`. | Download files + database, wait a minute, then the manifest. |
-| 3 | The archive is `wp-content/` + `root/`, owner `0/0`; core is not in it; `root/wp-config.php` is redacted. Unpacking straight into the web root, or as `root`, or copying `wp-config.php`, breaks the site. | Stage first, `--no-same-owner`, copy `wp-content` + the allowed root files only (R6, R7). |
+| 3 | The archive is `wp-content/` + `root/`, owner `0/0`; core is not in it; `root/wp-config.php` is redacted. Unpacking straight into the web root, or as `root`, or copying `wp-config.php`, breaks the site. | Stage first, copy `wp-content` + the allowed root files only (R6, R7), then `chown -R <web user>:` (R10; as `root` the files stay root-owned). |
 | 4 | The import **drops and recreates** every site table, and the dump holds **no Connector options**: a manual import (verified on the blank site and in place) leaves the Connector **unpaired**. | Safety backup first; re-pair afterwards (R13). |
 | 5 | Copying files never deletes: files created after the backup stay (verified in place: exactly one leftover). | Remove them on purpose (R7). |
 | 6 | Statements in the dump hold up to 500 rows each: the longest here was 250,095 bytes; hosts with a small `max_allowed_packet` fail on big rows. | Check it in R3; raise it for the import if the host allows. |
@@ -274,20 +316,20 @@ Harness: [scripts/security/remediation-rehearsal/](../scripts/security/remediati
 (`REHEARSAL_PROFILE=operator-restore setup.sh`, then `run-operator-restore.sh`, or all of it with `all-operator-restore.sh`).
 Logs: [evidence/operator-assisted-restore/](evidence/operator-assisted-restore/) (paths redacted to `$R`, `$REPO`,
 `$HOME`; no passwords, TOTP secrets, tokens, pairing codes or real hostnames; the fixture uses `localhost` and
-`*.example.invalid`). Result of the final run from scratch: **69 checks passed, 0 failed**.
+`*.example.invalid`). Result of the final run from scratch: **76 checks passed, 0 failed**.
 
 | Step | What | Result |
 |---|---|---|
 | 1 | Demo WordPress 7.1.5 (MariaDB 11.4.9, PHP 8.5.13): 14 posts (1 draft), 5 pages, 20 attachments (18 PNGs with generated sizes, a PDF, a 24 MiB file), 6 users, categories/tags, menu, comments, Contact Form 7 form, serialized options and post meta containing the site URL, Hungarian text and emoji, a 200 KB post, pretty permalinks. Fingerprint: **897 files** (895 in `wp-content` + 2 root files; `wp-config.php` not hashed), 43,786,780 bytes, sorted file SHA-256 list hash, and a row-level SHA-256 over posts, postmeta, comments, terms, users, usermeta, options (transients, `wp_caregrid_*` options, `session_tokens` left out like the dump leaves them out): 12 tables, 487 rows. | stable on repeat |
-| 2 | Verified FULL backup through the real console (support operator: password + TOTP; site check first). | `verified`; files archive 40,567,366 B, database dump 18,441 B; request to verified **46 s** (7 s to start, 35 s to produce and upload, 4 s to verify). Site and database unchanged by the backup. |
-| 3 | Damage: 3 uploads deleted, plugin `akismet` removed, a plugin file tampered, a file added, 1 post + 1 page deleted, 1 post defaced, 1 user deleted, 3 options changed, 1 deleted. 848 files left (was 897). Console safety backup refused `TOO_SOON`; `backup:admin run` safety backup of the damaged state. | safety backup verified, request to verified **45 s** |
-| 4 | `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` in the fixture `.env` only; Owner grants `backups.download` through the real Owner Admin route: refused without the confirmation box, granted with it. Downloads through the real route. | Refused before the grant (403) and with the switch off; `files` 2.1 s, `database` 0.2 s; size, SHA-256 of the saved file and the header all equal the verified values; third download in a minute `429`. Audit: 2 refused, 3 granted, 3 completed (byte counts = sizes), the permission change; **no credential, URL, path or checksum in them**; nothing in the customer-visible website events; no `RESTORE` job ever existed; `BACKUP_RESTORE_ENABLED` and remediation off at start and end. |
-| 5 | Manual restore onto a blank WordPress (own docroot, own database, same URL; R1-R12). | File list hash and file count **equal** step 1; database content checksum **equal** step 1; home, REST, login page 200; post page with title, REST lists the 14 published posts, deleted content back, edited post back, plugin back, an image served byte-identical; restored account signs in, dashboard 200. Not connected until re-paired (R13); after re-pairing the site check reached the site and the database equals the original except the `cron` option. |
+| 2 | Verified FULL backup through the real console (support operator: password + TOTP; site check first). | `verified`; files archive 40,567,272 B, database dump 18,431 B; request to verified **67 s** (5 s to start, 54 s to produce and upload, 8 s to verify). Site and database unchanged by the backup. |
+| 3 | Damage: 3 uploads deleted, plugin `akismet` removed, a plugin file tampered, a file added, 1 post + 1 page deleted, 1 post defaced, 1 user deleted, 3 options changed, 1 deleted. 848 files left (was 897). Console safety backup refused `TOO_SOON`; `backup:admin run` safety backup of the damaged state. | safety backup verified, request to verified **50 s** |
+| 4 | `BACKUP_OPERATOR_DOWNLOADS_ENABLED=true` in the fixture `.env` only; Owner grants `backups.download` through the real Owner Admin route: refused without the confirmation box, granted with it. Downloads through the real route. | Refused before the grant (403) and with the switch off; `files` 3.3 s, `database` 0.3 s; size, SHA-256 of the saved file and the header all equal the verified values; third download in a minute `429`. Audit: 2 refused, 3 granted, 3 completed (byte counts = sizes), the permission change; **no credential, URL, path or checksum in them**; nothing in the customer-visible website events; no `RESTORE` job ever existed; `BACKUP_RESTORE_ENABLED` and remediation off at start and end. |
+| 5 | Manual restore onto a blank WordPress (own docroot, own database, same URL; R1-R12). | File list hash and file count **equal** step 1; database content checksum **equal** step 1; home, REST, login page 200; post page with title, REST lists the 14 published posts, deleted content back, edited post back, plugin back, an image served byte-identical; restored account signs in, dashboard 200. Not connected until re-paired (R13); after re-pairing the site check reached the site and the database equals the original except the `cron` option. The runbook's umask, manifest identity (website/backup UUID and the manifest's own SHA-256), link-entry, leftover-table and 0644/0755 checks are asserted. |
 | 5b | The same objects onto the damaged original (in place, R15). | Files and database back to the backed-up state; one leftover file (added after the backup) until removed by hand; Connector unpaired. |
 
-Timing of the manual steps on this fixture (loopback, local disk, one machine): R1 0.5 s, R3 1.0 s, R5 2.5 s, R6 1.5 s,
-R7 1.0 s, R8 2.4 s (import itself 2.1 s), R9 0.9 s, R11 2.2 s (incl. a 2 s listener start), checks R12 9.6 s;
-**about 22 s for R1 to R12 including the checks, about 2 s for files + database in place**. These are numbers of a **small
+Timing of the manual steps on this fixture (loopback, local disk, one machine): R1 2.6 s, R3 3.9 s, R5 5.7 s, R6 1.8 s,
+R7 0.9 s, R8 1.9 s (import itself 1.8 s), R9 1.6 s, R11 2.1 s (incl. a 2 s listener start), checks R12 12.1 s;
+**about 33 s for R1 to R12 including the checks, about 2 s for files + database in place**. These are numbers of a **small
 local fixture**: 40 MB of files, an 18 KB dump, no network, no remote storage. They say nothing about a real customer
 site (multi-GB uploads, a database of hundreds of MB, S3/SSE-C storage, hosting over SFTP, the operator's own
 connection), which will take minutes to hours and was not measured.

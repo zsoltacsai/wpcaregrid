@@ -1,5 +1,5 @@
 MariaDB 11.4.9-MariaDB on $R/mariadb.sock (no TCP)
-Laravel fixture at 15326c65 (detached, unchanged), SQLite $R/laravel.sqlite
+Laravel fixture at a1f03512 (detached, unchanged), SQLite $R/laravel.sqlite
 plugin classic-editor 1.7.0: 6 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
 plugin akismet 5.7.2: 47 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
 plugin contact-form-7 6.2.6: 218 files verified against WordPress.org checksums, 0 mismatched/missing, 0 unlisted
