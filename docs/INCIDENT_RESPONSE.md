@@ -138,7 +138,7 @@ keyring, the Connector update private key, a staff password or MFA device, a pai
 - **Platform backup key (B) or SSE-C key (C) compromised:** rotation per custody section 7; **lost** is a different case (5.8).
 - **Storage credential:** PLATFORM_DISASTER_RECOVERY runbook 5 (create least-privilege replacement, test read-only, switch,
   revoke old after success; do not destroy object history).
-- **Stripe secret or webhook secret:** rotate in the Stripe dashboard, update `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` or
+- **Stripe secret or webhook secret:** rotate in the Stripe dashboard, update `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` (and `STRIPE_WEBHOOK_ADMIN_KEY` if set) or
   Owner → Integrations (values entered there are encrypted with `APP_KEY`), refresh config, then read-only compare
   Stripe against local state (5.6). Stripe is the Owner's account console: Claude cannot do this.
 - **`APP_KEY` exposed (not lost):** do **not** simply replace it. Encrypted values (integration credentials, tax

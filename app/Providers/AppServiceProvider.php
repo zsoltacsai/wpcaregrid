@@ -13,6 +13,8 @@ use App\Billing\StripePaymentMethodPortalGateway;
 use App\Billing\StripeSubscriptionManagementGateway;
 use App\Billing\StripeSubscriptionReader;
 use App\Billing\SubscriptionManagementGateway;
+use App\Billing\WebhookEndpoints\StripeApiWebhookEndpointGateway;
+use App\Billing\WebhookEndpoints\StripeWebhookEndpointGateway;
 use App\Checkout\CheckoutGateway;
 use App\Checkout\PromotionGateway;
 use App\Checkout\StripeCheckoutGateway;
@@ -101,6 +103,7 @@ class AppServiceProvider extends ServiceProvider
         // One set of storage connections per request or queue job.
         $this->app->scoped(StorageManager::class);
 
+        $this->app->bind(StripeWebhookEndpointGateway::class, fn ($app, array $params) => new StripeApiWebhookEndpointGateway((string) ($params['secret'] ?? '')));
         $this->app->bind(SubscriptionManagementGateway::class, fn () => new StripeSubscriptionManagementGateway(
             config('services.stripe.secret'),
             (bool) config('services.stripe.allow_live_mode'),

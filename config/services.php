@@ -38,6 +38,8 @@ return [
         'secret' => env('STRIPE_SECRET'),
         'api_version' => '2026-09-30.endive',
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        // Optional restricted key (rk_…, Webhook Endpoints read/write only) for stripe:webhook-endpoint; STRIPE_SECRET is the fallback.
+        'webhook_admin_key' => env('STRIPE_WEBHOOK_ADMIN_KEY'),
         'allow_live_mode' => (bool) env('STRIPE_ALLOW_LIVE_MODE', false),
         'mode' => env('STRIPE_MODE', env('STRIPE_ALLOW_LIVE_MODE', false) ? 'live' : 'test'),
         'payment_method_portal_configuration' => env('STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION'),
