@@ -366,15 +366,16 @@ final class RunMonitoring extends Command
         }
 
         foreach (StagingWorkerQueuePolicy::monitorableWorkerQueues($configured) as $name => $settings) {
-            $result = MonitoringResult::query()->where('check_id', 'platform.worker')
-                ->where('scope', MonitoringScope::Platform->value)->where('subject_type', 'queue')->where('subject_id', $name)->first();
-            $stale = ! $result || $result->observed_at?->lt(now()->subMinutes(15));
+            // The proof of life is the time a worker really executed a pulse (RecordWorkerPulse). observed_at is renewed by
+            // every write, including this dispatcher's own, so it must not decide staleness.
+            $pulseAt = RecordWorkerPulse::lastPulseAt((string) $name);
+            $stale = ! $pulseAt || $pulseAt->lt(now()->subSeconds(RecordWorkerPulse::MAX_AGE_SECONDS));
             $engine->record(new MonitoringObservation(
                 'platform.worker', MonitoringScope::Platform, 'queue', (string) $name,
                 $stale ? HealthStatus::Critical : HealthStatus::Healthy,
                 $stale ? MonitoringSeverity::Critical : null,
                 $stale ? MonitoringReason::WORKER_STALE : MonitoringReason::MONITORING_OK,
-                'queue', ['pulse_age_seconds' => $result ? now()->diffInSeconds($result->observed_at) : null], $result?->observed_at,
+                'queue', ['pulse_age_seconds' => $pulseAt ? now()->diffInSeconds($pulseAt) : null], $pulseAt,
                 900, (int) config('monitoring.confirmation.worker_failures', 2), 2,
             ));
             RecordWorkerPulse::dispatch((string) $name)->onConnection((string) ($settings['connection'] ?? config('queue.default')));

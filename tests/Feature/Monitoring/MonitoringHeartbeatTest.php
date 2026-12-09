@@ -3,12 +3,18 @@
 namespace Tests\Feature\Monitoring;
 
 use App\Backups\SubscriptionBackupEntitlementRecorder;
+use App\Billing\InternalPlan;
+use App\Billing\SubscriptionStatus;
+use App\Connector\HealthStatus;
 use App\Console\Commands\Backups\ScheduleBackups;
+use App\Jobs\Monitoring\RecordWorkerPulse;
 use App\Models\MonitoringResult;
 use App\Models\PlatformDatabaseBackup;
 use App\Models\Website;
 use App\Monitoring\Heartbeat\HeartbeatName;
 use App\Monitoring\Heartbeat\HeartbeatPinger;
+use App\Monitoring\MonitoringEngine;
+use App\Monitoring\MonitoringReason;
 use App\Owner\SystemStatus;
 use App\Pricing\PlanTier;
 use App\Pricing\ProductType;
@@ -16,18 +22,22 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\ActsAsOwner;
 use Tests\Concerns\CreatesBackups;
 use Tests\TestCase;
 
 final class MonitoringHeartbeatTest extends TestCase
 {
-    use CreatesBackups, RefreshDatabase;
+    use ActsAsOwner, CreatesBackups, RefreshDatabase;
 
     private const TOKEN = 'SECRET-HEARTBEAT-TOKEN-4f9c2d';
 
@@ -136,13 +146,15 @@ final class MonitoringHeartbeatTest extends TestCase
         config(['queue.default' => 'database', 'queue.connections.database.driver' => 'database']);
     }
 
-    private function workerPulse(string $queue, bool $fresh = true): void
+    /** What a live worker does when it runs the pulse job that monitoring:run queued. */
+    private function workerPulse(string $queue, int $minutesAgo = 0): void
     {
-        MonitoringResult::query()->create([
-            'check_id' => 'platform.worker', 'scope' => 'platform', 'subject_type' => 'queue', 'subject_id' => $queue,
-            'state' => 'healthy', 'reason_code' => 'monitoring_ok', 'source' => 'queue',
-            'observed_at' => now(), 'fresh_until' => $fresh ? now()->addMinutes(10) : now()->subMinute(),
-        ]);
+        Carbon::setTestNow(now()->subMinutes($minutesAgo));
+        try {
+            (new RecordWorkerPulse($queue))->handle(app(MonitoringEngine::class));
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_queue_pings_when_workers_pulse_and_nothing_is_stuck(): void
@@ -157,7 +169,7 @@ final class MonitoringHeartbeatTest extends TestCase
         $this->assertPings(1);
     }
 
-    public function test_queue_stays_silent_for_a_stale_pulse_a_missing_pulse_a_stuck_job_or_the_sync_driver(): void
+    public function test_queue_stays_silent_for_a_stale_pulse_a_missing_pulse_a_stuck_job_the_sync_driver_or_no_monitored_queue(): void
     {
         $this->configure(HeartbeatName::Queue);
         $this->databaseQueue();
@@ -165,24 +177,64 @@ final class MonitoringHeartbeatTest extends TestCase
         // no pulse at all
         $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::Queue));
 
-        // one stale pulse
+        // one pulse older than 15 minutes
         $this->workerPulse('default');
-        $this->workerPulse('backups', fresh: false);
+        $this->workerPulse('backups', minutesAgo: 20);
         $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::Queue));
-        MonitoringResult::query()->where('subject_id', 'backups')->update(['fresh_until' => now()->addMinutes(10)]);
+        $this->workerPulse('backups');
         $this->assertStringContainsString('queue: sent', $this->beat(HeartbeatName::Queue));
         $this->assertPings(1);
 
         // a job waiting longer than the Owner system page's 15 minute limit
-        \DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->subMinutes(30)->timestamp, 'created_at' => now()->subMinutes(30)->timestamp]);
+        DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->subMinutes(30)->timestamp, 'created_at' => now()->subMinutes(30)->timestamp]);
         $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::Queue));
-        \DB::table('jobs')->delete();
+        DB::table('jobs')->delete();
+
+        // no queue to monitor: nothing proves a worker is alive
+        $configured = config('monitoring.worker_queues');
+        config(['monitoring.worker_queues' => []]);
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::Queue));
+        config(['monitoring.worker_queues' => $configured]);
 
         // sync driver: no worker exists
         config(['queue.default' => 'sync']);
         $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::Queue));
 
         $this->assertPings(1);
+    }
+
+    public function test_a_dead_worker_is_noticed_even_though_monitoring_run_keeps_writing_the_worker_rows(): void
+    {
+        $this->configure(HeartbeatName::Queue);
+        $this->databaseQueue();
+        Queue::fake(); // monitoring:run queues its pulse jobs, but no worker ever runs them
+        $this->workerPulse('default');
+        $this->workerPulse('backups');
+        $pulse = RecordWorkerPulse::lastPulseAt('default');
+        $outputs = [];
+
+        try {
+            foreach ([5, 10, 15, 20, 25, 30] as $minute) {
+                Carbon::setTestNow($pulse->copy()->addMinutes($minute));
+                $this->artisan('monitoring:run')->assertSuccessful();
+                $outputs[$minute] = $this->beat(HeartbeatName::Queue);
+            }
+            $row = MonitoringResult::query()->where('check_id', 'platform.worker')->where('subject_id', 'default')->firstOrFail();
+
+            $this->assertStringContainsString('queue: sent', $outputs[5]);
+            $this->assertStringContainsString('queue: sent', $outputs[10]);
+            $this->assertStringContainsString('queue: sent', $outputs[15]); // exactly 15 minutes: not older than the limit
+            $this->assertStringContainsString('unhealthy', $outputs[20]);
+            $this->assertStringContainsString('unhealthy', $outputs[30]);
+            // The dispatcher's own writes never advance the proof of life ...
+            $this->assertTrue($row->source_at->equalTo($pulse), 'source_at is still the last real pulse');
+            $this->assertTrue($row->observed_at->greaterThan($pulse), 'while the engine renewed observed_at on every run');
+            // ... so the in-app monitor reports the same dead worker.
+            $this->assertSame(HealthStatus::Critical, $row->state);
+            $this->assertSame(MonitoringReason::WORKER_STALE, $row->reason_code);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     // --- platform backup ---------------------------------------------------------------------------------------------
@@ -228,11 +280,58 @@ final class MonitoringHeartbeatTest extends TestCase
         $this->assertStringContainsString('platform_backup: sent', $this->beat(HeartbeatName::PlatformBackup));
     }
 
+    public function test_the_monitor_and_the_owner_page_read_the_same_named_threshold(): void
+    {
+        Queue::fake();
+        $this->platformBackup('verified', now()->subHours(25));
+
+        // 25 hours is inside the default 26 hours ...
+        $this->artisan('monitoring:run')->assertSuccessful();
+        $result = MonitoringResult::query()->where('check_id', 'platform.backup')->firstOrFail();
+        $this->assertSame(HealthStatus::Healthy, $result->state);
+        $this->assertSame(MonitoringReason::MONITORING_OK, $result->reason_code);
+        $this->assertNotSame('stale', $this->ownerReadiness());
+
+        // ... and outside a 24 hour value, for every consumer at once
+        config(['platform_backup.max_verified_age_hours' => 24]);
+        $this->artisan('monitoring:run')->assertSuccessful();
+        $this->assertSame(MonitoringReason::PLATFORM_BACKUP_STALE, MonitoringResult::query()->where('check_id', 'platform.backup')->firstOrFail()->reason_code);
+        $this->assertSame('stale', $this->ownerReadiness());
+        $this->assertSame('stale', PlatformDatabaseBackup::query()->firstOrFail()->recoveryHealth()->value);
+    }
+
+    private function ownerReadiness(): string
+    {
+        config([
+            'platform_backup.storage_driver' => 's3',
+            'filesystems.disks.platform_backups.driver' => 's3',
+            'filesystems.disks.platform_backups.endpoint' => 'https://fsn1.your-objectstorage.com',
+            'filesystems.disks.platform_backups.region' => 'fsn1',
+            'filesystems.disks.platform_backups.bucket' => 'platform-private-bucket',
+            'filesystems.disks.platform_backups.key' => 'k',
+            'filesystems.disks.platform_backups.secret' => 's',
+            'owner_integration_credentials.environment_fallbacks.platform_backup_s3_access_key' => true,
+            'owner_integration_credentials.environment_fallbacks.platform_backup_s3_secret_key' => true,
+            'platform_backup.encryption.current_key_id' => 'test-v1',
+            'platform_backup.encryption.keys.test-v1' => base64_encode(str_repeat('x', 32)),
+            'platform_backup.verification_connection' => 'm9_platform_verify',
+            'platform_backup.verification_database_prefix' => 'wpcg_m9_dr_test_',
+            'platform_backup.verification_isolated' => true,
+            'database.connections.m9_platform_verify' => array_merge(config('database.connections.mysql'), [
+                'driver' => 'mysql', 'host' => '127.0.0.1', 'database' => 'information_schema', 'username' => 'u', 'password' => 'p',
+            ]),
+        ]);
+        $this->asOwner();
+        $response = $this->get(route('owner.platform-backups.index'))->assertOk();
+
+        return (string) $response->viewData('readiness');
+    }
+
     // --- customer backup ---------------------------------------------------------------------------------------------
 
-    private function serviceSite(string $tier = 'secure'): Website
+    private function serviceSite(string $tier = 'secure', string $url = 'https://company.example'): Website
     {
-        $site = $this->backupReadySite();
+        $site = $this->backupReadySite($url);
         $site['website']->subscription->update(['product_type' => ProductType::WordPress, 'plan' => PlanTier::from($tier)]);
         app(SubscriptionBackupEntitlementRecorder::class)->record($site['website']->subscription->refresh(), 'heartbeat-test', now()->subDays(60));
         $site['website']->activeConnector->forceFill(['last_seen_at' => now(), 'created_at' => now()->subDays(60)])->save();
@@ -299,7 +398,7 @@ final class MonitoringHeartbeatTest extends TestCase
         $this->assertPings(0);
     }
 
-    public function test_customer_backup_stays_silent_for_an_overdue_site_and_ignores_sites_outside_the_service(): void
+    public function test_customer_backup_stays_silent_for_an_overdue_site_and_ignores_an_offline_connector(): void
     {
         $this->configure(HeartbeatName::CustomerBackup);
         config(['backup.scheduler.enabled' => true]);
@@ -313,13 +412,94 @@ final class MonitoringHeartbeatTest extends TestCase
         $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
         $this->assertPings(0);
 
-        // the site is not in the scheduler's website list: it is not this heartbeat's business
-        config(['backup.scheduler.website_ids' => '0f5d3a52-7a3a-4a34-9d1f-3a7a6b1c0099']);
-        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
-        config(['backup.scheduler.website_ids' => null]);
-
         // a connector that stopped reporting in is a different alert, not a scheduler failure
         $site->activeConnector->forceFill(['last_seen_at' => now()->subDays(5)])->save();
+        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
+    }
+
+    public function test_the_gate_website_list_must_match_websites_in_scope(): void
+    {
+        $this->configure(HeartbeatName::CustomerBackup);
+        config(['backup.scheduler.enabled' => true]);
+        $site = $this->serviceSite();
+        $this->serviceSite(url: 'https://other.example'); // overdue, but not on the list
+        $this->verifiedBackup($site, at: now()->subHours(5));
+        $this->lastRun();
+
+        // a typo or a recreated site: backup:schedule would consider nothing
+        config(['backup.scheduler.website_ids' => '0f5d3a52-7a3a-4a34-9d1f-3a7a6b1c0099']);
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+
+        // one listed site exists, the other listed UUID does not
+        config(['backup.scheduler.website_ids' => $site->uuid.',0f5d3a52-7a3a-4a34-9d1f-3a7a6b1c0099']);
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+        $this->assertPings(0);
+
+        // the listed site is healthy; the unlisted overdue site is not the scheduler's business
+        config(['backup.scheduler.website_ids' => $site->uuid]);
+        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
+
+        // without a list the overdue second site counts
+        config(['backup.scheduler.website_ids' => null]);
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+    }
+
+    public function test_lost_backup_storage_stops_the_ping_although_backup_schedule_only_reports_refused(): void
+    {
+        $this->configure(HeartbeatName::CustomerBackup);
+        config(['backup.scheduler.enabled' => true]);
+        $site = $this->serviceSite();
+        $this->verifiedBackup($site, at: now()->subHours(5)); // nothing is overdue: only the platform fault is left
+        $this->artisan('backup:schedule')->assertSuccessful();
+        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
+
+        config(['backup.storage' => null]);
+        $this->artisan('backup:schedule')->assertSuccessful();
+
+        $this->assertSame(['refused' => 1], Cache::get(ScheduleBackups::LAST_RUN)['counts']);
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+        $this->assertPings(1);
+
+        config(['backup.storage' => 'local']);
+        $this->artisan('backup:schedule')->assertSuccessful();
+        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
+    }
+
+    public function test_a_missing_backup_plan_configuration_stops_the_ping(): void
+    {
+        $this->configure(HeartbeatName::CustomerBackup);
+        config(['backup.scheduler.enabled' => true]);
+        $site = $this->serviceSite();
+        $this->verifiedBackup($site, at: now()->subHours(5));
+        config(['backup.plans.wordpress.secure' => []]);
+        $this->lastRun();
+
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+    }
+
+    public function test_a_plan_without_backups_and_an_inactive_subscription_are_not_this_heartbeats_business(): void
+    {
+        $this->configure(HeartbeatName::CustomerBackup);
+        config(['backup.scheduler.enabled' => true]);
+        $this->lastRun();
+
+        // PROBONO has no backups: no verified backup for 60 days is expected, not a failure
+        $site = $this->serviceSite();
+        $site->subscription->forceFill(['internal_plan' => InternalPlan::Probono, 'status' => SubscriptionStatus::Active, 'internal_ends_at' => null])->save();
+        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
+
+        // the same site on a normal plan is overdue ...
+        $site->subscription->forceFill(['internal_plan' => null])->save();
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+
+        // ... unless the subscription does not grant access: backup:schedule serves no past-due site, even inside its grace period
+        $site->subscription->forceFill(['status' => SubscriptionStatus::PastDue, 'grace_ends_at' => now()->addDays(3)])->save();
+        $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
+        $site->subscription->forceFill(['status' => SubscriptionStatus::Active])->save();
+        $this->assertStringContainsString('unhealthy', $this->beat(HeartbeatName::CustomerBackup));
+
+        // ... and an ended subscription
+        $site->subscription->forceFill(['status' => SubscriptionStatus::Canceled])->save();
         $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));
     }
 
@@ -329,7 +509,7 @@ final class MonitoringHeartbeatTest extends TestCase
         config(['backup.scheduler.enabled' => true]);
         $site = $this->serviceSite();
         $site->activeConnector->forceFill(['created_at' => now()->subHours(5)])->save();
-        \DB::table('subscription_backup_entitlements')->update(['effective_at' => now()->subHours(5)]);
+        DB::table('subscription_backup_entitlements')->update(['effective_at' => now()->subHours(5)]);
         $this->lastRun();
 
         $this->assertStringContainsString('customer_backup: sent', $this->beat(HeartbeatName::CustomerBackup));

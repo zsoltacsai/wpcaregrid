@@ -6,12 +6,11 @@ use App\Backups\BackupPolicy;
 use App\Connector\HealthStatus;
 use App\Connector\Presence;
 use App\Console\Commands\Backups\ScheduleBackups;
+use App\Jobs\Monitoring\RecordWorkerPulse;
 use App\Models\Backup;
-use App\Models\MonitoringResult;
 use App\Models\PlatformDatabaseBackup;
 use App\Models\SubscriptionBackupEntitlement;
 use App\Models\Website;
-use App\Monitoring\MonitoringScope;
 use App\Owner\SystemStatus;
 use App\Release\BackupSchedulerGate;
 use App\Release\StagingWorkerQueuePolicy;
@@ -57,7 +56,7 @@ final class HeartbeatConditions
 
     /**
      * No stuck job (SystemStatus queue backlog and configuration is not critical; leftover failed jobs alone are only a
-     * warning there and do not stop the ping) and every monitored worker queue has a fresh pulse from monitoring:run.
+     * warning there and do not stop the ping) and every monitored worker queue has a pulse that a worker really executed in the last 15 minutes.
      */
     private function queue(): HeartbeatState
     {
@@ -73,9 +72,9 @@ final class HeartbeatConditions
             return HeartbeatState::Unhealthy;
         }
         foreach (array_keys($queues) as $queue) {
-            $result = MonitoringResult::query()->where('check_id', 'platform.worker')
-                ->where('scope', MonitoringScope::Platform->value)->where('subject_type', 'queue')->where('subject_id', (string) $queue)->first();
-            if ($result === null || $result->displayState() !== HealthStatus::Healthy) {
+            // Only a pulse that a worker really executed counts (RecordWorkerPulse::lastPulseAt), not any monitoring write.
+            $pulse = RecordWorkerPulse::lastPulseAt((string) $queue);
+            if ($pulse === null || $pulse->lt(now()->subSeconds(RecordWorkerPulse::MAX_AGE_SECONDS))) {
                 return HeartbeatState::Unhealthy;
             }
         }
@@ -114,15 +113,19 @@ final class HeartbeatConditions
             return HeartbeatState::Unhealthy;
         }
 
-        return $this->anyWebsiteOverdue() ? HeartbeatState::Unhealthy : HeartbeatState::Healthy;
+        return $this->backupsNotProvenRunning() ? HeartbeatState::Unhealthy : HeartbeatState::Healthy;
     }
 
     /**
-     * A website the scheduler serves (same scope as backup:schedule: subscription, active connector, no synthetic fixture,
-     * the gate's website list) whose plan includes backups, whose connector reports in, and whose newest verified backup
-     * (or, for a site without any, its start of service) is older than cadence period x the overdue factor.
+     * True when backups cannot be shown to be running for the websites the scheduler serves (same scope as backup:schedule:
+     * subscription, active connector, no synthetic fixture, the gate's website list). Only two cases are skipped as "not
+     * this heartbeat's business": the plan has no backups (PROBONO, BACKUPS_NOT_INCLUDED) and service is not active
+     * (SUBSCRIPTION_INACTIVE / subscription without access). Any other refusal (no storage configured, no backup plan
+     * configuration), a missing or unknown entitlement or cadence, a listed website that is not in scope, and a site whose
+     * newest verified backup (or start of service) is older than cadence period x the overdue factor are problems. A site
+     * whose connector is not reporting in is skipped: that is the connector alert, not a scheduler failure.
      */
-    private function anyWebsiteOverdue(): bool
+    private function backupsNotProvenRunning(): bool
     {
         $factor = max(2, (int) config('monitoring.heartbeat.customer_backup_overdue_factor', 2));
         $now = now();
@@ -134,18 +137,40 @@ final class HeartbeatConditions
             ->whereDoesntHave('syntheticFixture')
             ->with(['subscription', 'customer', 'activeConnector']);
         if (($uuids = $this->gate->websiteUuids()) !== null) {
+            // A listed website that is not in scope (typo, re-paired or recreated site) means nothing is backed up for it.
             $query->whereIn('uuid', $uuids);
+            $found = (clone $query)->pluck('uuid')->map(fn ($uuid) => strtolower((string) $uuid))->all();
+            if (array_diff(array_map('strtolower', $uuids), $found) !== []) {
+                return true;
+            }
         }
 
-        $overdue = false;
-        $query->chunkById(100, function ($websites) use ($policy, $factor, $now, &$overdue) {
+        $problem = false;
+        $query->chunkById(100, function ($websites) use ($policy, $factor, $now, &$problem) {
             foreach ($websites as $website) {
+                if (! $website->subscription?->status?->grantsAccess()) {
+                    continue;
+                }
+                $decision = $policy->for($website);
+                if (! $decision->eligible) {
+                    if (in_array($decision->refusal, ['BACKUPS_NOT_INCLUDED', 'SUBSCRIPTION_INACTIVE'], true)) {
+                        continue;
+                    }
+                    $problem = true; // for example STORAGE_NOT_CONFIGURED or NO_BACKUP_PLAN: backup:schedule only reports "refused"
+
+                    return false;
+                }
+
                 $entitlement = SubscriptionBackupEntitlement::query()
                     ->where('subscription_id', $website->subscription_id)->where('resolution', 'known')
                     ->where('effective_at', '<=', $now)->orderByDesc('effective_at')->orderByDesc('id')->first();
                 $days = self::PERIOD_DAYS[(string) $entitlement?->cadence] ?? null;
-                if ($entitlement === null || $days === null || ! $website->subscription?->status?->grantsAccess()
-                    || ! $policy->for($website)->eligible || $website->presence() !== Presence::Connected) {
+                if ($entitlement === null || $days === null) {
+                    $problem = true; // a serviced site whose cadence is unknown is never scheduled
+
+                    return false;
+                }
+                if ($website->presence() !== Presence::Connected) {
                     continue;
                 }
 
@@ -154,13 +179,13 @@ final class HeartbeatConditions
                     ? Carbon::parse($verified, 'UTC')
                     : collect([$website->activeConnector?->created_at, $entitlement->effective_at])->filter()->max();
                 if ($since !== null && $since->lt($now->copy()->subDays($days * $factor))) {
-                    $overdue = true;
+                    $problem = true;
 
-                    return false; // stop at the first overdue site
+                    return false; // stop at the first problem site
                 }
             }
         });
 
-        return $overdue;
+        return $problem;
     }
 }

@@ -56,8 +56,8 @@ Schedule::command('monitoring:run')->everyFiveMinutes()->timezone('UTC')->withou
 Schedule::command('monitoring:deliver-alerts')->everyMinute()->timezone('UTC')->withoutOverlapping()->onOneServer();
 
 // Outbound push monitoring (docs/MONITORING_HEARTBEATS.md): a ping goes out only while its condition holds, so a missing
-// ping raises the external alert. Registered only for heartbeats whose URL is configured (all empty by default). No overlap
-// lock needed beyond withoutOverlapping: the command times out in seconds and never throws.
+// ping raises the external alert. All four are registered, but each runs only while its URL is configured (all empty by
+// default), so nothing is sent otherwise. The command times out in seconds and never throws.
 foreach ([
     HeartbeatName::Scheduler->value => 'everyMinute',
     HeartbeatName::Queue->value => 'everyMinute',
