@@ -74,6 +74,8 @@ final class MonitoringReason
 
     public const SECURITY_FEED_STALE = 'security.feed_stale';
 
+    public const SECURITY_FEED_NOT_CONFIGURED = 'security.feed_not_configured';
+
     public const SECURITY_CRITICAL_FINDINGS = 'security.critical_findings';
 
     public const PROVIDER_S3_UNAVAILABLE = 'provider.s3_unavailable';

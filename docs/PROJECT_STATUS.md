@@ -6,6 +6,10 @@
 - **Config needed before push works:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in the server env (`php artisan webpush:generate-vapid-keys`). Without them push stays off.
 - **Release gate:** the new `/owner/notifications/*` routes belong to no `production_owner` surface and no `ProductionOwnerMutations` entry, so they are closed on production until PR B adds a surface key (closed by default). `ProductionOwnerMutationsTest` route count updated 91 → 95.
 
+## Update — 2026-12-09 (Monitoring: "scanner not configured" vs "feed stale")
+
+- **Fix:** `platform.security-feed` reported `security.feed_stale` ("Vulnerability feed is stale") even when `SECURITY_VULNERABILITY_SOURCE=none`. New reason `security.feed_not_configured` ("Vulnerability scanner not configured" / HU "Sérülékenységvizsgáló nincs beállítva") is used for the no-source case; a configured but unavailable source keeps `security.feed_stale` (text now "stale or unavailable"). State stays `Attention`, never healthy; same incident key, so no extra alerts and a later configuration changes the reason/resolves normally. Evidence adds `configured`, `source` and (configured sources only) the fixed `unavailableReason()` code, now part of the `VulnerabilitySource` interface. Tests: `tests/Feature/Monitoring/SecurityFeedMonitoringTest.php`. Docs: `docs/SECURITY_ENGINE.md`. No migration. Monitoring recipient resolution untouched (separate PR).
+
 # Operator backup download: enablement preparation (2026-12-09)
 
 - The operator download (#571) stays **off**; this milestone prepares the three prerequisites before anyone switches it on. **Nothing was changed on any server, no flag was turned on, no SSH.** Deciding and doing the production enablement is a separate step.
