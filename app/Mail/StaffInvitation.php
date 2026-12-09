@@ -40,6 +40,10 @@ class StaffInvitation extends Mailable implements ShouldQueue
 
     public static function url(User $user, #[\SensitiveParameter] string $token): string
     {
+        if (config('marketing_release.profile') === 'production_owner') {
+            return route('staff.activate.fragment').'#token='.rawurlencode($token).'&email='.rawurlencode($user->email);
+        }
+
         return route('staff.activate', ['token' => $token, 'email' => $user->email]);
     }
 }

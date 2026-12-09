@@ -21,7 +21,8 @@ class CloudflareDnsServiceTest extends TestCase
     {
         parent::setUp();
         Http::preventStrayRequests();
-        config(['services.cloudflare.api_token' => 'test-token-never-real', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
+        // The integration switch is off by default (CloudflareDnsSwitchTest); these tests cover it switched on.
+        config(['cloudflare.enabled' => true, 'services.cloudflare.api_token' => 'test-token-never-real', 'cloudflare.allowed_zones' => ['wpcaregrid.com']]);
     }
 
     public function test_zone_resolution_and_record_reads_use_api_and_paginate(): void

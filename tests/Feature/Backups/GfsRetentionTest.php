@@ -12,6 +12,7 @@ use App\Backups\GfsRetentionEvaluator;
 use App\Backups\SubscriptionBackupEntitlementRecorder;
 use App\Connector\JobStatus;
 use App\Connector\JobType;
+use App\Jobs\NudgeWebsiteCron;
 use App\Models\Backup;
 use App\Models\BackupObject;
 use App\Models\BackupProtectionHold;
@@ -170,6 +171,11 @@ class GfsRetentionTest extends TestCase
         $at = CarbonImmutable::parse('2026-10-17 12:00:00', 'UTC');
         $old = $this->validPoint($site['website'], $at->subMonths(6), BackupReason::Manual);
         $latest = $this->validPoint($site['website'], $at, BackupReason::Scheduled);
+
+        // Pairing/setup legitimately queued cron wakes. Record only subsequent action effects.
+        Queue::assertPushed(NudgeWebsiteCron::class, 1);
+        $this->assertCount(1, Queue::pushedJobs(), 'Setup queued only the expected cron nudges.');
+        Queue::fake();
 
         $result = app(GfsRetentionEvaluator::class)->evaluate($site['website'], $at);
 

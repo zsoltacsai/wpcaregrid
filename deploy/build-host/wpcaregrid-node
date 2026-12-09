@@ -1,0 +1,14 @@
+#!/bin/sh
+# WP CareGrid production build host: node wrapper for CPUs without AVX2.
+#
+# Vite 8 (rolldown) ships a native binding that executes AVX2 instructions. The production VPS
+# exposes a QEMU CPU model without them, so `npm run build` dies with SIGILL. This wrapper is installed
+# root-owned (0755) as /usr/local/bin/node, ahead of /usr/bin/node on the controller's fixed PATH. On a CPU
+# with AVX2 it execs the real node unchanged; otherwise it runs the same node under qemu-user
+# (`qemu-x86_64 -cpu max`). The build output is still compared byte-for-byte with the committed
+# public/build tree by the controller, so emulation cannot change what is released.
+# No environment variable, argument or file chooses the interpreter paths.
+if grep -qw avx2 /proc/cpuinfo 2>/dev/null; then
+    exec /usr/bin/node "$@"
+fi
+exec /usr/bin/qemu-x86_64 -cpu max /usr/bin/node "$@"

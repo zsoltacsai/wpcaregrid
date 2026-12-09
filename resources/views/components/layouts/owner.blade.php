@@ -28,6 +28,13 @@
         ['route' => 'owner.integrations.index', 'active' => 'owner.integrations.*', 'label' => __('owner.nav.integrations'), 'icon' => 'key'],
         ['route' => 'owner.dns.cloudflare.index', 'active' => 'owner.dns.cloudflare.*', 'label' => __('owner.nav.dns'), 'icon' => 'globe'],
     ];
+    // production_owner: exactly the links whose page the release gate lets through under the current configuration
+    // (ProductionOwnerProfile::allowsNavigation, the gate's own allowlists), so no link ends in its 404.
+    $reachable = config('marketing_release.profile') === 'production_owner'
+        ? fn (string $route): bool => app(\App\Release\ProductionOwnerProfile::class)->allowsNavigation($route)
+        : fn (string $route): bool => true;
+    $navigation = array_values(array_filter($navigation, fn ($item) => $reachable($item['route'])));
+    $homeReachable = $reachable('owner.dashboard');
     $refusal = session('owner_error');
 @endphp
 
@@ -65,9 +72,13 @@
         >
             <header class="on-dark sticky top-0 z-40 bg-primary text-on-dark lg:static lg:flex lg:flex-col">
                 <div class="flex h-14 items-center justify-between gap-4 px-4 sm:px-6 lg:h-auto lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pt-5 lg:pb-6">
-                    <a href="{{ route('owner.dashboard') }}" class="rounded-sm" aria-label="{{ __('owner.area') }}">
+                    @if ($homeReachable)
+                        <a href="{{ route('owner.dashboard') }}" class="rounded-sm" aria-label="{{ __('owner.area') }}">
+                            <x-brand.logo tone="dark" :descriptor="false" class="h-7" />
+                        </a>
+                    @else
                         <x-brand.logo tone="dark" :descriptor="false" class="h-7" />
-                    </a>
+                    @endif
                     <span class="hidden font-mono text-[11px] tracking-[0.12em] text-on-dark-muted uppercase lg:block">{{ __('owner.area') }}</span>
                     <button
                         type="button"

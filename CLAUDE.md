@@ -381,12 +381,13 @@ Important events:
 - `customer.subscription.deleted`
 - `invoice.paid`
 - `invoice.payment_failed`
+- `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` (visibility only: an Owner-visible reconciliation marker, never an automatic subscription, entitlement, invoice or e-mail action; docs/BILLING_RECONCILIATION_MARKERS.md)
 
 Unknown future Stripe statuses are logged and not guessed.
 
 ## 14. WordPress Connector
 
-Current Connector version: **0.4.2** (canonical metadata: `wordpress/wp-caregrid-connector/release.json`)
+Current Connector version: **0.4.12** (canonical metadata: `wordpress/wp-caregrid-connector/release.json`)
 
 Communication:
 - outbound HTTPS only
@@ -624,6 +625,7 @@ Operator permissions include:
 - backups.view
 - backups.run
 - backups.restore
+- backups.download (internal support download of verified backup objects; explicit, never in the standard set, not customer-visible)
 - updates.view
 - updates.run
 - security.view
@@ -638,6 +640,8 @@ Operator permissions include:
 Do not grant permissions implicitly.
 
 Do not implement customer impersonation.
+
+Owner and operator sign-in require a second step (TOTP with recovery codes, `docs/STAFF_MFA.md`); the `production_owner` profile does not open without it.
 
 Sensitive operations must call existing services.
 

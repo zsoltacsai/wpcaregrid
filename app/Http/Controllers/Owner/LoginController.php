@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Auth\StaffMfa;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Owner\AdminAudit;
+use App\Release\ProductionOwnerProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -39,10 +41,27 @@ class LoginController extends Controller
             fn (Builder $query) => $query->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')->whereDoesntHave('customer'),
         ];
 
-        if (! $guard->attempt($attempt)) {
+        if (config('marketing_release.profile') === 'production_owner') {
+            $attempt[] = fn (Builder $query) => $query->where('email', app(ProductionOwnerProfile::class)->ownerEmail());
+        }
+
+        // With MFA required the password step signs nobody in: it only records a pending state.
+        $passwordOk = StaffMfa::required() ? StaffMfa::passwordStep($guard, $attempt) : $guard->attempt($attempt);
+
+        if (! $passwordOk) {
             Log::notice('Owner sign-in refused.', ['ip' => $request->ip()]);
 
             throw ValidationException::withMessages(['email' => __('owner.auth.failed')]);
+        }
+
+        if (StaffMfa::required()) {
+            $user = StaffMfa::checkedUser();
+            $request->session()->regenerate();
+            if (! StaffMfa::begin($request->session(), 'owner', $user)) {
+                throw ValidationException::withMessages(['email' => __('owner.auth.failed')]);
+            }
+
+            return redirect()->route(StaffMfa::credentialFor($user) === null ? 'owner.mfa.setup' : 'owner.mfa.challenge');
         }
 
         // New session ID after login prevents session fixation.

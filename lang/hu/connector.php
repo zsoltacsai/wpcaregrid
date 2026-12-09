@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'automatic_updates' => 'Automatikus Connector-frissítések',
+    'automatic_updates_off' => 'Frissítés érhető el; az automatikus frissítések ki vannak kapcsolva. A WordPress → Beállítások → WP CareGrid oldalon engedélyezhetők.',
+    'update_result' => 'A Connector-frissítés legutóbbi jelentése: :result',
+    'update_results' => [
+        'STARTED' => 'A frissítés elindult; a megerősítés még várat magára.', 'INSTALLED' => 'A telepítés után az új verzió jelentkezett.',
+        'FAILED' => 'A frissítés nem fejeződött be. Ellenőrizze a WordPress-oldalt.', 'INTEGRITY_FAILED' => 'A csomag ellenőrzése sikertelen; a telepítést elutasítottuk.',
+        'FILESYSTEM_NOT_DIRECT' => 'Az oldal fájlrendszer-kezelési módjával az automatikus frissítés nem végezhető el.', 'BUSY' => 'A frissítés az oldalon folyó munka vagy karbantartási zárolás miatt várakozik.',
+        'OPTED_OUT' => 'Az automatikus frissítések ki vannak kapcsolva.', 'UNAVAILABLE' => 'Az automatikus frissítés ezen az oldalon jelenleg nem érhető el.',
+    ],
+
+    'delivery_delayed' => 'A webhely még nem vett át néhány várakozó feladatot a WP CareGridtől. Ez gyakran azt jelenti, hogy a látogatók által indított WordPress cron még nem futott le. Kérje tárhelyszolgáltatóját, hogy állítson be valódi rendszeres cron futtatást a wp-cron.php fájlhoz, majd annak működése után a DISABLE_WP_CRON beállítást.',
 
     'presence' => [
         'never_connected' => 'Nincs csatlakoztatva',
@@ -70,6 +81,7 @@ return [
             'Nyissa meg a Beállítások → WP CareGrid oldalt, és adja meg az alábbi párosítókódot.',
         ],
         'download' => 'Bővítmény letöltése',
+        'download_connected_note' => 'Telepítse újra vagy frissítse a bővítményt a weboldalán a leválasztás nélkül.',
         'generate_code' => 'Párosítókód létrehozása',
         'new_code' => 'Új kód létrehozása',
         'code_label' => 'Párosítókód',
@@ -82,6 +94,10 @@ return [
         'cancel' => 'Mégse',
         'disconnected' => 'A weboldal le lett választva. A connector már nem fér hozzá a WP CareGridhez.',
         'health' => 'Állapot',
+        'health_item_time_unknown' => 'Az elem ellenőrzési időpontja nem ismert; frissítse egy kompatibilitás-ellenőrzéssel.',
+        'health_item_stale' => 'Korábbi eredmény – elavult lehet. Frissítse a kompatibilitás-ellenőrzéssel.',
+        'health_item_as_of' => 'Az elem mérésének időpontja: :time; a fenti jelentés újabb lehet.',
+        'health_items_note' => 'Az egyes WordPress Webhelyegészség-ellenőrzések alább láthatók, ha elérhetők. A teljesítményproblémák figyelmet igényelnek; ezek közül csak a kritikus biztonsági elemek okozhatnak kritikus állapotot.',
         'health_none' => 'Még nincs állapotjelentés.',
         'checked_at' => 'Ellenőrizve: :time',
         'inventory' => 'Leltár',

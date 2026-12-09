@@ -8,6 +8,7 @@ use App\Models\PrivacyExportArtifact;
 use App\Privacy\PrivacyExportService;
 use App\Privacy\PrivacyRequestService;
 use App\Privacy\PrivacyRequestType;
+use App\Release\ProductionPilot;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -23,11 +24,14 @@ final class PrivacyController extends Controller
         /** @var Customer $customer */
         $customer = $request->attributes->get('customer');
         $cases = $customer->privacyRequests()->with('exportArtifact')->latest('requested_at')->paginate(15);
+        // The pilot opens the read-only page only; never mint links to its closed actions.
+        $pilotReadOnly = config('marketing_release.profile') === 'production_owner'
+            && app(ProductionPilot::class)->enabled();
         $downloadUrls = $cases->getCollection()->mapWithKeys(fn ($case) => [
-            $case->uuid => $case->exportArtifact ? $exports->downloadUrl($case->exportArtifact) : null,
+            $case->uuid => ! $pilotReadOnly && $case->exportArtifact ? $exports->downloadUrl($case->exportArtifact) : null,
         ]);
 
-        return view('account.privacy', compact('cases', 'downloadUrls'));
+        return view('account.privacy', compact('cases', 'downloadUrls', 'pilotReadOnly'));
     }
 
     public function requestExport(Request $request, PrivacyExportService $exports): RedirectResponse

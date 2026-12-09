@@ -67,6 +67,7 @@ return [
     ],
 
     'refusals' => [
+        'JOB_NOT_ALLOWED' => 'A szerver biztonsági szabályai elutasították a kérést. Újabb próbálkozás előtt ellenőrizd a kapcsolatot, a szolgáltatás állapotát és a webhely képességellenőrzéseit.',
         'STORAGE_NOT_CONFIGURED' => 'A mentések átmenetileg nem érhetők el. Kérjük, próbálja újra később.',
         'SUBSCRIPTION_INACTIVE' => 'A mentésekhez aktív előfizetés szükséges.',
         'NO_BACKUP_PLAN' => 'A csomagja nem tartalmaz mentést.',
@@ -74,10 +75,10 @@ return [
         'NOT_CONNECTED' => 'A weboldalnak csatlakoztatva kell lennie, és jelentenie kell.',
         'CAPABILITY_MISSING' => 'A funkció használatához frissítse a WP CareGrid Connector bővítményt a weboldalán.',
         'MANUAL_NOT_ALLOWED' => 'A csomagja nem tartalmaz igény szerinti mentést.',
-        'BACKUP_IN_PROGRESS' => 'Már folyamatban van egy mentés.',
+        'BACKUP_IN_PROGRESS' => 'Egy mentés már várakozik vagy folyamatban van.',
         'TOO_SOON' => 'Nemrég indult egy mentés. Kérjük, várjon, mielőtt újat indít.',
         'RESTORE_NOT_AVAILABLE' => 'A visszaállítás az irányítópultról még nem érhető el. Lépjen kapcsolatba velünk, és visszaállítjuk Önnek.',
-        'RESTORE_ISOLATION_UNAVAILABLE' => 'A webhely jelenleg nem jelez ellenőrzött visszaállítási izolációs szolgáltatót. A visszaállítás nem érhető el; a meglévő mentések továbbra is használhatók.',
+        'RESTORE_ISOLATION_UNAVAILABLE' => 'A visszaállítás ennél a weboldalnál még nem érhető el. A meglévő mentések továbbra is használhatók.',
         'BACKUP_NOT_RESTORABLE' => 'Ez a mentés nem állítható vissza: csak ellenőrzött, le nem járt mentések állíthatók vissza.',
         'RESTORE_TYPE_MISMATCH' => 'Ez a mentés nem tartalmazza azt, amit visszaállítani szeretne.',
         'SAFETY_BACKUP_UNAVAILABLE' => 'A jelenlegi oldal biztonsági mentése nem lehetséges, ezért a visszaállítás nem indítható.',
@@ -120,7 +121,7 @@ return [
         'protected' => 'Mentéssel védve',
         'restore_requested' => 'A visszaállítás kérése megtörtént. Először a jelenlegi oldal biztonsági mentése fut le; a visszaállítás csak az ellenőrzése után indul.',
         'restore_disabled' => 'A visszaállítás az irányítópultról még nem érhető el. Lépjen kapcsolatba velünk, és visszaállítunk Önnek egy mentést.',
-        'restore_isolation_unavailable' => 'A visszaállítás nem érhető el, mert a webhely még nem jelez ellenőrzött host-izolációs szolgáltatót. A meglévő mentések és letöltések továbbra is elérhetők.',
+        'restore_isolation_unavailable' => 'A visszaállítás ennél a weboldalnál még nem érhető el. A meglévő mentések megmaradnak. Ha a weboldal visszaállítására van szükség, vegye fel a kapcsolatot az ügyfélszolgálattal.',
     ],
 
     'download' => [
@@ -240,6 +241,7 @@ return [
             'uploaded' => 'Mentés feltöltve',
             'verified' => 'Mentés ellenőrizve',
             'failed' => 'Mentés sikertelen',
+            'schedule_exhausted' => 'Az ütemezett mentés nem sikerült; az automatikus újrapróbálkozások elfogytak',
             'recovery_gap' => 'Egy szükséges visszaállítási pont hiányzik',
             'recovery_gap_resolved' => 'A szükséges visszaállítási pontok ismét elérhetők',
             'corrupt' => 'A mentés ellenőrzése sikertelen',

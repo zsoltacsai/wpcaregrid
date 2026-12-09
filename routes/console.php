@@ -1,5 +1,6 @@
 <?php
 
+use App\Monitoring\Heartbeat\HeartbeatName;
 use App\Owner\SystemStatus;
 use App\Platform\Updates\PlatformUpdateGate;
 use App\Release\StagingSchedulePolicy;
@@ -21,7 +22,10 @@ Schedule::command('connector:update-presence')->everyTenMinutes()->withoutOverla
 
 // Customer backups: queue due runs and time out stuck work. Platform database
 // backups use their own persisted Owner schedule and never run retention deletes.
-Schedule::command('backup:schedule')->hourly()->withoutOverlapping()->onOneServer();
+// backup:schedule is off unless BACKUP_SCHEDULER_ENABLED and the release gate (BackupSchedulerGate) allow it; the
+// command checks the gate itself (docs/BACKUP_SCHEDULER.md). Every five minutes: a backup needs evidence younger than five minutes, so a
+// due website gets an evidence refresh first and its backup follows (also from the inventory ingest).
+Schedule::command('backup:schedule')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('backup:monitor')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('backup:retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 // Temporary encrypted privacy export artifacts only; this never touches source records.
@@ -29,6 +33,11 @@ Schedule::command('privacy:exports-expire --limit=100')->everyFifteenMinutes()->
 // Owner-managed cadence is evaluated from the database-backed settings on each
 // invocation. A unique UTC slot row bounds catch-up and prevents duplicate dispatch.
 Schedule::command('platform:database-backup-schedule')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+
+// Read-only compatibility evidence (GET_INVENTORY + SITE_HEALTH) for connected, serviced websites; off unless
+// COMPATIBILITY_AUTO_REFRESH_ENABLED. The command itself spaces each website by the configured interval.
+Schedule::command('compatibility:refresh')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('compatibility.auto_refresh.enabled') === true);
 
 // Admin access: unused tokens and ended sessions expire server-side.
 Schedule::command('admin-access:expire')->everyMinute()->withoutOverlapping()->onOneServer();
@@ -45,6 +54,19 @@ Schedule::command('security:vulnerabilities:sync')->dailyAt('04:10')->withoutOve
 // Monitoring is a single bounded dispatcher; probe jobs are site-unique and queued.
 Schedule::command('monitoring:run')->everyFiveMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
 Schedule::command('monitoring:deliver-alerts')->everyMinute()->timezone('UTC')->withoutOverlapping()->onOneServer();
+
+// Outbound push monitoring (docs/MONITORING_HEARTBEATS.md): a ping goes out only while its condition holds, so a missing
+// ping raises the external alert. All four are registered, but each runs only while its URL is configured (all empty by
+// default), so nothing is sent otherwise. The command times out in seconds and never throws.
+foreach ([
+    HeartbeatName::Scheduler->value => 'everyMinute',
+    HeartbeatName::Queue->value => 'everyMinute',
+    HeartbeatName::PlatformBackup->value => 'everyFiveMinutes',
+    HeartbeatName::CustomerBackup->value => 'everyFiveMinutes',
+] as $heartbeat => $frequency) {
+    Schedule::command('monitoring:heartbeat '.$heartbeat)->{$frequency}()->timezone('UTC')->withoutOverlapping()->onOneServer()
+        ->when(fn () => HeartbeatName::from($heartbeat)->configured());
+}
 
 // Owner system page: proof that the scheduler runs (a timestamp, nothing else).
 Schedule::call(fn () => Cache::forever(SystemStatus::SCHEDULER_HEARTBEAT, now()->toIso8601String()))

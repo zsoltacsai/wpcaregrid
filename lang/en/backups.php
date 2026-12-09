@@ -67,6 +67,7 @@ return [
     ],
 
     'refusals' => [
+        'JOB_NOT_ALLOWED' => 'The server safety rules refused this request. Check the connection, service status and site capability checks before trying again.',
         'STORAGE_NOT_CONFIGURED' => 'Backups are temporarily unavailable. Please try again later.',
         'SUBSCRIPTION_INACTIVE' => 'Backups need an active subscription.',
         'NO_BACKUP_PLAN' => 'Your plan does not include backups.',
@@ -74,10 +75,10 @@ return [
         'NOT_CONNECTED' => 'The website must be connected and reporting in.',
         'CAPABILITY_MISSING' => 'Update the WP CareGrid Connector on your website to use this feature.',
         'MANUAL_NOT_ALLOWED' => 'Your plan does not include on-demand backups.',
-        'BACKUP_IN_PROGRESS' => 'A backup is already in progress.',
+        'BACKUP_IN_PROGRESS' => 'A backup is already queued or running.',
         'TOO_SOON' => 'A backup was started recently. Please wait before starting another.',
         'RESTORE_NOT_AVAILABLE' => 'Restoring from the dashboard is not available yet. Contact us and we will restore it for you.',
-        'RESTORE_ISOLATION_UNAVAILABLE' => 'This website does not currently report a reviewed restore-isolation provider. Restores are unavailable; existing backups remain available.',
+        'RESTORE_ISOLATION_UNAVAILABLE' => 'Restore is not available for this website yet. Your existing backups remain available.',
         'BACKUP_NOT_RESTORABLE' => 'This backup cannot be restored: only verified, unexpired backups can.',
         'RESTORE_TYPE_MISMATCH' => 'This backup does not contain what you chose to restore.',
         'SAFETY_BACKUP_UNAVAILABLE' => 'A safety backup of the current site is not possible, so the restore cannot start.',
@@ -120,7 +121,7 @@ return [
         'protected' => 'Protected by backup',
         'restore_requested' => 'Restore requested. A safety backup of the current site runs first; the restore starts only once it is verified.',
         'restore_disabled' => 'Restoring from the dashboard is not available yet. Contact us and we will restore a backup for you.',
-        'restore_isolation_unavailable' => 'Restore is unavailable because this website has not reported a reviewed host-isolation provider. Existing backups and downloads remain available.',
+        'restore_isolation_unavailable' => 'Restore is not available for this website yet. Your existing backups are kept. To have the site restored, contact support.',
     ],
 
     'download' => [
@@ -240,6 +241,7 @@ return [
             'uploaded' => 'Backup uploaded',
             'verified' => 'Backup verified',
             'failed' => 'Backup failed',
+            'schedule_exhausted' => 'Scheduled backup did not complete; automatic retries used up',
             'recovery_gap' => 'A required recovery point is missing',
             'recovery_gap_resolved' => 'Required recovery points are available again',
             'corrupt' => 'Backup failed verification',

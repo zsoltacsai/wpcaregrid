@@ -26,7 +26,7 @@ return [
         'DB_ENGINE_UNSUPPORTED' => 'Az adatbázismotor ehhez a művelethez nem támogatott.', 'DB_VERSION_UNKNOWN' => 'Az adatbázis-kompatibilitás nem igazolható.',
         'BACKUP_NOT_VERIFIED' => 'Nem áll rendelkezésre ellenőrzött helyreállítási pont.', 'BACKUP_OBJECT_MISSING' => 'Egy szükséges helyreállítási fájl hiányzik.',
         'RESTORE_CONFLICT' => 'A webhelyen egy másik művelet van folyamatban.', 'SCANNER_UNAVAILABLE' => 'A szükséges vizsgálati képesség nem érhető el.',
-        'RESTORE_ISOLATION_UNAVAILABLE' => 'Nincs elérhető, ellenőrzött host-izolációs szolgáltató; a destruktív visszaállítás tiltott.',
+        'RESTORE_ISOLATION_UNAVAILABLE' => 'A visszaállítás ehhez a weboldalhoz még nem érhető el.',
         'SCANNER_NOT_RUN' => 'Vizsgálat még nem futott.', 'SAFETY_GATE_CLOSED' => 'Egy szükséges biztonsági feltétel nem teljesül.',
     ],
     'last_checked' => 'Utolsó ellenőrzés', 'not_checked' => 'Még nem ellenőrzött', 'operator_details' => 'Technikai részletek',
@@ -34,4 +34,8 @@ return [
     'policy_version' => 'Szabályzat / értékelő', 'layout' => 'Észlelt elrendezés', 'disk_free' => 'Elérhető ideiglenes tárhely',
     'request_check' => 'Webhely-kompatibilitás ellenőrzése', 'check_requested' => 'A webhelyellenőrzés sorba került.',
     'check_pending' => 'Már vár egy webhelyellenőrzés a Connectorra.', 'check_unavailable' => 'Az ellenőrzés nem indítható. Ellenőrizze a Connector-kapcsolatot és az aktív szolgáltatást.',
+    'operation_check_pending' => 'A kompatibilitási ellenőrzés várakozik vagy folyamatban van. Nem indítottunk mentést vagy frissítést. Várd meg az ellenőrzés végét, majd nyomd meg újra a Mentés most gombot, vagy kérd újra a frissítést.',
+    'operation_check_required' => 'A kompatibilitási adatok hiányoznak vagy elavultak. Futtass kompatibilitási ellenőrzést, majd próbáld újra a műveletet.',
+    'operation_unknown' => 'A művelet kompatibilitását nem sikerült igazolni. Újabb próbálkozás előtt nézd át a webhely képességellenőrzéseit.',
+    'operation_blocked' => 'A webhely képességellenőrzései nem engedélyezik ezt a műveletet. Újabb próbálkozás előtt nézd át a jelzett problémákat.',
 ];

@@ -4,7 +4,12 @@
 <x-layouts.account :title="$website->host()">
     <x-account.page-header :title="$website->host()" :lead="$website->url" />
 
+    <x-connector.update-status :connector="$connector" />
     <x-account.onboarding-steps :states="$website->onboardingStates()" />
+
+    @if ($deliveryDelayed)
+        <p role="status" class="mt-6 border border-line bg-surface p-4 text-sm text-muted">{{ __('connector.delivery_delayed') }}</p>
+    @endif
 
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
         {{-- Connection --}}
@@ -29,6 +34,10 @@
             </dl>
 
             @if ($connector)
+                <div class="mt-6 border-t border-line pt-6">
+                    <x-ui.button :href="route('account.connector.download')" variant="secondary" icon="arrow-down">{{ __('connector.account.download') }}</x-ui.button>
+                    <p class="mt-2 text-xs text-muted">{{ __('connector.account.download_connected_note') }}</p>
+                </div>
                 <div x-data="{ confirming: false }" class="mt-6 border-t border-line pt-6">
                     <x-ui.button variant="secondary" x-show="!confirming" x-on:click="confirming = true">{{ __('connector.account.disconnect') }}</x-ui.button>
                     <form method="POST" action="{{ route('account.websites.disconnect', $website) }}" x-show="confirming" x-cloak class="flex flex-col gap-3">
@@ -86,12 +95,16 @@
                     <x-ui.status-badge :tone="$website->health_status->tone()">{{ $website->health_status->label() }}</x-ui.status-badge>
                     <span class="font-mono text-xs text-muted">{{ __('connector.account.checked_at', ['time' => app(\App\Support\DisplayDateTime::class)->format($website->health_checked_at)]) }}</span>
                 </div>
+                <p class="mt-4 text-xs text-muted">{{ __('connector.account.health_items_note') }}</p>
                 <ul class="mt-4 divide-y divide-line text-sm">
                     @foreach ($website->health_findings ?? [] as $finding)
                         @php $tone = ['pass' => 'positive', 'warning' => 'warning', 'fail' => 'danger', 'unknown' => 'neutral'][$finding['status']]; @endphp
                         <li class="flex items-start justify-between gap-4 py-2.5">
                             <span class="min-w-0">
                                 <span class="block text-primary">{{ $finding['label'] ?? $finding['id'] }}</span>
+                                @if (str_starts_with($finding['id'], 'site_health.'))
+                                    <x-connector.health-item-time :finding="$finding" />
+                                @endif
                                 @if (! empty($finding['message']))<span class="block text-xs text-muted">{{ $finding['message'] }}</span>@endif
                             </span>
                             <x-ui.status-badge :tone="$tone">{{ __('connector.finding_statuses.'.$finding['status']) }}</x-ui.status-badge>

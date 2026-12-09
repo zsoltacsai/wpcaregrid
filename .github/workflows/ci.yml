@@ -47,7 +47,7 @@ jobs:
       - name: Compile production-only AppArmor profiles without loading them
         run: |
           set -euo pipefail
-          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24; do
+          for pkg in deploy/php-fpm-confinement/1.0.12 deploy/php-fpm-confinement/1.0.13 deploy/php-fpm-confinement/1.0.14 deploy/php-fpm-confinement/1.0.15 deploy/php-fpm-confinement/1.0.16 deploy/php-fpm-confinement/1.0.17 deploy/php-fpm-confinement/1.0.18 deploy/php-fpm-confinement/1.0.19 deploy/php-fpm-confinement/1.0.20 deploy/php-fpm-confinement/1.0.21 deploy/php-fpm-confinement/1.0.22 deploy/php-fpm-confinement/1.0.23 deploy/php-fpm-confinement/1.0.24 deploy/php-fpm-confinement/1.0.25 deploy/php-fpm-confinement/1.0.26 deploy/php-fpm-confinement/1.0.27 deploy/php-fpm-confinement/1.0.28 deploy/php-fpm-confinement/1.0.29; do
             for profile in "$pkg"/apparmor/wpcaregrid-*; do
               apparmor_parser -Q -K -I "$pkg/apparmor" "$profile"
             done
@@ -72,6 +72,9 @@ jobs:
           python3 scripts/tests/production-only-confinement-1-0-22-verifier-test.py
           python3 scripts/tests/production-only-confinement-1-0-23-verifier-test.py
           python3 scripts/tests/production-only-confinement-1-0-24-verifier-test.py
+          python3 scripts/tests/production-only-confinement-1-0-25-test.py
+          python3 scripts/tests/production-only-confinement-1-0-26-test.py
+          python3 scripts/tests/production-only-confinement-1-0-26-verifier-test.py
       - name: Test pinned post orchestrators, bridges, and diagnostics
         run: |
           set -euo pipefail
@@ -119,6 +122,8 @@ jobs:
           python3 -B scripts/tests/php-fpm-confinement-permission-normalize-1-0-23-test.py
           python3 -B scripts/tests/php-fpm-confinement-post-io-v1-1-0-24-integrity-test.py
           python3 -B scripts/tests/php-fpm-confinement-permission-normalize-1-0-24-test.py
+          python3 -B scripts/tests/php-fpm-confinement-post-io-v1-1-0-26-integrity-test.py
+          python3 -B scripts/tests/php-fpm-confinement-permission-normalize-1-0-26-test.py
           python3 -B scripts/tests/production-activation-installer-1-0-0-test.py
           python3 -B scripts/tests/production-activation-installer-1-0-1-test.py
   quality:
@@ -219,6 +224,72 @@ jobs:
           python3 scripts/tests/production-helper-supervisor-fail-closed-2-1-12-test.py
           python3 scripts/tests/production-helper-2-1-12-runtime-test.py
 
+      - name: Production helper 2.1.14 Phase 2B DBA handoff and integrity tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-14-full-test.py
+          python3 scripts/tests/production-helper-2-1-14-test.py
+          python3 scripts/tests/production-helper-2-1-14-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-14-runtime-test.py
+          python3 scripts/tests/phase2b-dba-production-controller-2-1-14-test.py
+          python3 scripts/tests/deployment-transaction-backup-sql-2-1-14-test.py
+
+      - name: Production helper 2.1.15 isolated Phase 2B rehearsal and integrity tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-15-full-test.py
+          python3 scripts/tests/production-helper-2-1-15-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-15-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-15-test.py
+
+      - name: Production helper 2.1.16 five-profile Gate 2 pin and integrity tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-16-full-test.py
+          python3 scripts/tests/production-helper-2-1-16-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-16-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-16-test.py
+          python3 scripts/tests/production-only-confinement-1-0-26-test.py
+
+      - name: Production helper 2.1.17 Gate 2 log fixture collision regression tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-17-full-test.py
+          python3 scripts/tests/production-helper-2-1-17-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-17-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-17-test.py
+          python3 scripts/tests/production-only-confinement-1-0-27-test.py
+          python3 scripts/tests/production-only-confinement-1-0-27-verifier-test.py
+          python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-27-integrity-test.py
+          python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-27-test.py
+
+      - name: Production helper 2.1.18 Gate 2 Python-execution denial regression tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-18-full-test.py
+          python3 scripts/tests/production-helper-2-1-18-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-18-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-18-test.py
+          python3 scripts/tests/production-only-confinement-1-0-28-test.py
+          python3 scripts/tests/production-only-confinement-1-0-28-verifier-test.py
+          python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py
+          python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
+
+      - name: Production helper 2.1.20 bootstrap admission foundation tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-20-bootstrap-test.py
+          python3 scripts/tests/production-helper-2-1-20-first-install-test.py
+          python3 scripts/tests/production-helper-2-1-20-review-regressions-test.py
+          python3 scripts/tests/production-helper-2-1-20-full-test.py
+          python3 scripts/tests/production-helper-2-1-20-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-20-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-20-test.py
+      - name: Production helper 2.1.19 Gate 2 strict PASS and stacked ptrace tests
+        run: |
+          python3 scripts/tests/production-helper-2-1-19-full-test.py
+          python3 scripts/tests/production-helper-2-1-19-coexistence-test.py
+          python3 scripts/tests/production-helper-2-1-19-runtime-test.py
+          python3 scripts/tests/phase2b-isolated-rehearsal-2-1-19-test.py
+          python3 scripts/tests/production-only-confinement-1-0-29-test.py
+          python3 scripts/tests/production-only-confinement-1-0-29-verifier-test.py
+          python3 scripts/tests/php-fpm-confinement-post-io-v1-1-0-29-integrity-test.py
+          python3 scripts/tests/php-fpm-confinement-permission-normalize-1-0-29-test.py
+
       - name: GO-20 confinement 1.0.7 compile-only AppArmor parser check (no kernel load)
         run: |
           set -euo pipefail
@@ -280,6 +351,69 @@ jobs:
           python3 scripts/tests/release-review-policy-v3-test.py
           python3 scripts/tests/release-review-policy-v3-1-test.py
           python3 scripts/tests/release-review-policy-v3-2-test.py
+          python3 scripts/tests/production-owner-provisioning-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-1-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-2-test.py
+          python3 scripts/tests/production-helper-2-1-34-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-34-installer-test.py
+          python3 scripts/tests/production-helper-2-1-34-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-34-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-34-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-35-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-35-installer-test.py
+          python3 scripts/tests/production-helper-2-1-35-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-35-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-35-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-36-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-36-installer-test.py
+          python3 scripts/tests/production-helper-2-1-36-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-36-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-36-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-36-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-36-deploy-release-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-3-test.py
+          python3 scripts/tests/production-helper-2-1-37-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-37-installer-test.py
+          python3 scripts/tests/production-helper-2-1-37-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-37-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-37-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-37-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-37-deploy-release-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-4-test.py
+          python3 scripts/tests/production-helper-2-1-37-owner-acceptance-test.py
+          python3 scripts/tests/build-host-node-wrapper-test.py
+          python3 scripts/tests/production-runtime-jobs-test.py
+          python3 scripts/tests/production-helper-2-1-38-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-39-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-40-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-38-installer-test.py
+          python3 scripts/tests/production-helper-2-1-39-installer-test.py
+          python3 scripts/tests/production-helper-2-1-40-installer-test.py
+          python3 scripts/tests/production-helper-2-1-38-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-39-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-40-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-38-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-39-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-40-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-38-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-39-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-40-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-38-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-39-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-40-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-38-deploy-release-test.py
+          python3 scripts/tests/production-helper-2-1-39-deploy-release-test.py
+          python3 scripts/tests/production-helper-2-1-40-deploy-release-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-5-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-6-test.py
+          python3 scripts/tests/production-owner-provisioning-1-0-7-test.py
+          python3 scripts/tests/production-helper-2-1-38-owner-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-39-owner-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-40-owner-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-40-operator-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-38-predecessor-test.py
+          python3 scripts/tests/production-helper-2-1-39-predecessor-test.py
+          python3 scripts/tests/production-helper-2-1-40-predecessor-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py
           python3 scripts/tests/production-deployment-profile-isolation-test.py
           python3 scripts/tests/production-deployment-controller-test.py
@@ -328,6 +462,10 @@ jobs:
           python3 -m py_compile scripts/deployment_backend_v2.py scripts/deployment_transaction_v2.py scripts/production_deploy_controller.py scripts/release_admission_v3.py scripts/production_release_controller_v3.py scripts/install_production_helper_2_0_0.py scripts/deployment_backend_v2_1_0.py scripts/production_deploy_controller_2_1_0.py scripts/install_production_helper_2_1_0.py scripts/deployment_backend_v2_1_1.py scripts/production_deploy_controller_2_1_1.py scripts/install_production_helper_2_1_1.py scripts/deployment_backend_v2_1_2.py scripts/production_deploy_controller_2_1_2.py scripts/install_production_helper_2_1_2.py scripts/tests/production-deployment-profile-isolation-test.py scripts/tests/production-deployment-controller-test.py scripts/tests/production-deployment-artifact-consistency-test.py scripts/tests/production-helper-installer-2-0-0-test.py scripts/tests/production-helper-2-1-0-test.py scripts/tests/production-helper-2-1-1-test.py scripts/tests/production-helper-2-1-2-test.py scripts/deployment_environment_contract_2_1_3.py scripts/deployment_backend_v2_1_3.py scripts/production_deploy_controller_2_1_3.py scripts/install_production_helper_2_1_3.py scripts/tests/production-helper-2-1-3-test.py scripts/deployment_environment_contract_2_1_4.py scripts/deployment_backend_v2_1_4.py scripts/production_deploy_controller_2_1_4.py scripts/install_production_helper_2_1_4.py scripts/release_review_policy_v3_1.py scripts/tests/production-helper-2-1-4-test.py scripts/tests/production-helper-2-1-4-full-test.py scripts/tests/release-review-policy-v3-1-test.py scripts/release_review_policy_v3_2.py scripts/tests/release-review-policy-v3-2-test.py scripts/tests/verify-committed-vite-build.py scripts/provision_wpcaregrid_deploy_parent_dirs_2_1_4.py scripts/tests/root-console-parent-dirs-2-1-4-test.py scripts/deployment_environment_contract_2_1_5.py scripts/deployment_backend_v2_1_5.py scripts/production_deploy_controller_2_1_5.py scripts/install_production_helper_2_1_5.py scripts/tests/production-helper-2-1-5-test.py scripts/tests/production-helper-2-1-5-full-test.py scripts/tests/production-helper-2-1-5-coexistence-test.py scripts/deployment_environment_contract_2_1_6.py scripts/deployment_backend_v2_1_6.py scripts/production_deploy_controller_2_1_6.py scripts/install_production_helper_2_1_6.py scripts/wpcaregrid-deploy-production-priv-2_1_6.py scripts/tests/production-helper-2-1-6-test.py scripts/tests/production-helper-2-1-6-full-test.py scripts/tests/production-helper-2-1-6-coexistence-test.py
           python3 -m py_compile scripts/deployment_backend_v2_1_11.py scripts/deployment_environment_contract_2_1_11.py scripts/install_production_helper_2_1_11.py scripts/production_deploy_controller_2_1_11.py scripts/wpcaregrid-deploy-production-priv-2_1_11.py scripts/tests/production-only-confinement-1-0-12-test.py scripts/tests/production-helper-2-1-11-test.py scripts/tests/production-helper-2-1-11-full-test.py scripts/tests/production-helper-2-1-11-coexistence-test.py scripts/tests/production-helper-2-1-11-runtime-test.py scripts/tests/production-helper-supervisor-fail-closed-2-1-11-test.py
           python3 -m py_compile scripts/deployment_backend_v2_1_12.py scripts/deployment_environment_contract_2_1_12.py scripts/install_production_helper_2_1_12.py scripts/production_deploy_controller_2_1_12.py scripts/wpcaregrid-deploy-production-priv-2_1_12.py scripts/tests/production-helper-2-1-12-test.py scripts/tests/production-helper-2-1-12-full-test.py scripts/tests/production-helper-2-1-12-coexistence-test.py scripts/tests/production-helper-2-1-12-runtime-test.py scripts/tests/production-helper-supervisor-fail-closed-2-1-12-test.py
+          python3 -m py_compile scripts/deployment_transaction_v2_1_14.py scripts/deployment_backend_v2_1_14.py scripts/deployment_environment_contract_2_1_14.py scripts/install_production_helper_2_1_14.py scripts/production_deploy_controller_2_1_14.py scripts/wpcaregrid-deploy-production-priv-2_1_14.py scripts/tests/production-helper-2-1-14-test.py scripts/tests/production-helper-2-1-14-full-test.py scripts/tests/production-helper-2-1-14-coexistence-test.py scripts/tests/production-helper-2-1-14-runtime-test.py scripts/tests/phase2b-dba-production-controller-2-1-14-test.py scripts/tests/deployment-transaction-backup-sql-2-1-14-test.py
+          python3 -m py_compile scripts/deployment_transaction_v2_1_15.py scripts/deployment_backend_v2_1_15.py scripts/deployment_environment_contract_2_1_15.py scripts/install_production_helper_2_1_15.py scripts/production_deploy_controller_2_1_15.py scripts/wpcaregrid-deploy-production-priv-2_1_15.py scripts/tests/production-helper-2-1-15-full-test.py scripts/tests/production-helper-2-1-15-coexistence-test.py scripts/tests/production-helper-2-1-15-runtime-test.py scripts/tests/phase2b-isolated-rehearsal-2-1-15-test.py scripts/tests/production-only-confinement-1-0-25-test.py
+          python3 -m py_compile scripts/deployment_transaction_v2_1_16.py scripts/deployment_backend_v2_1_16.py scripts/deployment_environment_contract_2_1_16.py scripts/install_production_helper_2_1_16.py scripts/production_deploy_controller_2_1_16.py scripts/wpcaregrid-deploy-production-priv-2_1_16.py scripts/tests/production-helper-2-1-16-full-test.py scripts/tests/production-helper-2-1-16-coexistence-test.py scripts/tests/production-helper-2-1-16-runtime-test.py scripts/tests/phase2b-isolated-rehearsal-2-1-16-test.py scripts/tests/production-only-confinement-1-0-26-test.py scripts/tests/production-only-confinement-1-0-26-verifier-test.py
+          python3 -m py_compile scripts/deployment_transaction_v2_1_18.py scripts/deployment_backend_v2_1_18.py scripts/deployment_environment_contract_2_1_18.py scripts/install_production_helper_2_1_18.py scripts/production_deploy_controller_2_1_18.py scripts/wpcaregrid-deploy-production-priv-2_1_18.py scripts/tests/production-helper-2-1-18-full-test.py scripts/tests/production-helper-2-1-18-coexistence-test.py scripts/tests/production-helper-2-1-18-runtime-test.py scripts/tests/phase2b-isolated-rehearsal-2-1-18-test.py scripts/tests/production-only-confinement-1-0-28-test.py scripts/tests/production-only-confinement-1-0-28-verifier-test.py scripts/tests/php-fpm-confinement-post-io-v1-1-0-28-integrity-test.py scripts/tests/php-fpm-confinement-permission-normalize-1-0-28-test.py
           python3 scripts/tests/release-artifact-consistency-test.py
 
       - name: Weekly dependency and release management policy tests
@@ -389,6 +527,7 @@ jobs:
           fi
           php scripts/check-connector-release.php "$base"
           bash scripts/tests/connector-release-version-gate-test.sh
+          python3 -B scripts/tests/key-custody-test.py
 
       - name: Code style (Pint)
         run: vendor/bin/pint --test -v
@@ -461,7 +600,6 @@ jobs:
           MYSQL_ROOT_PASSWORD: ci-root-password
         ports:
           - '127.0.0.1:3308:3306'
-        command: --server-id=274 --log-bin=mysql-bin --binlog-format=ROW --log-bin-trust-function-creators=OFF
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-password"
           --health-interval=5s --health-timeout=5s --health-retries=30
@@ -508,6 +646,32 @@ jobs:
 
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Configure and verify disposable recovery MySQL settings
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          set -euo pipefail
+          # The pinned 8.4.11 image starts with binary logging enabled. Check it
+          # explicitly; GitHub service definitions have no command override key.
+          MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP --host=127.0.0.1 --port=3308 --user=root --execute="SET GLOBAL server_id=274; SET GLOBAL binlog_format='ROW'; SET GLOBAL log_bin_trust_function_creators=OFF;"
+          recovery_settings="$(MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP --host=127.0.0.1 --port=3308 --user=root --batch --skip-column-names --execute="SELECT @@GLOBAL.log_bin, @@GLOBAL.log_bin_trust_function_creators, @@GLOBAL.binlog_format, @@GLOBAL.server_id;")"
+          [[ "$recovery_settings" == $'1\t0\tROW\t274' ]] || { echo 'Disposable recovery MySQL settings mismatch.' >&2; exit 1; }
+
+      - name: Phase 2B implicit trigger definer integration (MySQL 8.4.11, log_bin ON, trust creators OFF)
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: |
+          python3 scripts/tests/phase2b-mysql-trigger-definer-integration-2-1-15-test.py
+
+      - name: Required helper 2.1.20 real MySQL foreign-definer recovery restore
+        env:
+          WPCG_PHASE2B_MYSQL_HOST: 127.0.0.1
+          WPCG_PHASE2B_MYSQL_PORT: '3308'
+          WPCG_PHASE2B_MYSQL_ROOT_PASSWORD: ci-root-password
+        run: python3 scripts/tests/production-helper-2-1-20-mysql-restore-test.py
 
       - name: Gated interrupted staging migration recovery rehearsal (isolated MySQL 8.4.11)
         env:
@@ -2723,31 +2887,31 @@ jobs:
       matrix:
         php: ['8.2', '8.3', '8.4', '8.5']
         wordpress: ['6.8', '7.1']
-        database: [mysql57, mysql80, mysql, mariadb]
+        database: [mysql57, mysql80, mysql, mariadb, mariadb114]
         include:
-          # Preserve the protected primary branch's seven required check
+          # Preserve the protected primary branch's required legacy connector checks
           # contexts while exercising the same PHP 8.4 / WP 7.1 fixtures.
           - { php: '8.4', wordpress: '7.1', database: sqlite, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, sqlite)' }
           - { php: '8.4', wordpress: '7.1', database: mysql, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, mysql)' }
           - { php: '8.4', wordpress: '7.1', database: mariadb, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, mariadb)' }
     services:
       mysql:
-        image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11' || matrix.database == 'mysql57' && 'mysql:5.7' || matrix.database == 'mysql80' && 'mysql:8.0' || 'mysql:8.4' }}
+        image: ${{ matrix.database == 'mariadb114' && 'mariadb:11.4' || matrix.database == 'mariadb' && 'mariadb:10.11' || matrix.database == 'mysql57' && 'mysql:5.7' || matrix.database == 'mysql80' && 'mysql:8.0' || 'mysql:8.4' }}
         env:
           MYSQL_ROOT_PASSWORD: ci-root-password
           MYSQL_DATABASE: wordpress
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-password"
+          --health-cmd="${{ matrix.database == 'mariadb114' && 'mariadb-admin' || 'mysqladmin' }} ping -h 127.0.0.1 -pci-root-password"
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:
       # Symlink containment and permission tests must run here, never be skipped.
       WP_CAREGRID_TEST_STRICT: '1'
       WP_CAREGRID_EXPECTED_PHP_BRANCH: ${{ matrix.php }}
       WP_CAREGRID_EXPECTED_WORDPRESS_BRANCH: ${{ matrix.wordpress }}
-      WP_CAREGRID_EXPECTED_DATABASE: ${{ (matrix.database == 'mysql57' || matrix.database == 'mysql80') && 'mysql' || matrix.database }}
-      WP_CAREGRID_EXPECTED_DATABASE_BRANCH: ${{ matrix.database == 'mysql57' && '5.7' || matrix.database == 'mysql80' && '8.0' || matrix.database == 'mysql' && '8.4' || matrix.database == 'mariadb' && '10.11' || 'sqlite' }}
+      WP_CAREGRID_EXPECTED_DATABASE: ${{ matrix.database == 'mariadb114' && 'mariadb' || (matrix.database == 'mysql57' || matrix.database == 'mysql80') && 'mysql' || matrix.database }}
+      WP_CAREGRID_EXPECTED_DATABASE_BRANCH: ${{ matrix.database == 'mariadb114' && '11.4' || matrix.database == 'mysql57' && '5.7' || matrix.database == 'mysql80' && '8.0' || matrix.database == 'mysql' && '8.4' || matrix.database == 'mariadb' && '10.11' || 'sqlite' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

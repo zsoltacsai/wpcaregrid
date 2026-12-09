@@ -18,6 +18,12 @@ regexes = [
   '''pk_test_PUBLISHABLE_456''',
   '''whsec_WEBHOOK_SECRET_789''',
   '''whsec_test[A-Za-z0-9_]*''',
+  # stripe:webhook-endpoint command tests: fake keys in tests/Feature/StripeWebhookEndpointCommandTest.php
+  # (test fixtures, never real keys); exact values only.
+  '''sk_test_SECRETVALUE123''',
+  '''sk_live_SECRETVALUE123''',
+  '''rk_test_RESTRICTED789''',
+  '''rk_live_RESTRICTED789''',
     # Historical M11 test placeholder introduced before it was renamed to the standard dummy form.
     '''whsec_m11_fixture''',
   '''AKIA_STORAGE_KEY''',
@@ -31,6 +37,9 @@ regexes = [
   # Exact values, so any other key in the same files is still reported.
   '''cgc_Zx8Kq2Lm4Np6Rs8Tu0Vw2Xy4Za6Bc8De0Fg2Hi4Jk6Lm8Np0''',
   '''29df881a559de2edae17f5bbd0e93517f98d3e295f59d52864f795516b5ca42a''',
+  # Public: SHA-256 fingerprint of the Owner's Connector update PUBLIC key
+  # (update-keys.json, docs/CONNECTOR_UPDATES.md). Not a secret; exact value only.
+  '''4eed45923f829f169e9af867809391af319fc5cfd45a56a45bf5649a86437bd2''',
   # Throw-away CI database password and WordPress test salts.
   '''ci-root-password''',
   '''wp-caregrid-tests-[a-z_]+''',

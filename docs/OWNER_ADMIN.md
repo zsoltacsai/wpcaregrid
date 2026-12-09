@@ -70,6 +70,7 @@ Commercial operations (coupons, PROBONO, recovery offers) are owner-only: operat
 - **Active customers / subscriptions / websites**: a subscription that grants access (active or trialing), on an active customer.
 - **Healthy / attention / critical websites**: Unified Site Health (`App\SiteHealth\SiteHealth`) of active websites; no second health calculation. Websites with nothing known are counted separately as unknown.
 - **Failed backups**: websites whose latest backup failed (as in the operator console). **Open security findings**: the security engine's count. **Expired licenses**: sum of detected expired licenses in inventories.
+- **Open refunds and disputes**: Stripe refund/dispute markers not yet acknowledged (visibility only; list under Invoice intents, [BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)).
 
 ## Customers
 
@@ -96,7 +97,7 @@ The owner can **run a backup** and **run a security scan**. Both go through `Bac
 `App\Owner\OperatorAccounts`.
 
 - **Invite**: name, email and the permissions ticked (nothing is ticked by default; there is no "grant all"). An operator login is created with an unusable random password and `email_verified_at = null`; an email with a single-use link (72 h, `staff_invitations` broker, own token table) lets the operator set their own password. Until then the operator console refuses the login. An email that already has any login is refused.
-- **Permissions**: the 15 operator permissions as checkboxes, grouped, with their codes. Newly granting `backups.restore`, `security.remediate` or `admin_access.full` needs an explicit confirmation. `admin_access.full` still has no effect while `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false` (the default); the page says so.
+- **Permissions**: the 15 operator permissions as checkboxes, grouped, with their codes. Newly granting `backups.restore`, `security.remediate` or `admin_access.full` needs an explicit confirmation. On production (`App\Release\ProductionEnvironment`) they cannot be granted at all, not even confirmed: invitations, permission saves, resent invitations and re-enabling refuse any set that contains one (`operator.sensitive_permission_refused` is audited). `admin_access.full` still has no effect while `ADMIN_ACCESS_OPERATOR_FULL_ADMIN=false` (the default); the page says so.
 - **Disable / enable**: sets `users.operator_disabled_at`. A disabled operator holds no permissions, is signed out of the console on the next request, cannot sign in and cannot accept an invitation; permissions are kept for re-enabling.
 - **Resend invitation**: a new link; the previous one stops working.
 
@@ -141,7 +142,7 @@ The Service Credentials page also reports only whether the Laravel `APP_KEY` is 
 
 ## Audit log
 
-`admin_audit_events` (`App\Owner\AdminAudit`): owner user, actor type, event, subject type and key (content key and locale, price key, customer UUID, operator ID), data (identifiers, field names, codes), IP address and time. Never passwords, tokens, secrets or card data. Events: `owner.signed_in`, `content.*`, `price.*`, `customer.updated`, `operator.*`, `stripe.verified`, `integration_credential.updated`, `integration_credential.cleared`. Credential events contain the actor, action, field identifier and timestamp only, never plaintext or ciphertext. Website operations started by an owner are recorded in the website audit log (`website_events`) by the services.
+`admin_audit_events` (`App\Owner\AdminAudit`): owner user, actor type, event, subject type and key (content key and locale, price key, customer UUID, operator ID), data (identifiers, field names, codes), IP address and time. Never passwords, tokens, secrets or card data. Events: `billing_marker.recorded|updated|acknowledged|resolved` ([BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)), `owner.signed_in`, `content.*`, `price.*`, `customer.updated`, `operator.*`, `stripe.verified`, `integration_credential.updated`, `integration_credential.cleared`. Credential events contain the actor, action, field identifier and timestamp only, never plaintext or ciphertext. Website operations started by an owner are recorded in the website audit log (`website_events`) by the services.
 
 The dashboard shows the latest owner changes; customer and operator pages show their own.
 

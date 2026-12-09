@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Auth\StaffMfaController;
 use App\Http\Controllers\Operator\ActivityController;
 use App\Http\Controllers\Operator\AdminAccessController;
 use App\Http\Controllers\Operator\BackupController;
+use App\Http\Controllers\Operator\BackupDownloadController;
 use App\Http\Controllers\Operator\DashboardController;
 use App\Http\Controllers\Operator\LoginController;
 use App\Http\Controllers\Operator\MonitoringController;
@@ -23,11 +25,16 @@ Route::prefix('operator')->name('operator.')->group(function () {
     Route::middleware('guest:operator')->group(function () {
         Route::get('/login', [LoginController::class, 'show'])->name('login');
         Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
+        Route::get('/mfa', [StaffMfaController::class, 'challenge'])->defaults('staff_guard', 'operator')->name('mfa.challenge');
+        Route::post('/mfa', [StaffMfaController::class, 'verify'])->defaults('staff_guard', 'operator')->middleware('throttle:staff-mfa')->name('mfa.verify');
+        Route::get('/mfa/setup', [StaffMfaController::class, 'setup'])->defaults('staff_guard', 'operator')->name('mfa.setup');
+        Route::post('/mfa/setup', [StaffMfaController::class, 'storeSetup'])->defaults('staff_guard', 'operator')->middleware('throttle:staff-mfa')->name('mfa.setup.store');
     });
 
     Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:operator')->name('logout');
 
     Route::middleware(['auth:operator', 'operator'])->group(function () {
+        Route::get('/mfa/recovery-codes', [StaffMfaController::class, 'recovery'])->defaults('staff_guard', 'operator')->name('mfa.recovery');
         Route::get('/', DashboardController::class)->middleware('can:operator.websites.view')->name('dashboard');
 
         Route::get('/websites', [WebsiteController::class, 'index'])->middleware('can:operator.websites.view')->name('websites.index');
@@ -42,6 +49,9 @@ Route::prefix('operator')->name('operator.')->group(function () {
         Route::post('/websites/{website}/backups', [BackupController::class, 'store'])->middleware(['can:operator.backups.run', 'throttle:operator-backup'])->name('websites.backups.store');
         Route::get('/websites/{website}/backups/{backup}/restore', [BackupController::class, 'restoreForm'])->scopeBindings()->middleware('can:operator.backups.restore')->name('websites.backups.restore');
         Route::post('/websites/{website}/backups/{backup}/restore', [BackupController::class, 'restore'])->scopeBindings()->middleware(['can:operator.backups.restore', 'throttle:operator-restore'])->name('websites.backups.restore.store');
+
+        // Internal support download of a stored backup object (docs/BACKUP_ENGINE.md). Only the three fixed object names exist (the controller answers 404 for any other name).
+        Route::post('/websites/{website}/backups/{backup}/download/{object}', [BackupDownloadController::class, 'store'])->scopeBindings()->middleware(['can:operator.backups.download', 'throttle:operator-download'])->name('websites.backups.download');
 
         Route::post('/websites/{website}/admin-access', [AdminAccessController::class, 'maintenance'])->middleware(['can:operator.admin_access.request', 'throttle:admin-access'])->name('websites.admin-access.maintenance');
         Route::get('/websites/{website}/admin-access/full-admin', [AdminAccessController::class, 'confirmFullAdmin'])->middleware('can:operator.admin_access.full')->name('websites.admin-access.full-admin');

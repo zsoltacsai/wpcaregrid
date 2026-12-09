@@ -50,7 +50,7 @@ final class WordfenceFeed implements VulnerabilitySource
             return 'VULNERABILITY_FEED_UNAVAILABLE';
         }
         if ((int) config('security.vulnerabilities.max_age_hours') > 0
-            && $manifest['created_at'] < now()->subHours((int) config('security.vulnerabilities.max_age_hours'))->getTimestamp()) {
+            && $this->freshnessTimestamp($manifest) < now()->subHours((int) config('security.vulnerabilities.max_age_hours'))->getTimestamp()) {
             return 'VULNERABILITY_FEED_STALE';
         }
 
@@ -64,7 +64,23 @@ final class WordfenceFeed implements VulnerabilitySource
             return false;
         }
         $maxAge = (int) config('security.vulnerabilities.max_age_hours');
-        if ($maxAge > 0 && $manifest['created_at'] < now()->subHours($maxAge)->getTimestamp()) {
+        if ($maxAge > 0 && $this->freshnessTimestamp($manifest) < now()->subHours($maxAge)->getTimestamp()) {
+            return false;
+        }
+
+        return $this->validIndex();
+    }
+
+    /** Validate the active index even when stale, before attaching HTTP validators to it. */
+    public function generationIdentity(): ?string
+    {
+        return $this->validIndex() ? $this->readManifest()['generation'] : null;
+    }
+
+    private function validIndex(): bool
+    {
+        $manifest = $this->readManifest();
+        if ($this->invalidIndex || $manifest === null || $manifest['entries'] < 1) {
             return false;
         }
         if ($this->validatedGeneration === $manifest['generation']) {
@@ -119,6 +135,56 @@ final class WordfenceFeed implements VulnerabilitySource
         $this->validatedGeneration = $manifest['generation'];
 
         return true;
+    }
+
+    public static function httpMetadataPathFor(string $indexPath): string
+    {
+        return $indexPath.'.http.json';
+    }
+
+    /** Untrusted sidecar values may extend freshness only for this exact generation. */
+    private function freshnessTimestamp(array $manifest): int
+    {
+        $metadata = self::readHttpMetadata($this->indexPath);
+        $checked = $metadata['last_checked_at'] ?? null;
+        if (($metadata['generation'] ?? null) !== $manifest['generation']
+            || ! is_int($checked) || $checked < $manifest['created_at'] || $checked > now()->getTimestamp()) {
+            return $manifest['created_at'];
+        }
+
+        return $checked;
+    }
+
+    public static function readHttpMetadata(string $indexPath): array
+    {
+        $path = self::httpMetadataPathFor($indexPath);
+        $size = @filesize($path);
+        if (is_link($path) || ! is_file($path) || $size === false || $size > 4096) {
+            return [];
+        }
+        try {
+            $metadata = json_decode((string) @file_get_contents($path), true, 8, JSON_THROW_ON_ERROR);
+        } catch (\ErrorException|\JsonException) {
+            return [];
+        }
+        if (! is_array($metadata) || ! is_int($metadata['last_attempt_at'] ?? null)
+            || $metadata['last_attempt_at'] < 0 || $metadata['last_attempt_at'] > now()->getTimestamp()
+            || (isset($metadata['generation']) && (! is_string($metadata['generation'])
+                || ! preg_match('/^[a-f0-9]{32}$/D', $metadata['generation'])))
+            || (isset($metadata['last_checked_at']) && (! is_int($metadata['last_checked_at'])
+                || $metadata['last_checked_at'] > now()->getTimestamp()))
+            || (array_key_exists('validators', $metadata) && ! is_array($metadata['validators']))) {
+            return [];
+        }
+        $metadata['validators'] ??= [];
+        foreach ($metadata['validators'] as $name => $value) {
+            if (! in_array($name, ['If-None-Match', 'If-Modified-Since'], true)
+                || ! is_string($value) || $value === '' || strlen($value) > 1024 || preg_match('/[\r\n]/', $value)) {
+                return [];
+            }
+        }
+
+        return $metadata;
     }
 
     public function affecting(string $type, string $slug, string $version): array

@@ -21,6 +21,8 @@ PHP_BINARY_MINORS = {"/usr/bin/php8.4": "8.4", "/usr/bin/php8.5": "8.5"}
 LEGACY_PHP_BINARY = "/usr/bin/php8.4"
 RECEIPTS = Path("/home/deploy/private-backups/deployment-receipts")
 LOCKFILES = ("composer.lock", "wordpress/composer.lock", "package-lock.json")
+# Keep this evidence count aligned with scripts/release_admission_v3.py.
+MANDATORY_CI_CHECK_COUNT = 6
 
 
 class ReceiptFailure(ValueError):
@@ -227,7 +229,7 @@ def receipt_data(application, *, baseline_sha, target_sha, workflow_run_id, mode
         "target_sha": target_sha,
         "runtime_head": git_head,
         "workflow_run_id": int(workflow_run_id),
-        "mandatory_checks": 7,
+        "mandatory_checks": MANDATORY_CI_CHECK_COUNT,
         "deployment_time_utc": timestamp,
         "toolchain": {"php": php_version, "node": node_version, "composer": composer_version},
         "lockfile_sha256": hashes,

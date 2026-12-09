@@ -6,12 +6,15 @@ use App\AdminAccess\AccessLevel;
 use App\AdminAccess\ActorType;
 use App\AdminAccess\AdminAccessService;
 use App\Backups\BackupPolicy;
+use App\Backups\OperatorDownloads\OperatorBackupDownloads;
 use App\Backups\RestoreService;
 use App\Compatibility\CapabilityReadiness;
+use App\Compatibility\EvidenceFreshness;
+use App\Compatibility\OperationRefusalText;
+use App\Compatibility\RequestCompatibilityCheck;
 use App\Connector\ConnectorError;
 use App\Connector\DisconnectWebsite;
 use App\Connector\HealthStatus;
-use App\Connector\JobQueue;
 use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Connector\ReadinessProjection;
@@ -25,6 +28,8 @@ use App\Operator\Permission;
 use App\Operator\Refusal;
 use App\Operator\WebsiteDirectory;
 use App\Pricing\ProductType;
+use App\Release\ProductionOperatorConsole;
+use App\Release\ProductionOwnerProfile;
 use App\Security\SecurityScanner;
 use App\Security\SecurityState;
 use Illuminate\Contracts\View\View;
@@ -68,6 +73,13 @@ class WebsiteController extends Controller
         $readiness = $readinessProjection->project($website, $website->activeConnector ?? new Connector);
 
         $backups = $can(Permission::BackupsView) ? $website->backups()->latest('id')->limit(15)->get() : collect();
+        $backupPolicy = $policy->for($website);
+        $capabilityReadiness = app(CapabilityReadiness::class);
+        // production_owner: an action button or link is shown only while the release gate opens its path for this
+        // website (the same allowlists, nothing duplicated); elsewhere the route permissions decide alone.
+        $production = config('marketing_release.profile') === 'production_owner';
+        $actionOpen = fn (string $surface): bool => ! $production || app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, $surface);
+        $reachable = fn (string $route): bool => ! $production || app(ProductionOwnerProfile::class)->allowsNavigation($route, [$website]);
 
         return view('operator.websites.show', [
             'website' => $website,
@@ -87,9 +99,28 @@ class WebsiteController extends Controller
             'restorable' => $can(Permission::BackupsRestore) && $connectorState === ConnectorState::Connected
                 ? $backups->filter(fn (Backup $backup) => $backup->isRestorable() && $restores->refusal($website, $backup, $backup->type) === null)->pluck('id')->all()
                 : [],
-            'restoreIsolationSupported' => app(CapabilityReadiness::class)->restoreIsolationSupported($website),
+            // Internal support download: verified, unexpired backups only, for operators holding backups.download while the
+            // surface is open for this website (production). OperatorBackupDownloads checks all of it again on the POST.
+            'downloadable' => $can(Permission::BackupsDownload) && $can(Permission::BackupsView) && app(OperatorBackupDownloads::class)->enabled() && $actionOpen('backup_download')
+                ? $backups->filter(fn (Backup $backup) => $backup->isRestorable())->pluck('id')->all()
+                : [],
+            'restoreIsolationSupported' => $capabilityReadiness->restoreIsolationSupported($website),
             'restores' => $can(Permission::BackupsView) ? $website->restores()->with('backup')->latest('id')->limit(5)->get() : collect(),
-            'backupPolicy' => $policy->for($website),
+            'backupPolicy' => $backupPolicy,
+            'evidence' => app(EvidenceFreshness::class)->of($website),
+            // What the capability layer would answer to a backup (of the policy's type) and a scan right now, worded
+            // by the shared refusal text; null when the evidence allows it.
+            'evidenceRefusals' => [
+                'backup' => OperationRefusalText::message($capabilityReadiness->refusal($website, $backupPolicy->type->jobType())),
+                'scan' => OperationRefusalText::message($capabilityReadiness->refusal($website, JobType::SecurityScan)),
+            ],
+            'actions' => [
+                'compat_check' => $can(Permission::WebsitesView) && $actionOpen('compat_check'),
+                'backup_run' => $can(Permission::BackupsRun) && $actionOpen('backup_run'),
+                'security_scan' => $can(Permission::SecurityScan) && $actionOpen('security_scan'),
+                'security_page' => $can(Permission::SecurityView) && $reachable('operator.websites.security'),
+                'monitoring_page' => $reachable('operator.websites.monitoring'),
+            ],
             'updateJobs' => $can(Permission::UpdatesView)
                 ? $website->jobs()->with('backup')->whereIn('type', [JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore])->latest('id')->limit(15)->get()
                 : collect(),
@@ -100,19 +131,22 @@ class WebsiteController extends Controller
         ]);
     }
 
-    public function requestCompatibilityCheck(Request $request, Website $website, JobQueue $jobs): RedirectResponse
+    public function requestCompatibilityCheck(Request $request, Website $website, RequestCompatibilityCheck $checks): RedirectResponse
     {
-        if ($website->jobs()->where('type', JobType::GetInventory)->whereIn('status', ['queued', 'delivered'])->exists()) {
-            return redirect()->route('operator.websites.show', $website)->with('status', __('compatibility.check_pending'));
-        }
+        // Production: only the websites named for the compat_check surface (the release gate already checked the path).
+        abort_if(config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'compat_check'), 404);
 
+        $actor = 'operator:'.$request->user()->id;
         try {
-            $jobs->queue($website, JobType::GetInventory, requestedBy: 'operator:'.$request->user()->id);
+            // The customer portal's service (JobQueue::refreshCompatibility: GET_INVENTORY + SITE_HEALTH only),
+            // with one audit row when something was queued.
+            $queued = $checks->requestRecorded($website, $actor, $actor, 'operator');
         } catch (ConnectorError) {
             return redirect()->route('operator.websites.show', $website)->with('compatibility_error', __('compatibility.check_unavailable'));
         }
 
-        return redirect()->route('operator.websites.show', $website)->with('status', __('compatibility.check_requested'));
+        return redirect()->route('operator.websites.show', $website)->with('status', __($queued ? 'compatibility.check_requested' : 'compatibility.check_pending'));
     }
 
     /** Re-pair: a new one-time pairing code, shown once. The current connector keeps working until it is used. */

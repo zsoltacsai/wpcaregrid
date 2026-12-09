@@ -73,7 +73,7 @@ class RuntimeRouteBoundaryTest extends TestCase
 
             $this->assertNotEmpty(array_filter($middleware, fn ($item) => is_string($item) && str_starts_with($item, 'throttle:')), $name.' must be throttled');
 
-            if (in_array($name, ['owner.login.store', 'operator.login.store', 'account.activate.store'], true)) {
+            if (in_array($name, ['owner.login.store', 'operator.login.store', 'account.activate.store', 'owner.mfa.verify', 'owner.mfa.setup.store', 'operator.mfa.verify', 'operator.mfa.setup.store'], true)) {
                 continue;
             }
 

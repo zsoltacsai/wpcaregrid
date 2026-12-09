@@ -90,7 +90,7 @@ Future states are reserved for a separately approved phase: `ready_for_dry_run`,
 | `invoice.paid` | After the billing snapshot is applied, create one intent. Zero-total paid invoices are represented too; invoice obligation is unresolved. |
 | `invoice.payment_failed` | Persist the payment failure through existing billing logic; create no paid invoice intent. |
 | Recovered `invoice.paid` | Resolve to the same Stripe invoice idempotency key; do not create another intent. |
-| `charge.refunded` | Add a human reconciliation marker; never issue a correction automatically. |
+| `charge.refunded` | Add a human reconciliation marker (the invoice-intent follow-up marker, plus the Owner-visible refund marker of [BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)); never issue a correction automatically. |
 
 ## Provider boundary and official contract
 
@@ -157,3 +157,52 @@ If the TEST provider response includes a PDF, only a response beginning `%PDF-` 
 The run table migration is additive and does not modify existing billing tables or backfill historical records. The multi-run concurrency migration adds a singleton control row for serialized run preparation; it does not alter any run row. Rollback of either synthetic evidence migration is inappropriate after provider testing because it would remove audit evidence. A pre-existing rejected run with the legacy `szamlazz-phase6-one-shot` slot is retained unchanged; its terminal rejection permits a new run with a different slot and external reference after fresh Owner attestations. No provider POST is part of the multi-run authorization change. Before a later controlled provider test, confirm the deployed SHA/health, protected database backup, migration state, and credential presence without reading its value, and obtain fresh Owner confirmation that the key remains associated with the separate TEST account and has not been switched to LIVE. Keep normal issuance gates closed before and after; a new POST requires its own explicit Owner submission confirmation.
 
 Official provider references reviewed 2026-10-08: [test-account setup](https://docs.szamlazz.hu/third-party-invoicing/testing), [English test-account / Agent-key guidance](https://tudastar.szamlazz.hu/en/gyik/how-do-i-establish-a-test-connection-with-invoice-agent), [Agent-key authority](https://tudastar.szamlazz.hu/en/gyik/kulcs), [invoice request](https://docs.szamlazz.hu/agent/generating_invoice/request), [invoice XML and PDF request field](https://docs.szamlazz.hu/agent/generating_invoice/xml), [read-only query request](https://docs.szamlazz.hu/agent/querying_xml/request), and [read-only query XML](https://docs.szamlazz.hu/hu/agent/querying_xml/xml). These sources describe the test-account workflow and API operations, but do not offer independent mode attestation through a non-mutating endpoint.
+
+## Provider TEST run (2026-12-08)
+
+One synthetic invoice was issued in the Owner's Számlázz.hu **TEST** account through the existing synthetic path
+(`SyntheticSzamlazzTestWorkflow`: `prepare` then `submit`, tax code `AAM`, HUF 1000, fixed non-customer seller and buyer, no e-mail,
+invoice prefix `A`). Result: provider status `issued`, invoice number present, no error category. The Owner checked the invoice in the TEST account: **AAM, as requested** (an earlier report of 27 % came from looking at a different test invoice). The XML sent `afakulcs=AAM`, `afaErtek=0.00`, net = gross = 1000.00.
+
+- Run locally on a throw-away Laravel instance (SQLite, `APP_ENV=production`, `APP_URL` and request host `staging.wpcaregrid.com` because the guard
+  is bound to that host). Nothing ran on the production host; its gates (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`) did not change.
+- The Agent key came by one-time card, was read from a file, never printed, and the file was shredded afterwards.
+- Not covered: the read-only reconciliation lookup (the throw-away instance used a random `APP_KEY` per run, so the stored credential could not be
+  decrypted for a second run), USD/GBP TEST invoices (EUR was verified with the MNB rate applied by the provider), real tax codes beyond the mechanical `AAM` test.
+- Buyer tax number: the Owner states Számlázz.hu manages it; no separate XML mapping was added. Revisit if a real B2B invoice requires the field.
+
+### Foreign-currency TEST run (2026-12-08)
+
+A second synthetic invoice went to the TEST account through the real adapter XML for a non-HUF invoice: EUR, 20.00, tax code `AAM`, fixed
+non-customer buyer in DE, no e-mail, `arfolyamBank=MNB`, **no `<arfolyam>`** (local throw-away run, production gates untouched, key by one-time card and shredded).
+Result: HTTP 200, invoice number and PDF returned, no error. The issued PDF shows `20 EUR`, `AAM`, `Áfa összege: 0 HUF`, **`MNB árfolyam <rate> HUF`** and the
+HUF gross amount, filled by Számlázz.hu itself, matching the Owner's manual invoice. The rate date is not printed separately; the issue date is on the invoice.
+So the Agent path with bank `MNB` and no explicit rate works. Not covered: a non-AAM tax code.
+
+### USD, GBP and reconciliation lookup TEST run (2026-12-08)
+
+Same Agent XML path as the EUR run (`ApprovedTaxDecision` with bank `MNB`, no rate; AAM, 20.00, fixed non-customer buyer in DE, no e-mail, prefix `A`), run from a throw-away
+local script against the TEST account (production gates untouched, key by one-time card and shredded; the script is not part of the repository).
+
+| Currency | Result | Invoice | PDF |
+|---|---|---|---|
+| USD | HTTP 200, no error | A-2026-6 | `20 USD`, AAM, `Áfa összege: 0 HUF`, `MNB árfolyam 339,79 HUF` |
+| GBP | HTTP 200, no error | A-2026-7 | `20 GBP`, AAM, `Áfa összege: 0 HUF`, `MNB árfolyam 441,39 HUF` |
+
+**Reconciliation lookup** (`lookupByExternalReference`, read-only `szamlaKulsoAzon` query through the real adapter): for both invoices just issued the lookup returned `found` with the
+same invoice number; for a reference that was never submitted it returned `unresolved` (not "not issued": an unresolved lookup is never proof that creation did not happen, as designed).
+Not covered: the lookup after an actually ambiguous submit (timeout), a non-AAM tax code, and the rate date, which the PDF does not print separately.
+
+## Foreign-currency invoices: bank MNB without an explicit rate
+
+Prices are fixed per currency (EUR/USD/GBP, no conversion), so no rate decides what is charged. For the invoice, Számlázz.hu applies and prints its own MNB
+rate: per the Agent XSD comment on `arfolyam` (docs.szamlazz.hu, `generating_invoice/xml`), with `arfolyamBank=MNB` and no `arfolyam` the current MNB rate is used.
+The EUR TEST run above confirmed it through the Agent XML (rate and HUF gross printed, the rate date is not printed separately).
+
+- Validation (`SzamlazzDryRunProvider`) and the issuance gate (`InvoiceIssuanceWorkflow`, `approved_fx_data_required`) accept a non-HUF invoice with bank `MNB`
+  (exact, case-sensitive) and no rate; `<arfolyam>` is then omitted. Any other bank needs an explicit rate, a missing bank is refused, an explicit rate must be a positive
+  number (a literal `0` is invalid) and is sent as before.
+- Local dry run (`InvoiceIntentLocalDryRun`): under the Owner billing policy `preserve_source` a non-HUF intent carries bank `MNB`; under `block_foreign_without_fx`
+  (the default) it carries no FX data, so a non-HUF invoice stays blocked. Before this change no non-HUF intent could reach `DryRunValidated`.
+- Not changed: gates stay closed (`provider_enabled=false`, `dry_run=true`, `issuance_enabled=false`); the non-HU tax treatment (OSS/SME, place of supply) is the accountant's decision;
+  USD/GBP were not run against the TEST account (same mechanism).

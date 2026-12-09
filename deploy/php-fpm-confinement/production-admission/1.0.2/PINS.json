@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "artifact": "wpcg-production-confinement-admission",
+  "version": "1.0.2",
+  "status": "SOURCE_ONLY_READ_ONLY_ADMISSION",
+  "result_token": "CONFINEMENT_CONSUMPTION_ADMITTED",
+  "admission_path": "/etc/wpcaregrid-deploy/production-confinement-admission-1.0.2.json",
+  "admission_file_sha256": "f44af3c244a7e83f16c37b143a11c90f355b50f51027ec72065a276a02fc8f58",
+  "admission_record_sha256": "9ad4b965f9e650647d8aef69f8da5ebaed356d517c99f931d4f89588a29010d0",
+  "measurement_source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+  "measurement_source_note": "The post-upgrade composite evidence was produced from this exact source tree on kernel 7.0.0-44-generic after 18 upgrades. The 1.0.31 package, 1.0.30 service source, AppArmor profiles, AF_NETLINK filter, database policy and machine-id algorithm are unchanged. The 1.0.1 proof and this 1.0.2 artifact are separate consumer versions; no old proof is re-pinned and 1.0.2 never claims the 1.0.1 evidence validates the new source bytes.",
+  "evidence": {
+    "bundle_manifest_sha256": "fca5a19aca3623826ac85ca324455de2297643a6cd1728ee2450317606b7570d",
+    "bundle_tar_sha256": "07b1154a9afe22a6a47633d3f9ebc752e8ed2299b929925690adcebdee693aeb",
+    "report_sha256": "a3be6f66790412d72e5c90a1a48546394befab655d4d31085b5a1b86186cfc8c",
+    "canonical_sha256": "232455c28db44b8bc5b00b617f312f9834e9397ee8e1b15ed3bf3d29ece6d6df",
+    "evidence_file_sha256": "50966f94fed0ec948eba170fd656acb45ae0bfca3c631c374c5f4418db1b9fca",
+    "verifier_input_file_sha256": "50966f94fed0ec948eba170fd656acb45ae0bfca3c631c374c5f4418db1b9fca",
+    "result_file_sha256": "1d6d7d2535f2e6dd90c8763d4871f0ecc35984fbc6dcc83ef39e0383e0959f78",
+    "plan_file_sha256": "a98f19caf0e146c7daf48ab956329cb2c11aa9a47be3d6e4758798c2116d16af",
+    "cleanup_file_sha256": "2cd37d59f2984e8f4701489d73e98ffb02d4d88be23672f8e21c609e73241b01",
+    "seccomp_capability_file_sha256": "7ed8ead768a0ca0478592df20cacc8641e7a59fadbadb1b8496c9c8d54095f44",
+    "final_health_file_sha256": "2077c100d83093aed3f13799088c8eb3fecc3504ac85521d4e53b2b00df5c65c",
+    "outer_wrapper_summary_sha256": "708ba8df51f261c0385d76106e3ba5547cc712fea084c6d315a131301ffbe4d0",
+    "host_identity_file_sha256": "1ec306649cbd7b3e0f61c283a69335453863bd38db9125e997fd4802308a3ccf",
+    "host_identity_receipt_sha256": "ba77a087757614810519a494fdbe076218b8f86416662b71c1fdcab1c43fcf36",
+    "host_identity": {
+      "arch": "x86_64",
+      "boot_id": "f72704ef-837d-4882-ba1e-3099e32988a2",
+      "hostname": "stg1.wpcaregrid.com",
+      "kernel": "7.0.0-44-generic",
+      "machine_id_hash_algorithm": "sha256-raw-bytes",
+      "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+      "observed_at": "2026-12-03T16:34:18.232695+00:00"
+    },
+    "run_id": "50c77fd0b29e54b26e13e3880c46a83bfc75b0b2e4af433be59ec9823b9727b5",
+    "contract": "COMPOSITE_SECURITY_ACCEPTANCE_PASS",
+    "database_anchor_scope": "PRODUCTION",
+    "live_acceptance": "NOT_RUN",
+    "evidence_owner_acceptance": null,
+    "boot_id": "f72704ef-837d-4882-ba1e-3099e32988a2",
+    "observed_started_utc": "2026-12-03T16:17:18Z",
+    "observed_ended_utc": "2026-12-03T16:20:21Z",
+    "row_count": 179,
+    "classes": {
+      "live": 92,
+      "masked": 36,
+      "systemd_masked": 24,
+      "absent": 22,
+      "master_scope": 5
+    },
+    "source_sha256": "92b2e2a780796c4eb1a01f7a6857155f6abc5d73392bc58c13dd18fbbde976fa",
+    "tree_sha256": "92b2e2a780796c4eb1a01f7a6857155f6abc5d73392bc58c13dd18fbbde976fa",
+    "profile_sha256": "5c1917707527ff78c5716b2d2a47e3891d9af16a118ea43e00f8cc2494c16ac3",
+    "plan_sha256": "cb05b42d0ee2553c57c01623faf047b8824ae59211c19225f536727894c0b673",
+    "loaded_profile_sha256": "84bd439b952b4c61cbe2751dd0ac3d38d9b068bbad71e8aec4dcb8f47906b6de",
+    "probe_sha256": "0d0daf18e34132f34ec337a61572a53a677c32f989aaec65c3c2c2352f43fd1d",
+    "master_scope_checks": [
+      "wpcaregrid-php-fpm-production:root-ssh",
+      "wpcaregrid-php-fpm-production:shadow"
+    ],
+    "master_scope_allow_checks": [
+      "wpcaregrid-nginx:production-tls-certificate",
+      "wpcaregrid-nginx:production-tls-private-key",
+      "wpcaregrid-nginx:other-domain-public-certificate-readable"
+    ],
+    "source_git_sha": "a54589b3fb11396fe997d7b3a7ff1dda66ca6030",
+    "source_archive_sha256": "a644afd15fbff00ba1ebeef8b03224345f67f6a6c65ac85e6b566e5ab24ef9af",
+    "kernel": "7.0.0-44-generic",
+    "wrapper": {
+      "exit_code": 2,
+      "collector_exit_code": 0,
+      "canary_revert_exit_code": 0,
+      "fixture_revert_exit_code": 0,
+      "post_revert_fixture_check_exit_code": 2,
+      "exit_zero_fabricated": false,
+      "cleanup_receipt_fabricated": false,
+      "final_health_independent": true,
+      "limitation": "The core collector, canary revert and inert-fixture revert all exited 0. The outer shell inherited errexit and exited 2 at the expected post-revert fixture-absence check (rc 2, fixtures absent). Independent final-health proves all five active units, zero frozen cgroups, zero lost audit records and absent fixtures. No exit 0 and no cleanup receipt is fabricated."
+    },
+    "package": {
+      "version": "1.0.31",
+      "tree": "399c1f480b6f1bf5320801b2cb30834bc0218406",
+      "sha256sums_sha256": "1d4839bf860e5786f9a9a3dc5f4a54868547837695d5e8f1c83a5183ccc3bff3",
+      "contract_sha256": "1d0632cdf1bb9b24dfa88eee2dee69bfd93c11e4015e6ad233e0e61a7e8ca632"
+    },
+    "service_source": {
+      "version": "1.0.30",
+      "tree": "9ea566b67376f75da68ff389cb258f7c5ff6fc24",
+      "sha256sums_sha256": "2585b44ff45142f83486e3c7f1c74d12ef69c50a3a7aa4792eee682776aa2371",
+      "files": {
+        "/etc/php/8.5/fpm-wpcaregrid-production/php-fpm.conf": "ea60818bdb5f20b7030596100c2d1f3fc582dc5145bb7b506d58e27d5de94d2a",
+        "/etc/php/8.5/fpm-wpcaregrid-production/pool.d/wpcaregrid-production.conf": "bb3d595b00efba81c317b3e855b1158bade325b4cb1e00523db13dd94b85e64c",
+        "/etc/systemd/system/nginx.service.d/90-wpcaregrid-confinement.conf": "e78e529cdbc49ab58875e0bac0be59a204d39ebbd9cbc6e23c5e4771f2528816",
+        "/etc/systemd/system/wpcaregrid-production-php8.5-fpm.service": "c638125ca47c1bf6461606ed82443f11c928d8ac7a8e84aa76366269354304dc"
+      }
+    },
+    "seccomp": {
+      "path": "/usr/lib/wpcaregrid/seccomp/netlink-deny-x86_64.bpf",
+      "sha256": "226723913d4478b42e35c55f7928517eceb8f02cbcdd248e5c4ff03f63d7c78d",
+      "bytes": 88,
+      "instructions": 11
+    },
+    "database_policy": {
+      "path": "/etc/wpcaregrid-deploy/composite-db-policy.json",
+      "sha256": "a2e22746ea84ad44f3ad2d20efa623331691c6721fee92a4dae902f65c23728f",
+      "provenance": "root-console-measured:stg1.wpcaregrid.com:2026-12-02T22:40:03Z:persisted-auto.cnf+sql-confirmed+running-process",
+      "scope": "PRODUCTION"
+    },
+    "database_identities": {
+      "production": {
+        "uuid": "ef801a91-dc7b-11f1-bfcc-606f0df39b2e",
+        "executable_sha256": "e4f9d6b22966fb7b25e97faf830ee4c85d36153147401701b5ca67ccb92df681",
+        "unit": "mysql@wpcaregrid-production.service",
+        "cgroup": "0::/system.slice/system-mysql.slice/mysql@wpcaregrid-production.service"
+      },
+      "restore": {
+        "uuid": "1a1648e9-deae-11f1-833e-6eaa0a31d7a4",
+        "executable_sha256": "e4f9d6b22966fb7b25e97faf830ee4c85d36153147401701b5ca67ccb92df681",
+        "unit": "mysql@wpcaregrid-production-restore.service",
+        "cgroup": "0::/system.slice/system-mysql.slice/mysql@wpcaregrid-production-restore.service"
+      }
+    }
+  },
+  "host": {
+    "hostname": "stg1.wpcaregrid.com",
+    "machine_id_sha256": "23d9cc186d6483dd3a754e2648d6fb3adb3032f69435b83313a4fa139f2cd310",
+    "arch": "x86_64",
+    "kernel": "7.0.0-44-generic",
+    "source": "supplemental root-console host-identity receipt observed after the measurement (outside the immutable 193-member bundle), bound by its pinned SHA-256; the bundle's REPORT.json/final-health.json are verified independently and remain unchanged",
+    "machine_id_hash_algorithm": "sha256-raw-bytes",
+    "machine_id_note": "Algorithm unchanged from 1.0.1: SHA-256 of the raw /etc/machine-id bytes including the trailing newline."
+  },
+  "authorization": {
+    "kind": "general_activation_authority",
+    "owner": "zsoltacsai",
+    "owner_acceptance": true,
+    "exact_digest_approval": false,
+    "quote": "User explicitly authorizes production start (latest 'Folytasd...minden áron...production elinduljon'), prior all allowed no questions, continue autonomously.",
+    "quote_is_verbatim": false,
+    "quote_source": "T3 thread f78f88d8-6f67-4305-8881-ab37748b78a9 implementation instruction, 2026-12-03",
+    "quote_note": "This is the forwarded implementation instruction, not a verbatim Owner ledger record. It is recorded as general activation authority. It is not represented as a human exact-digest approval and no such approval is fabricated.",
+    "policy_clause": "docs/RELEASE_REVIEW_POLICY.md, section 'Not changed by this policy' -> 'Owner-only decisions: VPS configuration, privileged helper installation, staging or production deployment, database initialisation, restore, service start, anything with live data. An agent PASS never authorises these.'",
+    "owner_decision_scope": "production confinement deployment and helper consumption",
+    "recorded_at_utc": "2026-12-03T07:15:05Z",
+    "authorization_sha256": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933"
+  },
+  "window": {
+    "not_before_utc": "2026-12-03T16:17:18Z",
+    "not_after_utc": "2027-01-31T23:59:59Z",
+    "basis": "bounded technical activation window under the recorded general Owner authority; renewal requires a new admission artifact version"
+  },
+  "consumption": {
+    "deployment_consumption_enabled": true,
+    "owner_acceptance": "7442a7e4f9f99e76cb1b8b89cd68563ec75aa46f02ae0bbeca2aa3446b957933",
+    "evidence_sha256": "232455c28db44b8bc5b00b617f312f9834e9397ee8e1b15ed3bf3d29ece6d6df",
+    "database_anchor_scope": "PRODUCTION",
+    "package_version": "1.0.31",
+    "admission_schema": 1,
+    "consumer_requirement": "A versioned consumer must call admission.pinned_admit_record() with the three compiled digests and must not treat any constant, environment variable or policy field as approval by itself."
+  }
+}

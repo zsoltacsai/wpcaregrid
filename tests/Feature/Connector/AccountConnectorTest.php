@@ -87,6 +87,17 @@ class AccountConnectorTest extends TestCase
             ->assertDontSee($site['credential']);
     }
 
+    public function test_connected_website_page_offers_the_plugin_download_without_disconnecting(): void
+    {
+        $site = $this->pairedWebsite();
+
+        $this->actingAs($site['website']->customer->user)->get(route('account.websites.show', $site['website']))
+            ->assertOk()
+            ->assertSee(route('account.connector.download'), false)
+            ->assertSee(__('connector.account.download_connected_note'));
+        $this->assertSame(ConnectorStatus::Connected, $site['website']->refresh()->connector_status);
+    }
+
     public function test_plugin_download_is_for_logged_in_customers_only(): void
     {
         $this->get(route('account.connector.download'))->assertRedirect(route('login'));

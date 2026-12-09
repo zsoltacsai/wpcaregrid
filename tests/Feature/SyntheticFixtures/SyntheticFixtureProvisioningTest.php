@@ -182,6 +182,14 @@ final class SyntheticFixtureProvisioningTest extends TestCase
         $this->assertTrue($allowed->manualAllowed);
         $this->assertTrue($allowed->restoreAllowed);
 
+        // Only an exact true enables the synthetic restore; a non-bool runtime value such as "off" does not.
+        foreach (['off', 'true', 1, 'yes'] as $value) {
+            config(['synthetic_fixtures.restore_enabled' => $value]);
+            $this->assertFalse(app(BackupPolicy::class)->for($website)->restoreAllowed, var_export($value, true));
+            $this->assertFalse(app(SyntheticFixturePolicy::class)->jobAllowed($website, JobType::Restore), var_export($value, true));
+        }
+        config(['synthetic_fixtures.restore_enabled' => true]);
+
         config(['synthetic_fixtures.site_uuid' => '00000000-0000-4000-8000-000000000001']);
         $wrongSite = app(BackupPolicy::class)->for($website);
         $this->assertFalse($wrongSite->eligible);

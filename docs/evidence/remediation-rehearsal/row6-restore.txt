@@ -1,0 +1,70 @@
+# Remediation rehearsal row 6 (restore of the pre-remediation FULL backup), 2026-12-08T16:05:03Z
+# PHP 8.5.13, MariaDB 11.4.9-MariaDB, Laravel source 07fc4e1f
+
+## 6.0 sign in (password + TOTP) and run the operator site check
+$ $R/s.sh health
+{"overall":"attention","dimensions":{"connector":"healthy","wordpress":"attention","backups":"attention","updates":"healthy","security":"attention","availability":"unknown","tls":"unknown"},"last_site_health_job":{"status":"success","result_code":"HEALTH_CHECKED","completed_at":"2026-12-08T16:05:15+00:00"}}
+  PASS  site check ran (SITE_HEALTH success)
+$ $R/s.sh config
+{"remediation_enabled":true,"allow_disable_plugin":false,"backup_max_age_minutes":60,"restore_enabled":true,"config_cached":false}
+  PASS  fixture: remediation and live restore enabled in the fixture .env only
+
+## 6.1 pre-remediation FULL backup through the console, verified
+$ POST /operator/websites/01a25665-a5ec-7aac-95f6-2ea81b6f4da3/backups 
+302 Backup queued through the backup service.
+  PASS  backup accepted
+$ $R/s.sh backups 1
+{"backups":[{"id":1,"uuid":"01a25667-0b75-7cd9-80fd-31e48d041c49","type":"full","reason":"manual","status":"verified","error":null,"verified_at":"2026-12-08T16:07:43+00:00","objects":[{"name":"database","size":7056,"sha256":"9dab396c4c2b0fd704de715060222e65cc2a5d4fb4574aa776258ec9d3983b6b"},{"name":"files","size":77099050,"sha256":"5095036b506601599d3395ee428c9cecf0591b4fb36ed5c3139f8ff5f554974b"},{"name":"manifest","size":1777,"sha256":"10fe054b7ec4f304a9366d035a90099838c8e0d4f267d30457fa0c638e93f22c"}]}]}
+  PASS  FULL backup verified (manifest, files, database objects)
+
+## 6.2 change the site after the backup (what the restore must undo)
+$ $R/w.sh mark changed-after-backup post
+{"marked":"changed-after-backup"}
+$ $R/w.sh snapshot
+{"marker_option":"changed-after-backup","marker_posts":1,"restore_probe_file":"changed-after-backup"}
+  PASS  marker option and post exist before the restore
+
+## 6.3 restore that backup (scope full) through the console: typed host, 'I understand'
+$ POST /operator/websites/01a25665-a5ec-7aac-95f6-2ea81b6f4da3/backups/01a25667-0b75-7cd9-80fd-31e48d041c49/restore scope=full confirmation=localhost understood=1
+302 Restore requested. A safety backup of the current site runs first; the restore starts only once it is verified.
+  PASS  restore accepted (safety backup first)
+settle: still pending after 70 rounds
+   restore flow took 666s (safety backup + restore; settle stops early only when nothing is pending)
+$ $R/s.sh restore
+{"id":1,"uuid":"01a25669-7cf1-7245-9ece-9663ea9017ef","status":"recovery_queued","scope":"full","backup":"01a25667-0b75-7cd9-80fd-31e48d041c49","safety_backup":{"uuid":"01a25669-7d19-728f-ac2d-cf404e948c95","status":"verified"},"error_code":"RESTORED_CHECKS_FAILED","checks":null}
+  PASS  safety backup verified before the restore ran
+  FAIL  restore reached 'restored'   [.status=="restored"]
+  | {"id":1,"uuid":"01a25669-7cf1-7245-9ece-9663ea9017ef","status":"recovery_queued","scope":"full","backup":"01a25667-0b75-7cd9-80fd-31e48d041c49","safety_backup":{"uuid":"01a25669-7d19-728f-ac2d-cf404e948c95","status":"verified"},"error_code":"RESTORED_CHECKS_FAILED","checks":null}
+["restore.requested","backup.requested","backup.started","backup.uploaded","backup.verified","restore.queued","restore.started","restore.failed:RESTORED_CHECKS_FAILED","restore.recovery_requested"]
+$ $R/s.sh jobs 3
+{"jobs":[{"id":12,"type":"RESTORE","status":"queued","result_code":null,"error":null},{"id":11,"type":"RESTORE","status":"partial","result_code":"RESTORED_CHECKS_FAILED","error":"RESTORED_CHECKS_FAILED"},{"id":10,"type":"BACKUP_FULL","status":"success","result_code":"BACKUP_UPLOADED","error":null}]}
+{"job_status":"partial","post_checks":["files_present:pass","database:pass","wordpress_version:pass","active_theme:pass"],"health":"critical","health_findings":["homepage:fail (HTTP 503)","rest_api:fail (HTTP 503)","active_theme:pass","plugin_loading:pass","site_health:unknown (No Site Health result available yet.)","php_version:pass","debug_display:pass"],"destructive":true,"failure_stage":"post_restore_health","files":{"files":0,"dirs":0,"noop":22261,"skipped":2,"unsafe":0}}
+  PASS  post-restore file/database/version/theme checks ran and passed
+  FAIL  post-restore health check ran and is not critical   [.health!=null and .health!="critical"]
+  | {"jobs":[{"id":12,"type":"RESTORE","status":"queued","result_code":null,"error":null},{"id":11,"type":"RESTORE","status":"partial","result_code":"RESTORED_CHECKS_FAILED","error":"RESTORED_CHECKS_FAILED"},{"id":10,"type":"BACKUP_FULL","status":"success","result_code":"BACKUP_UPLOADED","error":null}]}
+
+## 6.4 what the restore put back (read-only inspection; works during the Connector's maintenance)
+$ $R/w.sh snapshot
+{"marker_option":false,"marker_posts":0,"restore_probe_file":"changed-after-backup"}
+  PASS  database restored: marker option and post gone
+   files created after the backup are kept by design (BACKUP_ENGINE.md, 'Restore file semantics'): restore_probe_file stays
+$ $R/w.sh status
+{"version":"0.4.12","connected":true,"last_error":null,"maintenance":true}
+  FAIL  site out of maintenance after the restore   [.maintenance==false]
+  | {"version":"0.4.12","connected":true,"last_error":null,"maintenance":true}
+{"home":503,"rest":503,"login":503}
+  FAIL  public site answers again (fixture smoke)   [.home==200 and .rest==200]
+  | {"version":"0.4.12","connected":true,"last_error":null,"maintenance":true}
+{"restore_isolation_refusal":"RESTORE_ISOLATION_UNAVAILABLE","snapshot_age_seconds":690,"operation_ttl_seconds":300}
+
+## 6.5 can the Connector fetch a queued recovery job while its own restore maintenance is active?
+   On a real site the Connector polls only from WP-Cron; WordPress runs wp_maintenance() in wp-settings.php before any plugin loads.
+   w.sh poll boots WordPress exactly like that (wp-config.php -> wp-settings.php, DOING_CRON), with no maintenance bypass.
+{"maintenance":true}
+   poll output: ox-shadow: 0 0 0 1px #007cba; 			color: #016087; 			outline: 2px solid transparent; 			outline-offset: 0; 		} 		.button:active { 			background: #f3f5f6; 			border-color: #7e8993; 			-webkit-box-shadow: none; 			box-shadow: none; 		} 			</style> </head> <body id="error-page"> 	<div class="wp-die-message">Briefly unavailable for scheduled maintenance. Check back in a minute.</div></body> </html> 	
+   the poll did not run: WordPress stopped in maintenance before the Connector loaded
+$ $R/s.sh jobs 3
+{"jobs":[{"id":12,"type":"RESTORE","status":"queued","result_code":null,"error":null},{"id":11,"type":"RESTORE","status":"partial","result_code":"RESTORED_CHECKS_FAILED","error":"RESTORED_CHECKS_FAILED"},{"id":10,"type":"BACKUP_FULL","status":"success","result_code":"BACKUP_UPLOADED","error":null}]}
+   jobs left on the server after that poll (newest first)
+
+# row 6 result: 9 passed, 4 failed

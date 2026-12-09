@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StrictBool;
+
 /*
 |--------------------------------------------------------------------------
 | Backup Engine
@@ -105,6 +107,19 @@ return [
         'max_range_size' => 8 * $mib,
     ],
 
+    // Internal support download of stored backup objects from the operator console (never shown to
+    // customers; permission operator backups.download; docs/BACKUP_ENGINE.md). The switch alone grants nothing.
+    'operator_downloads' => [
+        // Off until switched on explicitly, like customer downloads (BACKUP_CUSTOMER_DOWNLOADS_ENABLED).
+        'enabled' => (bool) env('BACKUP_OPERATOR_DOWNLOADS_ENABLED', false),
+        // Concurrent streams: one per operator and this many in total (each holds a PHP-FPM worker for the whole
+        // transfer). The cache locks carry a safety TTL, released when the stream ends.
+        'max_concurrent' => (int) env('BACKUP_OPERATOR_DOWNLOAD_MAX_CONCURRENT', 2),
+        'lock_seconds' => 7200,
+        // Bytes read from storage and hashed per step (1 MiB to 8 MiB); at most two steps are held in memory.
+        'block_size' => (int) env('BACKUP_OPERATOR_DOWNLOAD_BLOCK_SIZE', 4 * $mib),
+    ],
+
     // A backup that has not finished uploading after this long has failed.
     'stale_after_hours' => (int) env('BACKUP_STALE_AFTER_HOURS', 6),
     // Staged data of failed backups is removed after this long.
@@ -132,9 +147,41 @@ return [
         })->all(),
     ])->all(),
 
+    /*
+    | Scheduled customer backups (App\Console\Commands\Backups\ScheduleBackups, docs/BACKUP_SCHEDULER.md).
+    | OFF unless BACKUP_SCHEDULER_ENABLED is exactly on (StrictBool); the release gate
+    | (App\Release\BackupSchedulerGate) must also allow it. Cadence is never configured here:
+    | it comes from the subscription's backup entitlement (pricing catalogue).
+    */
+    'scheduler' => (static function (): array {
+        $int = static function (string $name, int $default, int $min, int $max): int {
+            $raw = env($name);
+            $value = is_string($raw) && preg_match('/^[0-9]{1,6}$/D', $raw) === 1 ? (int) $raw : (is_int($raw) ? $raw : $default);
+
+            return max($min, min($max, $value));
+        };
+
+        return [
+            'enabled' => StrictBool::env('BACKUP_SCHEDULER_ENABLED'),
+            // Comma separated website UUIDs. Required (non-empty) on the production_owner profile; optional elsewhere.
+            'website_ids' => env('BACKUP_SCHEDULER_WEBSITE_IDS'),
+            // Attempts per schedule window (the first run plus retries after a failed backup).
+            'max_attempts' => $int('BACKUP_SCHEDULER_MAX_ATTEMPTS', 3, 1, 5),
+            // Wait after a failed attempt, multiplied by the number of failed attempts.
+            'retry_backoff_minutes' => $int('BACKUP_SCHEDULER_RETRY_BACKOFF_MINUTES', 60, 5, 720),
+            // A backup job is only queued while the evidence still has this long to live: the connector
+            // re-checks the evidence (COMPATIBILITY_OPERATION_TTL_SECONDS) when it collects the job.
+            'min_evidence_remaining_seconds' => $int('BACKUP_SCHEDULER_MIN_EVIDENCE_REMAINING_SECONDS', 90, 30, 240),
+            // At most one evidence refresh requested per website in this time.
+            'refresh_cooldown_minutes' => $int('BACKUP_SCHEDULER_REFRESH_COOLDOWN_MINUTES', 10, 5, 120),
+            'max_refreshes_per_run' => $int('BACKUP_SCHEDULER_MAX_REFRESHES_PER_RUN', 25, 1, 100),
+        ];
+    })(),
+
     'restore' => [
         // Live restore runs only when enabled. Requests are refused otherwise.
-        'enabled' => (bool) env('BACKUP_RESTORE_ENABLED', false),
+        // Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off (App\Support\StrictBool).
+        'enabled' => StrictBool::env('BACKUP_RESTORE_ENABLED'),
     ],
 
 ];

@@ -64,8 +64,9 @@ return [
         'severity' => 'high',
         'confidence' => 'medium',
         'applies' => 'htaccess',
-        'pattern' => '/(?:Add[H]andler|Add[T]ype|Set[H]andler)\s+[^\n]*php[^\n]*(?:\.jpe?g|\.png|\.gif|\.ico|\.txt|\.html?)\b/i',
-        'since' => '2026.10.1',
+        // Block scope and quoted arguments are handled by HtaccessInspector.
+        'pattern' => '/^[\t ]*(?:Add[H]andler|Add[T]ype|Set[H]andler)\b/im',
+        'since' => '2026.12.1',
     ],
     [
         'code' => 'HTACCESS_SEARCH_REDIRECT',

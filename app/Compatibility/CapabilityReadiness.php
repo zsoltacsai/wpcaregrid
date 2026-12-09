@@ -9,7 +9,13 @@ use App\Models\Website;
 /** Enforces the capability layer independently from authorization and workflow checks. */
 final class CapabilityReadiness
 {
-    public function refusal(Website $website, JobType $type, array $payload = []): ?string
+    /**
+     * @param  \DateTimeInterface|null  $requestedAt  When a queued job was requested. At delivery the evidence
+     *                                                must have been fresh when the operation was requested, so the
+     *                                                connector's polling delay (bounded by the grace window) does not
+     *                                                cancel an operation that was admitted on fresh evidence.
+     */
+    public function refusal(Website $website, JobType $type, array $payload = [], ?\DateTimeInterface $requestedAt = null): ?string
     {
         $required = match ($type) {
             JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore => [Capability::UpdateReady],
@@ -33,7 +39,7 @@ final class CapabilityReadiness
         }
 
         $evidenceTtl = $this->requiresRecentPreflight($type)
-            ? (int) config('compatibility.operation_ttl_seconds')
+            ? (int) config('compatibility.operation_ttl_seconds') + $this->deliveryGrace($type, $requestedAt)
             : null;
         if (! $snapshot || ! $snapshot->isFresh($evidenceTtl) || ! $snapshot->matchesCurrent($website, $website->activeConnector)) {
             return 'COMPATIBILITY_UNKNOWN_OR_STALE';
@@ -104,6 +110,20 @@ final class CapabilityReadiness
         }
 
         return 'COMPATIBILITY_'.($key ?? Capability::RestoreReady->value).'_'.$status->value;
+    }
+
+    /** Seconds the job has waited since it was requested, capped; never negative. */
+    private function deliveryGrace(JobType $type, ?\DateTimeInterface $requestedAt): int
+    {
+        // Only backups and updates, which are admitted on fresh evidence and then wait for the
+        // connector's next poll. Restore, security changes and admin sessions keep the strict window.
+        $eligible = [JobType::BackupFiles, JobType::BackupDatabase, JobType::BackupFull, JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore];
+        if ($requestedAt === null || ! in_array($type, $eligible, true)) {
+            return 0;
+        }
+        $waited = max(0, now()->getTimestamp() - $requestedAt->getTimestamp());
+
+        return min($waited, (int) config('compatibility.delivery_grace_seconds'));
     }
 
     private function requiresRecentPreflight(JobType $type): bool

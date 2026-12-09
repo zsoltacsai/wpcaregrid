@@ -5,6 +5,7 @@ namespace App\Checkout;
 use App\Billing\CheckoutDiscountSnapshotSync;
 use App\Billing\InvoiceEvents;
 use App\Billing\ProvisionCustomer;
+use App\Billing\ReconciliationMarkers;
 use App\Billing\SubscriptionSync;
 use App\Invoicing\InvoiceIntentWorkflow;
 use App\Models\CheckoutIntent;
@@ -34,6 +35,7 @@ final class StripeWebhookHandler
         private readonly PromotionReservations $reservations,
         private readonly CheckoutDiscountSnapshotSync $discountSnapshots,
         private readonly InvoiceIntentWorkflow $invoiceIntents,
+        private readonly ReconciliationMarkers $markers,
     ) {}
 
     /** @return bool False when the event had already been processed. */
@@ -47,19 +49,7 @@ final class StripeWebhookHandler
             // A deadlock aborts the entire transaction, including the event
             // receipt and DB-backed queue writes. Retry only this bounded,
             // transactional webhook unit; other errors still fail closed.
-            $attempts = in_array($event->type, [
-                'checkout.session.completed',
-                'checkout.session.async_payment_succeeded',
-                'checkout.session.async_payment_failed',
-                'checkout.session.expired',
-                'customer.subscription.created',
-                'customer.subscription.updated',
-                'customer.subscription.deleted',
-                'invoice.paid',
-                'invoice.payment_failed',
-                'invoice.finalized',
-                'charge.refunded',
-            ], true) ? 3 : 1;
+            $attempts = in_array($event->type, StripeWebhookEvents::handled(), true) ? 3 : 1;
 
             DB::transaction(function () use ($event) {
                 StripeEvent::create([
@@ -99,9 +89,18 @@ final class StripeWebhookHandler
             'invoice.paid' => $this->invoices->paid($object, (int) ($event->created ?? time()), $event->id),
             'invoice.payment_failed' => $this->invoices->failed($object, (int) ($event->created ?? time()), $event->id),
             'invoice.finalized' => $this->invoices->record($object, (int) ($event->created ?? time()), $event->id),
-            'charge.refunded' => $this->refundReviewRequired($object, $event->id),
+            'charge.refunded' => $this->refunded($object, $event),
+            // Visibility only: a human reconciliation marker, never a subscription, entitlement or invoice change.
+            'charge.dispute.created',
+            'charge.dispute.closed' => $this->markers->dispute($object, $event->type, $event->id, (int) ($event->created ?? time())),
             default => null,
         };
+    }
+
+    private function refunded(object $charge, Event $event): void
+    {
+        $this->markers->refund($charge, $event->id, (int) ($event->created ?? time()));
+        $this->refundReviewRequired($charge, $event->id);
     }
 
     private function refundReviewRequired(object $charge, string $eventId): void

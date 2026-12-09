@@ -79,11 +79,12 @@ if ($status !== 0) {
 }
 fwrite(STDOUT, implode("\n", $output).($mysql ? ' Database: MySQL/MariaDB.' : ' Database: SQLite (database backup tests are skipped).').PHP_EOL);
 
-require __DIR__.'/wp-tests-config.php';
-
-// PHPUnit includes this file inside a function; WordPress expects globals.
-global $wpdb, $wp_version, $wp_db_version, $wp_rewrite, $wp, $wp_query, $wp_the_query, $current_user;
+// Bind before loading config: PHPUnit includes this file inside a function,
+// while WordPress 6.8 reads the configured prefix from the global scope.
+global $table_prefix, $wpdb, $wp_version, $wp_db_version, $wp_rewrite, $wp, $wp_query, $wp_the_query, $current_user;
 global $wp_filter, $wp_actions, $wp_current_filter, $shortcode_tags, $wp_roles, $wp_locale, $wp_plugin_paths;
+
+require __DIR__.'/wp-tests-config.php';
 
 require ABSPATH.'wp-settings.php';
 require_once ABSPATH.'wp-admin/includes/plugin.php';

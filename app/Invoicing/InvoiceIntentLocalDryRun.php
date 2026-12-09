@@ -87,13 +87,16 @@ final class InvoiceIntentLocalDryRun
             return false;
         }
         $language = is_string($settings['invoice_language'] ?? null) ? $settings['invoice_language'] : 'hu';
+        // Owner policy `preserve_source`: a non-HUF invoice keeps its Stripe currency and Számlázz.hu applies its own MNB rate
+        // (bank MNB, no explicit rate). Policy `block_foreign_without_fx` sends no FX data, so a non-HUF invoice stays blocked.
+        $foreignViaMnb = strtoupper((string) $intent->currency) !== 'HUF' && ($settings['currency_policy'] ?? null) === 'preserve_source';
         $approved = new ApprovedTaxDecision(
             $decision['reference'],
             $decision['version'],
             $line,
             $language,
             null,
-            null,
+            $foreignViaMnb ? SzamlazzDryRunProvider::PROVIDER_MNB_BANK : null,
         );
         $request = new NormalizedInvoiceRequest(
             'wpcg-invoice-'.$intent->id,

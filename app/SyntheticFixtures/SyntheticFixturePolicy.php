@@ -149,7 +149,7 @@ final class SyntheticFixturePolicy
 
         if ($type === JobType::Restore) {
             return $this->controlledExecutionAllowed($website)
-                && (bool) config('synthetic_fixtures.restore_enabled');
+                && config('synthetic_fixtures.restore_enabled') === true;
         }
 
         return true;

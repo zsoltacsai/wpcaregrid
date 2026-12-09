@@ -1,0 +1,124 @@
+#!/bin/bash
+# wpcaregrid-production-jobs -- close or open the production scheduler and queue workers. Run as root.
+#
+#   close   mask + stop the scheduler, stop the two workers (waiting for the running job), write both fence
+#           markers, then verify the fence the way the release helper (2.1.38) does. Exit 4 if not closed.
+#   open    refuses while a release holds deploy.lock or a Phase B maintenance marker exists. Otherwise removes
+#           both markers, unmasks and enables the scheduler timer, starts the workers and verifies them; on any
+#           failure it closes the fence again and exits 1.
+#   boot    what wpcaregrid-production-workers.service runs: start the workers unless a fence marker exists.
+#   status  print the fence state.
+#
+# close, open and boot serialise on jobs.lock. Starting a worker directly with supervisorctl is an operator
+# action outside this tool and is not fenced (the program cannot read the root-only state directory).
+# The markers' exact bytes are pinned by the helper (fence_marker_bytes); do not change them.
+set -Eeuo pipefail
+readonly STATE=/var/lib/wpcaregrid-deploy/production/state
+readonly WORKERS_MARKER="$STATE/workers-disabled"
+readonly SCHEDULER_MARKER="$STATE/scheduler-paused"
+readonly WORKERS_BYTES='schema=1;profile=production;workers=disabled'
+readonly SCHEDULER_BYTES='schema=1;profile=production;scheduler=paused'
+readonly MAINTENANCE="$STATE/maintenance"
+readonly MAINTENANCE_FIXTURE='WPCG-FIXTURE-CANARY-v1'
+readonly SUPERVISOR_CONF=/etc/supervisor/conf.d/wpcaregrid-production.conf
+readonly TIMER=wpcaregrid-production-scheduler.timer
+readonly SERVICE=wpcaregrid-production-scheduler.service
+readonly PROGRAMS=(wpcaregrid-production-default wpcaregrid-production-backups)
+
+[[ $EUID -eq 0 ]] || { echo 'must run as root' >&2; exit 2; }
+
+write_marker() { # path bytes
+    local tmp
+    tmp=$(mktemp "$STATE/.marker.XXXXXX")
+    printf '%s\n' "$2" >"$tmp"
+    chmod 0600 "$tmp"; chown 0:0 "$tmp"
+    mv -f "$tmp" "$1"
+}
+
+program_state() { { supervisorctl status "$1" 2>&1 || true; } | awk 'NR==1{print $2}'; }
+
+marker_ok() { # path bytes
+    [[ -f $1 && ! -L $1 && $(stat -c '%a %u %g %h' "$1") == '600 0 0 1' ]] && printf '%s\n' "$2" | cmp -s - "$1"
+}
+
+verify_closed() {
+    local unit
+    for unit in "$TIMER" "$SERVICE"; do
+        [[ $(systemctl show -p LoadState --value "$unit") == masked \
+            && $(systemctl show -p UnitFileState --value "$unit") == masked \
+            && $(systemctl show -p ActiveState --value "$unit") == inactive ]] \
+            || { echo "FENCE NOT CLOSED: $unit is not masked and inactive" >&2; return 4; }
+    done
+    for unit in "${PROGRAMS[@]}"; do
+        [[ $(program_state "$unit") == STOPPED ]] || { echo "FENCE NOT CLOSED: $unit is not STOPPED" >&2; return 4; }
+    done
+    [[ $(grep -c '^autostart=false$' "$SUPERVISOR_CONF") -eq ${#PROGRAMS[@]} ]] \
+        || { echo 'FENCE NOT CLOSED: a worker program may autostart' >&2; return 4; }
+    marker_ok "$SCHEDULER_MARKER" "$SCHEDULER_BYTES" && marker_ok "$WORKERS_MARKER" "$WORKERS_BYTES" \
+        || { echo 'FENCE NOT CLOSED: a fence marker is missing or altered' >&2; return 4; }
+}
+
+close_jobs() {
+    write_marker "$SCHEDULER_MARKER" "$SCHEDULER_BYTES"
+    write_marker "$WORKERS_MARKER" "$WORKERS_BYTES"
+    # The unit files live in /usr/lib/systemd/system, so mask only adds /etc/systemd/system/<unit> -> /dev/null.
+    systemctl stop "$TIMER" "$SERVICE" 2>/dev/null || true   # stop waits for a running schedule:run
+    systemctl mask "$TIMER" "$SERVICE" >/dev/null
+    local program
+    for program in "${PROGRAMS[@]}"; do
+        supervisorctl stop "$program" >/dev/null 2>&1 || true
+    done
+    status
+    verify_closed
+}
+
+open_jobs() {
+    # A release (deploy.lock) or a Phase B pause leaves the jobs closed on purpose.
+    exec 9>"$STATE/deploy.lock"
+    flock -n 9 || { echo 'a release holds deploy.lock; refusing to open' >&2; return 3; }
+    if [[ -e $MAINTENANCE && $(cat "$MAINTENANCE" 2>/dev/null) != "$MAINTENANCE_FIXTURE" ]]; then
+        echo 'a maintenance marker is present; refusing to open' >&2; return 3
+    fi
+    if ! { supervisorctl reread >/dev/null && systemctl daemon-reload; }; then
+        echo 'prepare failed; leaving the fence as it is' >&2; return 1
+    fi
+    local program ok=1
+    rm -f "$SCHEDULER_MARKER" "$WORKERS_MARKER" || ok=0
+    systemctl unmask "$TIMER" "$SERVICE" >/dev/null || ok=0
+    systemctl enable --now "$TIMER" >/dev/null || ok=0
+    for program in "${PROGRAMS[@]}"; do
+        supervisorctl start "$program" >/dev/null 2>&1 || true
+        [[ $(program_state "$program") == RUNNING ]] || ok=0
+    done
+    [[ $(systemctl is-active "$TIMER" || true) == active ]] || ok=0
+    if [[ $ok -ne 1 ]]; then
+        echo 'open failed; closing the fence again' >&2
+        close_jobs || true
+        return 1
+    fi
+    status || true
+}
+
+boot_jobs() {
+    if [[ -e $WORKERS_MARKER ]]; then echo 'workers-disabled present; not starting workers'; return 0; fi
+    local program
+    for program in "${PROGRAMS[@]}"; do supervisorctl start "$program" >/dev/null 2>&1 || true; done
+}
+
+status() {
+    local program marker
+    printf 'scheduler timer: %s / %s\n' "$(systemctl show -p LoadState --value "$TIMER")" "$(systemctl is-active "$TIMER" || true)"
+    for program in "${PROGRAMS[@]}"; do printf '%s %s\n' "$program" "$(program_state "$program")"; done
+    for marker in "$SCHEDULER_MARKER" "$WORKERS_MARKER"; do
+        if [[ -e $marker ]]; then echo "marker present: $(basename "$marker")"; else echo "marker absent: $(basename "$marker")"; fi
+    done
+}
+
+case "${1:-}" in
+    close|open|boot)
+        exec 8>"$STATE/jobs.lock"
+        flock 8
+        case "$1" in close) close_jobs ;; open) open_jobs ;; boot) boot_jobs ;; esac ;;
+    status) status ;;
+    *) echo 'usage: wpcaregrid-production-jobs close|open|boot|status' >&2; exit 2 ;;
+esac

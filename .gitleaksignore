@@ -12,3 +12,14 @@
 # These are the 2 exact historical findings in commit 88753a5d; nothing else is pinned.
 88753a5df06f1a64f73a579a4c92a97a85a63562:scripts/tests/staging-recovery-historical-migrations.json:generic-api-key:15
 88753a5df06f1a64f73a579a4c92a97a85a63562:scripts/tests/staging-recovery-historical-migrations.json:generic-api-key:24
+# PR #500 (composite 1.0.31): `require(key in expected and key not in seen, ...)` in the acceptance verifier is flagged as generic-api-key because of the variable name "key". It is a check-id comparison, not a secret.
+# This is the 1 exact historical finding in commit b68ec1e9; nothing else is pinned.
+b68ec1e9ed02be425913c37189c9932e7463663b:deploy/php-fpm-confinement/1.0.31/acceptance/composite.py:generic-api-key:288
+
+# Reviewed public signing fingerprint and check-ID variable (VM 1.0.32 history).
+94f42e64bf7e590aaadbb050047e5000caa20625:deploy/php-fpm-confinement/1.0.32/acceptance/composite.py:generic-api-key:1325
+94f42e64bf7e590aaadbb050047e5000caa20625:deploy/php-fpm-confinement/1.0.32/contract.json:generic-api-key:252
+
+# Staff MFA (PR #505): the RFC 6238 appendix B public test-vector secret ("12345678901234567890" in base32), never a credential.
+# One exact historical finding in a commit that is not rewritten.
+eae966a746e9cb2ca9a815229f0eee3a6b66fc19:tests/Unit/TotpTest.php:generic-api-key:10

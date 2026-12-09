@@ -6,6 +6,7 @@ use App\Backups\BackupReason;
 use App\Backups\BackupService;
 use App\Backups\BackupStatus;
 use App\Backups\BackupType;
+use App\Jobs\NudgeWebsiteCron;
 use App\Models\Backup;
 use App\Models\BackupRestore;
 use App\Models\WebsiteJob;
@@ -126,6 +127,11 @@ class BackupSecurityTest extends TestCase
         $backup = $this->verifiedBackup($owner['website']);
         $ownerUser = $owner['website']->customer->user;
         $foreignUser = $foreign['website']->customer->user;
+
+        // Pairing/setup legitimately queued cron wakes. Record only subsequent action effects.
+        Queue::assertPushed(NudgeWebsiteCron::class, 2);
+        $this->assertCount(1, Queue::pushedJobs(), 'Setup queued only the expected cron nudges.');
+        Queue::fake();
 
         // Establish the positive side of the matrix with real, valid objects.
         $this->actingAs($ownerUser)->get(route('account.websites.show', $owner['website']))->assertOk();

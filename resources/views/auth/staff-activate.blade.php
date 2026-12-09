@@ -9,7 +9,7 @@
     <title>{{ __('owner.invitation.title') }} · WP CareGrid</title>
     <meta name="theme-color" content="#17212B">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
-    @vite(['resources/css/app.css'])
+    @vite(config('marketing_release.profile') === 'production_owner' ? ['resources/css/app.css', 'resources/js/app.js'] : ['resources/css/app.css'])
 </head>
 <body class="flex min-h-screen flex-col bg-primary px-4 py-10 font-sans text-ink antialiased">
     <main class="m-auto w-full max-w-[420px]">
@@ -25,7 +25,7 @@
                 <x-account.notice tone="danger" class="mt-5">{{ $errors->first() }}</x-account.notice>
             @endif
 
-            <form method="POST" action="{{ route('staff.activate.store') }}" class="mt-6 grid gap-5" novalidate>
+            <form @if (config('marketing_release.profile') === 'production_owner' && $token === '') data-private-auth-fragment @endif method="POST" action="{{ route('staff.activate.store') }}" class="mt-6 grid gap-5" novalidate>
                 @csrf
                 <input type="hidden" name="token" value="{{ $token }}">
                 <x-form.field name="email" type="email" :label="__('account.auth.email')" :value="$email" autocomplete="username" required :readonly="filled($email)" />

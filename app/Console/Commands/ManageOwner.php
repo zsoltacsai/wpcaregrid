@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Auth\SessionRevoker;
 use App\Mail\StaffInvitation;
 use App\Models\User;
+use App\Release\ProductionEnvironment;
+use App\Release\ProductionOwnerProfile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -25,7 +27,8 @@ class ManageOwner extends Command
     protected $signature = 'owner:user
         {email : Owner login email}
         {--name= : Display name for a new owner}
-        {--remove : Remove the owner role from this login}';
+        {--remove : Remove the owner role from this login}
+        {--link-only : Emit the invitation without queueing email; capture output privately}';
 
     protected $description = 'Create an owner login (by invitation link) or remove owner access';
 
@@ -35,6 +38,15 @@ class ManageOwner extends Command
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->error('Invalid email.');
+
+            return self::FAILURE;
+        }
+
+        // Any production identity, not only the production_owner profile (App\Release\ProductionEnvironment).
+        if (ProductionEnvironment::detected()
+            && ($email !== app(ProductionOwnerProfile::class)->ownerEmail()
+                || ! $this->option('link-only') || $this->option('remove'))) {
+            $this->error('This production profile permits only a private invitation for the configured owner.');
 
             return self::FAILURE;
         }
@@ -75,7 +87,9 @@ class ManageOwner extends Command
         }
 
         $token = Password::broker('staff_invitations')->createToken($user);
-        Mail::to($user->email)->queue(new StaffInvitation($user, $token));
+        if (! $this->option('link-only')) {
+            Mail::to($user->email)->queue(new StaffInvitation($user, $token));
+        }
 
         // Single use and expiring; shown once so an owner can be set up before mail is configured.
         $this->warn('Invitation link (shown once, valid '.(int) (config('auth.passwords.staff_invitations.expire') / 60).' hours):');

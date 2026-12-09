@@ -247,7 +247,7 @@ The weekly release-management automation does not have a bootstrap-waiver input.
 | --- | --- | --- |
 | Test-mode keys (`STRIPE_KEY`, `STRIPE_SECRET`) | READY (local) | test sandbox keys in the local `.env`; staging needs its own `.env` (STRIPE_TEST_MODE.md) |
 | 2 products and 48 recurring TEST prices configured (HUF/EUR/USD/GBP) | PENDING | `php artisan pricing:verify-stripe` must validate all 48 prices before checkout acceptance |
-| Webhook endpoint + signing secret, 9 events | READY (local) | registered for the temporary tunnel and verified; staging needs its own endpoint for its `APP_URL` |
+| Webhook endpoint + signing secret, 12 events (the 9 payment events plus `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`) | READY (local) | the temporary tunnel endpoint was registered with the 9 and verified; add the three before relying on refund/dispute markers; staging needs its own endpoint for its `APP_URL` |
 | Tax setting for Hungary (final price, no VAT added) | READY | Stripe Tax off, no tax rates, `amount_tax` 0 on every session (STRIPE_TEST_MODE.md) |
 | Promotion codes (local rules + Stripe discount) | READY | real checkout with `PILOT10`: 8 990 Ft → 8 091 Ft charged; unknown and not-applicable codes refused locally |
 | Webhook signature, idempotency, transaction, retries | READY | tests (SubscriptionLifecycleTest, CheckoutTest) |
@@ -349,4 +349,4 @@ The weekly release-management automation does not have a bootstrap-waiver input.
 | --- | --- | --- |
 | Workflow: quality, Laravel PHP 8.5 on MySQL 8.4, PHP 8.5 SQLite regressions, Connector matrix | READY | CI workflow; Connector PHP 8.2–8.5 and MariaDB coverage unchanged |
 | First green run on GitHub | READY | run #2 (commit `3f01f5d`, 2026-10-04): all 5 jobs green; server 593 tests × 2 with real S3 (moto) and SFTP (OpenSSH), 0 skips; connector 169 tests × 2; gitleaks clean over full history; audits clean. Run #1 failed on CI configuration only (moto path, two test fixtures not allowlisted) |
-| Required status checks on protected primary | REVIEW REQUIRED | Current ruleset 25300175 still names the PHP 8.4 server and SQLite contexts; align those required contexts separately before merge. The three Connector PHP 8.4 contexts remain unchanged. |
+| Required status checks on protected primary | READY — verify again before release | Ruleset 25300175 was read-only inspected on 2026-12-01 and requires six contexts: Quality, the three Connector PHP 8.4 contexts, Server PHP 8.5/MySQL, and Server SQLite/PHP 8.5. No ruleset change was made here; recheck it before each release. |

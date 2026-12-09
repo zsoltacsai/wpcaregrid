@@ -13,6 +13,7 @@ use App\Connector\JobType;
 use App\Models\User;
 use App\Operator\Permission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\Concerns\PairsConnectors;
 use Tests\TestCase;
 
@@ -84,6 +85,66 @@ final class CapabilityReadinessTest extends TestCase
         $this->assertSame('PASS', $results[Capability::BackupReady->value]['status']);
         $this->assertSame('UNKNOWN', $results[Capability::RestoreReady->value]['status']);
         $this->assertContains('FACT_MISSING', $results[Capability::RestoreReady->value]['reasons']);
+    }
+
+    public function test_the_connector_poll_delivers_a_job_requested_on_fresh_evidence_but_not_one_requested_on_stale_evidence(): void
+    {
+        $site = $this->pairedWebsite();
+        $website = $site['website'];
+        $connector = $website->activeConnector;
+        $connector->update(['capabilities' => array_merge($connector->capabilities, ['backup_files', 'backup_database', 'backup_full'])]);
+        $this->refreshCapabilityEvidence($website, $this->inventoryPayload()['compatibility']);
+        $queue = app(JobQueue::class);
+        $ttl = (int) config('compatibility.operation_ttl_seconds');
+        $payload = fn () => ['backup_uuid' => (string) Str::uuid(), 'reason' => 'manual', 'chunk_size' => 1048576];
+
+        $job = $queue->queue($website->fresh(), JobType::BackupFull, $payload());
+        // Requested two minutes ago; the evidence is now older than the operation window.
+        $job->forceFill(['created_at' => now()->subSeconds(120)])->saveQuietly();
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds($ttl + 60)]);
+        $delivered = $queue->deliver($connector->fresh());
+        $this->assertTrue($delivered->contains('id', $job->id), 'A backup admitted on fresh evidence survives the connector poll delay.');
+
+        $this->refreshCapabilityEvidence($website, $this->inventoryPayload()['compatibility']);
+        $late = $queue->queue($website->fresh(), JobType::BackupFiles, $payload());
+        $late->forceFill(['created_at' => now()->subSeconds(5)])->saveQuietly();
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds($ttl + 60)]);
+        $this->assertFalse($queue->deliver($connector->fresh())->contains('id', $late->id), 'A job requested after the evidence went stale is not delivered.');
+        $this->assertSame('JOB_NOT_ALLOWED', $late->fresh()->error['code'] ?? null);
+    }
+
+    public function test_the_grace_is_limited_to_backups_and_updates(): void
+    {
+        $site = $this->pairedWebsite();
+        $website = $site['website'];
+        $connector = $website->activeConnector;
+        $connector->update(['capabilities' => array_merge($connector->capabilities, ['security_remediate'])]);
+        $this->refreshCapabilityEvidence($website, $this->inventoryPayload()['compatibility']);
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds((int) config('compatibility.operation_ttl_seconds') + 60)]);
+
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', app(CapabilityReadiness::class)->refusal($website->fresh(), JobType::SecurityDisablePlugin, [], now()->subSeconds(120)));
+    }
+
+    public function test_delivery_accepts_evidence_that_was_fresh_when_the_job_was_requested_within_a_bounded_grace(): void
+    {
+        $site = $this->pairedWebsite();
+        $website = $site['website'];
+        $connector = $website->activeConnector;
+        $connector->update(['capabilities' => array_merge($connector->capabilities, ['backup_files', 'backup_database', 'backup_full'])]);
+        $facts = $this->inventoryPayload()['compatibility'];
+        $this->refreshCapabilityEvidence($website, $facts);
+        $readiness = app(CapabilityReadiness::class);
+        $ttl = (int) config('compatibility.operation_ttl_seconds');
+
+        // Evidence one minute past the operation window.
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds($ttl + 60)]);
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $readiness->refusal($website->fresh(), JobType::BackupFull), 'Requesting an operation still needs fresh evidence.');
+        $this->assertNull($readiness->refusal($website->fresh(), JobType::BackupFull, [], now()->subSeconds(120)), 'A job requested while the evidence was fresh may be delivered after the connector\'s next poll.');
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $readiness->refusal($website->fresh(), JobType::BackupFull, [], now()->subSeconds(10)), 'A job requested after the evidence went stale is not rescued.');
+
+        // The grace is bounded.
+        $website->fresh()->capabilitySnapshot->update(['checked_at' => now()->subSeconds($ttl + (int) config('compatibility.delivery_grace_seconds') + 60)]);
+        $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', $readiness->refusal($website->fresh(), JobType::BackupFull, [], now()->subDays(1)));
     }
 
     public function test_multisite_blocks_filesystem_mutations_but_keeps_connection_diagnostics(): void
@@ -331,6 +392,24 @@ final class CapabilityReadinessTest extends TestCase
             $results = app(CapabilityEvaluator::class)->evaluate($website->fresh(), $connector->fresh(), $facts);
 
             $this->assertSame('PASS', $results[Capability::BackupReady->value]['scopes']['database']['status'], $version);
+        }
+    }
+
+    public function test_mariadb_10_11_and_11_4_branches_pass_but_neighbouring_branches_stay_unknown(): void
+    {
+        $site = $this->pairedWebsite();
+        $website = $site['website'];
+        $connector = $website->activeConnector;
+        $connector->update(['capabilities' => array_merge($connector->capabilities, ['backup_database'])]);
+        $facts = $this->inventoryPayload()['compatibility'];
+
+        foreach (['10.11.14-MariaDB' => 'PASS', '11.4.12-MariaDB-ubu2204-log' => 'PASS', '11.8.2-MariaDB' => 'UNKNOWN', '10.6.20-MariaDB' => 'UNKNOWN', '12.0.1-MariaDB' => 'UNKNOWN'] as $version => $expected) {
+            $facts['database']['engine'] = 'mariadb';
+            $facts['database']['version'] = $version;
+            $this->refreshCapabilityEvidence($website, $facts);
+            $results = app(CapabilityEvaluator::class)->evaluate($website->fresh(), $connector->fresh(), $facts);
+
+            $this->assertSame($expected, $results[Capability::BackupReady->value]['scopes']['database']['status'], $version);
         }
     }
 

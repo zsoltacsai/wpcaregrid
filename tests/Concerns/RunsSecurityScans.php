@@ -53,7 +53,7 @@ trait RunsSecurityScans
             'part' => $delivered['payload']['part'],
             'complete' => $complete,
             'scanner_version' => '0.4.0',
-            'rules_version' => '2026.10.1',
+            'rules_version' => '2026.12.1',
             'coverage' => $this->coverage($scan->refresh()->type, $complete),
             'findings' => $findings,
         ], $overrides);

@@ -22,6 +22,7 @@ final class SettingsPage
     public const CAPABILITY = 'manage_options';
 
     public const ACTIONS = [
+        'updates' => 'wp_caregrid_updates',
         'pair' => 'wp_caregrid_pair',
         'disconnect' => 'wp_caregrid_disconnect',
         'sync' => 'wp_caregrid_sync',
@@ -42,6 +43,14 @@ final class SettingsPage
     public function menu(): void
     {
         add_options_page(__('WP CareGrid', 'wp-caregrid'), __('WP CareGrid', 'wp-caregrid'), self::CAPABILITY, self::SLUG, [$this, 'render']);
+    }
+
+    public function handle_updates(): void
+    {
+        $this->authorize('updates');
+        Settings::update(['automatic_updates' => isset($_POST['automatic_updates']) && $_POST['automatic_updates'] === '1']);
+        $this->plugin->heartbeat()->send();
+        $this->finish('success', __('Connector update preference saved.', 'wp-caregrid'));
     }
 
     public function handle_pair(): void
@@ -167,6 +176,12 @@ final class SettingsPage
 				</form>
 			<?php } ?>
 
+			<form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+				<input type="hidden" name="action" value="<?php echo esc_attr(self::ACTIONS['updates']); ?>">
+				<?php wp_nonce_field(self::ACTIONS['updates']); ?>
+				<label><input type="checkbox" name="automatic_updates" value="1" <?php checked($state['automatic_updates']); ?>> <?php esc_html_e('Automatic Connector updates', 'wp-caregrid'); ?></label>
+				<?php submit_button(__('Save Changes')); ?>
+			</form>
 			<h2><?php esc_html_e('WP CareGrid admin access', 'wp-caregrid'); ?></h2>
 			<p class="description"><?php esc_html_e('WP CareGrid opens this admin with its own temporary accounts; no password is shared. They have no role while no access is active.', 'wp-caregrid'); ?></p>
 			<?php $access = AdminAccess::state(); ?>

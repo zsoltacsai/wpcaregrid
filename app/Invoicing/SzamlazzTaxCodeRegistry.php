@@ -33,6 +33,12 @@ final class SzamlazzTaxCodeRegistry
         return $labels;
     }
 
+    /** The numeric VAT rate of a code as a decimal string ("27", "4.8"), or null for a text code (exempt, outside scope, reverse charge ...). */
+    public static function rate(?string $code): ?string
+    {
+        return $code !== null && (self::CODES[$code] ?? null) === 'rate' ? $code : null;
+    }
+
     public static function supports(?string $code): bool
     {
         return $code !== null && array_key_exists($code, self::CODES);

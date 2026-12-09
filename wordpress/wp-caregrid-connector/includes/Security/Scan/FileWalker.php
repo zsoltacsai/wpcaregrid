@@ -27,9 +27,10 @@ final class FileWalker
     public array $skipped = ['links' => 0, 'unreadable' => 0, 'outside' => 0];
 
     /**
-     * Files in scan order, as [relative path, absolute path].
+     * Files in scan order, as [relative path, absolute path]. A null absolute path marks an
+     * inspection failure event; it shares the resumable cursor with real files.
      *
-     * @return \Generator<int, array{0: string, 1: string}>
+     * @return \Generator<int, array{0: ?string, 1: ?string}>
      */
     public function files(): \Generator
     {
@@ -37,12 +38,19 @@ final class FileWalker
         $content = rtrim(wp_normalize_path(WP_CONTENT_DIR), '/');
 
         // Root files of the WordPress installation (not wp-config.php's contents: see ConfigInspector).
-        foreach ($this->entries($abspath) as $name) {
+        $entries = $this->entries($abspath);
+        if ($entries === null) {
+            yield from $this->incomplete($abspath);
+        }
+        foreach ($entries ?? [] as $name) {
             $path = $abspath.'/'.$name;
-            if (is_file($path) && ! is_link($path)) {
-                yield [$name, $path];
-            } elseif (is_link($path)) {
+            $metadata = @lstat($path);
+            if ($metadata === false) {
+                yield from $this->incomplete($path);
+            } elseif (($metadata['mode'] & 0170000) === 0120000) {
                 $this->skipped['links']++;
+            } elseif (($metadata['mode'] & 0170000) === 0100000) {
+                yield [$name, $path];
             }
         }
 
@@ -53,10 +61,16 @@ final class FileWalker
         yield from $this->walk($content, $content);
     }
 
-    /** @return \Generator<int, array{0: string, 1: string}> */
+    /** @return \Generator<int, array{0: ?string, 1: ?string}> */
     private function walk(string $dir, string $root): \Generator
     {
-        if (is_link($dir)) {
+        $metadata = @lstat($dir);
+        if ($metadata === false) {
+            yield from $this->incomplete($dir);
+
+            return;
+        }
+        if (($metadata['mode'] & 0170000) === 0120000) {
             $this->skipped['links']++;
 
             return;
@@ -64,7 +78,12 @@ final class FileWalker
 
         $real = realpath($dir);
         $real_root = realpath($root);
-        if ($real === false || $real_root === false || ! ($real === $real_root || str_starts_with(wp_normalize_path($real).'/', rtrim(wp_normalize_path($real_root), '/').'/'))) {
+        if ($real === false || $real_root === false || ($metadata['mode'] & 0170000) !== 0040000) {
+            yield from $this->incomplete($dir);
+
+            return;
+        }
+        if (! ($real === $real_root || str_starts_with(wp_normalize_path($real).'/', rtrim(wp_normalize_path($real_root), '/').'/'))) {
             $this->skipped['outside']++;
 
             return;
@@ -75,18 +94,30 @@ final class FileWalker
         }
 
         $subdirs = [];
-        foreach ($this->entries($dir) as $name) {
+        $entries = $this->entries($dir);
+        if ($entries === null) {
+            yield from $this->incomplete($dir);
+
+            return;
+        }
+        foreach ($entries as $name) {
             $path = $dir.'/'.$name;
 
-            if (is_link($path)) {
+            $metadata = @lstat($path);
+            if ($metadata === false) {
+                yield from $this->incomplete($path);
+
+                continue;
+            }
+            if (($metadata['mode'] & 0170000) === 0120000) {
                 $this->skipped['links']++;
 
                 continue;
             }
 
-            if (is_dir($path)) {
+            if (($metadata['mode'] & 0170000) === 0040000) {
                 $subdirs[] = $path;
-            } elseif (is_file($path)) {
+            } elseif (($metadata['mode'] & 0170000) === 0100000) {
                 $relative = SitePaths::relative($path);
                 if ($relative !== null) {
                     yield [$relative, $path];
@@ -99,17 +130,27 @@ final class FileWalker
         }
     }
 
-    /** @return list<string> Sorted, so the order is the same on every part. */
-    private function entries(string $dir): array
+    /** @return list<string>|null Sorted, so the order is the same on every part. */
+    private function entries(string $dir): ?array
     {
         $items = @scandir($dir);
         if ($items === false) {
-            $this->skipped['unreadable']++;
-
-            return [];
+            return null;
         }
 
         return array_values(array_filter($items, fn ($item) => $item !== '.' && $item !== '..'));
+    }
+
+    /** Failure events stay bounded and resumable rather than accumulating a path list. */
+    private function incomplete(string $path): \Generator
+    {
+        $this->skipped['unreadable']++;
+        $relative = SitePaths::relative($path);
+        if ($path === rtrim(wp_normalize_path(WP_CONTENT_DIR), '/')) {
+            $relative = 'wp-content';
+        }
+        // A root failure has no file-relative path; never expose its absolute path.
+        yield [$relative, null];
     }
 
     private function skipped_dir(string $dir): bool

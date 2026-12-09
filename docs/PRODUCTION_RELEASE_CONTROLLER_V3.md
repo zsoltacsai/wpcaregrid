@@ -95,13 +95,13 @@ Three exact workflow snapshots are required:
    protected branch still has to pass its own checks.
 
 The `.github/workflows/ci.yml` run must be completed/success, with each of the
-seven required job names present exactly once and completed/success. Missing,
+six required job names present exactly once and completed/success. Missing,
 duplicate, stale, cancelled, pending, failed, truncated, or malformed evidence
 returns HOLD. API failure also returns HOLD. No older green run is used if the
 latest matching run failed. Job pagination uses the selected run's explicit
 attempt endpoint; each job's run ID, attempt and head SHA must match, and the
 run attempt plus latest eligible run are re-read before acceptance. Every job
-must be complete without a failed conclusion, in addition to all seven
+must be complete without a failed conclusion, in addition to all six
 required jobs passing. The release manifest must pin the candidate SHA; an
 operator must not substitute the latest primary SHA after review.
 

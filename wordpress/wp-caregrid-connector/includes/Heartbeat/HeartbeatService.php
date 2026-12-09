@@ -10,6 +10,7 @@ use WPCareGrid\Connector\Core\Settings;
 use WPCareGrid\Connector\Health\HealthChecker;
 use WPCareGrid\Connector\Inventory\InventoryCollector;
 use WPCareGrid\Connector\Jobs\JobRegistry;
+use WPCareGrid\Connector\Updates\ConnectorUpdater;
 
 /**
  * Periodic "still here" report: versions, capabilities and the latest
@@ -28,6 +29,7 @@ final class HeartbeatService
         $health = $this->health->last();
 
         return [
+            'connector_update' => ConnectorUpdater::heartbeat_status(),
             'connector_version' => WP_CAREGRID_VERSION,
             'wp_version' => get_bloginfo('version'),
             'php_version' => PHP_VERSION,

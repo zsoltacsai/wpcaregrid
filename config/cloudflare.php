@@ -1,6 +1,12 @@
 <?php
 
+use App\Support\StrictBool;
+
 return [
+    // The integration switch. Off by default: while off, nothing calls the Cloudflare API, not even the read pages or
+    // the system status probe. Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off.
+    'enabled' => StrictBool::env('CLOUDFLARE_DNS_ENABLED'),
+
     // Exact zone names only. A token's Cloudflare scope must be narrowed to these zones too.
     'allowed_zones' => array_values(array_filter(array_map(
         static fn (string $zone): string => strtolower(rtrim(trim($zone), '.')),

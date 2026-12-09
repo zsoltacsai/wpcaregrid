@@ -385,7 +385,7 @@ final class CustomerTransactionEmailLocalizationTest extends TestCase
     {
         $english = Arr::only(require lang_path('en/emails.php'), [
             'greeting', 'signature', 'support', 'activation', 'welcome', 'payment_confirmation',
-            'payment_failed', 'subscription_activated', 'subscription_canceled', 'lifecycle', 'billing_intervals',
+            'payment_failed', 'backup_exhausted', 'backup_exhausted_owner', 'subscription_activated', 'subscription_canceled', 'lifecycle', 'billing_intervals',
         ]);
         $hungarian = Arr::only(require lang_path('hu/emails.php'), array_keys($english));
 

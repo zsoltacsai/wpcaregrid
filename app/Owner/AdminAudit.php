@@ -7,7 +7,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Records what owners change: content, prices, customers and operators.
+ * Records what owners change: content, prices, customers and operators,
+ * and operator sign-in events (actor_type operator).
  * Entries hold identifiers, field names and codes only, never passwords,
  * tokens, secrets or card data. Website operations are recorded in the
  * per-website audit log (App\Websites\AuditLog) by the services as usual.
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Log;
 final class AdminAudit
 {
     public const EVENTS = [
-        'owner.signed_in',
+        'owner.signed_in', 'owner.mfa_enrolled', 'owner.mfa_recovery_used', 'owner.mfa_reset',
         'content.created', 'content.updated', 'content.published', 'content.unpublished', 'content.draft_discarded',
         'price.created', 'price.updated', 'price.published', 'price.draft_discarded',
         'customer.updated', 'customer.vat_rechecked', 'customer.vat_review_resolved',
@@ -36,7 +37,11 @@ final class AdminAudit
         'legal.document.draft_created', 'legal.document.draft_updated', 'legal.document.approval_recorded',
         'legal.document.published', 'legal.document.retired',
         'platform_backup.manual_requested', 'platform_backup.configuration_updated', 'platform_backup.disabled', 'platform_backup.escrow_attested', 'platform_backup.escrow_revoked', 'platform_backup.s3_connection_tested',
+        'operator.backup_download_granted', 'operator.backup_download_refused', 'operator.backup_download_completed', 'operator.backup_download_interrupted',
         'operator.invited', 'operator.invitation_resent', 'operator.permissions_changed', 'operator.disabled', 'operator.enabled',
+        'operator.sensitive_permission_refused', 'operator.invitation_refused', 'operator.invitation_accepted',
+        'operator.signed_in', 'operator.signed_out', 'operator.sign_in_failed', 'operator.mfa_enrolled', 'operator.mfa_recovery_used',
+        'operator.session_ended',
         'stripe.verified',
         'stripe_catalogue.previewed', 'stripe_catalogue.preview_failed', 'stripe_catalogue.apply_refused', 'stripe_catalogue.apply_started',
         'stripe_catalogue.object_created', 'stripe_catalogue.price_linked', 'stripe_catalogue.product_linked', 'stripe_catalogue.applied',
@@ -58,6 +63,7 @@ final class AdminAudit
         'billing.subscription_change_requested', 'billing.subscription_change_failed', 'billing.cancellation_scheduled', 'billing.reactivation_requested',
         'billing.subscription_activated', 'billing.payment_failure', 'billing.grace_started', 'billing.grace_expired', 'billing.payment_recovered', 'billing.payment_received',
         'billing.m11_validation_run',
+        'billing_marker.recorded', 'billing_marker.updated', 'billing_marker.acknowledged', 'billing_marker.resolved',
         'probono.assigned', 'probono.changed', 'probono.ended', 'probono.started', 'probono.expired',
         'platform_update.notification_failed', 'platform_update.notification_unrecorded',
         'offer.created', 'offer.updated', 'offer.sent', 'offer.accepted', 'offer.declined', 'offer.paid', 'offer.cancelled', 'offer.expired', 'offer.completed',
@@ -74,7 +80,11 @@ final class AdminAudit
 
         return AdminAuditEvent::create([
             'actor_user_id' => $actor?->id,
-            'actor_type' => $actor?->isOwner() ? 'owner' : 'system',
+            'actor_type' => match (true) {
+                $actor?->isOwner() === true => 'owner',
+                $actor?->isOperator() === true => 'operator',
+                default => 'system',
+            },
             'event' => $event,
             'subject_type' => $subjectType,
             'subject_key' => mb_substr($subjectKey, 0, 128),

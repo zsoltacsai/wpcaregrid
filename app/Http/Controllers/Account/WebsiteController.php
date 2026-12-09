@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Account;
 
 use App\Backups\BackupPolicy;
 use App\Checkout\ExistingCustomerCurrencyLock;
+use App\Compatibility\RequestCompatibilityCheck;
 use App\Connector\ConnectorError;
 use App\Connector\DisconnectWebsite;
-use App\Connector\JobQueue;
 use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Http\Controllers\Controller;
@@ -149,6 +149,9 @@ class WebsiteController extends Controller
             'connector' => $website->activeConnector,
             'inventory' => $website->inventory,
             'capabilitySnapshot' => $website->capabilitySnapshot,
+            'deliveryDelayed' => $website->jobs()->where('status', 'queued')->whereNull('delivered_at')
+                ->where('type', '!=', JobType::CreateAdminSession)
+                ->where('created_at', '<', now()->subMinutes(config('connector.delivery_notice_minutes')))->exists(),
             'jobs' => $website->jobs()->with('backup')->latest('id')->limit(10)->get(),
             'canPair' => request()->user()->can('pair', $website),
             'latestBackup' => $website->backups()->latest('id')->first(),
@@ -160,21 +163,17 @@ class WebsiteController extends Controller
         ]);
     }
 
-    public function requestCompatibilityCheck(Request $request, Website $website, JobQueue $jobs): RedirectResponse
+    public function requestCompatibilityCheck(Request $request, Website $website, RequestCompatibilityCheck $checks): RedirectResponse
     {
         $this->authorize('view', $website);
 
-        if ($website->jobs()->where('type', JobType::GetInventory)->whereIn('status', ['queued', 'delivered'])->exists()) {
-            return redirect()->route('account.websites.show', $website)->with('status', __('compatibility.check_pending'));
-        }
-
         try {
-            $jobs->queue($website, JobType::GetInventory, requestedBy: 'customer:'.$request->user()->id);
+            $queued = $checks->request($website, 'customer:'.$request->user()->id);
         } catch (ConnectorError) {
             return redirect()->route('account.websites.show', $website)->with('compatibility_error', __('compatibility.check_unavailable'));
         }
 
-        return redirect()->route('account.websites.show', $website)->with('status', __('compatibility.check_requested'));
+        return redirect()->route('account.websites.show', $website)->with('status', __($queued ? 'compatibility.check_requested' : 'compatibility.check_pending'));
     }
 
     /**

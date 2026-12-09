@@ -13,6 +13,15 @@
 $release = json_decode((string) @file_get_contents(base_path('wordpress/wp-caregrid-connector/release.json')), true);
 
 return [
+    'update' => [
+        // Kill switch, read fail-closed: only an explicit on value (true/1/yes/on)
+        // enables it. false/0/off/no/disabled/empty/unknown keep it off.
+        'enabled' => filter_var(env('CONNECTOR_UPDATE_ENABLED', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true,
+        'min_version' => env('CONNECTOR_UPDATE_MIN_VERSION'),
+        // Only the explicit all/disabled policies are supported. Unknown values refuse.
+        'rollout' => env('CONNECTOR_UPDATE_ROLLOUT', 'disabled'),
+        'public_keys' => json_decode((string) @file_get_contents(base_path('wordpress/wp-caregrid-connector/update-keys.json')), true)['keys'] ?? [],
+    ],
 
     // Canonical release metadata lives with the distributable plugin source.
     'latest_version' => is_array($release) && is_string($release['version'] ?? null) ? $release['version'] : '0.0.0',
@@ -21,7 +30,17 @@ return [
     // CONNECTOR_REQUIRE_HTTPS= counts as not set, so the production default stays.
     'require_https' => in_array(env('CONNECTOR_REQUIRE_HTTPS'), [null, ''], true) ? env('APP_ENV') === 'production' : (bool) env('CONNECTOR_REQUIRE_HTTPS'),
 
+    // Server-defined tolerance for customer WordPress clock drift in health reports.
+    'health_max_future_skew_seconds' => 300,
+
+    // Shared by WordPress source monitoring and per-item historical-result labels.
+    'health_freshness_seconds' => 3600,
+
     'heartbeat_interval' => (int) env('CONNECTOR_HEARTBEAT_INTERVAL', 900),
+
+    'cron_nudge_enabled' => (bool) env('CONNECTOR_CRON_NUDGE_ENABLED', true),
+    'cron_nudge_min_interval' => max(60, (int) env('CONNECTOR_CRON_NUDGE_MIN_INTERVAL', 60)),
+    'delivery_notice_minutes' => max(1, (int) env('CONNECTOR_DELIVERY_NOTICE_MINUTES', 10)),
 
     'poll_interval' => (int) env('CONNECTOR_POLL_INTERVAL', 300),
 
