@@ -6,6 +6,7 @@ use App\Connector\HealthStatus;
 use App\Mail\MonitoringIncidentMail;
 use App\Models\MonitoringAlertDelivery;
 use App\Models\MonitoringIncident;
+use App\Models\MonitoringTransition;
 use App\Models\OwnerNotificationPreference;
 use App\Models\OwnerPushSubscription;
 use App\Models\User;
@@ -544,6 +545,52 @@ final class OwnerNotificationsTest extends TestCase
         $this->assertNotSame($warningPush->transition_id, $emails->first()->transition_id);
         $this->assertSame('critical', $emails->first()->transition->severity);
         Mail::assertSent(MonitoringIncidentMail::class, 1);
+    }
+
+    private function pushOnlyCriticalOwner(): void
+    {
+        $owner = $this->owner(['email_verified_at' => now()]);
+        (new OwnerNotificationPreference)->forceFill(['user_id' => $owner->id, 'critical_email' => false, 'critical_push' => true, 'warning_email' => false, 'warning_push' => true, 'info_email' => false, 'info_push' => true, 'push_customized' => true])->save();
+        (new OwnerPushSubscription)->forceFill([
+            'user_id' => $owner->id, 'endpoint_hash' => OwnerPushSubscription::hashEndpoint(self::ENDPOINT),
+            'endpoint' => self::ENDPOINT, 'public_key' => 'k', 'auth_token' => 'a',
+        ])->save();
+        $this->sender->outcome = PushOutcome::Failed;
+    }
+
+    public function test_a_repeated_escalation_with_a_weaker_sample_stays_critical_and_gets_its_fallback(): void
+    {
+        Mail::fake();
+        $this->pushOnlyCriticalOwner();
+        app(MonitoringEngine::class)->record($this->observation(MonitoringSeverity::Critical));
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+        $this->travel(31)->minutes();
+        // Repeated escalation whose own sample is only a warning: the incident is still critical.
+        app(MonitoringEngine::class)->record($this->observation(MonitoringSeverity::Warning));
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        $transitions = MonitoringTransition::query()->orderBy('id')->get();
+        $this->assertSame(['critical', 'warning'], $transitions->pluck('severity')->all());
+        $this->assertSame(2, MonitoringAlertDelivery::query()->where('channel', 'email')->count(), 'each critical alert has exactly one e-mail');
+        Mail::assertSent(MonitoringIncidentMail::class, 2);
+    }
+
+    public function test_a_critical_incident_resolving_with_an_info_sample_still_gets_its_fallback(): void
+    {
+        Mail::fake();
+        $this->pushOnlyCriticalOwner();
+        app(MonitoringEngine::class)->record($this->observation(MonitoringSeverity::Critical));
+        app(MonitoringEngine::class)->record(new MonitoringObservation(
+            'platform.security-feed', MonitoringScope::Platform, 'platform', 'vulnerability-feed',
+            HealthStatus::Healthy, MonitoringSeverity::Info, MonitoringReason::MONITORING_OK, 'vulnerability_source', ['available' => true], now(), 86400, 1, 1,
+        ));
+        $this->assertSame('resolved', MonitoringTransition::query()->latest('id')->value('event_type'));
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+        $this->artisan('monitoring:deliver-alerts')->assertSuccessful();
+
+        $this->assertSame(2, MonitoringAlertDelivery::query()->where('channel', 'email')->count());
+        Mail::assertSent(MonitoringIncidentMail::class, 2);
     }
 
     public function test_device_keys_must_have_the_exact_web_push_shape(): void

@@ -2,6 +2,8 @@
 
 namespace App\Notifications\Owner;
 
+use App\Models\MonitoringIncident;
+use App\Models\MonitoringTransition;
 use App\Models\OwnerNotificationPreference;
 use App\Models\OwnerPushSubscription;
 use App\Models\User;
@@ -19,6 +21,25 @@ final class OwnerAlertChannels
     public const DEFAULT_EMAIL = true;
 
     public const DEFAULT_PUSH = false;
+
+    /**
+     * The severity of one alert, the single definition used for routing, the push text and the critical
+     * e-mail fallback. An alert is critical when its incident has had a critical transition at or before
+     * this one: later, weaker samples (a repeated escalation with a warning sample, a resolve with an info
+     * sample) never downgrade it, and a later escalation never upgrades an older alert.
+     */
+    public function alertSeverity(MonitoringIncident $incident, MonitoringTransition $transition): MonitoringSeverity
+    {
+        $critical = MonitoringTransition::query()
+            ->where('incident_id', $incident->id)->where('id', '<=', $transition->id)
+            ->where('severity', MonitoringSeverity::Critical->value)->exists();
+        if ($critical) {
+            return MonitoringSeverity::Critical;
+        }
+        $own = $transition->severity !== null ? MonitoringSeverity::tryFrom((string) $transition->severity) : null;
+
+        return $own ?? ($incident->severity === MonitoringSeverity::Critical ? MonitoringSeverity::Warning : $incident->severity);
+    }
 
     public function enabled(): bool
     {

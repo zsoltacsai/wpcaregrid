@@ -7,6 +7,7 @@ use App\Models\MonitoringAlertDelivery;
 use App\Models\OwnerPushSubscription;
 use App\Monitoring\MonitoringReason;
 use App\Monitoring\MonitoringSeverity;
+use App\Notifications\Owner\OwnerAlertChannels;
 use App\Notifications\Owner\OwnerPushService;
 use App\Notifications\Owner\Push\PushMessage;
 use Illuminate\Console\Command;
@@ -74,8 +75,10 @@ final class DeliverMonitoringAlerts extends Command
         // Only rows of critical transitions that still lack their e-mail row are selected, so the batch cannot fill up with others.
         MonitoringAlertDelivery::query()->with(['incident', 'transition'])->where('channel', 'push')
             ->whereIn('status', ['failed', 'skipped'])->where('created_at', '>=', now()->subDays(2))
-            ->whereHas('transition', fn ($q) => $q->where('severity', 'critical')
-                ->orWhere(fn ($r) => $r->whereNull('severity')->where('event_type', 'resolved')))
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('monitoring_transitions as c')
+                ->whereColumn('c.incident_id', 'monitoring_alert_deliveries.incident_id')
+                ->whereColumn('c.id', '<=', 'monitoring_alert_deliveries.transition_id')
+                ->where('c.severity', 'critical'))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('monitoring_alert_deliveries as e')
                 ->whereColumn('e.transition_id', 'monitoring_alert_deliveries.transition_id')
                 ->whereColumn('e.recipient_user_id', 'monitoring_alert_deliveries.recipient_user_id')
@@ -125,12 +128,9 @@ final class DeliverMonitoringAlerts extends Command
 
     private function ensureCriticalEmailFallback(MonitoringAlertDelivery $delivery): void
     {
-        // The severity of THIS alert as recorded with its transition, never the incident's current severity:
-        // a later escalation must not resurrect an old non-critical alert. A resolved transition carries none
-        // of its own; an incident cannot escalate after it is resolved, so its severity is still the alert's.
         $transition = $delivery->transition ?? $delivery->transition()->first();
-        $severity = $transition?->severity ?? ($transition?->event_type === 'resolved' ? $delivery->incident?->severity?->value : null);
-        if ($severity !== MonitoringSeverity::Critical->value) {
+        if (! $transition || ! $delivery->incident
+            || app(OwnerAlertChannels::class)->alertSeverity($delivery->incident, $transition) !== MonitoringSeverity::Critical) {
             return;
         }
         MonitoringAlertDelivery::query()->firstOrCreate(
@@ -150,7 +150,7 @@ final class DeliverMonitoringAlerts extends Command
 
         return new PushMessage(
             __('owner_notifications.push.'.$event, ['reason' => MonitoringReason::label($incident->reason_code)]),
-            __('owner_notifications.push.body', ['severity' => __('owner_notifications.push.severity.'.$incident->severity->value)]),
+            __('owner_notifications.push.body', ['severity' => __('owner_notifications.push.severity.'.app(OwnerAlertChannels::class)->alertSeverity($incident, $delivery->transition)->value)]),
             route('owner.monitoring.index', [], false),
             substr(hash_hmac('sha256', 'monitoring-incident:'.$incident->id, (string) config('app.key')), 0, 32),
         );

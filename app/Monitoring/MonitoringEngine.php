@@ -272,7 +272,7 @@ final class MonitoringEngine
 
         foreach ($owners as $owner) {
             // The one routing decision: the Owner's own preferences per severity (docs/OWNER_NOTIFICATIONS.md).
-            $routes = $routing->forSeverity($owner, $incident->severity);
+            $routes = $routing->forSeverity($owner, $routing->alertSeverity($incident, $transition));
             $channels = ['in_app'];
             if ($routes['email']) {
                 $channels[] = 'email';
