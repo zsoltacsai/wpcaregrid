@@ -137,7 +137,7 @@ Same as 2.1.40 ([PRODUCTION_HELPER_INSTALL_2_1_40.md](PRODUCTION_HELPER_INSTALL_
 
 **Rollback:** set the 2.1.41 policy back to `enabled=false` and use 2.1.40 again. That works **only while the
 shared vendor still equals the live release's lock**. Once the vendor has been swapped, 2.1.40 cannot pass `preflight`
-for the older release; swap the vendor back first (runbook 6.5) or stay on 2.1.41.
+for the older release; swap the vendor back first (runbook 6.3, only while no 97-package release is live) or stay on 2.1.41.
 
 **Companion provisioning:** owner provisioning 1.0.7 is bound to helper 2.1.40 paths and policy. It is not changed
 here; if owner provisioning is needed after 2.1.40 is disabled, a 1.0.8 bound to 2.1.41 must follow.
