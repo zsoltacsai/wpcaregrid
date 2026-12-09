@@ -4,7 +4,7 @@
 - **Behaviour:** defaults unchanged (e-mail on, push off until a device is registered). Critical can never end up with no channel (settings reject it; e-mail fallback at dispatch). Recipient set is unchanged: every verified `role=owner` user (this is why one alert reaches two addresses: monitoring does not exclude owner-role logins that have a customer, `PlatformUpdateNotifier` does). Not changed here; separate decision.
 - **Dependency:** `minishlink/web-push` ^11 (+ `web-token/*`, `spomky-labs/*`, `php-http/*`); `composer audit` clean. New migration `2026_12_09_000001_create_owner_notification_tables`.
 - **Config needed before push works:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in the server env (`php artisan webpush:generate-vapid-keys`). Without them push stays off.
-- **Known gaps:** no MFA exists in the Owner login in this branch (PR B's "behind MFA" has no implementation to build on); `production_owner` profile / owner-surface keys are not in this branch's code (only `marketing_only`, `invitation_beta`, staging profiles), so PR B's closed-by-default surface needs the release-gate source first.
+- **Release gate:** the new `/owner/notifications/*` routes belong to no `production_owner` surface and no `ProductionOwnerMutations` entry, so they are closed on production until PR B adds a surface key (closed by default). `ProductionOwnerMutationsTest` route count updated 91 → 95.
 
 # Operator backup download: enablement preparation (2026-12-09)
 

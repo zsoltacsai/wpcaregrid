@@ -46,7 +46,7 @@ This change deliberately does **not** change the recipient set. What it adds: ea
 | DELETE | `/owner/notifications/push-subscriptions/{id}` | remove one of the caller's devices |
 | POST | `/owner/notifications/push-test` | send a test push to the caller's devices |
 
-The release gate (`MarketingOnlyReleaseGate`) is unchanged: on the current profiles these paths are as unreachable as every other Owner path. Settings changes are audited (`owner_notifications.*`, ids and booleans only).
+The release gate is unchanged. On `marketing_only` every Owner path is closed; on `production_owner` only the paths of the surfaces named in `PRODUCTION_OWNER_SURFACES` are open (`ProductionOwnerSurfaces`), and `/owner/notifications/*` is in none of them, so these endpoints answer 404 there. The three mutating routes are not in `ProductionOwnerMutations`, so they stay closed too. PR B adds the surface key (closed by default). The routes sit behind the existing Owner login (including its MFA) and `can:owner.system.view`. Settings changes are audited (`owner_notifications.*`, ids and booleans only).
 
 ## Configuration and VAPID keys
 
@@ -64,7 +64,7 @@ Push is disabled (no deliveries are created, the subscribe/test endpoints answer
 php artisan webpush:generate-vapid-keys
 ```
 
-The private key is printed once to stdout (notes go to stderr) and is not stored anywhere. Put the two lines into the server `.env`/secret store. Changing the pair invalidates all existing subscriptions; devices must re-subscribe. `.env.example` lists the variables with empty values. (`docs/PRODUCTION_ENV_TEMPLATE.md` does not exist in this branch; add the three variables there when that template lands.)
+The private key is printed once to stdout (notes go to stderr) and is not stored anywhere. Put the two lines into the server `.env`/secret store. Changing the pair invalidates all existing subscriptions; devices must re-subscribe. `.env.example` lists the variables with empty values. The names are also listed in [PRODUCTION_ENV_TEMPLATE.md](PRODUCTION_ENV_TEMPLATE.md).
 
 ## iOS limits (relevant for PR B)
 
