@@ -1,3 +1,9 @@
+## Update — 2026-12-09 (Fix: `monitoring:run` "bounded scalar data" failure)
+
+- **Cause:** `RunMonitoring::security()` put the `ScanStatus` enum object (`SecurityScan` casts `status`) into the `platform.security-scan` evidence as `scan_status`; `MonitoringEvidence` correctly refused it. Latent since M10; it fired from the first completed scan on production (pilot console scan, 2026-12-06). Every run aborted there, so `platform.security-scan`, `monitoring.pipeline`, the website probe dispatch and `monitoring.dispatch` have not run since; earlier checks were still recorded; heartbeat pings unaffected.
+- **Fix (source + tests + docs, not deployed):** evidence now stores `->value`; the evidence rule is unchanged. Regression test `tests/Feature/Monitoring/MonitoringRunEvidenceTest.php` reproduces the production message without the fix. Details: [MONITORING_EVIDENCE.md](MONITORING_EVIDENCE.md).
+- **After release:** website probes resume; expect `website.*` results and possibly incidents/Owner alerts to catch up. If no production worker processes the probes, `monitoring.pipeline` goes critical after two runs (real finding).
+
 ## Update — 2026-12-09 (Production: helper 2.1.41 enabled, shared vendor swapped, `c2c8e05e` LIVE, owner phase 2 opened)
 
 - **Helper 2.1.41 on the host (2026-12-09 15:54–15:55 CET, Owner GO):** transfer chain from `c2c8e05e` (#585), root installer `90e25e2c…6299` verified, installed disabled-first, then enabled. Policy hashes: `production-v2.1.41.json` disabled copy `8e815c39…` (kept at `/root/production-v2.1.41.disabled.json`), enabled `a963770a…` (re-measured 16:13 CET: unchanged); 2.1.40 policy `dc28a2e0…` unchanged; Phase B policy `c5aff231…` restored byte-for-byte after the installer. `preflight` **PASS** on the then-live `4b4e9ba8`. 2.1.39/2.1.40 stay installed and enabled.
