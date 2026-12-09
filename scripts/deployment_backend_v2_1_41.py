@@ -1331,6 +1331,17 @@ def _verify_shared_inputs(profile: StagingProfile) -> None:
              and stat.S_IMODE(autoload_info.st_mode) == 0o644, "shared_vendor_incomplete")
 
 
+def _release_has_durable_pass(profile: StagingProfile, release_dir: Path) -> bool:
+    """True only when this exact release (directory name, manifest SHA and artifact) has a
+    durable, identity-checked PASS receipt. An invalid receipt still refuses (fail-closed)."""
+    manifest = _release_manifest(profile, release_dir, expected_uid=profile.expected_owner_uid)
+    application_sha, artifact_sha256 = manifest.get("application_sha"), manifest.get("artifact_sha256")
+    if not (application_sha == release_dir.name and _sha(application_sha, APPLICATION_SHA_RE)
+            and _sha(artifact_sha256, SHA256_RE)):
+        return False
+    return _successful_receipt(profile, application_sha, artifact_sha256) is not None
+
+
 def _verify_shared_vendor_for_lock(profile: StagingProfile, release_dir: Path, *,
                                    require_bridge: bool = True, released: bool = False) -> None:
     """Bind shared Composer code to this release's locked production packages.
@@ -1338,13 +1349,17 @@ def _verify_shared_vendor_for_lock(profile: StagingProfile, release_dir: Path, *
     Default (every release being installed): the installed production package map equals the
     release lock exactly, as in 2.1.40.
 
-    ``released=True`` (only an already released live/previous/rollback-target release): every
+    ``released=True`` (only an already released live/previous/rollback-target release, and only
+    when that exact release has a durable PASS receipt; without one the exact rule applies): every
     locked package is installed with the same name, version and reference, and the shared vendor
     may additionally carry packages that are not in this lock, only when each is a non-dev package
     (not listed in ``dev-package-names`` and not in this lock's ``packages-dev``). The bridge then
     needs links only for the locked top-level names. ``dev=false``, the provenance grammar, the
     root ownership and modes, and the classmap-shadow check are unchanged in both modes.
     """
+    if released and not _release_has_durable_pass(profile, release_dir):
+        # A never-accepted (interrupted) activation is not a released release.
+        released = False
     lock_raw = _read_regular_nofollow(release_dir / "composer.lock", max_bytes=16_000_000,
                                       expected_uid=profile.expected_owner_uid, expected_mode=0o644)
     installed_path = profile.shared_vendor_dir / "composer" / "installed.json"
@@ -6296,6 +6311,9 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
         # The candidate cache was www-data-writable while PHP ran: re-verify its exact
         # sealed state (owner, mode, entry set, no symlinks) immediately before switching.
         _verify_generated_bootstrap_caches(profile, final)
+        # Every candidate, Phase A included, is bound to the shared vendor by the exact rule right
+        # before activation: the previous release's released-release rule never covers it.
+        _verify_shared_vendor_for_lock(profile, final)
         if bootstrap:
             _bootstrap_gate_before_publication(profile, final, bootstrap_policy, bootstrap_state, phase_b)
             maintenance_gate = phase_b["maintenance_gate"]

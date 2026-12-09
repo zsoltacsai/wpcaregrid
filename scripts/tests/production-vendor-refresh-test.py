@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -210,7 +211,7 @@ class Build(unittest.TestCase):
     def test_toolchain_pins_and_forbidden_flags(self):
         phar = self.t / "composer.phar"; phar.write_bytes(b"not composer")
         with self.assertRaisesRegex(BUILD.BuildFailed, "composer_phar_sha256_mismatch"):
-            BUILD.verify_toolchain(Path("/bin/false"), phar, self.env, self.t)
+            BUILD.verify_toolchain(Path("/bin/false"), "0" * 64, phar, self.env, self.t)
         self.assertEqual(BUILD.COMPOSER_PHAR_SHA256,
                          "c4c4e2e1beab0ea04e0bd042a5dbba9feda1fbf5eda0d36203958edd343c0a8a")
         for flag in ("--classmap-authoritative", "-a", "--apcu"):
@@ -221,9 +222,36 @@ class Build(unittest.TestCase):
         self.assertEqual(BUILD.INSTALL_ARGS[:6], ("install", "--no-dev", "--no-scripts", "--no-plugins",
                                                   "--prefer-dist", "--no-autoloader"))
 
+    def test_php_binary_must_be_the_pinned_static_elf(self):
+        # Checked before anything is executed: a wrapper script, a wrong digest, a bad pin.
+        phar = self.t / "composer.phar"
+        with mock.patch.object(BUILD, "COMPOSER_PHAR_SHA256", "0" * 64), \
+                mock.patch.object(BUILD, "sha256_file", side_effect=lambda path: (
+                    "0" * 64 if Path(path) == phar else hashlib.sha256(Path(path).read_bytes()).hexdigest())), \
+                mock.patch.object(BUILD, "_run", side_effect=AssertionError("nothing may run")):
+            wrapper = self.t / "php"; wrapper.write_bytes(b"#!/bin/sh\nexec /usr/bin/php \"$@\"\n")
+            with self.assertRaisesRegex(BUILD.BuildFailed, "php_binary_not_elf"):
+                BUILD.verify_toolchain(wrapper, hashlib.sha256(wrapper.read_bytes()).hexdigest(), phar, self.env, self.t)
+            elf = self.t / "php-elf"; elf.write_bytes(b"\x7fELF fake static php")
+            with self.assertRaisesRegex(BUILD.BuildFailed, "php_binary_sha256_mismatch"):
+                BUILD.verify_toolchain(elf, "1" * 64, phar, self.env, self.t)
+            with self.assertRaisesRegex(BUILD.BuildFailed, "php_sha256_invalid"):
+                BUILD.verify_toolchain(elf, "not-a-digest", phar, self.env, self.t)
+        self.assertEqual(BUILD.php_command(Path("/x/php"))[:2], ["/x/php", "-n"])
+
+    def test_old_archive_must_be_the_live_archive(self):
+        archive = self.t / "other.tar"
+        with tarfile.open(archive, "w", format=tarfile.GNU_FORMAT) as tar:
+            info = tarfile.TarInfo("vendor"); info.type = tarfile.DIRTYPE; tar.addfile(info)
+        with self.assertRaisesRegex(BUILD.BuildFailed, "old_archive_not_the_live_archive"):
+            BUILD._old_vendor(SimpleNamespace(old_archive=archive), self.t)
+        self.assertIsNone(BUILD._old_vendor(SimpleNamespace(old_archive=None), self.t))
+        self.assertEqual(BUILD.LIVE_ARCHIVE_SHA256,
+                         "b098ed4b7accfc8aee20b42cca0eba4a84a09c62a54099238c8b1e6313787b00")
+
     def test_refuses_root(self):
         with mock.patch.object(BUILD.os, "geteuid", return_value=0), mock.patch("sys.stderr"):
-            self.assertEqual(BUILD.main(["--composer-json", "a", "--composer-lock", "b", "--php", "p",
+            self.assertEqual(BUILD.main(["--composer-json", "a", "--composer-lock", "b", "--php", "p", "--php-sha256", "0" * 64,
                                          "--composer-phar", "c", "--out", str(self.t / "out")]), 1)
         self.assertFalse((self.t / "out").exists())
 

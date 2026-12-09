@@ -44,6 +44,8 @@ class DeployHarness:
         self.faults = {}
         self.seen = {}
         self.receipts = []
+        self.vendor_calls = []
+        self.previous_sha = "b" * 40
 
     def journal(self):
         files = sorted((self.h.root / "state").glob("db-release-*.json"))
@@ -89,6 +91,12 @@ class DeployHarness:
             self._fault("acceptance")
             return True, (200,), ()
 
+        def vendor_rule(_profile, release_dir, **kwargs):
+            # 2.1.41: the exact rule is recorded with the symlink count at the time of the call.
+            self.vendor_calls.append((pathlib.Path(release_dir).name, kwargs, calls["symlink"]))
+            if not kwargs.get("released"):
+                self._fault("vendor_exact")
+
         def write_receipt(_profile, receipt):
             self.receipts.append(receipt)
             return h.root / "receipts" / "r.json", "e" * 64
@@ -98,7 +106,7 @@ class DeployHarness:
             mock.patch.object(B, "_verify_directory_chain", lambda *_a, **_k: None),
             mock.patch.object(B, "_verify_php_fpm_confinement", lambda *_a, **_k: None),
             mock.patch.object(B, "_current_release",
-                              lambda _p, *, released: ("b" * 40, previous_path, {"database/migrations/x": "1"})),
+                              lambda _p, *, released: (self.previous_sha, previous_path, {"database/migrations/x": "1"})),
             mock.patch.object(B, "_basic_auth_header", lambda *_a, **_k: None),
             mock.patch.object(B, "_verify_runtime", lambda *_a, **_k: {"php": "t"}),
             mock.patch.object(B, "_read_regular_nofollow", lambda path, **_k: pathlib.Path(path).read_bytes()),
@@ -108,6 +116,7 @@ class DeployHarness:
             mock.patch.object(B, "_prepare_phase_b_database", prepare),
             mock.patch.object(B, "_verify_generated_bootstrap_caches", lambda *_a, **_k: None),
             mock.patch.object(B, "_atomic_symlink", atomic),
+            mock.patch.object(B, "_verify_shared_vendor_for_lock", vendor_rule),
             mock.patch.object(B, "_reload_php_fpm", reload),
             mock.patch.object(B, "_remove_maintenance_gate", remove_gate),
             mock.patch.object(B, "_verify_phase_b_fences", fences),
@@ -144,6 +153,33 @@ class DeployReleaseNoDDL(unittest.TestCase):
         self.assertEqual(d.calls, {"symlink": 1, "reload": 1, "remove_gate": 1})
         self.assertIs(d.receipts[0]["database_changed"], False)
         self.assertEqual(d.h.tally["backup"], 1)
+
+    def test_the_candidate_gets_the_exact_vendor_rule_right_before_activation(self):
+        d = DeployHarness(self)
+        result = d.run()
+        self.assertEqual((result.status, result.reason), ("PASS", "release_accepted"), result)
+        self.assertIn((m.APPLICATION_SHA, {}, 0), d.vendor_calls)
+        self.assertEqual(d.vendor_calls[-1], (m.APPLICATION_SHA, {}, 0),
+                         "the last vendor check before the switch is the exact one on the candidate")
+
+    def test_a_candidate_lock_mismatch_never_switches_the_pointer(self):
+        # e.g. an 87-package marketing-only release on the 97-package vendor (2.1.41 review P1).
+        d = DeployHarness(self)
+        d.faults["vendor_exact"] = B.DeployRefused("composer_vendor_lock_mismatch")
+        result = d.run()
+        self.assertNotEqual(result.status, "PASS", result)
+        self.assertEqual(d.seen.get("vendor_exact"), 1, "refused by the exact candidate check")
+        self.assertEqual(d.calls["symlink"], 0)
+        self.assertEqual(d.receipts, [])
+
+    def test_a_same_sha_redeploy_is_rechecked_exactly_before_anything_else(self):
+        d = DeployHarness(self)
+        d.previous_sha = m.APPLICATION_SHA
+        d.faults["vendor_exact"] = B.DeployRefused("composer_vendor_lock_mismatch")
+        result = d.run()
+        self.assertEqual((result.status, result.reason), ("HOLD", "composer_vendor_lock_mismatch"), result)
+        self.assertEqual(d.vendor_calls, [("previous", {}, 0)])
+        self.assertEqual(d.calls["symlink"], 0)
 
     def test_failure_before_activation_keeps_a_retryable_journal_and_never_switches(self):
         d = DeployHarness(self)

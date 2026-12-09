@@ -30,7 +30,7 @@ No ordering of "swap the vendor" and "deploy" passes 2.1.40.
 `_verify_shared_vendor_for_lock(..., released=False)` and `_current_release(..., released=False)` gain one keyword.
 The default is the exact 2.1.40 rule.
 
-| | Release being installed (default) | Already released release (`released=True`) |
+| | Release being installed (default) | Already released release (`released=True` **and** a durable PASS receipt) |
 |---|---|---|
 | Package map | `installed == locked` (unchanged) | every locked package present with the **same name, version and reference**; the vendor may carry **more** packages |
 | Extra packages | none | only non-dev: not in `installed.json` `dev-package-names` (which must be a list) and not in the release lock's `packages-dev`; otherwise `composer_vendor_dev_package_present` |
@@ -39,7 +39,11 @@ The default is the exact 2.1.40 rule.
 | Classmap: no `App\`, `Database\Factories\`, `Database\Seeders\` | unchanged | unchanged |
 | Bridge (`releases/<sha>/vendor/`) | a link for **every** top-level shared name (unchanged) | a link for every top-level name **except** those that belong only to extra packages outside the release lock. `composer`, `bin` and the bridge `autoload.php` are never optional. Every present entry is still the exact symlink to the same shared entry; extra or foreign entries still fail |
 
-`released=True` is passed only where the release is already released:
+`released=True` takes effect only when the release has a durable, identity-checked PASS receipt for its exact
+application SHA and artifact (`_release_has_durable_pass`, the same `_successful_receipt` check `preflight` uses).
+Without one, for example a never-accepted interrupted activation, the exact rule applies at every call site; an
+invalid receipt still refuses (`release_receipt_identity_invalid`). It is passed only where the release is already
+released:
 
 | Call site | Release | Rule |
 |---|---|---|
@@ -49,11 +53,14 @@ The default is the exact 2.1.40 rule.
 | `_reconcile_database_success_receipt` → `_current_release` | receipt-backed active release | released |
 | `_reconcile_unreceipted_active_release` → `_verify_release_directory` (base) and the restored base | rollback target | released |
 | `_attach_candidate_shared_links`, `_verify_candidate_shared_links` | candidate being installed (incl. a resumed published candidate) | **exact** |
+| `deploy_release`, right before `_atomic_symlink(final, …)` (after the cache re-verification) | **every** candidate, Phase A and Phase B, new or resumed | **exact** (review P1: a Phase A candidate has the same lock as the previous release and was otherwise never checked itself) |
 | `deploy_release` bootstrap `COMPLETE` → `_current_release`, `_bootstrap_verify_inventory` | bootstrap release | **exact** |
 
 `scripts/tests/production-helper-2-1-41-vendor-transition-test.py` pins this table: an AST census of every call
 of `_current_release`, `_verify_shared_vendor_for_lock` and `_verify_vendor_bridge` with its enclosing function and
-keyword. Widening the rule to any install path fails the census.
+keyword, plus an AST check that the exact candidate check sits between the cache re-verification and the only
+`_atomic_symlink(final, …)` with nothing in between that runs the candidate. Widening the rule to any install path,
+or removing the pre-activation check, fails it.
 
 **Not changed:** `dev=false`, root ownership and modes, the App\ classmap ban, the bridge byte format (frozen at
 2.1.33) and content check, the bootstrap tree digest, the refusal of Composer/npm as root, the `current` symlink being
@@ -64,7 +71,8 @@ release's bridge.
 the start of `deploy` and a failure rollback; `e64901e3` is still checked exactly (97 == 97) and gets a full bridge.
 
 **What it does not allow:** a candidate on a vendor that differs from its lock in any way (`composer_vendor_lock_mismatch`,
-as in 2.1.40); a released release whose locked package changed version or reference, or is missing; an extra dev
+as in 2.1.40), including a marketing-only (Phase A) release of the 87-package lock on the 97-package vendor; an
+already active release without a PASS receipt on a superset vendor; a released release whose locked package changed version or reference, or is missing; an extra dev
 package; an App\ classmap entry.
 
 ## Predecessor identity: a required step before installation
@@ -124,13 +132,13 @@ here; if owner provisioning is needed after 2.1.40 is disabled, a 1.0.8 bound to
 | Item | SHA-256 |
 |---|---|
 | entrypoint | `cdd6313319d44165f70c966963b2368d419957b81d3b2af92942a9ab4cbdf7a3` |
-| backend | `09a40d02199b3065a3ae7c355baebc0ec3616d155efe82e3c274d97c23f3bd49` |
+| backend | `5b4f1fe9e3a6a8db50295f6f66940c9f5b8c02f27777d5b71408f55dfa0e4c86` |
 | transaction module | `36a64b6b068786bd7fc9e600b30d61dbc8b4dc394e97e528327b00b00dea0298` |
 | environment contract | `5c2b1cfd7d9b89b8f67820b181f6f683dc9f3b948edff0acbde4983cf8189286` |
 | review policy V3.2 | `59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9` (unchanged) |
-| helper artifact | `b2f7558302cf7f801b514a9f7f78374ca85dabcc5fe87aa16e43c4b2ae0e39df` |
-| controller | `612fdf0eb65764e03262ef697ac482d6187a08ec4abb4c4195fc271c8d3aa034` |
-| root installer | `7200ac04cc24b5009810a48cdf922fc9583ae8a1a89c9af7b5fd6007c10f5633` |
+| helper artifact | `9ebf7b44e747d0ec0b9240815921028b59e4cf09995672320068620e8afb4d82` |
+| controller | `6f668b129c79b3de084ef9ab5a69e3c1c6f32c3ed0a587f549dbabee790202c9` |
+| root installer | `2c7e6fadd0db64d811331c4733471685f9ec35d47822785882679f23f8764fd3` |
 
 Derived exactly as for 2.1.40 (the same procedure reproduces every 2.1.40 pin): file SHA-256 of each source;
 `helper_artifact_sha256` = the entrypoint's `artifact_digest()` over `schema`, `helper_version`,
@@ -140,20 +148,25 @@ predecessor step changes the backend and therefore every pin after it.
 
 ## Tests
 
-- `scripts/tests/production-helper-2-1-41-vendor-transition-test.py` (new, 19 tests, synthetic, real bridge and
-  real file metadata): 87-package lock live release on a 97-package vendor passes as released; the same check without
+- `scripts/tests/production-helper-2-1-41-vendor-transition-test.py` (new, 24 tests, synthetic, real bridge, real
+  file metadata and real PASS receipts): 87-package lock live release on a 97-package vendor passes as released; the same check without
   `released` fails `composer_vendor_lock_mismatch`; a new release on a different vendor still fails (both directions);
   a 97-package new release on the 97-package vendor passes exactly with a full bridge; extra or locked package with a
   changed version or reference, a missing package, an extra dev package (by `dev-package-names` or the lock's
   `packages-dev`), `dev=true`, a missing `dev-package-names`, an App\ classmap entry and wrong modes fail; the released
   bridge still needs every locked name, `composer` and `bin`, and refuses foreign or extra links and changed bridge
-  bytes; the repository's own lock replayed as 87 → 97; the AST call-site census and the exact defaults.
+  bytes; the repository's own lock replayed as 87 → 97; no receipt, a foreign release's receipt or an unpinned
+  2.1.40 receipt keeps the exact rule (or refuses); extras named `composer/*` or `bin/*` never make those links
+  optional; the AST call-site census, the pre-activation ordering and the exact defaults.
 - `production-helper-2-1-41-deploy-release-test.py`: the `_current_release` stub requires the `released` keyword on
-  every deploy path it serves; the receipt-less `preflight` path re-checks exactly; a receipt-backed one does not.
+  every deploy path it serves; the receipt-less `preflight` path re-checks exactly; a receipt-backed one does not;
+  the last vendor check before the switch is the exact one on the candidate, and a candidate lock mismatch never
+  switches the pointer; a same-SHA redeploy is refused by its exact re-check before anything else.
 - `production-helper-2-1-41-predecessor-test.py`: 2.1.38 and 2.1.39 identities kept; a 2.1.40-built release is refused
   until measured and pinned.
 - The other 2.1.40 suites rebased to 2.1.41 (installer, cleanup, CI evidence, DBA handoff, no-DDL, owner and operator
   acceptance, owner runtime).
-- Mutation check (run manually before commit, each one fails the suite): default `released=True`; candidate attach
-  with `released=True`; subset comparison in the exact branch; dropping the dev-package check; making every bridge
-  name optional; dropping the same-SHA exact re-check.
+- Mutation check (run manually before each commit, each one fails the suite by behaviour, not only by a pin):
+  default `released=True`; candidate attach with `released=True`; subset comparison in the exact branch; dropping
+  the dev-package check; making every bridge name optional; dropping the same-SHA exact re-check; `composer`/`bin`
+  optional; dropping the pre-activation exact check; dropping the PASS-receipt condition.

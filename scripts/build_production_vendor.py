@@ -5,8 +5,10 @@ Reproduces the 2026-12-03 procedure that produced the live shared vendor:
 
 * only ``composer.json`` and ``composer.lock`` in an empty build directory (no ``app/``, so no
   ``App\\`` class can reach the shared classmap);
-* PHP 8.5.x and Composer 2.8.4 from a phar whose SHA-256 must equal the pinned official
-  digest (checked before it is executed);
+* PHP 8.5.x: a single static ELF binary (not a wrapper script) whose SHA-256 the operator pins
+  with ``--php-sha256`` and which always runs with ``-n`` (no ini files, no extensions loaded
+  from outside the binary); Composer 2.8.4 from a phar whose SHA-256 must equal the pinned
+  official digest. Both digests are checked before anything is executed;
 * ``composer install --no-dev --no-scripts --no-plugins --prefer-dist --no-autoloader``, then
   separately ``composer dump-autoload --no-dev --optimize --no-scripts --no-plugins`` (the one-shot
   install had a PSR-4 order variance). Never ``--classmap-authoritative`` or ``--apcu``: the
@@ -24,13 +26,14 @@ over the network; nothing else is fetched.
 
 Usage:
   build_production_vendor.py --composer-json F --composer-lock F --php PHP85 \\
-      --composer-phar composer-2.8.4.phar --out DIR \\
-      [--repeat] [--old-vendor DIR | --old-archive TAR]
+      --php-sha256 HEX --composer-phar composer-2.8.4.phar --out DIR \\
+      [--repeat] [--old-archive LIVE_TAR]
 
 Output (in --out): ``wpcg-vendor-<lock sha256 prefix>.tar`` and ``build-receipt.json`` with the
 toolchain, input digests, tree digest, archive SHA-256, counts and the read-only checks
-(provenance against the lock; with --old-vendor/--old-archive the byte-identity comparison of
-every common package file). Exit 0 only when every check passes.
+(provenance against the lock; with --old-archive, which must be the live archive
+``b098ed4b…`` by SHA-256, the byte-identity comparison of every common file). Exit 0 only when
+every check passes.
 """
 from __future__ import annotations
 
@@ -54,6 +57,8 @@ COMPOSER_VERSION = "2.8.4"
 # Official https://getcomposer.org/download/2.8.4/composer.phar.sha256sum; also the 2026-12-03 build record.
 COMPOSER_PHAR_SHA256 = "c4c4e2e1beab0ea04e0bd042a5dbba9feda1fbf5eda0d36203958edd343c0a8a"
 PHP_MINOR = "8.5."
+# The live shared vendor archive of 2026-12-03 (ed4159dd lock); the only accepted --old-archive.
+LIVE_ARCHIVE_SHA256 = "b098ed4b7accfc8aee20b42cca0eba4a84a09c62a54099238c8b1e6313787b00"
 INSTALL_ARGS = ("install", "--no-dev", "--no-scripts", "--no-plugins", "--prefer-dist", "--no-autoloader",
                 "--no-progress", "--no-interaction")
 DUMP_ARGS = ("dump-autoload", "--no-dev", "--optimize", "--no-scripts", "--no-plugins", "--no-interaction")
@@ -100,14 +105,25 @@ def _run(argv: list[str], cwd: Path, env: dict[str, str]) -> str:
     return result.stdout
 
 
-def verify_toolchain(php: Path, phar: Path, env: dict[str, str], cwd: Path) -> dict:
+def php_command(php: Path) -> list[str]:
+    """Every PHP invocation: the pinned binary without any ini file."""
+    return [str(php), "-n", "-d", "memory_limit=-1"]
+
+
+def verify_toolchain(php: Path, php_sha256: str, phar: Path, env: dict[str, str], cwd: Path) -> dict:
     _require(sha256_file(phar) == COMPOSER_PHAR_SHA256, "composer_phar_sha256_mismatch")
-    php_version = _run([str(php), "-n", "-r", "echo PHP_VERSION;"], cwd, env).strip()
+    _require(re.fullmatch(r"[0-9a-f]{64}", php_sha256) is not None, "php_sha256_invalid")
+    info = os.lstat(php)
+    _require(stat.S_ISREG(info.st_mode), "php_binary_not_regular_file")
+    with open(php, "rb") as stream:
+        _require(stream.read(4) == b"\x7fELF", "php_binary_not_elf")
+    _require(sha256_file(php) == php_sha256, "php_binary_sha256_mismatch")
+    php_version = _run(php_command(php) + ["-r", "echo PHP_VERSION;"], cwd, env).strip()
     _require(php_version.startswith(PHP_MINOR), f"php_version_not_8_5:{php_version}")
-    composer_version = _run([str(php), str(phar), "--version", "--no-ansi"], cwd, env)
+    composer_version = _run(php_command(php) + [str(phar), "--version", "--no-ansi"], cwd, env)
     _require(re.search(r"\bComposer version " + re.escape(COMPOSER_VERSION) + r"\b", composer_version) is not None,
              "composer_version_not_2_8_4")
-    return {"php": str(php), "php_version": php_version, "php_sha256": sha256_file(php),
+    return {"php": str(php), "php_version": php_version, "php_sha256": php_sha256,
             "composer_version": COMPOSER_VERSION, "composer_phar_sha256": COMPOSER_PHAR_SHA256}
 
 
@@ -158,7 +174,7 @@ def build_once(args, workdir: Path, toolchain_env: dict[str, str]) -> dict:
     build.mkdir()
     shutil.copyfile(args.composer_json, build / "composer.json")
     shutil.copyfile(args.composer_lock, build / "composer.lock")
-    composer = [str(args.php), "-d", "memory_limit=-1", str(args.composer_phar)]
+    composer = php_command(args.php) + [str(args.composer_phar)]
     _run(composer + list(INSTALL_ARGS), build, toolchain_env)
     _run(composer + list(DUMP_ARGS), build, toolchain_env)
     vendor = build / "vendor"
@@ -174,10 +190,9 @@ def build_once(args, workdir: Path, toolchain_env: dict[str, str]) -> dict:
 
 
 def _old_vendor(args, scratch: Path) -> Path | None:
-    if args.old_vendor:
-        return args.old_vendor
     if not args.old_archive:
         return None
+    _require(sha256_file(args.old_archive) == LIVE_ARCHIVE_SHA256, "old_archive_not_the_live_archive")
     target = scratch / "old"
     target.mkdir()
     verify_tar_members(args.old_archive)
@@ -190,14 +205,14 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--composer-json", type=Path, required=True)
     parser.add_argument("--composer-lock", type=Path, required=True)
-    parser.add_argument("--php", type=Path, required=True, help="PHP 8.5.x CLI (static-php-cli build)")
+    parser.add_argument("--php", type=Path, required=True, help="PHP 8.5.x static ELF binary (not a wrapper)")
+    parser.add_argument("--php-sha256", required=True, help="expected SHA-256 of that binary")
     parser.add_argument("--composer-phar", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True, help="new, empty output directory")
     parser.add_argument("--repeat", action="store_true",
                         help="build a second time under a longer path; digests and archive must match")
-    old = parser.add_mutually_exclusive_group()
-    old.add_argument("--old-vendor", type=Path, help="the previous vendor tree to compare with")
-    old.add_argument("--old-archive", type=Path, help="the previous vendor archive to compare with")
+    parser.add_argument("--old-archive", type=Path,
+                        help="the live vendor archive (SHA-256 b098ed4b…) to compare with")
     args = parser.parse_args(argv)
 
     try:
@@ -209,7 +224,7 @@ def main(argv: list[str]) -> int:
             home = scratch / "home"
             home.mkdir()
             env = _environment(home)
-            toolchain = verify_toolchain(args.php, args.composer_phar, env, scratch)
+            toolchain = verify_toolchain(args.php, args.php_sha256, args.composer_phar, env, scratch)
             first_dir = scratch / "a"
             first_dir.mkdir()
             first = build_once(args, first_dir, env)

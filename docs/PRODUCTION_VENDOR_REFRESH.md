@@ -26,7 +26,7 @@ Shared vendor: `/var/lib/wpcaregrid-deploy/production/shared/vendor` (root `0755
 | Check | 2.1.40 | 2.1.41 |
 |---|---|---|
 | `installed.json` root `0644`, `dev === false` | all releases | all releases (unchanged) |
-| Package map `{name: (version, dist-or-source reference)}` vs the release's `composer.lock` | **equal**, for the candidate **and** the live/previous/rollback release | **equal** for the release being installed; for an already released release: every locked package present with the same version and reference, extras only non-dev |
+| Package map `{name: (version, dist-or-source reference)}` vs the release's `composer.lock` | **equal**, for the candidate **and** the live/previous/rollback release | **equal** for every release being installed (checked again right before the pointer switch, Phase A included); for an already released release **with a durable PASS receipt**: every locked package present with the same version and reference, extras only non-dev. Without a receipt (an interrupted activation): equal |
 | `autoload_classmap.php` without `App\`, `Database\Factories\`, `Database\Seeders\` | all | all (unchanged) |
 | Bridge `releases/<sha>/vendor/`: exact symlink per top-level shared name + exact bridge `autoload.php` (2.1.33 format) | every name, every release | every name for the release being installed; for an already released release, names that belong only to packages outside its lock may be missing (`composer`, `bin`, `autoload.php` never) |
 | Bootstrap-only full tree digest (`shared_vendor_sha256`) | first install only | unchanged |
@@ -62,7 +62,9 @@ release would no longer find its locked package. That needs option A or C.
 Reproduces the 2026-12-03 procedure that produced the live vendor:
 
 - only `composer.json` + `composer.lock` in an empty build directory (no `app/`, so no `App\` class in the classmap);
-- PHP 8.5.x; Composer **2.8.4** pinned by its official SHA-256
+- PHP 8.5.x as one static ELF binary pinned by `--php-sha256` and always run with `-n` (no ini files; a wrapper
+  script is refused). Record the binary's SHA-256 in the build receipt and the GO; Composer **2.8.4** pinned by its
+  official SHA-256
   `c4c4e2e1beab0ea04e0bd042a5dbba9feda1fbf5eda0d36203958edd343c0a8a` (same as the 2026-12-03 record);
 - `composer install --no-dev --no-scripts --no-plugins --prefer-dist --no-autoloader`, then separately
   `composer dump-autoload --no-dev --optimize --no-scripts --no-plugins` (the one-shot install had a PSR-4 order
@@ -77,13 +79,14 @@ git show e64901e3:composer.json > $S/new.json; git show e64901e3:composer.lock >
 git show ed4159dd:composer.json > $S/ed.json;  git show ed4159dd:composer.lock > $S/ed.lock
 # (download composer.phar 2.8.4 from getcomposer.org into its own directory; the script checks its SHA-256)
 python3 -I scripts/build_production_vendor.py --composer-json $S/ed.json --composer-lock $S/ed.lock \
-    --php <php 8.5> --composer-phar <dir>/composer.phar --out $S/out-old
+    --php <static php 8.5> --php-sha256 <its sha256> --composer-phar <dir>/composer.phar --out $S/out-old
 python3 -I scripts/build_production_vendor.py --composer-json $S/new.json --composer-lock $S/new.lock \
-    --php <php 8.5> --composer-phar <dir>/composer.phar --out $S/out-new --repeat \
-    --old-archive $S/out-old/wpcg-vendor-*.tar
+    --php <static php 8.5> --php-sha256 <its sha256> --composer-phar <dir>/composer.phar --out $S/out-new --repeat \
+    --old-archive $S/out-old/wpcg-vendor-*.tar   # accepted only when it is the live archive b098ed4b…
 ```
 
-**Measured locally on 2026-12-09** (PHP 8.5.13, Composer 2.8.4, GNU tar 1.35):
+**Measured locally on 2026-12-09** (PHP 8.5.13 static binary `a4c38289…`, run with `-n`; Composer 2.8.4; GNU tar
+1.35; the same digests came out with and without `-n`):
 
 | Lock | Tree digest | Archive SHA-256 | Packages / files / dirs |
 |---|---|---|---|
@@ -160,7 +163,23 @@ RR 'php8.5 -v | head -1; php8.5 -m | grep -Ei "^(curl|mbstring|openssl|json)$"; 
 ```
 
 Expected: PHP 8.5.x with curl, mbstring, openssl; `exch` (util-linux >= 2.40); free space > 3x 120 MiB; every loaded
-production profile carries the `shared/vendor/{,**} r` rule. Copy the reviewed checker to the host (root-owned,
+production profile carries the `shared/vendor/{,**} r` rule.
+
+OPcache and long-running PHP, **STOP rules** (any one = do not start the window):
+
+```sh
+RR 'php-fpm8.5 -i 2>/dev/null | grep -E "^opcache\.(file_cache|preload|validate_timestamps|revalidate_freq) "; \
+    grep -rhE "^\s*(php_admin_value|php_value)\[opcache" /etc/php/8.5/fpm/pool.d/ ; \
+    systemctl list-units --type=service --state=running | grep -Ei "php|artisan|wpcaregrid"; \
+    wpcaregrid-production-jobs status'
+```
+
+- `opcache.file_cache` is non-empty (an on-disk cache survives the FPM restart below): STOP.
+- `opcache.preload` names anything under `shared/vendor` or a release: STOP.
+- Any long-running PHP service other than PHP-FPM and the processes `wpcaregrid-production-jobs` controls: STOP
+  (it would keep the old autoloader in memory, or load the two halves of it).
+- `validate_timestamps` / `revalidate_freq` are recorded only: the window below restarts PHP-FPM, so neither decides
+  anything. Copy the reviewed checker to the host (root-owned,
 `0644`, verify its SHA-256 against the merged commit) and confirm the live tree:
 
 ```sh
@@ -185,34 +204,63 @@ RR 'tar -tvf '$W'/vendor.tar | cut -c1 | sort | uniq -c; \
     tar -tf '$W'/vendor.tar | grep -E "(^/|(^|/)\.\.(/|$))" | head'
 # expected: only "d" and "-" types; both greps print nothing.
 
-# 3. extract to the staging dir (same filesystem as shared/), verify
-RR 'tar -xf '$W'/vendor.tar -C '$P'/vendor-staging --numeric-owner --same-owner --no-overwrite-dir; \
+# 3. extract to the EMPTY staging dir (same filesystem as shared/), verify; no traffic impact yet
+RR 'test -d '$P'/vendor-staging && test -z "$(ls -A '$P'/vendor-staging)" || { echo "staging not empty: STOP"; exit 1; }; \
+    tar -xf '$W'/vendor.tar -C '$P'/vendor-staging --numeric-owner --same-owner --no-overwrite-dir; \
     python3 -I /root/production_vendor_refresh_check.py tree '$P'/vendor-staging/vendor --require-root; \
     python3 -I /root/production_vendor_refresh_check.py provenance '$W'/new.lock '$P'/vendor-staging/vendor; \
     python3 -I /root/production_vendor_refresh_check.py provenance /var/www/wpcaregrid-production/current/composer.lock '$P'/vendor-staging/vendor --released; \
     stat -c "%d" '$P'/shared '$P'/vendor-staging'
 # tree_sha256 == NEWTREE, both provenance PASS, same device number twice.
 
-# 4. atomic swap (no FPM reload; the live release loads the shared autoloader by absolute path)
-RR 'exch '$P'/vendor-staging/vendor '$P'/shared/vendor && \
-    mv '$P'/vendor-staging/vendor '$P'/vendor-archive/'$OLDTREE' && \
+# 4. the swap window: jobs fenced, PHP-FPM stopped around the exchange, fresh OPcache after it
+RR 'set -e; wpcaregrid-production-jobs close; \
+    systemctl stop php8.5-fpm; \
+    exch '$P'/vendor-staging/vendor '$P'/shared/vendor; \
+    systemctl start php8.5-fpm; \
+    mv '$P'/vendor-staging/vendor '$P'/vendor-archive/'$OLDTREE'; \
     python3 -I /root/production_vendor_refresh_check.py tree '$P'/shared/vendor --require-root'
-# tree_sha256 == NEWTREE.
+# tree_sha256 == NEWTREE. The jobs fence stays CLOSED.
 
-# 5. verify the live release against the larger vendor through the helper
-RR 'wpcaregrid-production-jobs close; \
-    python3 -I <installed controller path>/production_deploy_controller_2_1_41.py preflight; \
-    wpcaregrid-production-jobs open'
-# must be PASS; plus /up, the home page and the production log tail.
+# 5. verify the live release through the helper; the fence opens only on PASS
+RR 'python3 -I <installed controller path>/production_deploy_controller_2_1_41.py preflight \
+    && wpcaregrid-production-jobs open'
+# PASS: fence open; then /up, the home page and the production log tail.
+# HOLD/FAIL: the fence stays closed. STOP, read the reason, decide 6.3 rollback. Open the fence by hand
+# (`wpcaregrid-production-jobs open`) only after that decision, never to "test".
 
 # 6. GO for the deploy: stage and deploy e64901e3 through the controller as for any Phase B release.
 ```
 
+**What requests see during step 4.** Composer's `autoload_real.php` and `autoload_static.php` carry a class name derived
+from the lock's `content-hash`, so an old and a new half must never meet in one request. Therefore PHP-FPM is
+stopped, not reloaded, across the `exch`:
+
+- Before the stop: requests run entirely on the old tree.
+- `systemctl stop php8.5-fpm` (SIGTERM, immediate): requests in flight at that moment are cut and nginx answers
+  **502**; new requests get **502** until the start. Expected length: the stop, one `exch` (a rename) and the start,
+  normally a few seconds. Pick a low-traffic time and tell the Owner in advance.
+- After the start: a fresh FPM master with an empty OPcache, every request entirely on the new tree.
+- Background jobs and the scheduler are fenced for the whole window (step 4 to the step 5 PASS), so no CLI PHP
+  process straddles the exchange. `wpcaregrid-production-jobs close` waits for the running job (up to 150 s; a
+  backup job up to 3700 s), so start the window when no backup is running.
+- If `set -e` stops the chain after the stop but before the start, PHP-FPM is down: check `exch` happened or not
+  (`tree` on `shared/vendor`), then `systemctl start php8.5-fpm` and continue with step 5 or 6.3.
+
 ### 6.3 Rollback
 
-- **Before `e64901e3` is deployed:** `RR 'exch '$P'/vendor-archive/'$OLDTREE' '$P'/shared/vendor'`, check
-  `tree` = `$OLDTREE`, `preflight` PASS (2.1.41, or 2.1.40 again). The 97-package tree then sits in
-  `vendor-archive/<OLDTREE>`: rename it to `vendor-archive/<NEWTREE>`.
+- **Before `e64901e3` is deployed:** the same window in reverse, fence closed and FPM stopped around the exchange:
+
+  ```sh
+  RR 'set -e; wpcaregrid-production-jobs close; systemctl stop php8.5-fpm; \
+      exch '$P'/vendor-archive/'$OLDTREE' '$P'/shared/vendor; systemctl start php8.5-fpm; \
+      mv '$P'/vendor-archive/'$OLDTREE' '$P'/vendor-archive/'$NEWTREE'; \
+      python3 -I /root/production_vendor_refresh_check.py tree '$P'/shared/vendor --require-root'
+  RR 'python3 -I <installed controller path>/production_deploy_controller_2_1_41.py preflight \
+      && wpcaregrid-production-jobs open'
+  ```
+
+  `tree` must equal `$OLDTREE`; open the fence only on PASS. 2.1.40 passes again only now.
 - **After `e64901e3` is active:** never put the 87-package vendor back while `e64901e3` is live (its lock would
   mismatch and the Web Push classes would be missing). Roll the application back only through helper 2.1.41, which
   accepts the superset vendor for the older, already released release. Do not fall back to 2.1.40 while the vendor
