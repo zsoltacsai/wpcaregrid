@@ -303,15 +303,22 @@ final class RunMonitoring extends Command
 
     private function security(MonitoringEngine $engine): void
     {
-        $available = app(VulnerabilitySource::class)->available();
+        $source = app(VulnerabilitySource::class);
+        $available = $source->available();
+        $notConfigured = ! $available && $source->name() === 'none';
+        $feedEvidence = ['available' => $available, 'configured' => ! $notConfigured, 'source' => $source->name()];
+        if (! $available && ! $notConfigured && method_exists($source, 'unavailableReason')) {
+            // Fixed machine codes only (e.g. VULNERABILITY_FEED_STALE); never feed content or credentials.
+            $feedEvidence['error_category'] = (string) $source->unavailableReason();
+        }
         $lastScan = SecurityScan::query()->whereIn('status', ['completed', 'partial'])->latest('completed_at')->first();
         $scanFresh = $lastScan?->completed_at?->greaterThan(now()->subDays(30)) ?? false;
         $feedState = $available ? HealthStatus::Healthy : HealthStatus::Attention;
         $engine->record(new MonitoringObservation(
             'platform.security-feed', MonitoringScope::Platform, 'platform', 'vulnerability-feed', $feedState,
             $available ? null : MonitoringSeverity::Warning,
-            $available ? MonitoringReason::MONITORING_OK : MonitoringReason::SECURITY_FEED_STALE,
-            'vulnerability_source', ['available' => $available], now(), 86400, 1, 1,
+            $available ? MonitoringReason::MONITORING_OK : ($notConfigured ? MonitoringReason::SECURITY_FEED_NOT_CONFIGURED : MonitoringReason::SECURITY_FEED_STALE),
+            'vulnerability_source', $feedEvidence, now(), 86400, 1, 1,
         ));
         $scanState = $lastScan === null ? HealthStatus::Unknown : ($scanFresh ? HealthStatus::Healthy : HealthStatus::Attention);
         $engine->record(new MonitoringObservation(
