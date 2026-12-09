@@ -22,6 +22,7 @@ final class AdminAudit
         'synthetic_fixture.provisioned',
         'm14_security_scan_window.opened', 'm14_security_scan_window.scan_bound', 'm14_security_scan_window.closed',
         'monitoring.maintenance_created',
+        'owner_notifications.preferences_updated', 'owner_notifications.push_device_added', 'owner_notifications.push_device_removed',
         'privacy.request.created', 'privacy.request.status_changed', 'privacy.provider_task.created', 'privacy.provider_task.status_changed',
         'privacy.closure.impact_previewed', 'privacy.account_access.restricted', 'privacy.account_access.restored',
         'privacy.journal.replay_started', 'privacy.journal.replay_completed', 'privacy.journal.replay_blocked', 'privacy.journal.replay_failed',

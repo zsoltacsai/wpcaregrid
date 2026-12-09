@@ -12,6 +12,7 @@
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.0",
         "league/flysystem-sftp-v3": "^3.0",
+        "minishlink/web-push": "^11.0",
         "stripe/stripe-php": "^23.0"
     },
     "require-dev": {

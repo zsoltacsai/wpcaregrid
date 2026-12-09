@@ -9,6 +9,7 @@ use App\Models\MonitoringMaintenanceWindow;
 use App\Models\MonitoringResult;
 use App\Models\MonitoringTransition;
 use App\Models\User;
+use App\Notifications\Owner\OwnerAlertChannels;
 use Illuminate\Support\Facades\DB;
 
 /** Persists bounded observations and opens/resolves incidents deterministically. */
@@ -267,8 +268,20 @@ final class MonitoringEngine
             ->whereNotNull('email_verified_at')
             ->get(['id']);
 
+        $routing = app(OwnerAlertChannels::class);
+
         foreach ($owners as $owner) {
-            foreach (['in_app', 'email'] as $channel) {
+            // The one routing decision: the Owner's own preferences per severity (docs/OWNER_NOTIFICATIONS.md).
+            $routes = $routing->forSeverity($owner, $incident->severity);
+            $channels = ['in_app'];
+            if ($routes['email']) {
+                $channels[] = 'email';
+            }
+            if ($routes['push']) {
+                $channels[] = 'push';
+            }
+
+            foreach ($channels as $channel) {
                 $key = hash('sha256', implode('|', [$transition->id, $channel, $owner->id]));
                 MonitoringAlertDelivery::query()->firstOrCreate(
                     ['idempotency_key' => $key],

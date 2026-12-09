@@ -1,5 +1,13 @@
 # WP CareGrid — Project Status
 
+## Update — 2026-12-09 (Owner notifications: preferences + Web Push backend, PR A)
+
+- **Scope:** per-Owner notification preferences (e-mail/push × critical/warning/info), Web Push (VAPID) subscriptions and dispatch inside the existing monitoring alert outbox. Details: [OWNER_NOTIFICATIONS.md](OWNER_NOTIFICATIONS.md). Backend only; the PWA surface is PR B and not started.
+- **Behaviour:** defaults unchanged (e-mail on, push off until a device is registered). Critical can never end up with no channel (settings reject it; e-mail fallback at dispatch). Recipient set is unchanged: every verified `role=owner` user (this is why one alert reaches two addresses: monitoring does not exclude owner-role logins that have a customer, `PlatformUpdateNotifier` does). Not changed here; separate decision.
+- **Dependency:** `minishlink/web-push` ^11 (+ `web-token/*`, `spomky-labs/*`, `php-http/*`); `composer audit` clean. New migration `2026_12_09_000001_create_owner_notification_tables`.
+- **Config needed before push works:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` in the server env (`php artisan webpush:generate-vapid-keys`). Without them push stays off.
+- **Known gaps:** no MFA exists in the Owner login in this branch (PR B's "behind MFA" has no implementation to build on); `production_owner` profile / owner-surface keys are not in this branch's code (only `marketing_only`, `invitation_beta`, staging profiles), so PR B's closed-by-default surface needs the release-gate source first.
+
 ## Update — 2026-11-30 (Production recovery objectives and VPS readiness)
 
 - **Owner-set recovery objectives and bootstrap decision:** RPO is **7 days**, RTO **8 hours**. The Owner reports restoreability was verified weeks ago, but no matching receipt was reviewed here. For this initial cycle only, the backup/restore-receipt prerequisite is **PASS BY OWNER ACCEPTANCE** when the target is a new, confirmed-empty dedicated production database; no pre-existing backup is expected. This is a policy acceptance, not evidence that recovery targets have been achieved. The intended DB must be provisioned under the documented G1 production instance contract in [PRODUCTION_G1_MYSQL_PROVISIONING.md](PRODUCTION_G1_MYSQL_PROVISIONING.md); do not create/use a schema on the general MySQL service/3306 or alter the unidentified `wpcaregrid` schema. Before customer data or public traffic, require at least one verified weekly backup no older than 7 days, an enabled recurring weekly schedule, and an isolated restore whose duration fits the 8-hour RTO budget.
