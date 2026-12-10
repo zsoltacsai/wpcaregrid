@@ -1,3 +1,21 @@
+## Update — 2026-12-10 (B0: vendor generation format and off-host tooling, #595)
+
+- **Scope (B0 of the option-B plan, PR #598):** off-host tooling and the normative format only. No helper change (2.1.41 unchanged), no runtime or confinement change, no `composer.lock`/`composer.json` change, no server access. Nothing on the host reads it; no production effect.
+- **Format:** [PRODUCTION_VENDOR_GENERATION_FORMAT.md](PRODUCTION_VENDOR_GENERATION_FORMAT.md). It fixes:
+  - the generation key `packages_sha256` (canonical JSON of the lock's `{name: [version, reference]}`, the helper's package-map rule);
+  - the location `releases/.vendor-generations/<packages_sha256>/` (D1);
+  - the canonical bytes of `generation.json` (exactly six keys);
+  - the exact v2 bridge bytes, their symlink rule and the strict classification.
+- **Primary lock `9503ade6`** (sha256 `15095251…`, 97 packages) → `packages_sha256` `4f8d69703946450a8165c523226fa1227b5baecc571a1cc754c0d029420b48e6`, the value in the design.
+- **Tools:**
+  - `production_vendor_refresh_check.py`: new read-only `packages-digest`, `generation DIR LOCK [--installed]` and `bridge-v2 DIGEST [--raw]` subcommands.
+  - `build_production_vendor.py`: writes a canonical `generation.json` (O_EXCL, 0644) next to the archive, and adds `packages_sha256` (lock = built `installed.json`, else the build fails) and `generation_json_sha256` to the receipt. The receipt `schema` stays 1; the keys are only added.
+- **Tests:** `scripts/tests/production-vendor-refresh-test.py`, already in CI Quality, extended from 15 to 42 tests (27 new).
+  - It covers: the pinned digest formula; agreement with the real helper 2.1.41 exact rule (common fixture); the v2 bytes against the spec and the v1 layout; strict `generation.json` parsing; tampered, missing, extra, symlinked and special files; modes, owners and hardlinks; path escapes; `.incoming-*` names; non-determinism; the read-only guarantee; a build end to end with Composer stubbed.
+  - Review follow-ups (v1 QA/AppSec): `generation --installed` checks the `vendor/` root group too, and the tests break the owner and the group separately (generation directory, `generation.json`, `vendor/` root); `--repeat` has a test that compares the second build's `packages_sha256`; the build reads the lock once (hash, copy and key from the same bytes) and fails with `build_lock_changed` if the copy changes.
+  - Every critical check was mutated by hand, and each mutation makes the suite fail (the group conditions and the repeat comparison included).
+- **Next:** B1 (CI AppArmor/FPM E2E of the generation path) and B4 (root installer) can follow under helper 2.1.41; B2/B3 (helper 2.1.42) need B0 + B1.
+
 ## Update — 2026-12-10 (Plan: per-release vendor generations, option B, #595)
 
 - **Plan written, nothing implemented.** Two documents (Hungarian): [PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md) (how a non-additive `composer.lock` change can be released; options A/B/C) and [PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md) (implementable design for B). No code, config or lock change; no server access; nothing ran on the host.
