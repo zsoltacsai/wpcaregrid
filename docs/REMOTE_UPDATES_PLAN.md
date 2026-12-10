@@ -32,7 +32,7 @@ A terv ezekre épít; mindegyik a jelenlegi forrásból olvasható ki.
 | Audit | `update.requested/started/completed/failed/blocked`. **Hiba:** `Skipped` (pl. `NO_UPDATE_AVAILABLE`) → `update.completed` → az ügyfél „Update completed”-et lát, pedig semmi nem települt. `Partial` (`UPDATED_HEALTH_CRITICAL`) → `update.failed`, pedig a frissítés települt. | `JobLifecycle::finished()`, `lang/*/backups.php` |
 | Licenc | `LicenseStatus` (valid/expired/unknown/not_available), új `expired` → `license.expired` audit. **Nincs** ügyfél-értesítés, és a `NO_UPDATE_AVAILABLE` nincs összekötve a lejárt licenccel. | `InventoryIngest::recordNewlyExpired()` |
 | Restore | `BACKUP_RESTORE_ENABLED=false`, RestoreIsolationGate fail-closed; Owner-döntés 2026-12-08: **nincs ügyfél felé restore-ígéret**, helyette operátor-asszisztált kézi restore a verified backupból. | `OPERATOR_ASSISTED_RESTORE.md` |
-| CI | Szerver tesztek MySQL 8.4 + SQLite, moto S3 + SFTP. A Connector WordPress integrációs tesztjei (`wordpress/tests/Integration/UpdatesTest.php`) **nem futnak CI-ben**, csak szintaxis-ellenőrzés. | `.github/workflows/ci.yml` |
+| CI | Szerver tesztek MySQL 8.4 + SQLite, moto S3 + SFTP. A Connector WordPress integrációs tesztjei **minden PR-on futnak**: a `wordpress` job a teljes `wordpress/tests/Integration` csomagot futtatja (köztük `UpdatesTest.php`, `JobsTest.php`) valódi WordPress-szel, PHP 8.2–8.5 × WP 6.8/7.1 × MySQL 5.7/8.0/8.4 és MariaDB 10.11/11.4 mátrixban (plusz SQLite lane). (Javítva 2026-12-10: a korábbi „nem futnak CI-ben” állítás téves volt.) | `.github/workflows/ci.yml` (`wordpress` job) |
 
 **Nyilvános ígéretek, amelyek ma nincsenek implementálva** (fontos a §2 és §5 miatt):
 
@@ -135,6 +135,18 @@ megnyitása (env: `update_run` a `PRODUCTION_OPERATOR_SURFACES`-be) csak ezek ut
 > - A `TARGET_VERSION_UNAVAILABLE` eredményhez az operátori frissítés-előzményben magyarázó szöveg + javasolt
 >   compatibility check jelenik meg; az előzmény a rögzített verziót is mutatja (`cél → verzió`). A teljes
 >   eredménykód-szövegezés továbbra is a PR-2 feladata.
+> - Az inventory célverziója csak akkor rögzíthető, ha **újabb** a telepített verziónál (PHP `version_compare`, mint a
+>   WordPress); `"0"`, üres, sorvégi `\n`-nel záródó (a `VERSION_PATTERN` `$` horgonya `D` módosítóval), azonos vagy
+>   régebbi (downgrade) ajánlat, illetve ismeretlen telepített verzió → `TARGET_VERSION_UNKNOWN`, semmi nem kerül
+>   sorba. A payload-validáció a `"0"` célverziót is elutasítja (a Connector `$target &&` feltétele hamisnak venné,
+>   így a pin nem hatna).
+> - A `connector:queue-job` CLI nem frissítő jobtípusnál az `--offered-version` opciót hibával utasítja el (semmi nem
+>   kerül sorba), nem hagyja szó nélkül figyelmen kívül.
+> - **Ismert korlát (Connector, nem változik ebben a PR-ban):** a Connector a célverziót `version_compare(…, '!=')`
+>   alapján veti össze a WordPress ajánlatával, ami laza: eltérően írt, de `version_compare` szerint egyenlő
+>   verziókat (pl. `5.4-1` és `5.4.1`, `1.0a` és `1.0alpha`) azonosnak vesz; a Connector saját verzió-mintája
+>   (`InvalidPayload::version()`) `D` módosító nélküli. A szerver ezért mindig az inventory pontos szövegét küldi.
+>   Szigorú (szöveg-egyezéses) összevetés: külön, későbbi Connector-kiadás.
 > - Nincs migráció, nincs Connector-változás, nincs env-változás, nincs új production surface.
 
 Miért ez: tisztán szerveroldali, nem igényel migrációt, Connector-kiadást vagy env-változást; élesben ma nem
@@ -216,8 +228,8 @@ kockázatot (más verzió települ, mint amit az operátor jóváhagyott), és a
   details megjelenítése (PR-3 bővítése vagy ebben a PR-ban).
 - **Tesztek:** `wordpress/tests/Integration/UpdatesTest.php` + `JobsTest.php`: stage marker írása/olvasása,
   megszakítás szimulálása a stage-ek között → `JOB_INTERRUPTED` a helyes details-szel, soha nem fut újra;
-  `.maintenance` jelenlét jelentése. Csomag-konzisztencia CI lépés (verzió). Helyben futtatva (CI-ben a WP
-  integrációs tesztek nem futnak, lásd §6).
+  `.maintenance` jelenlét jelentése. Csomag-konzisztencia CI lépés (verzió). A CI `wordpress` jobja minden PR-on
+  lefuttatja őket (lásd §6.1).
 - **Release:** Connector aláírás (Owner kulcs), csomag-ellenőrzés, majd rollout a meglévő auto-update csatornán
   (`CONNECTOR_UPDATE_ROLLOUT`); a pilot oldalon a 0.4.13 telepítését ellenőrizni, mielőtt a surface megnyílik.
   Magasabb review-igény (Connector, minden oldalt érint).
@@ -437,7 +449,7 @@ verified, a Connector nem jelentkezik, titok a logban.
 | Woo DB-visszaállítás rendeléseket töröl | adatvesztés | §4.2 Woo figyelmeztetés |
 | Nyilvános ígéret (Woo checkout/fizetés/e-mail check) nem fut | félrevezető marketing | D6 |
 | PROBONO backup nélkül frissít | nincs visszaút | D2, PR-5 gate |
-| Connector WP-integrációs tesztek nem futnak CI-ben | regresszió átcsúszhat | §6, D-függő CI lane |
+| Új Connector-logika (PR-4, PR-8) teszt nélkül | regresszió átcsúszhat | a tesztek a `wordpress/tests/Integration` csomagba kerülnek, amelyet a CI `wordpress` jobja minden PR-on futtat (§6.1) |
 
 ### 5.2 Döntések (elfogadva 2026-12-10)
 
@@ -493,9 +505,10 @@ végén **Döntés** alatt áll; ahol eltér az eredeti ajánlás szövegétől,
   `RequestUpdateTargetVersionTest`, `ProductionOperatorConsoleTest` (route census), `ProductionOperatorUpdateRunTest`,
   szöveg- és tenant-tesztek. JSON összehasonlítás kulcssorrend-függetlenül (MySQL tanulság a #589-ből).
 - Storage: a meglévő moto (S3) és SFTP szolgáltatás a pre-update backup útvonalra.
-- Connector: szintaxis + csomag-konzisztencia (ma). **Javaslat (külön kis PR, nem blokkoló):** WordPress integrációs
-  lane a `wordpress/tests/Integration/UpdatesTest.php` és `JobsTest.php` futtatására (WP test suite + MySQL),
-  mert a PR-4 és PR-8 Connector-logikája ma CI-ben nem fut.
+- Connector: a `wordpress` job minden PR-on lefuttatja a teljes `wordpress/tests/Integration` csomagot (köztük
+  `UpdatesTest.php`, `JobsTest.php`) valódi WordPress-szel: PHP 8.2–8.5 × WP 6.8/7.1 × MySQL 5.7/8.0/8.4 és
+  MariaDB 10.11/11.4 (plusz SQLite lane); emellett szintaxis- és csomag-konzisztencia. A PR-4 és PR-8
+  Connector-logikájának tesztjei ebbe a csomagba kerülnek, külön CI lane nem kell.
 
 ### 6.2 Helyi / izolált E2E (PR-4 és PR-5 után, a megnyitás előtt)
 
