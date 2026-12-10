@@ -62,14 +62,21 @@ the runbook steps below, not by the helper. Either can be a later, separately re
 A **non-additive** dependency change (a locked package removed or changed) is still blocked by 2.1.41: the live
 release would no longer find its locked package. That needs option A or C.
 
-**Temporary audit ignore (option A, 2026-12-10, #594):**
+**Carbon 3.15.2 on the primary branch (2026-12-10; replaces Dependabot #596; the #594 audit ignore is removed):**
 
-- Composer audit flagged `nesbot/carbon` 3.15.1 (`PKSA-f7y1-63y2-26n7`, `PKSA-4m8w-st5d-6d84`). The lock is held at 3.15.1, and the two IDs sit in the root `composer.json` `config.audit.ignore`, with reasons, review-by 2027-01-31.
-- `config.audit` is not part of the lock `content-hash`, so the lock and the shared vendor stay unchanged.
-- Use the string form only: Composer 2.8.4 (§4) rejects the object form (`apply`).
-- Do not use `config.policy`: Composer 2.11 hashes it into the lock.
-- `scripts/tests/ci-supply-chain-policy-test.py` limits the ignore to these IDs and fails CI once it expires or carbon moves past 3.15.1.
-- Removal: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595) (option C or a new helper, then carbon 3.15.2 through §4–§6).
+- #594 first held the lock at `nesbot/carbon` 3.15.1 (option A) with a temporary root `config.audit.ignore` for
+  `PKSA-f7y1-63y2-26n7` and `PKSA-4m8w-st5d-6d84`. By Owner decision, carbon is now bumped to **3.15.2** (only the
+  carbon entry of the lock changes) and the ignore is removed: `composer.json` has no `config.audit` block, and CI
+  `composer audit --locked` passes without any ignore.
+- `scripts/tests/ci-supply-chain-policy-test.py` (`validate_no_audit_relaxation`) fails CI on any `config.audit` block
+  or `config.policy` in either manifest. If an audit relaxation is ever reviewed again: string form only (Composer
+  2.8.4, §4, rejects the object form `apply`), never `config.policy` (Composer 2.11 hashes it into the lock).
+- **Production consequence:** this is a non-additive lock change (one locked package changed). The live shared vendor
+  (tree `94a04109…`) still has carbon 3.15.1, so helper 2.1.41 refuses every primary head with this change with
+  `composer_vendor_lock_mismatch`; swapping in a 3.15.2 vendor first would instead fail the live release on the
+  "released" rule. **No production release is possible** until per-release vendor generations or a new, reviewed
+  helper version exist: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595). Then carbon 3.15.2 goes to
+  production through §4–§6.
 
 ## 4. Build (off-host, deterministic)
 

@@ -1,3 +1,15 @@
+## Update — 2026-12-10 (Carbon 3.15.2 on the primary branch, temporary audit ignore removed; replaces Dependabot #596)
+
+- **Decision (Owner):** bump `nesbot/carbon` **3.15.1 → 3.15.2** on the primary branch now (fixes `PKSA-f7y1-63y2-26n7` / CVE-2026-141398 and `PKSA-4m8w-st5d-6d84` / CVE-2026-140253, see the #594 entry below). This branch (`claude/carbon-3-15-2-only`) replaces Dependabot #596, which also moved `symfony/clock` and `symfony/polyfill-mbstring`.
+- **Lock change:** `composer update nesbot/carbon --no-scripts` changes **only** the `nesbot/carbon` entry of the root `composer.lock` (version, source/dist reference `43b16076…`, its own `require-dev`, `time`, `published-time`). `content-hash` is unchanged, no other package moves, `wordpress/composer.lock` is unchanged. `composer validate --strict` passes.
+- **Audit ignore removed:** both temporary `config.audit.ignore` entries of #594, and with them the whole `config.audit` block, are gone from the root `composer.json`. `composer audit --locked` passes in the root and in `wordpress/` with no ignore.
+- **Guard (`scripts/tests/ci-supply-chain-policy-test.py`, CI Quality):** the temporary logic (`TEMPORARY_AUDIT_IGNORES`, review-by date, last-affected version) is replaced by `validate_no_audit_relaxation`: any `config.audit` block (ignore in map or list form, package-wide, `ignore-severity`, `abandoned`, even an empty block) and any `config.policy`, in the root or in `wordpress/composer.json`, fails CI, as does a changed CI audit step. Self-tests cover each case. Relaxing the audit again needs its own review and a change to this guard.
+- **ATTENTION — production releases are paused from this merge on:**
+  - This is a non-additive lock change. The live shared vendor (tree `94a04109…`) still has carbon 3.15.1, so release helper 2.1.41 rejects every primary head that contains this change with `composer_vendor_lock_mismatch` ([PRODUCTION_VENDOR_REFRESH.md](PRODUCTION_VENDOR_REFRESH.md) §3). Swapping in a 3.15.2 vendor first does not help: the live release then fails the "released" rule.
+  - No production release is possible until [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595) is done (per-release vendor generations, or a new, reviewed helper version), followed by the carbon 3.15.2 vendor refresh (§4–§6). The release of **#593** (remote updates `target_version` pin) waits for this too.
+  - Production keeps running carbon **3.15.1** until then. Per the #594 exposure analysis below, no untrusted input reaches either affected function there.
+- No server was touched. No migration.
+
 ## Update — 2026-12-10 (Carbon advisories: production lock held, temporary audit ignore, option A)
 
 - **Advisories (published 2026-12-10, medium):**
