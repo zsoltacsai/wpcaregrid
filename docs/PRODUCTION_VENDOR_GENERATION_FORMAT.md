@@ -4,8 +4,9 @@ Status: **normative format, tooling only.** Nothing on the production host reads
 2.1.41 still uses only the shared vendor (`/var/lib/wpcaregrid-deploy/production/shared/vendor`) and the v1 bridge.
 No helper, runtime, confinement, lock or server change comes with this document.
 
-Design and decisions (D1–D6, accepted 2026-12-10): `docs/PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md` and
-`docs/PRODUCTION_VENDOR_GENERATIONS_PLAN.md` (branch `claude/vendor-generations-plan`, PR #598). This file fixes the
+Design and decisions (D1–D6, accepted 2026-12-10), merged with PR #598:
+[PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md) and
+[PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md). This file fixes the
 byte-level formats that the later PRs build on: B1 (CI AppArmor/FPM E2E), B3 (helper 2.1.42), B4 (root installer
 `install_vendor_generation.py`). If this file and the design disagree on bytes, this file wins, and the design must
 be corrected.
@@ -15,7 +16,9 @@ Tools (stdlib only, run with `python3 -I`):
 - `scripts/production_vendor_refresh_check.py`: `packages-digest`, `generation`, `bridge-v2` (read-only; they never
   write a file and never run Composer or PHP).
 - `scripts/build_production_vendor.py`: writes `generation.json` next to the archive and adds `packages_sha256` to
-  `build-receipt.json`.
+  `build-receipt.json`. It reads the lock once: the same bytes are hashed (`build_lock_sha256`), copied into the
+  build directory and used for the key, and the build fails (`build_lock_changed`) if that copy changes during the
+  build.
 
 ## 1. Generation key: `packages_sha256` (D2)
 
@@ -37,6 +40,15 @@ key    = sha256(bytes), 64 lowercase hex
   this; so does `generation`).
 - Equal keys ⇔ the helper's exact rule (`installed.json` package map == lock package map) passes. The tests check
   this against the real 2.1.41 helper code.
+- **What the key does not bind.** It binds only the name, version and reference of each package. The other lock
+  fields of a package (`autoload`, `autoload-dev`, `bin`, `type`, `extra`, `include-path`, `dist.url`,
+  `dist.shasum`, …) are not part of it, exactly as in the helper's 2.1.41 rule. Composer generates
+  `vendor/composer/autoload_*` from the lock's `autoload` fields, so two locks that differ only in such a field have
+  **the same key but can build different trees**. Off-host, `generation` catches this through
+  `lock_sha256_matches`. A consumer that binds by key alone (B3) therefore runs the tree that was installed under
+  that key, not necessarily the one the new lock bytes would build. B3/B4 must not read the key as a statement about
+  the lock bytes. They should record the lock's SHA-256 in the release receipt next to `build_lock_sha256`, and the
+  installer should compare the `generation.json` bytes of an existing key and fail on any difference.
 - Pinned example: `{"acme/a":["1.0.0","r1"],"acme/b":["2.0.0","r2"]}` →
   `0140eb23733d1f76d854fcf135caead32d4b439021584981d3e78fe4a80a4276`.
 - The primary branch lock at `9503ade6` (sha256 `15095251…`, 97 packages) →
@@ -52,6 +64,11 @@ key    = sha256(bytes), 64 lowercase hex
                                                                      nlink 1, no symlinks or special files
 ```
 
+- The location is conditional on B1. If the B1 E2E does not prove that the loaded AppArmor profiles and FPM
+  `open_basedir` allow reads under `releases/.vendor-generations/`, the design's fallback name is
+  `releases/vendor-generations/` (no dot). That changes `GENERATIONS_ROOT`, therefore the v2 bridge bytes (§4), the
+  `BRIDGE_V2_RE` pattern and every golden test that pins them. §2 and §4 then change together; nothing else in this
+  file is affected.
 - The generation root is a direct child of the production `release_root`. Its name is not 40 hex, so the helper never
   takes it for a release.
 - The generation directory holds exactly `generation.json` and `vendor`, and its name is the key. A staging name
@@ -137,7 +154,8 @@ $C bridge-v2 <packages_sha256> --raw > autoload.php    # runtime smoke bridge (e
   - the tree is clean, and its digest equals `tree_sha256`;
   - the exact provenance rule passes (no root-namespace classmap shadow, not authoritative).
 - `--installed` (on-host layout) adds these checks:
-  - root:root ownership of the whole tree, the directory and `generation.json`;
+  - root:root ownership (owner and group, each checked on its own) of the whole tree including the `vendor/`
+    root, of the directory and of `generation.json`;
   - directory mode 0755;
   - exactly `generation.json` and `vendor` in the directory;
   - the directory name equals the key.

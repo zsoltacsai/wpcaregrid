@@ -261,7 +261,7 @@ def cmd_tree(vendor: Path, require_root: bool) -> dict:
     top = os.lstat(vendor)
     _require(stat.S_ISDIR(top.st_mode) and stat.S_IMODE(top.st_mode) == 0o755, "vendor_root_metadata_invalid")
     if require_root:
-        _require(top.st_uid == 0, "vendor_root_metadata_invalid")
+        _require(top.st_uid == 0 and top.st_gid == 0, "vendor_root_metadata_invalid")
     entries: dict[str, str] = {}
     violations: list[str] = []
     files = dirs = total = 0

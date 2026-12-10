@@ -6,6 +6,11 @@ Alap: `claude/vendor-generations-plan` @ `5d50576d` (= `9503ade6` + a #595 terv)
 [PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md) 3.B szakaszát váltja ki; az A-opció
 ott leírt tartalma érvényes marad, de a user a B-t választotta.
 
+**Normatív bájtok és CLI:** a `generation.json` kanonikus bájtjai, a v2 bridge bájtjai, a generáció-kulcs képlete és a
+`production_vendor_refresh_check.py` alparancsainak formája a
+[PRODUCTION_VENDOR_GENERATION_FORMAT.md](PRODUCTION_VENDOR_GENERATION_FORMAT.md) fájlban van (B0, #595). Ha ez a
+dokumentum és az a fájl bájtban vagy CLI-formában eltér, az nyer; az alábbi példák szemléltetők.
+
 Jelölés: **[nem ellenőrzött]** = a repóból nem bizonyítható, mérni vagy tesztelni kell, mielőtt döntés épül rá.
 
 ## 0. Röviden
@@ -89,6 +94,10 @@ Miért a `releases/` alatt, és miért ponttal kezdődő név:
 {"schema": 1, "packages_sha256": "<64 hex>", "tree_sha256": "<64 hex>", "archive_sha256": "<64 hex>",
  "build_lock_sha256": "<64 hex>", "package_count": 97}
 ```
+
+A fenti JSON csak szemléltető (szóközökkel). A normatív bájtok kanonikusak: `sort_keys`, `separators=(",", ":")`,
+szóköz nélkül, záró `\n`, pontosan hat kulcs ([spec §3](PRODUCTION_VENDOR_GENERATION_FORMAT.md)); a szóközös forma
+érvénytelen.
 
 A helper a `generation.json`-ra **nem** bízza a csomagtérképet: a `packages_sha256`-ot az `installed.json`-ból
 újraszámolja, a `tree_sha256`-ot pedig a fáról. A fájl csak az elvárt értékeket és a provenance-t rögzíti.
@@ -280,7 +289,7 @@ $C lock-diff live.lock new.lock                 # informatív: a változás kör
 $C packages-digest new.lock                     # ÚJ: = a generáció dir-neve
 $C provenance new.lock <out>/vendor             # pontos, dev=false, nincs shadow, nem authoritative
 $C tree <out>/vendor                            # tree_sha256 = NEWTREE, nincs szabálysértés
-$C generation <out>                             # ÚJ: generation.json ↔ a fa és a lock önkonzisztens
+$C generation <out> new.lock                    # ÚJ: generation.json ↔ a fa és a lock önkonzisztens (build-elrendezés; a hoston: + --installed)
 $C compare <G_prev>/vendor <out>/vendor         # csak a várt csomagok és a generált Composer-fájlok változnak
 $C dist-vs-source <out>/vendor/<pkg> src/<pkg>  # minden változott/új csomagra: git archive <reference>
 php composer.phar audit --locked --no-dev       # ignore nélkül tiszta (carbon esetén)
@@ -310,7 +319,7 @@ A szkript lépései:
 - tar-tagellenőrzés: csak `d` és `-` típus, csak `vendor/…`, nincs abszolút vagy `..` út, korlátok;
 - kicsomagolás `.incoming-<rand>` (0700) alá;
 - tree = `--tree-sha256`, provenance (lock-térkép = `installed.json`, `dev=false`, classmap-shadow) = `--packages-sha256`;
-- `generation.json` írása, fsync, chmod 0755;
+- `generation.json` írása, fsync, chmod **0644** (root:root; a spec szerint 0755 érvénytelen: `generation_json_mode`);
 - `rename` a `<packages_sha256>` nevű, **nem létező** célra (előtte `lexists` ellenőrzés a lock alatt);
 - a szülő fsync-je.
 
@@ -483,7 +492,7 @@ Ma csak fordít (`apparmor_parser -Q -K`, `ci.yml:47–53`), kernelbe nem tölt.
 
 | PR | Ág (javaslat) | Fájlok | Tesztek | Review / kiadás | Függ | Helper |
 |---|---|---|---|---|---|---|
-| **B0** (első, kicsi) | `claude/vendor-generation-spec` | `scripts/production_vendor_refresh_check.py` (`packages-digest`, `generation`, `bridge-v2`); `scripts/build_production_vendor.py` (`packages_sha256`, `generation.json`); ez a dokumentum normatív formátum-specifikációként (`generation.json`, v2 bájtok) | `production-vendor-refresh-test.py` bővítés; CI-lista | V3 QA + AppSec; app-release-be kerül, de runtime-hatása nincs | — | **2.1.41 alatt mehet** |
+| **B0** (első, kicsi) | `claude/vendor-generations-b0` | `scripts/production_vendor_refresh_check.py` (`packages-digest`, `generation`, `bridge-v2`); `scripts/build_production_vendor.py` (`packages_sha256`, `generation.json`); a normatív formátum-specifikáció a külön `docs/PRODUCTION_VENDOR_GENERATION_FORMAT.md` fájlban van (`generation.json`, v2 bájtok, CLI), nem ebben a dokumentumban | `production-vendor-refresh-test.py` bővítés; CI-lista | V3 QA + AppSec; app-release-be kerül, de runtime-hatása nincs | — | **2.1.41 alatt mehet** |
 | B1 | `claude/vendor-generation-ci-e2e` | `.github/workflows/ci.yml`; `scripts/tests/vendor-generation-apparmor-e2e.{sh,py}`; a 1.0.31-es profil-fixtúrák + a hash-teszt; `scripts/tests/php-fpm/*` | maga az E2E | V3 QA + AppSec (CI-változás) | B0 (bridge-v2 bájtok) | **2.1.41 alatt mehet** |
 | B2 | `claude/helper-2-1-42` (a) commit | a 2.1.41 nyolc fájljának verzió-másolata, `deploy/release-manifests/production-deployment-helper-2.1.42.json` | a rebase-elt csomagok | a B3-mal együtt review-zva | — | 2.1.42 |
 | B3 | ugyanaz az ág, (b)–(d) commitok | backend (2.2), contract-konstans, `docs/PRODUCTION_HELPER_INSTALL_2_1_42.md`, pinek; (d) a `_PRED_2141_*` a hoston mérve, közvetlenül az install-GO előtt | 6.1, 6.2, valós fás próba | V3 AppSec + QA a 2.1.41 → 2.1.42 diffen; Owner GO: R2, R3 | B0, B1 zöld | 2.1.42 |

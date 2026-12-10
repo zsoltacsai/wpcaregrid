@@ -319,12 +319,15 @@ class Generation:
                      + (["--installed"] if installed else []))
 
 
-def as_root(not_root: Path | None = None, real_lstat=os.lstat):
-    """Pretend every inode except ``not_root`` is root:root (the --installed owner rules without root)."""
+def as_root(not_root: Path | None = None, real_lstat=os.lstat, uid: int = 1000, gid: int = 1000):
+    """Pretend every inode except ``not_root`` is root:root (the --installed owner rules without root).
+
+    ``not_root`` gets the given ``uid`` and ``gid``, so a test can break the owner and the group separately.
+    """
     def fake(path, *args, **kwargs):
         st = real_lstat(path, *args, **kwargs)
-        owner = 1000 if not_root is not None and Path(path) == not_root else 0
-        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, owner, owner, st.st_size,
+        owner, group = (uid, gid) if not_root is not None and Path(path) == not_root else (0, 0)
+        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, owner, group, st.st_size,
                                int(st.st_atime), int(st.st_mtime), int(st.st_ctime)))
     return mock.patch.object(C.os, "lstat", fake)
 
@@ -684,14 +687,20 @@ class GenerationCheck(unittest.TestCase):
                 self.assertEqual(self.failed(self.gen.check(installed=True, root=moved)), {"directory_name_matches"})
                 os.rename(moved, installed)
             self.assertEqual(self.gen.check(installed=True)["result"], "PASS")
-        for path, expected in ((installed, {"directory_metadata"}),
-                               (installed / "generation.json", {"generation_json_owner"}),
-                               (self.gen.vendor / "acme/a/src/Lib.php", {"tree_clean"}),
-                               (self.gen.vendor / "acme", {"tree_clean"})):
-            with as_root(not_root=path):
-                self.assertEqual(self.failed(self.gen.check(installed=True)), expected, path)
-        with as_root(not_root=self.gen.vendor):
+        # The owner (uid) and the group (gid) are broken separately: each alone must fail.
+        for uid, gid in ((1000, 1000), (1000, 0), (0, 1000)):
+            for path, expected in ((installed, {"directory_metadata"}),
+                                   (installed / "generation.json", {"generation_json_owner"}),
+                                   (self.gen.vendor / "acme/a/src/Lib.php", {"tree_clean"}),
+                                   (self.gen.vendor / "acme", {"tree_clean"}),
+                                   (self.gen.vendor, {"vendor_root_metadata_invalid"})):
+                with as_root(not_root=path, uid=uid, gid=gid):
+                    self.assertEqual(self.failed(self.gen.check(installed=True)), expected, (path, uid, gid))
+        # The vendor root itself is part of "root:root of the whole tree": a group-only difference fails too,
+        # and the build layout (no --installed) does not look at owners at all.
+        with as_root(not_root=self.gen.vendor, uid=0, gid=1000):
             self.assertEqual(self.failed(self.gen.check(installed=True)), {"vendor_root_metadata_invalid"})
+            self.assertEqual(self.gen.check(installed=False)["result"], "PASS")
 
     def test_checker_never_writes(self):
         before = snapshot(self.t)
@@ -743,7 +752,8 @@ class BuildGeneration(unittest.TestCase):
         self._t.cleanup()
 
     def build(self, out: Path, *extra) -> int:
-        with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+        self.stderr = io.StringIO()
+        with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", self.stderr):
             return BUILD.main(["--composer-json", str(self.json), "--composer-lock", str(self.lock), "--php", "p",
                                "--php-sha256", "0" * 64, "--composer-phar", "c", "--out", str(out), *extra])
 
@@ -777,6 +787,53 @@ class BuildGeneration(unittest.TestCase):
         self.assertEqual(self.build(second), 0)
         self.assertEqual((second / "generation.json").read_bytes(), raw)
         self.assertEqual(BUILD.sha256_file(second / receipt["archive"]), document["archive_sha256"])
+
+    def test_repeat_compares_packages_sha256_of_the_second_build(self):
+        """The two builds read the same lock, so only a stub can make the second key differ: it must still fail."""
+        real = BUILD.packages_digest
+        calls = []
+
+        def second_differs(lock, vendor):
+            calls.append(lock)
+            return real(lock, vendor) if len(calls) == 1 else "9" * 64
+        out = self.t / "out"
+        with mock.patch.object(BUILD, "packages_digest", side_effect=second_differs):
+            self.assertEqual(self.build(out, "--repeat"), 1)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("build_not_reproducible", self.stderr.getvalue())
+        self.assertFalse((out / "generation.json").exists())
+        self.assertFalse((out / "build-receipt.json").exists())
+
+    def test_lock_is_read_once_and_the_hash_and_the_key_come_from_the_same_bytes(self):
+        original = self.lock.read_bytes()
+        original_key = C.cmd_packages_digest(self.lock)["packages_sha256"]
+        real = BUILD._run
+
+        def swap_source_lock(argv, cwd, env):
+            if "install" in argv:
+                write_lock(self.lock, OLD)  # the source lock changes after it was read
+            return real(argv, cwd, env)
+        out = self.t / "out"
+        with mock.patch.object(BUILD, "_run", side_effect=swap_source_lock):
+            self.assertEqual(self.build(out, "--repeat"), 0)
+        document = C.parse_generation_json((out / "generation.json").read_bytes())
+        self.assertEqual(document["build_lock_sha256"], hashlib.sha256(original).hexdigest())
+        self.assertEqual(document["packages_sha256"], original_key)
+        self.assertEqual(json.loads((out / "build-receipt.json").read_text())["inputs"]["composer_lock_sha256"],
+                         document["build_lock_sha256"])
+
+    def test_the_build_copy_of_the_lock_must_not_change_during_the_build(self):
+        real = BUILD._run
+
+        def rewrite_build_lock(argv, cwd, env):
+            if "install" in argv:
+                write_lock(Path(cwd) / "composer.lock", OLD)
+            return real(argv, cwd, env)
+        out = self.t / "out"
+        with mock.patch.object(BUILD, "_run", side_effect=rewrite_build_lock):
+            self.assertEqual(self.build(out), 1)
+        self.assertIn("build_lock_changed", self.stderr.getvalue())
+        self.assertFalse((out / "generation.json").exists())
 
     def test_packages_digest_must_agree_with_installed(self):
         vendor = Tree(self.t / "v").vendor(NEW)
