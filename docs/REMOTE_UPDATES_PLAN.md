@@ -1,6 +1,6 @@
 # Távoli frissítések éles bekapcsolása: terv (#592)
 
-**Állapot: terv, döntésre vár. Nem implementáció.** Ez a dokumentum semmit nem kapcsol be, nem nyit meg
+**Állapot: terv; a D1–D8 döntéseket a user 2026-12-10-én az ajánlások szerint elfogadta (§5.2).** Ez a dokumentum semmit nem kapcsol be, nem nyit meg
 production surface-t, és nem engedélyez frissítést, backupot, restore-t vagy Connector-kiadást. Minden lépéshez
 külön PR, két független review, zöld CI és (ahol élesbe megy) külön Owner GO kell.
 
@@ -114,6 +114,8 @@ külön env-lépés Owner GO-val.
 | 7 | Lejárt licenc megjelenítése a frissítésnél + ügyfélértesítés | 6 | szerver | nem (vagy kicsi) | nem | portál-szöveg |
 | 8 | Automatizált HTTP funkcionális ellenőrzés (`FUNCTIONAL_CHECK` job) | 2 | szerver + Connector | **igen** | **igen** | csak rollout után |
 | 9 | Csomaghatárok dokumentálása + nyilvános szöveg összhang | 7 | docs + lang | nem | nem | nyilvános szöveg (Owner GO) |
+
+A D6 döntés (2026-12-10) szerint a PR-9 (nyilvános szöveg, külön Owner jóváhagyással) a **PR-4 előtt** kerül sorra.
 
 Közben (PR 5 után, PR 6 előtt vagy vele) a **§6 E2E próba** és a **§4 hibás-frissítés gyakorlat** fut; a pilot
 megnyitása (env: `update_run` a `PRODUCTION_OPERATOR_SURFACES`-be) csak ezek után.
@@ -422,33 +424,49 @@ verified, a Connector nem jelentkezik, titok a logban.
 | PROBONO backup nélkül frissít | nincs visszaút | D2, PR-5 gate |
 | Connector WP-integrációs tesztek nem futnak CI-ben | regresszió átcsúszhat | §6, D-függő CI lane |
 
-### 5.2 Döntések a usernek (ajánlással)
+### 5.2 Döntések (elfogadva 2026-12-10)
+
+Mind a nyolc döntést a user 2026-12-10-én az ajánlás szerint elfogadta. Az elfogadott értelmezés minden pont
+végén **Döntés** alatt áll; ahol eltér az eredeti ajánlás szövegétől, a **Döntés** az irányadó.
 
 1. **D1 — `target_version` és „amit láttál” kötés.** A szerver az inventoryból rögzítse a célverziót, és utasítsa el,
    ha az operátor más verziót látott (`UPDATE_OFFER_CHANGED`)? **Ajánlás: igen** (PR-1, első PR).
+   **Döntés (elfogadva 2026-12-10):** igen — a szerver a tárolt inventoryból rögzíti a célverziót, és eltérésnél
+   elutasít.
 2. **D2 — Backup nélküli frissítés élesben (PROBONO / `BACKUP_PRE_UPDATE_REQUIRED=false`).** **Ajánlás:** a
    production `update_run` út utasítsa el, ha a website-ra nem kötelező a verified pre-update backup; PROBONO
    frissítés élesben később, külön döntéssel és explicit „backup nélkül” megerősítéssel.
+   **Döntés (elfogadva 2026-12-10):** igen — az éles útvonal elutasít, ha a website-ra nincs kötelező pre-update
+   backup (PR-5).
 3. **D3 — Az automatizált funkcionális ellenőrzés formája.** Külön fix read-only job (`FUNCTIONAL_CHECK`, saját
    capability, újrafuttatható) vagy a frissítés eredményébe ágyazva? **Ajánlás: külön job**, a szerver
    automatikusan sorba állítja sikeres/partial frissítés után; így időkorlátos, külön is futtatható, és a
    frissítés nem lesz hosszabb.
+   **Döntés (elfogadva 2026-12-10):** külön, csak olvasó `FUNCTIONAL_CHECK` job, egy későbbi PR-ban (PR-8).
 4. **D4 — Megszakadt frissítés.** Automatikus read-only inventory+health frissítés és operátori lezárás, újrafuttatás
    nélkül? **Ajánlás: igen** (PR-3); a „siker” megállapítása mindig operátori döntés.
+   **Döntés (elfogadva 2026-12-10):** igen — megszakadt frissítés után automatikus, csak olvasó inventory + health,
+   újrafuttatás nélkül; az állapotot az operátor zárja le.
 5. **D5 — Lejárt licenc ügyfélértesítése.** Csak ügyfélportál + aktivitás most, vagy e-mail is? **Ajánlás:** most
    portál + aktivitás; e-mail a tranzakciós e-mail milestone-nal és a tárolt nyelvvel együtt (ma az ügyfél e-mailek
    angolok, CLAUDE.md §22).
+   **Döntés (elfogadva 2026-12-10):** most csak ügyfélportál + aktivitás; e-mail nincs.
 6. **D6 — Nyilvános ígéretek, amelyek ma nem futnak** (WP Business/Secure „functional checks”, Woo
    Business/Secure „checkout flow check”, „payment and order email checks”). **Ajánlás:** amíg nincs PR-6/PR-8 és a
    §3.3, a szöveg „manuális ellenőrzés fontos frissítések után” legyen, a Woo fizetés/e-mail tétel pedig kerüljön
    ki vagy kapjon „tervezett” jelölést — Owner jóváhagyással (PR-9). Business/Secure/Woo ügyfélnél ne induljon éles
    frissítés, amíg ez nincs rendezve.
+   **Döntés (elfogadva 2026-12-10):** a nyilvános szöveg és a csomagígéret rendezése **külön** lépés, külön Owner
+   jóváhagyással, és a **PR-4 előtt** kell megtörténnie (a §2 sorrendben a PR-9 tehát a PR-4 elé kerül). Addig egyik
+   PR sem nyúl nyilvános szöveghez vagy pricinghoz.
 7. **D7 — Csomaghatárok és „fontos frissítés”.** A #592-ben minden csomagban csak operátor indít; az automatikus
    (ütemezett) frissítés külön milestone a pilot bizonyítékai után; a „fontos frissítés” definíciója a §1.3 szerint.
    **Ajánlás: elfogadni**, a tábla a PR-9-ben kerül dokumentálásra.
+   **Döntés (elfogadva 2026-12-10):** a #592-ben minden csomagban csak operátor indíthat frissítést.
 8. **D8 — Plugin-szintű visszaállítás.** Tervezzünk-e később fix `ROLLBACK_PLUGIN` jobot (csak wordpress.org-os
    plugin, pontos előző verzió, ellenőrzött csomag), vagy maradjon az operátor-asszisztált teljes/fájl
    visszaállítás? **Ajánlás:** a #592-ben nem; külön milestone-ként felvenni, a pilot tapasztalatai után dönteni.
+   **Döntés (elfogadva 2026-12-10):** a #592-ben nincs `ROLLBACK` job.
 
 ---
 
