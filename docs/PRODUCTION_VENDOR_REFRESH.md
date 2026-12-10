@@ -65,14 +65,26 @@ the runbook steps below, not by the helper. Either can be a later, separately re
 A **non-additive** dependency change (a locked package removed or changed) is still blocked by 2.1.41: the live
 release would no longer find its locked package. That needs option A or C.
 
-**Temporary audit ignore (option A, 2026-12-10, #594):**
+**Laravel 13.46.0, Carbon 3.15.2, Guzzle 8.6.5 and phpseclib 3.0.59 on the primary branch (2026-12-10; the #594 audit ignore is removed, no audit ignore remains):**
 
-- Composer audit flagged `nesbot/carbon` 3.15.1 (`PKSA-f7y1-63y2-26n7`, `PKSA-4m8w-st5d-6d84`). The lock is held at 3.15.1, and the two IDs sit in the root `composer.json` `config.audit.ignore`, with reasons, review-by 2027-01-31.
-- `config.audit` is not part of the lock `content-hash`, so the lock and the shared vendor stay unchanged.
-- Use the string form only: Composer 2.8.4 (§4) rejects the object form (`apply`).
-- Do not use `config.policy`: Composer 2.11 hashes it into the lock.
-- `scripts/tests/ci-supply-chain-policy-test.py` limits the ignore to these IDs and fails CI once it expires or carbon moves past 3.15.1.
-- Removal: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595) (option C or a new helper, then carbon 3.15.2 through §4–§6).
+- #594 first held the lock at `nesbot/carbon` 3.15.1 (option A) with a temporary root `config.audit.ignore`. By Owner
+  decision the lock now moves five packages: `laravel/framework` v13.44.1 → v13.46.0, `nesbot/carbon` 3.15.1 →
+  3.15.2, `guzzlehttp/guzzle` 8.6.0 → 8.6.5 and `guzzlehttp/psr7` 3.6.0 → 3.6.1 and `phpseclib/phpseclib` 3.0.58 → 3.0.59 (advisories published 2026-12-10; Guzzle 8.6.2 is the newest that
+  does not also move psr7). Nothing else moves (run from the base lock, `composer update` with `--with-dependencies`
+  would have made 27 updates, 1 install and 1 removal, among them the whole `symfony/*` 8.1 → 8.2). `content-hash` is unchanged.
+- The root `composer.json` has no `config.audit` block, and `composer audit --locked` is clean in the root and in
+  `wordpress/` **without any ignore**. (Two laravel/framework advisories, `PKSA-4hy6-m98j-dz9f` and
+  `PKSA-8qx3-n5y5-vvnd`, briefly matched every 12.x/13.x version because their Packagist ranges used `|` (OR) where
+  GitHub has `,` (AND); Packagist corrected them on 2026-12-10, so no ignore is needed.)
+- `scripts/tests/ci-supply-chain-policy-test.py` (`validate_no_audit_relaxation`) fails CI on any `config.audit` block
+  or `config.policy` in either manifest. If an audit relaxation is ever reviewed again: string form only (Composer
+  2.8.4, §4, rejects the object form `apply`), never `config.policy` (Composer 2.11 hashes it into the lock).
+- **Production consequence:** this is a non-additive lock change (five locked packages changed). The live shared
+  vendor (tree `94a04109…`) still has the old versions, so helper 2.1.41 refuses every primary head with this change
+  with `composer_vendor_lock_mismatch`; swapping in a new vendor first would instead fail the live release on the
+  "released" rule. **No production release is possible** until per-release vendor generations or a new, reviewed
+  helper version exist: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595). Then this lock goes to production
+  through §4–§6.
 
 ## 4. Build (off-host, deterministic)
 
