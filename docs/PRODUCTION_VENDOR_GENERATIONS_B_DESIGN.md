@@ -85,7 +85,7 @@ aktiválás helyreállítása mind az L-re vezet, a v1-szabállyal, a `shared/ve
 **Kell-e a G0?** Az N4-hez és a rollbackjéhez **nem**. A G0 csak akkor kellene, ha egy későbbi primary head újra a
 régi csomagtérképet hordozná (lock-revert). Ezt ma a CI audit-lépése blokkolja (R.0). Javaslat: a G0-t **ne** telepítsük
 a migrációban. Az archívum (`6b89890e…`) és a receipt maradjon meg off-host, így a G0 szükség esetén egy B4-futással
-telepíthető (Owner-kérdés Q1).
+telepíthető. **Owner-döntés 2026-12-10: a G0-t nem telepítjük** (R.5/1).
 
 **Az egyirányú ajtó pontos pillanata:**
 
@@ -170,11 +170,11 @@ A forgalomra nincs hatása. A 2.1.41 a könyvtárat nem nézi. Lemez: kb. 120 Mi
 | # | Lépés | Ír? | Forgalom | Rollback | Kockázat |
 |---|---|---|---|---|---|
 | N0 | Csak olvasó mérés: `df`; a `releases/` mérete; a `shared/vendor` tree = `94a04109…`; a `0ee4f182` PASS receiptje; `_PRED_2141_*`; a betöltött profilok `releases/{,**} r` szabálya; CLI `open_basedir`; OPcache; `TRUSTED_PROXIES` (R.4) | nem | nincs | — | alacsony |
-| N1 | Az installer elhelyezése, **G1** telepítése (a G0 csak Q1 = igen esetén) | igen (új könyvtár) | nincs | a G1 törlése root alatt, amíg nincs rá hivatkozó bridge | alacsony |
+| N1 | Az installer elhelyezése, **G1** telepítése (a G0-t nem, Owner-döntés R.5/1) | igen (új könyvtár) | nincs | a G1 törlése root alatt, amíg nincs rá hivatkozó bridge | alacsony |
 | N2 | 2.1.42 telepítése disabled-first | igen | nincs | `enabled=false`, a 2.1.41 marad | alacsony |
 | N3 | 2.1.42 engedélyezése; `jobs close` → `preflight` PASS (L, legacy ág) → `jobs open` | igen (policy) | fence pár percig | 5.3/3 (csak preflight/fence-képesség, R.0) | közepes (első 2.1.42-futás élesben) |
 | **N4** | **Az első v2-deploy: H a G1-en (Phase A), egyirányú GO** | helper | normál reload | R.1 (a)–(d) | **közepes–magas** (az ajtó, plusz 5 csomag, plusz #593) |
-| N5 | A második v2-deploy (Q2: a #602, vagy a következő head): az első v2 → v2 deploy, az L kikerül az „előző" helyről | helper | normál reload | automatikus pointer-rollback a H-ra (v2, pontos) | alacsony–közepes |
+| N5 | A második v2-deploy: a **#602** (Owner-döntés R.5/2): az első v2 → v2 deploy, az L kikerül az „előző" helyről | helper | normál reload | automatikus pointer-rollback a H-ra (v2, pontos) | alacsony–közepes |
 
 **A megmaradt PR-ok (méret és sorrend szerint):**
 
@@ -204,33 +204,29 @@ ideig nincs production release.
 - **#602** (Owner: a három Stripe-kulcs megadása; nyitott, nincs benne migráció, lock- vagy env-változás). Két út:
   - **(a)** merge az N4 előtt → egy közös első v2-deploy (#593 + #601 + #602). Egy deploy-jal kevesebb, de az
     egyirányú lépés app-felülete nő (Owner-mutáció).
-  - **(b)** merge az N4 PASS után → az **N5** (**ajánlott**). Az N4 kisebb marad. Az N5 az első v2 → v2 deploy (az
+  - **(b)** merge az N4 PASS után → az **N5** (**Owner-döntés 2026-12-10: ez**). Az N4 kisebb marad. Az N5 az első v2 → v2 deploy (az
     előző release v2), és kiveszi az L-t az „előző" helyről. Ugyanaz a G1 kell hozzá.
-- **`TRUSTED_PROXIES`** (a #601 PROJECT_STATUS Owner-teendője): független a B-től, és **nem kell rá várni**. Ha az
-  értéke `*`, az élő 13.44.1-en az `X-Forwarded-For` hamisítható (rate limiterek, audit IP) az N4-ig, ami 2–3 hét.
-  - **Olvasás (csak root, jelszókártya, semmi nem íródik):** a hatályos érték a **cache-elt config**, mert minden
-    release `config:cache`-sel épül (6210 → 4921), nem a `.env`. Ezért mindkettőt nézzük, és csak ezt az egy kulcsot:
-    - `grep -E '^TRUSTED_PROXIES=' /var/lib/wpcaregrid-deploy/production/shared/.env`;
-    - `grep -o "'trusted_proxies' => [^,]*" /var/www/wpcaregrid-production/current/bootstrap/cache/config.php`.
-    - A fájlt soha nem `cat`-oljuk: a `config.php` és a `.env` titkokat is tartalmaz.
-  - **Ha `*`:** ideiglenes javítás Owner GO-val: üres érték (ha nincs proxy a host előtt), vagy a proxy pontos címe. A
-    meglévő kézi eljárással megy (`PRODUCTION_RUNTIME_JOBS.md`, „Manual `.env` change": `.env` szerkesztése, root alatt
-    `artisan config:cache` a build-profillal `www-data`-ként, majd a módok visszaállítása). Release nem kell hozzá.
-    Ugyanez az érték megy tovább az N4-be.
-  - **Ha üres vagy explicit lista:** nincs kitettség. Rögzítsük a PROJECT_STATUS-ban.
+- **`TRUSTED_PROXIES`** (a #601 PROJECT_STATUS Owner-teendője): **lezárva 2026-12-10.**
+  - Az Owner root alatt ellenőrizte: a production `shared/.env`-ben `TRUSTED_PROXIES=` üres (nem `*`). Üres értéknél
+    az app nem hívja a `TrustProxies::at()`-et, így nincs megbízható proxy. Az `X-Forwarded-For` nem írja felül a
+    `request()->ip()`-t, ezért az élő 13.44.1-en nincs kitettség. Nincs teendő.
+  - **Nem néztük:** az élő release cache-elt configját
+    (`current/bootstrap/cache/config.php`, `'trusted_proxies'` kulcs). Minden release `config:cache`-sel épül
+    (6210 → 4921), ezért a hatályos érték a cache. Az eltérés csak akkor lehetséges, ha a `.env` a `0ee4f182` buildje
+    vagy az utolsó kézi `config:cache` óta változott. Erről nincs adat, ezért alacsony a kockázat.
+    Az N0 csak olvasó mérése ezt az egy kulcsot megnézheti
+    (`grep -o "'trusted_proxies' => [^,]*" …/current/bootstrap/cache/config.php`; a fájlt soha nem `cat`-oljuk).
+  - Az N4 az üres `.env`-értékből épít új config-cache-t.
 
-### R.5 Nyitott kérdések az Ownernek
+### R.5 Owner decisions 2026-12-10 (a korábbi nyitott kérdések helyett)
 
-1. **Q1 – G0:** telepítsük-e a G0-t az N1-ben „biztosításként" (~120 MiB, egy plusz installer-futás)? **Ajánlás:
-   nem.** Az N4 és a rollbackje nem használja, a lock-revertet pedig a CI blokkolja. Az archívum off-host megmarad.
-2. **Q2 – #602:** az N4 után, külön N5-ként (**ajánlott**), vagy az N4-be csomagolva?
-3. **Q3 – `TRUSTED_PROXIES`:** jóváhagyod-e a csak olvasó root-ellenőrzést **most**, az N0-tól külön? És ha `*`, az
-   ideiglenes env + `config:cache` javítást?
-4. **Q4 – merge-freeze:** elfogadod-e, hogy a G1-GO-tól az N4 PASS-ig semmi nem merge-elődik a primaryre (docs-only PR
-   sem, mert az is új headet ad)?
-5. **Q5 – kiadási szünet:** elfogadod-e, hogy kb. 2–3 hétig nincs production release, és hotfix-út sincs (R.0)?
-   Ha nem, a B1 és a B4 párhuzamosan, a B3 rögtön a B1 után, és a B5 a B3-mal együtt mehet. Ez rövidít, de a review-kat
-   nem hagyja ki.
+1. **G0:** **nem** telepítjük. Az N1 csak a **G1**-et (`3be08966…`) telepíti. Az archívum (`6b89890e…`) és a receipt
+   off-host megmarad, így a G0 szükség esetén egy B4-futással telepíthető.
+2. **#593 / #602:** a #593 az **N4** része. A #602 külön **N5**, az első v2 → v2 deploy, az N4 PASS után merge-elve.
+3. **`TRUSTED_PROXIES`:** a production `shared/.env`-ben `TRUSTED_PROXIES=` **üres** (nem `*`). Nincs megbízható
+   proxy, nincs teendő (R.4).
+4. **Merge-freeze** a primaryn a G1-GO-tól az N4 PASS-ig: **elfogadva**.
+5. A kb. 2–3 hetes **kiadási szünet** (hotfix-út nélkül az N4-ig): **elfogadva**.
 
 ## 0. Röviden
 
@@ -562,7 +558,7 @@ A telepítés után a `--verify-only` kimenetét a PROJECT_STATUS rögzíti. **S
 
 ### 5.1 Root-lépések listája
 
-> **SUPERSEDED (#601, 2026-12-10):** érvényes lista: R.3 (N0–N5). Az R1 itt a G0-t, az R4 a csak-carbon G1-et telepíti; az új tervben az N1 a G1-et (`3be08966…`) telepíti, a G0 csak Q1 = igen esetén.
+> **SUPERSEDED (#601, 2026-12-10):** érvényes lista: R.3 (N0–N5). Az R1 itt a G0-t, az R4 a csak-carbon G1-et telepíti; az új tervben az N1 a G1-et (`3be08966…`) telepíti, a G0-t nem (Owner-döntés, R.5).
 
 | # | Lépés | Írás? | Leállás | Gyakoriság |
 |---|---|---|---|---|
@@ -764,7 +760,7 @@ confinement-változással számolt; ez itt kiesik.
 
 ### 8.2 Döntések (elfogadva 2026-12-10, az ajánlások szerint)
 
-> **SUPERSEDED (#601, 2026-12-10):** a **D5**-öt és a **D6**-ot az Owner #601-es döntése felülírta: az első v2-deploy (N4) a #601 lockjával (5 csomag) és a #593-mal megy, a lock-tartalom a #601-é. A D1–D4 érvényes. Az új nyitott kérdések: R.5.
+> **SUPERSEDED (#601, 2026-12-10):** a **D5**-öt és a **D6**-ot az Owner #601-es döntése felülírta: az első v2-deploy (N4) a #601 lockjával (5 csomag) és a #593-mal megy, a lock-tartalom a #601-é. A D1–D4 érvényes. Az Owner 2026-12-10-i további döntései: R.5.
 
 **Elfogadva 2026-12-10.** A user a B-opciót választotta, és a D1–D6 döntéseket az ajánlások szerint elfogadta:
 

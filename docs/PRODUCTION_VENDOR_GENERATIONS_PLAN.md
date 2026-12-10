@@ -29,8 +29,12 @@ Kapcsolódó: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595), #594 
 - **Ami maradt:** az A-opció elvetése; a D1–D4; a B0 formátum
   ([PRODUCTION_VENDOR_GENERATION_FORMAT.md](PRODUCTION_VENDOR_GENERATION_FORMAT.md)); a B1, B4, B2+B3 és B5 PR-ok,
   az R.3 szerinti módosításokkal.
-- **Nyitott Owner-kérdések:** a B-terv R.5-ös pontja. Ezek: a G0 telepítése, a #602 időzítése, a `TRUSTED_PROXIES`
-  olvasása, a merge-freeze és a kiadási szünet.
+- **Owner-döntések 2026-12-10** (B-terv R.5):
+  - a G0-t nem telepítjük, csak a G1-et;
+  - a #593 az N4-ben megy ki, a #602 külön N5-ként;
+  - a `TRUSTED_PROXIES` a `shared/.env`-ben üres, nincs teendő;
+  - merge-freeze a G1-GO-tól az N4 PASS-ig;
+  - a kb. 2–3 hetes kiadási szünet elfogadva.
 
 ## 0. Röviden
 
