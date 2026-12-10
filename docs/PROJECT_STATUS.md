@@ -7,6 +7,34 @@
 - **Tests:** new `tests/Feature/Connector/RequestUpdateTargetVersionTest.php` (10: plugin/theme/core pinned and delivered; shown version different/missing/empty/too long/array → refused, nothing queued; offer changed after page load; browser-supplied `target_version`/`backup_uuid` ignored; unusable inventory version → `TARGET_VERSION_UNKNOWN`; core major policy unchanged; version only from the requested website's own inventory (other customer's site untouched); pinned version in the backup and a secret-free audit row; CLI same path; history display). Updated: `OperatorActionsTest`, `JobsTest` (+4 malformed-payload cases: update without/with empty target version), `PreUpdateAndRestoreTest` (released update keeps the pin), `CapabilityReadinessTest`, `ProbonoPlanTest`, `RecoveryModeTest`. Mutation self-check: removing the comparison, not setting the pin, using the browser value as the target, removing the unknown-version check, and making the payload field optional again each turn tests red. Full SQLite suite locally: 2839 tests, 2735 passed, 33 skipped, 71 failing/erroring, all in the four Wordfence/vulnerability-index test files (`VulnerabilityAndPostureTest`, `WordfenceV3IntegrationTest`, `SecurityVisibilityAndPermissionsTest`, `VulnerabilityAttributionDisplayTest`: index permission setup on this workstation); the same files fail with the identical set on base `0ee4f182`. CI is authoritative. Pint clean; Vite build check PASS with Node 22 (committed build unchanged).
 - **Next:** two independent reviews + CI, merge, then release with the next regular release (no runtime effect while no update surface is open). Then PR-2 (honest outcome text/audit) per the plan; PR-9 (public text, Owner approval) before PR-4.
 
+## Update — 2026-12-10 (Carbon advisories: production lock held, temporary audit ignore, option A)
+
+- **Advisories (published 2026-12-10, medium):**
+  - `PKSA-f7y1-63y2-26n7` / CVE-2026-141398: `isoFormat()` and `translatedFormat()` take quadratic time in the format-string length.
+  - `PKSA-4m8w-st5d-6d84` / CVE-2026-140253: `CarbonInterval::fromString()` takes quadratic time in the number of parts.
+  - Both affect `nesbot/carbon <=3.15.1` and are fixed in 3.15.2. From that day, CI `composer audit --locked` failed the Quality job on every PR.
+- **Decision (#594, option A, precedent `3e736b7b`):**
+  - `composer.lock` stays at carbon **3.15.1**, identical to the primary branch. The production shared vendor does not change.
+  - Reason: bumping carbon is a non-additive lock change, and release helper 2.1.41 cannot release it in either order ([PRODUCTION_VENDOR_REFRESH.md](PRODUCTION_VENDOR_REFRESH.md) §3). With the old vendor, the new head fails `composer_vendor_lock_mismatch`; with a new vendor, the live release fails the "released" rule.
+- **Exposure analysis (read-only, #594):** no untrusted input reaches either function.
+  - Every `translatedFormat()` format string is a constant (`'j M Y'`, `'j M Y, H:i'`).
+  - `isoFormat()` and `createFromIsoFormat()` are not used.
+  - The only string `CarbonInterval` path is `GfsRetentionEvaluator::unit()`, which builds one part (`"<int> days|weeks|months"`) from internal integers.
+  - `$request->interval()` is not used, and `CarbonInterval::make()` is never called with request data.
+- **Temporary audit ignore:** the root `composer.json` has `config.audit.ignore` for exactly these two IDs.
+  - Each reason starts with `TEMPORARY, review-by 2027-01-31.` and cites this entry.
+  - It uses the string form, because the pinned production build Composer 2.8.4 rejects the object form (`apply`).
+  - It does not use `config.policy`, because Composer 2.11 hashes that key into the lock `content-hash`.
+  - `wordpress/` has no ignore (no Carbon there).
+- **Guard (`scripts/tests/ci-supply-chain-policy-test.py`, `validate_audit_ignores`, runs in CI Quality):** CI fails if any of these happens:
+  - another ID, alias, package-wide or severity ignore, or any `config.policy` relaxation is added;
+  - `wordpress/composer.json` relaxes its audit;
+  - the CI audit step changes;
+  - the date is after **2027-01-31**;
+  - the lock no longer has carbon `<=3.15.1`.
+- **Removal condition ([#595](https://github.com/zsoltacsai/wpcaregrid/issues/595)):** first, per-release vendor generations (option C) or a new, reviewed helper version. Then bump carbon to 3.15.2 through the vendor-refresh runbook (§4–§6), and remove the ignore together with its `TEMPORARY_AUDIT_IGNORES` entries.
+- No server was touched. No migration.
+
 ## Update — 2026-12-09 (Security P3 follow-ups: decision scope in `FindingRecorder`, Wordfence link hardening)
 
 - **`FindingRecorder` (the two known items from the group-decision entry below, now fixed):** (a) a `false_positive`/`ignored` decision covers the file hash **and** the severity and confidence it was made at: the same hash reported with a higher severity or confidence (a new rule, an integrity hit, a rating where there was none) reopens the finding ("Reopened: reported with a higher severity or confidence than decided."); while the decision stands, a lower report does not lower the stored severity/confidence (so lower-then-back is not an escalation). (b) A re-report without `evidence.sha256` keeps the last known hash (the rest of the evidence follows the report), so a later changed file still reopens. The changed-hash reopen is unchanged. Group decision (#589) stays compatible: `groupDigest()` still reads the stored hash (now never dropped by a hash-less report), and a group-decided finding reported above low/low reopens and is no longer group-eligible (single decision). Docs: [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md#state-machine).
