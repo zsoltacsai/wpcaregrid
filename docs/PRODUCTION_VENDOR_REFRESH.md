@@ -62,6 +62,15 @@ the runbook steps below, not by the helper. Either can be a later, separately re
 A **non-additive** dependency change (a locked package removed or changed) is still blocked by 2.1.41: the live
 release would no longer find its locked package. That needs option A or C.
 
+**Temporary audit ignore (option A, 2026-12-10, #594):**
+
+- Composer audit flagged `nesbot/carbon` 3.15.1 (`PKSA-f7y1-63y2-26n7`, `PKSA-4m8w-st5d-6d84`). The lock is held at 3.15.1, and the two IDs sit in the root `composer.json` `config.audit.ignore`, with reasons, review-by 2027-01-31.
+- `config.audit` is not part of the lock `content-hash`, so the lock and the shared vendor stay unchanged.
+- Use the string form only: Composer 2.8.4 (§4) rejects the object form (`apply`).
+- Do not use `config.policy`: Composer 2.11 hashes it into the lock.
+- `scripts/tests/ci-supply-chain-policy-test.py` limits the ignore to these IDs and fails CI once it expires or carbon moves past 3.15.1.
+- Removal: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595) (option C or a new helper, then carbon 3.15.2 through §4–§6).
+
 ## 4. Build (off-host, deterministic)
 
 Reproduces the 2026-12-03 procedure that produced the live vendor:

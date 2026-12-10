@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Small repository-owned guard for the public CI trust boundary."""
+import copy
+import datetime
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -164,6 +166,54 @@ def validate_sqlite_regression_gate(workflow):
         assert forbidden not in job, f"quick SQLite job includes full integration service setup: {forbidden}"
 
 
+# Temporary Composer audit ignores (option A, PR #594). Each entry is bound to one advisory ID, one locked
+# package, the last affected version and a review-by date. Composer has no expiry for config.audit.ignore and
+# the object form ("apply") is rejected by the pinned production build Composer 2.8.4, so this test is the
+# expiry: after the review-by date, or once the package moves past the affected version, CI fails until the
+# entry is removed (or re-reviewed). Removal path: GitHub issue linked from docs/PROJECT_STATUS.md.
+TEMPORARY_AUDIT_IGNORES = {
+    "PKSA-f7y1-63y2-26n7": {"package": "nesbot/carbon", "last_affected": "3.15.1", "review_by": "2027-01-31"},
+    "PKSA-4m8w-st5d-6d84": {"package": "nesbot/carbon", "last_affected": "3.15.1", "review_by": "2027-01-31"},
+}
+AUDIT_STEP = (
+    "          composer audit --locked --no-interaction\n"
+    "          composer audit --locked --no-interaction --working-dir=wordpress\n"
+)
+
+
+def _version_tuple(version):
+    parts = version.lstrip("v").split(".")
+    assert all(part.isdigit() for part in parts), f"unexpected version format: {version}"
+    return tuple(int(part) for part in parts)
+
+
+def validate_audit_ignores(root_manifest, wordpress_manifest, root_lock, workflow, today):
+    """composer audit may only be relaxed by the exact, reviewed, unexpired entries above."""
+    config = root_manifest.get("config") or {}
+    assert "policy" not in config, "config.policy can relax advisories and changes the lock content-hash; review required"
+    audit = config.get("audit") or {}
+    assert set(audit) <= {"ignore"}, f"unexpected composer audit settings: {sorted(set(audit) - {'ignore'})}"
+    ignore = audit.get("ignore") or {}
+    assert isinstance(ignore, dict), "config.audit.ignore must map each advisory ID to its reason"
+    unreviewed = set(ignore) - set(TEMPORARY_AUDIT_IGNORES)
+    assert not unreviewed, f"config.audit.ignore names unreviewed advisory IDs: {sorted(unreviewed)}"
+    locked = {package["name"]: package["version"] for package in root_lock.get("packages", []) + root_lock.get("packages-dev", [])}
+    for advisory_id, reason in ignore.items():
+        rule = TEMPORARY_AUDIT_IGNORES[advisory_id]
+        assert isinstance(reason, str), f"{advisory_id}: the reason must be a string (Composer 2.8.4 schema)"
+        assert reason.startswith(f"TEMPORARY, review-by {rule['review_by']}. {rule['package']} "), f"{advisory_id}: reason must start with the review-by marker"
+        assert "docs/PROJECT_STATUS.md" in reason, f"{advisory_id}: reason must cite the exposure analysis"
+        assert today <= rule["review_by"], f"{advisory_id}: temporary audit ignore expired on {rule['review_by']}; remove it or re-review"
+        version = locked.get(rule["package"])
+        assert version is not None, f"{advisory_id}: {rule['package']} is no longer locked; remove the ignore"
+        assert _version_tuple(version) <= _version_tuple(rule["last_affected"]), (
+            f"{advisory_id}: {rule['package']} {version} is past {rule['last_affected']}; remove the ignore"
+        )
+    wordpress_config = wordpress_manifest.get("config") or {}
+    assert "audit" not in wordpress_config and "policy" not in wordpress_config, "wordpress/composer.json must not relax composer audit"
+    assert AUDIT_STEP in workflow, "CI composer audit step must run unmodified in the root and wordpress/"
+
+
 def expect_rejected(check, content, reason):
     try:
         check(content)
@@ -210,6 +260,61 @@ def main():
             validate_weekly_deployment_workflow(content)
         else:
             assert_no_deployment(content)
+
+    root_manifest = json.loads((ROOT / "composer.json").read_text(encoding="utf-8"))
+    wordpress_manifest = json.loads((ROOT / "wordpress/composer.json").read_text(encoding="utf-8"))
+    root_lock = json.loads((ROOT / "composer.lock").read_text(encoding="utf-8"))
+    today = datetime.date.today().isoformat()
+    validate_audit_ignores(root_manifest, wordpress_manifest, root_lock, workflow, today)
+
+    if TEMPORARY_AUDIT_IGNORES:
+        # Self-test on a fixture that carries every reviewed entry, so the checks stay meaningful after the
+        # live composer.json drops an entry.
+        def reason_for(advisory_id):
+            rule = TEMPORARY_AUDIT_IGNORES[advisory_id]
+            return f"TEMPORARY, review-by {rule['review_by']}. {rule['package']} (see docs/PROJECT_STATUS.md)"
+
+        fixture = {"config": {"audit": {"ignore": {advisory_id: reason_for(advisory_id) for advisory_id in TEMPORARY_AUDIT_IGNORES}}}}
+        fixture_lock = {"packages": [{"name": rule["package"], "version": rule["last_affected"]} for rule in TEMPORARY_AUDIT_IGNORES.values()]}
+        first_id = next(iter(TEMPORARY_AUDIT_IGNORES))
+        expired = (datetime.date.fromisoformat(min(r["review_by"] for r in TEMPORARY_AUDIT_IGNORES.values())) + datetime.timedelta(days=1)).isoformat()
+        valid_day = min(r["review_by"] for r in TEMPORARY_AUDIT_IGNORES.values())
+        clean_wordpress = {"config": {}}
+        validate_audit_ignores(fixture, clean_wordpress, fixture_lock, workflow, valid_day)
+
+        def with_ignore(change):
+            manifest = copy.deepcopy(fixture)
+            change(manifest["config"]["audit"]["ignore"])
+            return manifest
+
+        def with_config(**extra):
+            manifest = copy.deepcopy(fixture)
+            manifest["config"].update(extra)
+            return manifest
+
+        bumped_lock = copy.deepcopy(fixture_lock)
+        for package in bumped_lock["packages"]:
+            package["version"] += ".1"  # 3.15.1 -> 3.15.1.1: the smallest version past last_affected
+
+        def check(manifest=fixture, wordpress=clean_wordpress, lock=fixture_lock, flow=workflow, day=valid_day):
+            return lambda _content: validate_audit_ignores(manifest, wordpress, lock, flow, day)
+
+        audit_mutations = (
+            (check(manifest=with_ignore(lambda i: i.update({"PKSA-aaaa-bbbb-cccc": reason_for(first_id)}))), "an unreviewed advisory ID"),
+            (check(manifest=with_ignore(lambda i: i.update({"CVE-2026-141398": reason_for(first_id)}))), "an alias ID outside the reviewed list"),
+            (check(manifest=with_ignore(lambda i: i.update({"nesbot/carbon": reason_for(first_id)}))), "a package-wide ignore"),
+            (check(manifest=with_ignore(lambda i: i.update({first_id: "fine"}))), "a reason without the review-by marker"),
+            (check(manifest=with_ignore(lambda i: i.update({first_id: {"apply": "audit", "reason": reason_for(first_id)}}))), "an object reason (breaks Composer 2.8.4)"),
+            (check(manifest=with_config(audit={"ignore": fixture["config"]["audit"]["ignore"], "ignore-severity": ["medium"]})), "a severity-wide ignore"),
+            (check(manifest=with_config(policy={"advisories": {"audit": "report"}})), "config.policy relaxation"),
+            (check(wordpress={"config": {"audit": {"ignore": [first_id]}}}), "an ignore in wordpress/composer.json"),
+            (check(day=expired), "an expired review-by date"),
+            (check(lock=bumped_lock), "an ignore kept after a fixed version is locked"),
+            (check(lock={"packages": []}), "an ignore kept after the package is removed"),
+            (check(flow=workflow.replace("composer audit --locked --no-interaction\n", "composer audit --locked --no-interaction || true\n", 1)), "a non-failing CI audit step"),
+        )
+        for rejected_check, reason in audit_mutations:
+            expect_rejected(rejected_check, None, reason)
 
     composer_files = (ROOT / "composer.json", ROOT / "wordpress/composer.json")
     lock_files = (ROOT / "composer.lock", ROOT / "wordpress/composer.lock")
