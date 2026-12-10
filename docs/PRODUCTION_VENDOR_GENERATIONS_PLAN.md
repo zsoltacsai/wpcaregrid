@@ -30,6 +30,13 @@ Kapcsolódó: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595), #594 
 
 ## 1. Kiinduló tények (repóból mérve)
 
+> **ELAVULT / FRISSÍTVE a #601 által (Owner-döntés 2026-12-10).** Az alábbi kiinduló tények és a „csak-carbon lock"
+> feltevés (a `validate_audit_ignores` / ideiglenes ignore, a #596 helyett saját csak-carbon PR) a döntés előtti
+> állapotot rögzítik. A [#601](https://github.com/zsoltacsai/wpcaregrid/pull/601) egyetlen, 5 csomagos lock-bumpot
+> (laravel/framework, nesbot/carbon, guzzlehttp/guzzle, guzzlehttp/psr7, phpseclib/phpseclib) tesz a primaryre ignore
+> nélkül, **a 2.1.42 élesítése előtt**; a 2.1.41-gyel ez a head nem release-elhető. A B-terv sorrendi szabálya, D5, D6 és
+> B6 felülírva: lásd a [B-terv](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md) elejét. A tartalmat nem írtuk át.
+
 | | Érték |
 |---|---|
 | Élő release | `0ee4f182` (#591), helper 2.1.41 építette és aktiválta (memória/PROJECT_STATUS) |

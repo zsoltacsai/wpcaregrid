@@ -23,3 +23,10 @@ b68ec1e9ed02be425913c37189c9932e7463663b:deploy/php-fpm-confinement/1.0.31/accep
 # Staff MFA (PR #505): the RFC 6238 appendix B public test-vector secret ("12345678901234567890" in base32), never a credential.
 # One exact historical finding in a commit that is not rewritten.
 eae966a746e9cb2ca9a815229f0eee3a6b66fc19:tests/Unit/TotpTest.php:generic-api-key:10
+
+# Owner Stripe credential entry (PR #602, branch claude/owner-stripe-credentials): the leak-check test feeds three synthetic
+# credentials ("LeakCheck" markers, sequential digits and letters; sk_test_/pk_test_/whsec_ shapes, never real) through the form and
+# asserts they are not logged or shown again. Gitleaks flags the sk_test_ literal as stripe-access-token. The test is meant to use the
+# real key shape, so the fixture cannot avoid the match; the commit is not rewritten.
+# This is the 1 exact historical finding in commit 8efa69b5 (file, rule and line pinned); nothing else is pinned.
+8efa69b5dfd503991486b3f0d1dfccda4feb0227:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:stripe-access-token:304
