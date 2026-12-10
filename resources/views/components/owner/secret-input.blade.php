@@ -26,7 +26,7 @@
             value=""
             x-ref="secret"
             :type="show ? 'text' : 'password'"
-            {{ $attributes->merge(['autocomplete' => 'new-password', 'spellcheck' => 'false', 'maxlength' => '8192'])->class('block h-10 min-w-0 w-full rounded-sm border border-line-strong bg-surface px-3 font-mono text-sm text-ink') }}
+            {{ $attributes->merge(['autocomplete' => 'new-password', 'spellcheck' => 'false', 'autocapitalize' => 'off', 'autocorrect' => 'off', 'maxlength' => '8192'])->class('block h-10 min-w-0 w-full rounded-sm border border-line-strong bg-surface px-3 font-mono text-sm text-ink') }}
         >
         <button
             type="button"
@@ -35,9 +35,8 @@
             data-secret-toggle
             @click="show = ! show"
             aria-pressed="false"
-            aria-label="{{ __('owner.integrations.secret_toggle.show_label') }}"
+            aria-label="{{ __('owner.integrations.secret_toggle.label') }}"
             :aria-pressed="show ? 'true' : 'false'"
-            :aria-label="show ? @js(__('owner.integrations.secret_toggle.hide_label')) : @js(__('owner.integrations.secret_toggle.show_label'))"
             x-text="show ? @js(__('owner.integrations.secret_toggle.hide')) : @js(__('owner.integrations.secret_toggle.show'))"
             class="h-10 shrink-0 rounded-sm border border-line-strong bg-surface px-3 text-sm font-medium text-ink hover:border-muted"
         >{{ __('owner.integrations.secret_toggle.show') }}</button>

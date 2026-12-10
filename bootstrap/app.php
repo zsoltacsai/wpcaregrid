@@ -75,7 +75,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['token']);
+        $exceptions->dontFlash(['token', 'value']);
         // Connector API refusals: {"error": {"code", "message"}}.
         $exceptions->render(fn (ConnectorError $e) => AuthenticateConnector::error($e->errorCode, $e->getMessage(), $e->status, $e->details));
         $exceptions->render(function (ValidationException $e, Request $request) {

@@ -256,8 +256,10 @@ final class ProductionOwnerMutations
 
     /**
      * Some paths carry what they act on in the body. For the credential form that is the form field `id`: it has to be one
-     * string, exactly one of INTEGRATION_CREDENTIAL_IDS, in the form body (not the query string, not JSON). Missing, empty,
-     * an array, other case or padding: closed.
+     * string, exactly one of INTEGRATION_CREDENTIAL_IDS, in the form body (not the query string). The body has to be a real
+     * form (urlencoded or multipart): Request::capture() replaces the request bag with the decoded JSON for a JSON body,
+     * so the Content-Type is checked here instead of relying on an empty bag. Missing, empty, an array, other case or
+     * padding: closed.
      */
     private function bodyAllowed(Request $request): bool
     {
@@ -266,7 +268,9 @@ final class ProductionOwnerMutations
         }
         $id = $request->request->all()['id'] ?? null;
 
-        return ! $request->query->has('id')
+        return $request->getContentTypeFormat() === 'form'
+            && ! $request->isJson()
+            && ! $request->query->has('id')
             && is_string($id)
             && in_array($id, self::INTEGRATION_CREDENTIAL_IDS, true);
     }

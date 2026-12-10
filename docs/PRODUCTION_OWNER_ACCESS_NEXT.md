@@ -9,7 +9,7 @@ Preparation only. Production remains on the deployed `ed4159dd` marketing-only r
 | Marketing | Live production acceptance completed | Keep public |
 | Owner authentication | Separate guard, verified owner role, one pinned email, session rotation, throttling and CSRF | Enable with production identity gate |
 | Owner dashboard | Local stored metrics; navigation restricted | Read only |
-| Owner business mutations | Existing routes require permissions | Remain closed (since PR 3 only operator management can be opened by name, `PRODUCTION_OWNER_MUTATIONS=operators_manage`; see PRODUCTION_OPERATOR_CONSOLE.md). Update 2026-12-10: the mutation names are listed in `ProductionOwnerMutations::MUTATIONS`; `integrations_manage` lets through `wordfence_feed` and the three Stripe credential ids only |
+| Owner business mutations | Existing routes require permissions | Remain closed (since PR 3 only operator management can be opened by name, `PRODUCTION_OWNER_MUTATIONS=operators_manage`; see PRODUCTION_OPERATOR_CONSOLE.md). Update 2026-12-10: the mutation names are listed in `ProductionOwnerMutations::MUTATIONS`; `integrations_manage` lets through `wordfence_feed` and the three Stripe credential ids only, from the release that carries PR #602 (after the vendor generations, together with #593; no environment change) |
 | Operator and customer access | Existing independent guards and activation flows | Remain closed |
 | Connector, billing, backup operations | Separate operational acceptance needed | Remain closed |
 | Workers and scheduler | Production workers stopped, scheduler masked | Keep fenced |

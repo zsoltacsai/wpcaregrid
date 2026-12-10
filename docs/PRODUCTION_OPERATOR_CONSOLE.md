@@ -310,7 +310,7 @@ request past the release gate. Methods are exact: POST, or PUT as the browser fo
 | | POST | `/owner/settings/billing-tax/seller-profiles` | `owner.settings.manage` |
 | `privacy_manage` | POST | `/owner/privacy-requests/closure/preview`, `/owner/privacy-requests/closure` (record a case), `/owner/privacy-requests/{uuid}/transition`, `/restrict-account-access`, `/restore-account-access`, `/exports/retry`, `/exports/revoke`, `/execution-plans` (report-only preview), `/execution-plans/{id}/cancel` | `owner.privacy.requests.manage` |
 | | POST | `/owner/settings/privacy-retention/RET-nn/draft`, `/owner/settings/privacy-retention/{uuid}/preview`, `/activate-reporting` (reporting gate only) | `owner.settings.manage` |
-| `integrations_manage` | POST | `/owner/integrations` **only with body field `id` = exactly one of `wordfence_feed`, `stripe_publishable`, `stripe_secret`, `stripe_webhook`** (the gate reads the form field: exactly one string, exactly one of those ids; missing, empty, array, other case, padded, query-string-only or JSON `id` is the empty 404) | `owner.integrations.manage` |
+| `integrations_manage` | POST | `/owner/integrations` **only with body field `id` = exactly one of `wordfence_feed`, `stripe_publishable`, `stripe_secret`, `stripe_webhook`** (the gate reads the form field: exactly one string, exactly one of those ids; missing, empty, array, other case, padded or query-string-only `id` is the empty 404; so is any body that is not urlencoded or multipart form data, JSON included, checked on the Content-Type because the real request path decodes a JSON body into the same field) | `owner.integrations.manage` |
 | `monitoring_manage` | POST | `/owner/monitoring/maintenance` (a maintenance window) | `owner.system.view` |
 | `notifications_manage` | POST | `/owner/notifications/push-subscriptions`, `/owner/notifications/push-subscriptions/{id}/remove`, `/owner/notifications/push-test` | `owner.system.view` |
 | | PUT (form `_method`) | `/owner/notifications/settings` | `owner.system.view` |
@@ -319,8 +319,8 @@ A credential entered through `integrations_manage` is encrypted at rest (`Crypt`
 never put in an audit row (tests cover a rejected, oversized, control-character, array and empty-id input as well). The id
 allowlist is the constant `ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS`; widening it is a code change and a review.
 
-The three Stripe ids were added on 2026-12-10 on the Owner's decision (code change, own review; no environment change: the
-allowlist is a constant, not a setting). **Entering a Stripe credential does not open live money.** `IntegrationCredentials::apply()`
+The three Stripe ids were decided on 2026-12-10 (Owner) and go live with the release that carries PR #602, after the vendor generations and together with #593
+(code change, own review; no environment change: the allowlist is a constant, not a setting). **Entering a Stripe credential does not open live money.** `IntegrationCredentials::apply()`
 overlays the stored value onto the config on each request, so it takes effect at once, but it goes through the same refusals
 as one from the environment, and the three live-mode settings stay server-side and are never writable from the Owner form
 (`STRIPE_ALLOW_LIVE_MODE`, `STRIPE_MODE`, `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED`; docs/STRIPE_LIVE_SWITCH.md):
@@ -332,15 +332,20 @@ as one from the environment, and the three live-mode settings stay server-side a
   `STRIPE_MODE=live` and `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`, in that order (live switch step 7). Test keys behave as before.
 - **A non-test key, or a mixed set, makes the whole pilot gate fail closed** while the pilot is in test mode: customer portal, checkout,
   `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the stored keys are test keys again, so monitoring
-  and scheduled backups of the pilot site stop. Fix by entering the correct key (replacing). The form validates only "a non-empty
-  single-line string up to 8192 characters": it does not check the `sk_`/`pk_`/`whsec_` prefix or the mode.
+  and scheduled backups of the pilot site stop. Fix by entering the correct key (replacing). The form therefore refuses, with a fixed English message that never quotes the value, a
+  value that is not shaped like its field (`stripe_secret` `^(sk|rk)_(test|live)_[A-Za-z0-9]+$`, `stripe_publishable` `^pk_(test|live)_[A-Za-z0-9]+$`,
+  `stripe_webhook` `^whsec_[A-Za-z0-9]+$`) and a key whose mode differs from the server's `STRIPE_MODE` (`services.stripe.mode`, the setting the
+  pilot gate and the catalogue guard compare against; the webhook secret carries no mode). The other credentials keep their rule (a single-line string up to 8192 characters).
 - **There is no way to clear a stored value from production** (DELETE is not open): a stored value always wins over the environment,
   so the `.env` rollback in the live switch doc only applies while no Owner-stored Stripe value exists; otherwise replace the value.
 - `stripe_webhook`: the Owner now chooses the secret the signed events are checked against. A wrong value makes every real event fail the
   signature (400; Stripe retries for a few days, a long mistake means missed events to replay from the Stripe dashboard); the pilot
   gate checks only that it is set. This is an Owner-level trust over payment events, the same trust the server environment holds.
-- Enter the three values in the same step (secret, publishable, webhook) and in the mode the server is in; to go live, switch the
-  server settings first (step 7), then enter the live keys.
+- Enter the three values in the same step (secret, publishable, webhook) and in the mode the server is in; to go live, set `STRIPE_ALLOW_LIVE_MODE=true`
+  and `STRIPE_MODE=live` first, then enter the live keys, then set `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` (live switch step 7). Going back to
+  test: set `STRIPE_MODE=test`, then enter the three test keys.
+- After replacing a key, run `php artisan queue:restart`: web requests and the scheduler use it at once, long-running queue workers keep the key they booted with
+  (up to their `--max-time`: 1 hour, 4 hours for backups). The webhook inbox job makes no Stripe API call, so the effect of a lag is small.
 
 Why the other credentials stay closed:
 

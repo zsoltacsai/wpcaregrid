@@ -26,8 +26,8 @@ class IntegrationCredentialTest extends TestCase
     {
         config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => false]);
         $owner = $this->asOwner();
-        $first = 'test-only-'.str_repeat('a', 48);
-        $replacement = 'test-only-'.str_repeat('b', 48);
+        $first = 'sk_test_'.str_repeat('a', 48);
+        $replacement = 'sk_test_'.str_repeat('b', 48);
 
         Log::spy();
         $queryBindings = [];
@@ -88,6 +88,7 @@ class IntegrationCredentialTest extends TestCase
     public function test_every_secret_value_field_has_an_accessible_hidden_by_default_show_hide_toggle_and_never_renders_a_value(): void
     {
         $this->asOwner();
+        config(['services.stripe.mode' => 'live']); // a live key is only accepted once the server is set to live
         $secret = 'sk_'.'live_'.str_repeat('f', 40);
 
         // A rejected submission and a saved one must not put the value (or an old() copy) back in the page.
@@ -116,6 +117,8 @@ class IntegrationCredentialTest extends TestCase
             $this->assertSame('', $input->getAttribute('value'), 'the server never renders a value');
             $this->assertSame('false', $input->getAttribute('spellcheck'));
             $this->assertSame('new-password', $input->getAttribute('autocomplete'));
+            $this->assertSame('off', $input->getAttribute('autocapitalize'));
+            $this->assertSame('off', $input->getAttribute('autocorrect'));
             $this->assertTrue($input->hasAttribute(':type'), 'Alpine switches the type client-side');
             $this->assertNotSame('', $input->getAttribute('id'));
             $this->assertSame(1, $xpath->query('//label[@for="'.$input->getAttribute('id').'"]')->length, 'label is associated by for/id, not wrapped around the toggle');
@@ -124,7 +127,8 @@ class IntegrationCredentialTest extends TestCase
             /** @var \DOMElement $toggle */
             $this->assertSame('button', $toggle->getAttribute('type'), 'never submits the form');
             $this->assertSame('false', $toggle->getAttribute('aria-pressed'));
-            $this->assertSame(__('owner.integrations.secret_toggle.show_label'), $toggle->getAttribute('aria-label'));
+            $this->assertSame(__('owner.integrations.secret_toggle.label'), $toggle->getAttribute('aria-label'), 'a constant label; the state is aria-pressed only');
+            $this->assertFalse($toggle->hasAttribute(':aria-label'), 'the label does not change with the state');
             $this->assertSame(__('owner.integrations.secret_toggle.show'), trim($toggle->textContent));
             $this->assertTrue($toggle->hasAttribute('hidden'), 'not shown without JavaScript');
         }
@@ -343,8 +347,8 @@ class IntegrationCredentialTest extends TestCase
     public function test_clearing_owner_value_keeps_environment_fallback_active_and_explicit(): void
     {
         $this->asOwner();
-        $fallback = 'test-only-'.str_repeat('g', 48);
-        $ownerValue = 'test-only-'.str_repeat('h', 48);
+        $fallback = 'sk_test_'.str_repeat('g', 48);
+        $ownerValue = 'sk_test_'.str_repeat('h', 48);
         config(['services.stripe.secret' => $fallback]);
         config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => true]);
 

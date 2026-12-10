@@ -1215,9 +1215,14 @@ return [
         'secret_toggle' => [
             'show' => 'Show',
             'hide' => 'Hide',
-            'show_label' => 'Show the value you typed',
-            'hide_label' => 'Hide the value you typed',
+            'label' => 'Show or hide the value you typed',
         ],
+        'stripe_invalid' => [
+            'stripe_secret' => 'This is not a Stripe secret key. It starts with sk_ or rk_, then test_ or live_, followed by letters and digits only. Nothing was saved.',
+            'stripe_publishable' => 'This is not a Stripe publishable key. It starts with pk_, then test_ or live_, followed by letters and digits only. Nothing was saved.',
+            'stripe_webhook' => 'This is not a Stripe webhook signing secret. It starts with whsec_, followed by letters and digits only. Nothing was saved.',
+        ],
+        'stripe_mode_mismatch' => 'This key is for Stripe :key_mode mode, but this server is set to :server_mode mode. Nothing was saved. The Stripe mode is a server setting; see the Stripe live switch checklist.',
         'clear' => 'Clear owner-managed value',
         'environment_fallback_will_remain' => 'An environment fallback is also configured and is currently overridden. Clearing this Owner value will NOT revoke the credential: the environment value will become active. Remove or rotate the server-side value to fully revoke it.',
         'environment_fallback_active' => 'No Owner-managed value is set. The server environment credential is active.',

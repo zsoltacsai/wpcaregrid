@@ -325,7 +325,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
 
         // Replacing it keeps one row and a new ciphertext.
         Cache::flush();
-        $replacement = $secret.'-replaced';
+        $replacement = $secret.'Replaced';
         $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $replacement])->assertRedirect(route('owner.integrations.index'));
         $this->assertSame(1, DB::table('integration_credentials')->where('id', $id)->count());
         $this->assertSame($replacement, Crypt::decryptString((string) DB::table('integration_credentials')->where('id', $id)->value('value')));
@@ -361,7 +361,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
     {
         $this->signInOwner();
         $this->openEverything();
-        $marker = 'sk_test_LEAK-MARKER-77c1';
+        $marker = 'sk_'.'test_LEAKMARKER77c1';
         foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
             foreach ([
                 'control characters' => $marker."\x00\x07",
@@ -379,16 +379,157 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         $this->assertSame(0, AdminAuditEvent::where('event', 'like', 'integration_credential.%')->count());
     }
 
+    /** A well-formed value for a Stripe credential id in the server's current (test) mode. */
+    private static function validStripeValue(string $id): string
+    {
+        return match ($id) {
+            'stripe_publishable' => 'pk_test_0123456789abcdefGHIJ',
+            'stripe_secret' => 'sk_'.'test_0123456789abcdefGHIJ',
+            default => 'whsec_0123456789abcdefGHIJ',
+        };
+    }
+
+    /** @return array<string, array{string, string, string, bool}> id, value, server mode, accepted */
+    public static function stripeFormats(): array
+    {
+        $live = static fn (string $prefix): string => $prefix.'live_'.'0123456789abcdefGHIJ'; // split fixtures: never a literal key
+        $cases = [];
+        foreach (['test', 'live'] as $mode) {
+            $other = $mode === 'test' ? 'live' : 'test';
+            $cases["secret sk {$mode} in {$mode}"] = ['stripe_secret', 'sk_'.$mode.'_0123456789abcdefGHIJ', $mode, true];
+            $cases["secret rk {$mode} in {$mode}"] = ['stripe_secret', 'rk_'.$mode.'_0123456789abcdefGHIJ', $mode, true];
+            $cases["publishable {$mode} in {$mode}"] = ['stripe_publishable', 'pk_'.$mode.'_0123456789abcdefGHIJ', $mode, true];
+            $cases["webhook in {$mode}"] = ['stripe_webhook', 'whsec_0123456789abcdefGHIJ', $mode, true];
+            $cases["secret {$other} key in {$mode} mode"] = ['stripe_secret', 'sk_'.$other.'_0123456789abcdefGHIJ', $mode, false];
+            $cases["restricted {$other} key in {$mode} mode"] = ['stripe_secret', 'rk_'.$other.'_0123456789abcdefGHIJ', $mode, false];
+            $cases["publishable {$other} key in {$mode} mode"] = ['stripe_publishable', 'pk_'.$other.'_0123456789abcdefGHIJ', $mode, false];
+        }
+        $cases['live secret in test mode, split'] = ['stripe_secret', $live('sk_'), 'test', false];
+        foreach ([
+            'publishable key in the secret field' => ['stripe_secret', 'pk_test_0123456789abcdef'],
+            'secret key in the publishable field' => ['stripe_publishable', 'sk_'.'test_0123456789abcdef'],
+            'webhook secret in the secret field' => ['stripe_secret', 'whsec_0123456789abcdef'],
+            'secret key in the webhook field' => ['stripe_webhook', 'sk_'.'test_0123456789abcdef'],
+            'no prefix' => ['stripe_secret', '0123456789abcdefGHIJ'],
+            'prefix only' => ['stripe_secret', 'sk_'.'test_'],
+            'unknown mode' => ['stripe_secret', 'sk_'.'prod_0123456789abcdef'],
+            'underscore in the body' => ['stripe_secret', 'sk_'.'test_0123_456789abcdef'],
+            'dash in the body' => ['stripe_webhook', 'whsec_0123-456789abcdef'],
+            'space inside' => ['stripe_secret', 'sk_'.'test_0123 456789abcdef'],
+            'upper-case prefix' => ['stripe_secret', 'SK_TEST_0123456789abcdef'],
+            'non-ascii' => ['stripe_secret', 'sk_'.'test_0123456789abcdéf'],
+            'webhook with mode prefix' => ['stripe_webhook', 'whsec_test_0123456789abcdef'],
+            'placeholder' => ['stripe_webhook', 'changeme'],
+        ] as $label => [$id, $value]) {
+            $cases[$label] = [$id, $value, 'test', false];
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('stripeFormats')]
+    public function test_a_stripe_credential_is_checked_for_shape_and_for_the_servers_stripe_mode(string $id, string $value, string $mode, bool $accepted): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        config(['services.stripe.mode' => $mode]);
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
+
+        $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $value]);
+
+        $prefix = substr($value, 0, 12);
+        if ($accepted) {
+            $response->assertRedirect(route('owner.integrations.index'))->assertSessionHasNoErrors();
+            $this->assertSame($value, Crypt::decryptString((string) DB::table('integration_credentials')->where('id', $id)->value('value')));
+        } else {
+            $response->assertRedirect()->assertSessionHasErrors('value');
+            $this->assertSame(0, DB::table('integration_credentials')->count(), 'nothing stored');
+            $this->assertSame(0, AdminAuditEvent::where('event', 'like', 'integration_credential.%')->count(), 'nothing audited');
+            // The error is one fixed English sentence: the value (or a part of it) is neither in the message nor flashed back.
+            $message = (string) session('errors')->first('value');
+            $this->assertStringContainsString('Nothing was saved', $message);
+            $this->assertStringNotContainsString($value, $message);
+            $this->assertStringNotContainsString($prefix, $message);
+            $this->assertNull(session('_old_input'), 'no old() input');
+            $page = (string) $this->request('GET', '/owner/integrations')->assertOk()->getContent();
+            $this->assertStringNotContainsString($value, $page);
+            $this->assertStringNotContainsString($prefix, $page);
+        }
+        $this->assertStringNotContainsString($value, json_encode(session()->all(), JSON_THROW_ON_ERROR), 'not in the session');
+        $this->assertSame([], array_values(array_filter($logged, fn (string $line): bool => str_contains($line, $value))), 'never logged');
+        Http::assertNothingSent();
+    }
+
+    public function test_the_stripe_checks_leave_the_other_credential_rules_unchanged(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        // The Wordfence key keeps its old rule (any single-line string): no prefix, underscores and dashes are fine.
+        $this->request('POST', '/owner/integrations', ['id' => 'wordfence_feed', 'value' => 'wf-feed_key-0123 456'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('integration_credentials')->where('id', 'wordfence_feed')->count());
+    }
+
+    public function test_a_stripe_value_in_the_wrong_mode_is_refused_with_the_mode_named_but_not_the_value(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        config(['services.stripe.mode' => 'test']);
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => 'sk_'.'live_0123456789abcdefGHIJ'])->assertSessionHasErrors('value');
+        $message = (string) session('errors')->first('value');
+        $this->assertStringContainsString('live mode', $message);
+        $this->assertStringContainsString('set to test mode', $message);
+        $this->assertStringNotContainsString('0123456789', $message);
+        // A server mode that is neither test nor live accepts no key at all (fail closed).
+        Cache::flush();
+        config(['services.stripe.mode' => 'staging']);
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_publishable', 'value' => 'pk_test_0123456789abcdefGHIJ'])->assertSessionHasErrors('value');
+        $this->assertSame(0, DB::table('integration_credentials')->count());
+    }
+
+    public function test_after_a_successful_save_the_value_is_in_neither_the_session_nor_the_page_the_redirect_leads_to(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
+        foreach (self::stripeCredentials() as [$id, $secret]) {
+            Cache::flush();
+            $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $secret])->assertRedirect(route('owner.integrations.index'));
+            $this->assertStringNotContainsString($secret, (string) $response->headers->get('Location'));
+            $this->assertStringNotContainsString($secret, json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id}: session after the save");
+            $this->assertStringNotContainsString(substr($secret, 0, 14), json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id}: session after the save");
+            Cache::flush();
+            $page = (string) $this->request('GET', (string) parse_url((string) $response->headers->get('Location'), PHP_URL_PATH))->assertOk()->getContent();
+            $this->assertStringNotContainsString($secret, $page, "{$id}: page the redirect leads to");
+            $this->assertStringNotContainsString(substr($secret, 0, 14), $page, "{$id}: page the redirect leads to");
+            $this->assertStringNotContainsString($secret, json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id}: session after the follow-up");
+        }
+        $this->assertSame([], array_values(array_filter($logged, fn (string $line): bool => str_contains($line, 'LeakCheck'))));
+    }
+
     public function test_a_stored_live_secret_does_not_override_the_server_side_live_mode_guard(): void
     {
         // The Owner can type a live key, but live money stays three server settings (STRIPE_ALLOW_LIVE_MODE, STRIPE_MODE,
         // PRODUCTION_PILOT_STRIPE_LIVE_APPROVED): the stored key goes through the same refusals as one from the environment.
         $this->signInOwner();
         $this->openEverything();
-        config(['services.stripe.allow_live_mode' => false, 'services.stripe.mode' => 'test', 'marketing_release.production_pilot_stripe_live_approved' => false]);
         $live = 'sk_'.'live_'.'51StoredLiveKey0123456789abcdefghij'; // split so secret scanners do not mistake the fixture for a key
 
+        // The form accepts a live key only while the server is set to live (the live switch order: server settings first)...
+        config(['services.stripe.mode' => 'test']);
+        $this->assertSame(0, DB::table('integration_credentials')->count());
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live])->assertSessionHasErrors('value');
+        $this->assertSame(0, DB::table('integration_credentials')->count(), 'refused in test mode');
+        Cache::flush();
+        config(['services.stripe.mode' => 'live']);
         $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live])->assertRedirect(route('owner.integrations.index'));
+        // ...then the server settings are rolled back to test while the stored key stays: the guards must still refuse it.
+        config(['services.stripe.allow_live_mode' => false, 'services.stripe.mode' => 'test', 'marketing_release.production_pilot_stripe_live_approved' => false]);
         app(IntegrationCredentials::class)->apply();
         $this->assertSame($live, config('services.stripe.secret'), 'the stored value wins over the environment, as for every credential');
 
@@ -487,7 +628,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         // The Stripe credentials cannot be removed from here either.
         foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
             Cache::flush();
-            $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => 'whsec_or_key_1234567890'])->assertRedirect();
+            $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => self::validStripeValue($id)])->assertRedirect();
             Cache::flush();
             $this->assertClosed($this->request('POST', '/owner/integrations/'.$id, ['_method' => 'DELETE']), 'form DELETE '.$id);
             $this->assertClosed($this->request('DELETE', '/owner/integrations/'.$id), 'real DELETE '.$id);

@@ -48,6 +48,13 @@ class IntegrationCredentialController extends Controller
             'value' => $valueRules,
         ]);
 
+        $validator->after(function ($validator) use ($request): void {
+            $message = $this->stripeProblem((string) $request->input('id'), $request->input('value'));
+            if ($message !== null && ! $validator->errors()->has('value')) {
+                $validator->errors()->add('value', $message);
+            }
+        });
+
         if ($validator->fails()) {
             return back()->withErrors($validator);
         }
@@ -129,6 +136,34 @@ class IntegrationCredentialController extends Controller
         });
 
         return to_route('owner.integrations.index')->with('status', $isAiCredential ? __('owner.integrations.ai.removed') : __('owner.integrations.cleared'));
+    }
+
+    /** The Stripe credentials are only accepted in their documented shape. */
+    private const STRIPE_FORMATS = [
+        'stripe_secret' => '/^(?:sk|rk)_(test|live)_[A-Za-z0-9]+$/D',
+        'stripe_publishable' => '/^pk_(test|live)_[A-Za-z0-9]+$/D',
+        'stripe_webhook' => '/^whsec_[A-Za-z0-9]+$/D',
+    ];
+
+    /**
+     * A fixed message when a Stripe id gets a value of the wrong shape, or a key of the other Stripe mode than the server's
+     * STRIPE_MODE (services.stripe.mode, the same setting ProductionPilot and CatalogueGuard compare against). A wrong key
+     * would close the pilot or the webhook, and production cannot clear a stored value. The message never contains the value.
+     */
+    private function stripeProblem(string $id, mixed $value): ?string
+    {
+        if (! isset(self::STRIPE_FORMATS[$id]) || ! is_string($value)) {
+            return null;
+        }
+        if (preg_match(self::STRIPE_FORMATS[$id], $value, $match) !== 1) {
+            return __('owner.integrations.stripe_invalid.'.$id);
+        }
+        // The webhook signing secret carries no mode; keys do.
+        if (isset($match[1]) && $match[1] !== (string) config('services.stripe.mode')) {
+            return __('owner.integrations.stripe_mode_mismatch', ['key_mode' => $match[1], 'server_mode' => (string) config('services.stripe.mode')]);
+        }
+
+        return null;
     }
 
     private function providerForCredential(string $credentialId, ProviderRegistry $providers): string
