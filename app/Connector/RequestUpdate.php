@@ -106,17 +106,29 @@ final class RequestUpdate
 
     /**
      * The version the stored inventory says WordPress offers for this target, or null
-     * when it names none the Connector could be pinned to.
+     * when it names none the Connector could be pinned to: not a version, "0" (the
+     * Connector treats a falsy target as "no pin", so the pin would not hold), or not
+     * newer than the installed version the same inventory reports (a downgrade or
+     * same-version offer is never pinned, and an unknown installed version cannot be
+     * shown to be older).
      */
     private function offeredVersion(?WebsiteInventory $inventory, string $kind, string $identifier): ?string
     {
-        $version = match ($kind) {
-            'plugin' => collect($inventory?->plugins)->firstWhere('file', $identifier)['new_version'] ?? null,
-            'theme' => collect($inventory?->themes)->firstWhere('stylesheet', $identifier)['new_version'] ?? null,
-            'core' => $inventory?->core['latest_version'] ?? null,
+        $entry = match ($kind) {
+            'plugin' => collect($inventory?->plugins)->firstWhere('file', $identifier) ?? [],
+            'theme' => collect($inventory?->themes)->firstWhere('stylesheet', $identifier) ?? [],
+            'core' => $inventory?->core ?? [],
         };
+        $offered = $entry[$kind === 'core' ? 'latest_version' : 'new_version'] ?? null;
+        $installed = $entry['version'] ?? null;
 
-        return is_string($version) && strlen($version) <= 32 && preg_match(JobType::VERSION_PATTERN, $version) === 1 ? $version : null;
+        return self::isPinnable($offered) && self::isPinnable($installed) && version_compare($offered, $installed, '>') ? $offered : null;
+    }
+
+    /** A version string the Connector can be pinned to and compare with. */
+    private static function isPinnable(mixed $version): bool
+    {
+        return is_string($version) && $version !== '0' && strlen($version) <= 32 && preg_match(JobType::VERSION_PATTERN, $version) === 1;
     }
 
     /** "7.1.2" → "7.1.3" is minor; "7.1" → "7.2" is a major WordPress release. */

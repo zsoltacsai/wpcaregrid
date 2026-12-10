@@ -5,6 +5,8 @@ namespace Tests\Feature\Connector;
 use App\Backups\BackupReason;
 use App\Connector\JobStatus;
 use App\Connector\JobType;
+use App\Connector\RequestUpdate;
+use App\Connector\UpdateRefused;
 use App\Models\Backup;
 use App\Models\WebsiteEvent;
 use App\Models\WebsiteJob;
@@ -135,6 +137,63 @@ class RequestUpdateTargetVersionTest extends TestCase
 
         $this->assertSame(0, WebsiteJob::count());
         $this->assertSame(0, Backup::count());
+    }
+
+    /**
+     * "0" or "" would read as "no pin" on the Connector (a falsy target), a trailing newline is
+     * not a version, and an offer that is not newer than the installed version is never pinned.
+     */
+    public function test_a_zero_empty_malformed_or_not_newer_offer_is_never_pinned(): void
+    {
+        $site = $this->consoleSite();
+        $website = $site['website'];
+        $request = fn (string $kind, ?string $identifier, string $shown) => app(RequestUpdate::class)($website->refresh(), $kind, $identifier, $shown, 'operator:1');
+        $offer = function (?string $plugin, ?string $core, ?string $installedPlugin = '5.3', ?string $installedCore = '7.1.2') use ($website) {
+            $inventory = $website->inventory()->firstOrFail();
+            $plugins = $inventory->plugins;
+            $plugins[0] = array_merge($plugins[0], ['new_version' => $plugin, 'version' => $installedPlugin]);
+            $inventory->update(['plugins' => $plugins, 'core' => array_merge($inventory->core, ['latest_version' => $core, 'version' => $installedCore])]);
+        };
+
+        foreach ([
+            ['0', '0'], ['', ''], ["5.4\n", "7.1.3\n"],       // falsy on the Connector, or not a version
+            ['5.3', '7.1.2'],                                   // same as installed
+            ['5.2', '7.1.1'], ['4.9', '6.9'],                   // a downgrade
+        ] as [$plugin, $core]) {
+            $offer($plugin, $core);
+            foreach ([['plugin', 'akismet/akismet.php', $plugin], ['core', null, $core]] as [$kind, $identifier, $shown]) {
+                try {
+                    $request($kind, $identifier, $shown);
+                    $this->fail("{$kind} offer ".json_encode($shown).' was pinned');
+                } catch (UpdateRefused $refused) {
+                    $this->assertSame('TARGET_VERSION_UNKNOWN', $refused->errorCode, json_encode([$kind, $shown]));
+                }
+            }
+        }
+
+        // An installed version the inventory does not report cannot be shown to be older.
+        $offer('5.4', '7.1.3', null, null);
+        foreach ([['plugin', 'akismet/akismet.php', '5.4'], ['core', null, '7.1.3']] as [$kind, $identifier, $shown]) {
+            try {
+                $request($kind, $identifier, $shown);
+                $this->fail("{$kind} offer without an installed version was pinned");
+            } catch (UpdateRefused $refused) {
+                $this->assertSame('TARGET_VERSION_UNKNOWN', $refused->errorCode);
+            }
+        }
+        $this->assertSame(0, WebsiteJob::count());
+        $this->assertSame(0, Backup::count());
+
+        // The operator sees the same refusal for a downgrade offer; a newer offer still queues.
+        $this->asOperator();
+        $url = route('operator.websites.updates.store', $website);
+        $offer('5.2', '7.1.3');
+        $this->post($url, ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.2'])
+            ->assertSessionHas('operator_error', fn ($e) => $e['code'] === 'TARGET_VERSION_UNKNOWN' && $e['kind'] === 'input');
+        $this->assertSame(0, WebsiteJob::count());
+        $offer('5.10', '7.1.3');
+        $this->post($url, ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.10'])->assertSessionHas('status');
+        $this->assertSame('5.10', WebsiteJob::sole()->payload['target_version']);
     }
 
     public function test_core_minor_and_major_policy_is_unchanged(): void

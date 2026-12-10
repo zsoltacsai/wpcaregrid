@@ -77,6 +77,10 @@ class JobsTest extends TestCase
             'theme without target version' => [JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive']],
             'core without target version' => [JobType::UpdateCore, ['policy' => 'minor']],
             'plugin empty target version' => [JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '']],
+            // "0" reads as "no pin" on the Connector; a trailing newline must not pass the "$" anchor.
+            'plugin zero target version' => [JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '0']],
+            'theme target version with trailing newline' => [JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive', 'target_version' => "1.3\n"]],
+            'core target version with trailing newline' => [JobType::UpdateCore, ['policy' => 'minor', 'target_version' => "7.1.3\n"]],
             'theme path' => [JobType::UpdateTheme, ['stylesheet' => '../twentytwentyfive', 'target_version' => '1.3']],
             'theme code' => [JobType::UpdateTheme, ['stylesheet' => 'x', 'target_version' => '1.3', 'code' => '<?php system("id");']],
             'core without policy' => [JobType::UpdateCore, ['target_version' => '7.1.3']],
