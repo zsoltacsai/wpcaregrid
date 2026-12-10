@@ -436,17 +436,39 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
     public function test_the_credential_form_opens_for_a_fixed_id_allowlist_only(): void
     {
         config(['marketing_release.production_owner_mutations' => 'integrations_manage']);
-        $this->assertSame(['wordfence_feed'], ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, 'widening this list needs its own review');
-        $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => 'wordfence_feed', 'value' => 'x']));
-        $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => 'wordfence_feed']));
+        $this->assertSame(['wordfence_feed', 'stripe_publishable', 'stripe_secret', 'stripe_webhook'], ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, 'widening this list needs its own review');
+        foreach (ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS as $id) {
+            $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), $id);
+            $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => $id]), $id.' without a value (the controller validates it)');
+        }
 
-        // Every other credential id the page can store stays closed (Stripe, webhook secret, S3 and SSE-C, mail, invoicing, AI, Cloudflare).
+        // Every other credential id the page can store stays closed (S3 and SSE-C, mail, invoicing, AI, Cloudflare).
         $ids = array_keys(IntegrationCredentials::FIELDS);
         $this->assertContains('s3_sse_c', $ids);
         $this->assertContains('stripe_webhook', $ids);
+        $this->assertEqualsCanonicalizing(ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, array_values(array_intersect($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS)), 'every allowed id is a real credential field');
         foreach (array_diff($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS) as $id) {
             $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), $id);
         }
+        // Stripe near-misses: other case, padding, separators, an id list and a prefix or suffix of an allowed id are not an id.
+        foreach (['Stripe_Secret', 'STRIPE_SECRET', ' stripe_secret', 'stripe_secret ', "stripe_secret\n", "stripe_secret\0", 'stripe_secret,stripe_webhook', 'stripe_secret,s3_sse_c',
+            'stripe_secret2', 'stripe_secret_', 'stripe', 'stripe_', 'stripe_key', 'stripe_publishable_key', 'stripe_webhook_secret', 'stripe-secret', 'stripe.secret', 'STRIPE_WEBHOOK', 'stripe_webhook ',
+            "stripe_publishable\t", 'Stripe_Publishable', 'strıpe_secret'] as $id) {
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), 'near miss '.json_encode($id));
+        }
+        $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => ['stripe_secret'], 'value' => 'x']), 'array id');
+        $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => ['stripe_secret', 's3_secret'], 'value' => 'x']), 'array with a closed id');
+        $this->assertSame(404, $this->gate('/owner/integrations?id=stripe_secret', 'POST', ['_noid' => 1, 'value' => 'x']), 'Stripe id only in the query string');
+        $this->assertSame(404, $this->gate('/owner/integrations?id=s3_secret', 'POST', ['id' => 'stripe_secret']), 'a second id in the query string');
+        // No DELETE (clearing a key), no form DELETE, no real PUT, not the id in the path, and not the AI health check.
+        foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
+            $this->assertSame(404, $this->gate('/owner/integrations/'.$id, 'DELETE'), 'DELETE '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations/'.$id, 'POST', ['_method' => 'DELETE']), 'form DELETE '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations/'.$id, 'POST', ['value' => 'x']), 'id in the path '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations', 'PUT', ['id' => $id, 'value' => 'x']), 'real PUT '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x', '_method' => 'DELETE']), 'DELETE override on the form '.$id);
+        }
+        $this->assertSame(404, $this->gate('/owner/integrations/ai/openai/health', 'POST'), 'AI health check');
         // Fail closed: missing, empty, unknown, array, other case, padded, near-miss, JSON, query-string id.
         foreach ([
             ['_noid' => 1, 'value' => 'x'], ['id' => '', 'value' => 'x'], ['id' => 'unknown', 'value' => 'x'], ['id' => ['wordfence_feed'], 'value' => 'x'],

@@ -310,7 +310,7 @@ request past the release gate. Methods are exact: POST, or PUT as the browser fo
 | | POST | `/owner/settings/billing-tax/seller-profiles` | `owner.settings.manage` |
 | `privacy_manage` | POST | `/owner/privacy-requests/closure/preview`, `/owner/privacy-requests/closure` (record a case), `/owner/privacy-requests/{uuid}/transition`, `/restrict-account-access`, `/restore-account-access`, `/exports/retry`, `/exports/revoke`, `/execution-plans` (report-only preview), `/execution-plans/{id}/cancel` | `owner.privacy.requests.manage` |
 | | POST | `/owner/settings/privacy-retention/RET-nn/draft`, `/owner/settings/privacy-retention/{uuid}/preview`, `/activate-reporting` (reporting gate only) | `owner.settings.manage` |
-| `integrations_manage` | POST | `/owner/integrations` **only with body field `id=wordfence_feed`** (the gate reads the form field: exactly one string, exactly that id; missing, empty, array, other case, padded, query-string-only or JSON `id` is the empty 404) | `owner.integrations.manage` |
+| `integrations_manage` | POST | `/owner/integrations` **only with body field `id` = exactly one of `wordfence_feed`, `stripe_publishable`, `stripe_secret`, `stripe_webhook`** (the gate reads the form field: exactly one string, exactly one of those ids; missing, empty, array, other case, padded, query-string-only or JSON `id` is the empty 404) | `owner.integrations.manage` |
 | `monitoring_manage` | POST | `/owner/monitoring/maintenance` (a maintenance window) | `owner.system.view` |
 | `notifications_manage` | POST | `/owner/notifications/push-subscriptions`, `/owner/notifications/push-subscriptions/{id}/remove`, `/owner/notifications/push-test` | `owner.system.view` |
 | | PUT (form `_method`) | `/owner/notifications/settings` | `owner.system.view` |
@@ -319,15 +319,32 @@ A credential entered through `integrations_manage` is encrypted at rest (`Crypt`
 never put in an audit row (tests cover a rejected, oversized, control-character, array and empty-id input as well). The id
 allowlist is the constant `ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS`; widening it is a code change and a review.
 
-Why the other credentials are closed (`IntegrationCredentials::apply()` overlays every stored value onto the config on each
-request, so a stored value takes effect at once):
+The three Stripe ids were added on 2026-12-10 on the Owner's decision (code change, own review; no environment change: the
+allowlist is a constant, not a setting). **Entering a Stripe credential does not open live money.** `IntegrationCredentials::apply()`
+overlays the stored value onto the config on each request, so it takes effect at once, but it goes through the same refusals
+as one from the environment, and the three live-mode settings stay server-side and are never writable from the Owner form
+(`STRIPE_ALLOW_LIVE_MODE`, `STRIPE_MODE`, `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED`; docs/STRIPE_LIVE_SWITCH.md):
+
+- A stored `sk_live_` / `rk_live_` secret while `STRIPE_ALLOW_LIVE_MODE=false`: every Stripe gateway (checkout, coupons and offers,
+  subscription management, payment-method portal, subscription reader) refuses it, the catalogue guard answers `live_mode_not_enabled`,
+  the webhook handler would answer 400 (key mode differs from `STRIPE_MODE`) and the pilot gate closes the surface first with `stripe_secret_not_test`. No payment
+  can start. A stored live key therefore sits unused until the Owner (on the server) sets `STRIPE_ALLOW_LIVE_MODE=true`,
+  `STRIPE_MODE=live` and `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`, in that order (live switch step 7). Test keys behave as before.
+- **A non-test key, or a mixed set, makes the whole pilot gate fail closed** while the pilot is in test mode: customer portal, checkout,
+  `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the stored keys are test keys again, so monitoring
+  and scheduled backups of the pilot site stop. Fix by entering the correct key (replacing). The form validates only "a non-empty
+  single-line string up to 8192 characters": it does not check the `sk_`/`pk_`/`whsec_` prefix or the mode.
+- **There is no way to clear a stored value from production** (DELETE is not open): a stored value always wins over the environment,
+  so the `.env` rollback in the live switch doc only applies while no Owner-stored Stripe value exists; otherwise replace the value.
+- `stripe_webhook`: the Owner now chooses the secret the signed events are checked against. A wrong value makes every real event fail the
+  signature (400; Stripe retries for a few days, a long mistake means missed events to replay from the Stripe dashboard); the pilot
+  gate checks only that it is set. This is an Owner-level trust over payment events, the same trust the server environment holds.
+- Enter the three values in the same step (secret, publishable, webhook) and in the mode the server is in; to go live, switch the
+  server settings first (step 7), then enter the live keys.
+
+Why the other credentials stay closed:
 
 - `s3_sse_c` is the single backup encryption key (no key id): replacing it makes every earlier backup unreadable.
-- `stripe_webhook` is only checked for presence by the pilot gate: replacing it stops real payment events (bad signature) and
-  makes events signed with a known secret acceptable.
-- `stripe_secret` / `stripe_publishable`: a non-test key makes the **whole pilot gate fail closed**: customer portal, checkout,
-  `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the key is test again, so monitoring and
-  scheduled backups of the pilot site stop. It does not open live money.
 - `s3_access`, `s3_secret`, `platform_backup_s3_*`, `ses_*` (also overlays queue and cache keys), `smtp_password`, `postmark`,
   `resend`, Számlázz.hu, the AI keys and `cloudflare_api_token` re-point or break mail, storage or provider access.
 
@@ -357,7 +374,7 @@ it as a decision for the Owner, not a silent default.
 | `PUT /owner/infrastructure/platform-backups/settings`, `POST .../run`, `.../test-connection` | S3 destination, backup run and connection probe (the page itself looks up S3 on every GET, so it has no read surface either) |
 | `POST /owner/settings/mail/test` | sends an e-mail |
 | `DELETE /owner/integrations/{id}`, `POST /owner/integrations/ai/{provider}/health` | deleting a stored credential; outbound AI provider call |
-| `POST /owner/integrations` for every id except `wordfence_feed` (Stripe keys and webhook secret, `s3_*`, `s3_sse_c`, `platform_backup_s3_*`, `ses_*`, SMTP/Postmark/Resend, Számlázz.hu, AI keys, Cloudflare) | backup encryption key, payment-event trust, mail and storage access (reasons above) |
+| `POST /owner/integrations` for every id except `wordfence_feed` and the three Stripe ids (`s3_*`, `s3_sse_c`, `platform_backup_s3_*`, `ses_*`, SMTP/Postmark/Resend, Számlázz.hu, AI keys, Cloudflare) | backup encryption key, mail and storage access (reasons above) |
 | `PUT /owner/settings/mail` | re-points all outgoing mail and keeps the stored SMTP password |
 | `POST /owner/privacy-requests/{uuid}/execution-plans/{id}/approve` | approves a data-erasure plan |
 | `/owner/dns/cloudflare/**` (all reads and writes) | Cloudflare API on every request, DNS writes |

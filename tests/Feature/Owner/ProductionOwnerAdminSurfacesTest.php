@@ -3,12 +3,15 @@
 namespace Tests\Feature\Owner;
 
 use App\Auth\Totp;
+use App\Checkout\CheckoutGateway;
+use App\Checkout\CheckoutUnavailable;
 use App\Http\Middleware\MarketingOnlyReleaseGate;
 use App\Models\AdminAuditEvent;
 use App\Models\User;
 use App\Owner\IntegrationCredentials;
 use App\Release\ProductionOwnerMutations;
 use App\Release\ProductionOwnerSurfaces;
+use App\Release\ProductionPilot;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -22,6 +25,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 use Tests\TestCase;
@@ -292,6 +296,123 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         Http::assertNothingSent();
     }
 
+    /** @return array<string, array{string, string}> */
+    public static function stripeCredentials(): array
+    {
+        return [
+            'publishable key' => ['stripe_publishable', 'pk_test_51LeakCheckPublishable0123456789abcdef'],
+            'secret key' => ['stripe_secret', 'sk_test_51LeakCheckSecret0123456789abcdefghijkl'],
+            'webhook secret' => ['stripe_webhook', 'whsec_LeakCheckWebhook0123456789abcdefghijklmnop'],
+        ];
+    }
+
+    #[DataProvider('stripeCredentials')]
+    public function test_a_stripe_credential_can_be_entered_and_replaced_and_never_appears_anywhere(string $id, string $secret): void
+    {
+        $owner = $this->signInOwner();
+        $this->openEverything();
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+            $logged[] = $event->message.' '.json_encode($event->context);
+        });
+
+        $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $secret])
+            ->assertRedirect(route('owner.integrations.index'))->assertSessionHasNoErrors();
+        $stored = (string) DB::table('integration_credentials')->where('id', $id)->value('value');
+        $this->assertStringNotContainsString($secret, $stored, 'stored encrypted, never in clear text');
+        $this->assertSame($secret, Crypt::decryptString($stored));
+        $this->assertSame(1, DB::table('integration_credentials')->count(), 'exactly the one credential was written');
+
+        // Replacing it keeps one row and a new ciphertext.
+        Cache::flush();
+        $replacement = $secret.'-replaced';
+        $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $replacement])->assertRedirect(route('owner.integrations.index'));
+        $this->assertSame(1, DB::table('integration_credentials')->where('id', $id)->count());
+        $this->assertSame($replacement, Crypt::decryptString((string) DB::table('integration_credentials')->where('id', $id)->value('value')));
+
+        // The pages show that a value is set, never the value or a part of it.
+        Cache::flush();
+        foreach (['/owner/integrations', '/owner/system', '/owner'] as $page) {
+            $content = (string) $this->request('GET', $page)->getContent();
+            foreach ([$secret, $replacement, substr($secret, 0, 14), substr($secret, -10)] as $needle) {
+                $this->assertStringNotContainsString($needle, $content, $page);
+            }
+        }
+
+        // Audit: the actor, the action and the credential id; no data, no value.
+        $rows = AdminAuditEvent::where('event', 'integration_credential.updated')->get();
+        $this->assertCount(2, $rows);
+        foreach ($rows as $row) {
+            $this->assertSame($owner->id, $row->actor_user_id);
+            $this->assertSame('integration_credential', $row->subject_type);
+            $this->assertSame($id, $row->subject_key);
+            $this->assertNull($row->data, 'no payload at all');
+        }
+        foreach (AdminAuditEvent::all() as $row) {
+            $json = json_encode($row->getAttributes(), JSON_THROW_ON_ERROR);
+            $this->assertStringNotContainsString($secret, $json);
+            $this->assertStringNotContainsString(substr($secret, 0, 14), $json);
+        }
+        $this->assertSame([], array_values(array_filter($logged, fn (string $line): bool => str_contains($line, $secret) || str_contains($line, substr($secret, 0, 14)))), 'never logged');
+        Http::assertNothingSent();
+    }
+
+    public function test_a_rejected_stripe_value_is_not_echoed_stored_or_audited(): void
+    {
+        $this->signInOwner();
+        $this->openEverything();
+        $marker = 'sk_test_LEAK-MARKER-77c1';
+        foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
+            foreach ([
+                'control characters' => $marker."\x00\x07",
+                'too large' => $marker.str_repeat('A', 9000),
+                'array' => [$marker, 'x'],
+                'empty' => '',
+            ] as $label => $value) {
+                Cache::flush();
+                $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $value]);
+                $this->assertStringNotContainsString($marker, (string) $response->getContent(), "{$id} {$label}");
+                $this->assertStringNotContainsString($marker, json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id} {$label}");
+                $this->assertSame(0, DB::table('integration_credentials')->count(), "{$id} {$label}: nothing stored");
+            }
+        }
+        $this->assertSame(0, AdminAuditEvent::where('event', 'like', 'integration_credential.%')->count());
+    }
+
+    public function test_a_stored_live_secret_does_not_override_the_server_side_live_mode_guard(): void
+    {
+        // The Owner can type a live key, but live money stays three server settings (STRIPE_ALLOW_LIVE_MODE, STRIPE_MODE,
+        // PRODUCTION_PILOT_STRIPE_LIVE_APPROVED): the stored key goes through the same refusals as one from the environment.
+        $this->signInOwner();
+        $this->openEverything();
+        config(['services.stripe.allow_live_mode' => false, 'services.stripe.mode' => 'test', 'marketing_release.production_pilot_stripe_live_approved' => false]);
+        $live = 'sk_'.'live_'.'51StoredLiveKey0123456789abcdefghij'; // split so secret scanners do not mistake the fixture for a key
+
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live])->assertRedirect(route('owner.integrations.index'));
+        app(IntegrationCredentials::class)->apply();
+        $this->assertSame($live, config('services.stripe.secret'), 'the stored value wins over the environment, as for every credential');
+
+        // 1. Checkout (and the other gateways) refuse a live key while live mode is not allowed.
+        $this->assertFalse((bool) config('services.stripe.allow_live_mode'));
+        try {
+            app(CheckoutGateway::class)->expireSession('cs_test_never_sent');
+            $this->fail('a live key must be refused while live mode is not allowed');
+        } catch (CheckoutUnavailable $e) {
+            $this->assertStringContainsString('live mode is not enabled', $e->getMessage());
+            $this->assertStringNotContainsString($live, $e->getMessage());
+        }
+        // 2. The pilot surface (customer area, checkout, Stripe webhook) closes with fixed reason codes, never values.
+        $problems = app(ProductionPilot::class)->stripeProblems();
+        $this->assertContains('stripe_secret_not_test', $problems);
+        $this->assertStringNotContainsString($live, json_encode($problems, JSON_THROW_ON_ERROR));
+        // 3. A live key with only the live-mode permission (no approval, mode still test) stays closed as well.
+        config(['services.stripe.allow_live_mode' => true]);
+        $this->assertContains('stripe_live_mode_allowed', app(ProductionPilot::class)->stripeProblems());
+        // 4. The Owner form cannot reach any of the three switches.
+        $this->assertSame(0, DB::table('owner_settings')->count());
+        Http::assertNothingSent();
+    }
+
     public function test_every_other_credential_id_and_a_malformed_id_stay_closed_and_write_nothing(): void
     {
         $this->signInOwner();
@@ -301,7 +422,8 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         foreach (array_diff($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS) as $id) {
             $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => $id, 'value' => 'should-never-be-stored-'.$id]), $id);
         }
-        foreach ([[], ['id' => ''], ['id' => ['s3_sse_c']], ['id' => ['wordfence_feed']], ['id' => 'WORDFENCE_FEED'], ['id' => ' wordfence_feed']] as $i => $body) {
+        foreach ([[], ['id' => ''], ['id' => ['s3_sse_c']], ['id' => ['wordfence_feed']], ['id' => ['stripe_secret']], ['id' => 'WORDFENCE_FEED'], ['id' => ' wordfence_feed'],
+            ['id' => 'STRIPE_SECRET'], ['id' => 'Stripe_Webhook'], ['id' => ' stripe_publishable'], ['id' => 'stripe_secret '], ['id' => 'stripe_secret,stripe_webhook']] as $i => $body) {
             $this->assertClosed($this->request('POST', '/owner/integrations', $body + ['value' => 'x-never']), 'malformed '.$i);
         }
         $this->assertSame(0, DB::table('integration_credentials')->count(), 'nothing was written');
@@ -362,6 +484,16 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         $this->assertClosed($this->request('DELETE', '/owner/integrations/wordfence_feed'), 'real DELETE');
         $this->assertClosed($this->request('POST', '/owner/integrations/ai/openai/health'), 'health check');
         $this->assertSame(1, DB::table('integration_credentials')->where('id', 'wordfence_feed')->count());
+        // The Stripe credentials cannot be removed from here either.
+        foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
+            Cache::flush();
+            $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => 'whsec_or_key_1234567890'])->assertRedirect();
+            Cache::flush();
+            $this->assertClosed($this->request('POST', '/owner/integrations/'.$id, ['_method' => 'DELETE']), 'form DELETE '.$id);
+            $this->assertClosed($this->request('DELETE', '/owner/integrations/'.$id), 'real DELETE '.$id);
+            $this->assertSame(1, DB::table('integration_credentials')->where('id', $id)->count(), $id.' still stored');
+        }
+        $this->assertSame(0, AdminAuditEvent::where('event', 'integration_credential.cleared')->count());
         Http::assertNothingSent();
     }
 

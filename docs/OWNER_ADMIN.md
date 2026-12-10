@@ -129,7 +129,7 @@ The page reads configuration and stored data only; it does not contact Stripe or
 
 | Credential | UI stores | Runtime use | Additional configuration / limitation |
 | --- | --- | --- | --- |
-| Stripe publishable, secret, webhook | Yes | Yes | Stripe live-mode guard remains a separate server setting. |
+| Stripe publishable, secret, webhook | Yes | Yes | Stripe live-mode guard remains a separate server setting. On production these three ids (and `wordfence_feed`) are the only ones the production gate lets through (PRODUCTION_OPERATOR_CONSOLE.md, "Owner mutations"); a stored live key does not take payments until the server settings allow live mode, and production cannot clear a stored value (replace it). |
 | S3 access, secret, SSE-C key | Yes | Yes, via `backup.providers.s3` | `BACKUP_STORAGE`, endpoint, region, bucket, prefix and encryption mode remain server config. Hetzner provider E2E is separately unverified. |
 | SMTP password | Yes | Yes, with `MAIL_MAILER=smtp` | Host, username, port, sender and TLS settings remain server config. |
 | Amazon SES access/secret | Yes | Yes, with `MAIL_MAILER=ses`; the same AWS credentials also populate the configured S3/SQS/DynamoDB config paths | Region and provider selection remain server config. |
