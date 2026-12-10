@@ -65,18 +65,18 @@ the runbook steps below, not by the helper. Either can be a later, separately re
 A **non-additive** dependency change (a locked package removed or changed) is still blocked by 2.1.41: the live
 release would no longer find its locked package. That needs option A or C.
 
-**Laravel 13.46.0, Carbon 3.15.2 and Guzzle 8.6.5 on the primary branch (2026-12-10; the #594 audit ignore is removed):**
+**Laravel 13.46.0, Carbon 3.15.2, Guzzle 8.6.5 and phpseclib 3.0.59 on the primary branch (2026-12-10; the #594 audit ignore is removed):**
 
 - #594 first held the lock at `nesbot/carbon` 3.15.1 (option A) with a temporary root `config.audit.ignore`. By Owner
-  decision the lock now moves four packages: `laravel/framework` v13.44.1 → v13.46.0, `nesbot/carbon` 3.15.1 →
-  3.15.2, `guzzlehttp/guzzle` 8.6.0 → 8.6.5 and `guzzlehttp/psr7` 3.6.0 → 3.6.1 (Guzzle 8.6.2 is the newest that
+  decision the lock now moves five packages: `laravel/framework` v13.44.1 → v13.46.0, `nesbot/carbon` 3.15.1 →
+  3.15.2, `guzzlehttp/guzzle` 8.6.0 → 8.6.5 and `guzzlehttp/psr7` 3.6.0 → 3.6.1 and `phpseclib/phpseclib` 3.0.58 → 3.0.59 (advisories published 2026-12-10; Guzzle 8.6.2 is the newest that
   does not also move psr7). Nothing else moves (`composer update` without `--with-dependencies` would otherwise move
   27 packages, among them the whole `symfony/*` 8.1 → 8.2). `composer.json` has no `config.audit` block, and
   `content-hash` is unchanged.
 - `scripts/tests/ci-supply-chain-policy-test.py` (`validate_no_audit_relaxation`) fails CI on any `config.audit` block
   or `config.policy` in either manifest. If an audit relaxation is ever reviewed again: string form only (Composer
   2.8.4, §4, rejects the object form `apply`), never `config.policy` (Composer 2.11 hashes it into the lock).
-- **Production consequence:** this is a non-additive lock change (four locked packages changed). The live shared
+- **Production consequence:** this is a non-additive lock change (five locked packages changed). The live shared
   vendor (tree `94a04109…`) still has the old versions, so helper 2.1.41 refuses every primary head with this change
   with `composer_vendor_lock_mismatch`; swapping in a new vendor first would instead fail the live release on the
   "released" rule. **No production release is possible** until per-release vendor generations or a new, reviewed
