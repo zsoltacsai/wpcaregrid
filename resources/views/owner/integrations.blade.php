@@ -90,6 +90,9 @@
                     @endif
                 @endif
                 <p class="mt-1 text-sm text-muted">{{ __('owner.integrations.empty_means_keep') }}</p>
+                @if (in_array($id, ['stripe_secret', 'stripe_publishable', 'stripe_webhook'], true))
+                    <p class="mt-1 text-sm text-muted">{{ __('owner.integrations.stripe_hint.'.$id) }}</p>
+                @endif
                 @if ($configured[$id]['owner_managed'] && $configured[$id]['environment_fallback'])
                     <p class="mt-2 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-ink" role="status">{{ __('owner.integrations.environment_fallback_will_remain') }}</p>
                 @elseif (! $configured[$id]['owner_managed'] && $configured[$id]['environment_fallback'])

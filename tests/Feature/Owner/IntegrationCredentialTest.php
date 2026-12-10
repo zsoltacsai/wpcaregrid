@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\ActsAsOwner;
 use Tests\TestCase;
 
@@ -135,6 +137,49 @@ class IntegrationCredentialTest extends TestCase
         $this->assertSame($toggles->length, substr_count($html, '@click="show = ! show"'), 'every toggle is wired to the Alpine state');
         // The rest of the page has no inline script: the toggle is Alpine attributes only.
         $this->assertSame(0, preg_match('/<script\b(?![^>]*\bsrc=)(?![^>]*type="application\/(?:ld\+)?json")/i', $html));
+    }
+
+    public function test_a_non_string_id_is_a_validation_error_not_a_server_error(): void
+    {
+        $this->asOwner();
+
+        foreach ([['stripe_secret'], ['stripe_secret', 's3_secret'], [['x']]] as $id) {
+            $this->from(route('owner.integrations.index'))
+                ->post(route('owner.integrations.store'), ['id' => $id, 'value' => 'sk'.'_test_'.str_repeat('a1', 10)])
+                ->assertRedirect(route('owner.integrations.index'))
+                ->assertSessionHasErrors('id');
+        }
+        $this->assertDatabaseCount('integration_credentials', 0);
+    }
+
+    public function test_the_value_field_is_never_flashed_back_by_the_exception_handler(): void
+    {
+        // The credential route builds its own validator and flashes nothing. This guards the handler default for any other form
+        // that has a `value` field: a ValidationException must not put it into _old_input.
+        $this->withoutMiddleware(PreventRequestForgery::class);
+        Route::middleware('web')->post('/_test/dont-flash', fn () => throw ValidationException::withMessages(['value' => 'invalid']));
+        $marker = 'sk'.'_test_'.str_repeat('a1', 10);
+
+        $this->from('/_test/back')->post('/_test/dont-flash', ['value' => $marker, 'other' => 'kept', 'token' => $marker, 'password' => $marker])
+            ->assertSessionHasErrors('value');
+
+        $this->assertSame('kept', session()->getOldInput('other'), 'the handler still flashes ordinary fields');
+        $this->assertNull(session()->getOldInput('value'));
+        $this->assertNull(session()->getOldInput('token'));
+        $this->assertNull(session()->getOldInput('password'));
+        $this->assertStringNotContainsString($marker, json_encode(session()->all(), JSON_THROW_ON_ERROR));
+    }
+
+    public function test_the_stripe_fields_say_which_key_is_expected(): void
+    {
+        $this->asOwner();
+
+        $this->get(route('owner.integrations.index'))
+            ->assertOk()
+            ->assertSee(__('owner.integrations.stripe_hint.stripe_secret'))
+            ->assertSee(__('owner.integrations.stripe_hint.stripe_publishable'))
+            ->assertSee(__('owner.integrations.stripe_hint.stripe_webhook'));
+        $this->assertStringContainsString('Restricted keys (rk_', __('owner.integrations.stripe_invalid.stripe_secret'));
     }
 
     public function test_owner_page_reports_environment_credentials_without_rendering_them(): void

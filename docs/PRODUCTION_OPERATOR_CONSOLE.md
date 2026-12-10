@@ -333,17 +333,17 @@ as one from the environment, and the three live-mode settings stay server-side a
 - **A non-test key, or a mixed set, makes the whole pilot gate fail closed** while the pilot is in test mode: customer portal, checkout,
   `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the stored keys are test keys again, so monitoring
   and scheduled backups of the pilot site stop. Fix by entering the correct key (replacing). The form therefore refuses, with a fixed English message that never quotes the value, a
-  value that is not shaped like its field (`stripe_secret` `^(sk|rk)_(test|live)_[A-Za-z0-9]+$`, `stripe_publishable` `^pk_(test|live)_[A-Za-z0-9]+$`,
+  value that is not shaped like its field (`stripe_secret` `^sk_(test|live)_[A-Za-z0-9]+$` (a standard secret key only: a restricted `rk_` key is refused, because the pilot gate's live branch and the subscription gateways accept only `sk_`), `stripe_publishable` `^pk_(test|live)_[A-Za-z0-9]+$`,
   `stripe_webhook` `^whsec_[A-Za-z0-9]+$`) and a key whose mode differs from the server's `STRIPE_MODE` (`services.stripe.mode`, the setting the
-  pilot gate and the catalogue guard compare against; the webhook secret carries no mode). The other credentials keep their rule (a single-line string up to 8192 characters).
+  pilot gate and the catalogue guard compare against; the webhook secret carries no mode, so it is accepted whatever the server mode is; for a key, a server mode that is neither `test` nor `live` makes the form refuse it with its own message). The other credentials keep their rule (a single-line string up to 8192 characters). The character set `[A-Za-z0-9]` is what Stripe's keys use today, not a documented Stripe guarantee: if Stripe ever issues another shape the form refuses it (it never opens anything) and the key goes in through the server environment or the key card until the pattern is updated.
 - **There is no way to clear a stored value from production** (DELETE is not open): a stored value always wins over the environment,
   so the `.env` rollback in the live switch doc only applies while no Owner-stored Stripe value exists; otherwise replace the value.
 - `stripe_webhook`: the Owner now chooses the secret the signed events are checked against. A wrong value makes every real event fail the
   signature (400; Stripe retries for a few days, a long mistake means missed events to replay from the Stripe dashboard); the pilot
   gate checks only that it is set. This is an Owner-level trust over payment events, the same trust the server environment holds.
 - Enter the three values in the same step (secret, publishable, webhook) and in the mode the server is in; to go live, set `STRIPE_ALLOW_LIVE_MODE=true`
-  and `STRIPE_MODE=live` first, then enter the live keys, then set `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` (live switch step 7). Going back to
-  test: set `STRIPE_MODE=test`, then enter the three test keys.
+  and `STRIPE_MODE=live` first (the form itself checks only `STRIPE_MODE`; without `STRIPE_ALLOW_LIVE_MODE` every gateway still refuses a live key), then enter the live keys, then set `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` (live switch step 7). Going back to
+  test: set `STRIPE_MODE=test`, rebuild the configuration cache, then enter the three test keys.
 - After replacing a key, run `php artisan queue:restart`: web requests and the scheduler use it at once, long-running queue workers keep the key they booted with
   (up to their `--max-time`: 1 hour, 4 hours for backups). The webhook inbox job makes no Stripe API call, so the effect of a lag is small.
 

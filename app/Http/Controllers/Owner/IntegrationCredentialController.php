@@ -49,7 +49,9 @@ class IntegrationCredentialController extends Controller
         ]);
 
         $validator->after(function ($validator) use ($request): void {
-            $message = $this->stripeProblem((string) $request->input('id'), $request->input('value'));
+            $id = $request->input('id');
+            // A non-string id (array) is the validator's job (the `id` rules); it never reaches the Stripe check.
+            $message = is_string($id) ? $this->stripeProblem($id, $request->input('value')) : null;
             if ($message !== null && ! $validator->errors()->has('value')) {
                 $validator->errors()->add('value', $message);
             }
@@ -140,7 +142,7 @@ class IntegrationCredentialController extends Controller
 
     /** The Stripe credentials are only accepted in their documented shape. */
     private const STRIPE_FORMATS = [
-        'stripe_secret' => '/^(?:sk|rk)_(test|live)_[A-Za-z0-9]+$/D',
+        'stripe_secret' => '/^sk_(test|live)_[A-Za-z0-9]+$/D',
         'stripe_publishable' => '/^pk_(test|live)_[A-Za-z0-9]+$/D',
         'stripe_webhook' => '/^whsec_[A-Za-z0-9]+$/D',
     ];
@@ -149,6 +151,8 @@ class IntegrationCredentialController extends Controller
      * A fixed message when a Stripe id gets a value of the wrong shape, or a key of the other Stripe mode than the server's
      * STRIPE_MODE (services.stripe.mode, the same setting ProductionPilot and CatalogueGuard compare against). A wrong key
      * would close the pilot or the webhook, and production cannot clear a stored value. The message never contains the value.
+     * The secret key must be a standard `sk_` key: the pilot gate and the subscription gateways refuse a restricted `rk_` key,
+     * so accepting one here would only close the pilot.
      */
     private function stripeProblem(string $id, mixed $value): ?string
     {
@@ -159,6 +163,9 @@ class IntegrationCredentialController extends Controller
             return __('owner.integrations.stripe_invalid.'.$id);
         }
         // The webhook signing secret carries no mode; keys do.
+        if (isset($match[1]) && ! in_array((string) config('services.stripe.mode'), ['test', 'live'], true)) {
+            return __('owner.integrations.stripe_mode_unknown');
+        }
         if (isset($match[1]) && $match[1] !== (string) config('services.stripe.mode')) {
             return __('owner.integrations.stripe_mode_mismatch', ['key_mode' => $match[1], 'server_mode' => (string) config('services.stripe.mode')]);
         }

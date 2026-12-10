@@ -30,3 +30,13 @@ eae966a746e9cb2ca9a815229f0eee3a6b66fc19:tests/Unit/TotpTest.php:generic-api-key
 # real key shape, so the fixture cannot avoid the match; the commit is not rewritten.
 # This is the 1 exact historical finding in commit 8efa69b5 (file, rule and line pinned); nothing else is pinned.
 8efa69b5dfd503991486b3f0d1dfccda4feb0227:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:stripe-access-token:304
+
+# Owner Stripe credential entry (PR #602, commit 144684bd, review round 1): four negative-case fixtures in the data provider of
+# stripeFormats() (a publishable key, a webhook secret, an unprefixed string and an upper-case prefix, each used as a WRONG value for the
+# `stripe_secret` field) match generic-api-key (keyword "secret" plus a literal with digits and letters). They are synthetic sequential
+# digits, never credentials, and the commit is not rewritten; the fixtures are rebuilt from low-entropy fragments in the next commit.
+# These are the 4 exact historical findings (commit, file, rule and line pinned); nothing else is pinned.
+144684bd9dd6e9d935fcac7f6fb55a83c5496f86:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:generic-api-key:409
+144684bd9dd6e9d935fcac7f6fb55a83c5496f86:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:generic-api-key:411
+144684bd9dd6e9d935fcac7f6fb55a83c5496f86:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:generic-api-key:413
+144684bd9dd6e9d935fcac7f6fb55a83c5496f86:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:generic-api-key:419

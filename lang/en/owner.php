@@ -1218,10 +1218,16 @@ return [
             'label' => 'Show or hide the value you typed',
         ],
         'stripe_invalid' => [
-            'stripe_secret' => 'This is not a Stripe secret key. It starts with sk_ or rk_, then test_ or live_, followed by letters and digits only. Nothing was saved.',
+            'stripe_secret' => 'This is not a standard Stripe secret key. It must start with sk_test_ or sk_live_, followed by letters and digits only. Restricted keys (rk_) are not accepted. Nothing was saved.',
             'stripe_publishable' => 'This is not a Stripe publishable key. It starts with pk_, then test_ or live_, followed by letters and digits only. Nothing was saved.',
             'stripe_webhook' => 'This is not a Stripe webhook signing secret. It starts with whsec_, followed by letters and digits only. Nothing was saved.',
         ],
+        'stripe_hint' => [
+            'stripe_secret' => 'Use the standard secret key (sk_test_… or sk_live_…) of the mode this server is set to. Restricted keys (rk_…) are not accepted.',
+            'stripe_publishable' => 'Use the publishable key (pk_test_… or pk_live_…) of the mode this server is set to.',
+            'stripe_webhook' => 'Use the signing secret of the webhook endpoint (whsec_…).',
+        ],
+        'stripe_mode_unknown' => 'The Stripe mode of this server is not set to test or live, so no Stripe key can be saved. Nothing was saved. Fix the server setting first.',
         'stripe_mode_mismatch' => 'This key is for Stripe :key_mode mode, but this server is set to :server_mode mode. Nothing was saved. The Stripe mode is a server setting; see the Stripe live switch checklist.',
         'clear' => 'Clear owner-managed value',
         'environment_fallback_will_remain' => 'An environment fallback is also configured and is currently overridden. Clearing this Owner value will NOT revoke the credential: the environment value will become active. Remove or rotate the server-side value to fully revoke it.',
