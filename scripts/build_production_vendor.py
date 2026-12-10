@@ -29,11 +29,16 @@ Usage:
       --php-sha256 HEX --composer-phar composer-2.8.4.phar --out DIR \\
       [--repeat] [--old-archive LIVE_TAR]
 
-Output (in --out): ``wpcg-vendor-<lock sha256 prefix>.tar`` and ``build-receipt.json`` with the
-toolchain, input digests, tree digest, archive SHA-256, counts and the read-only checks
-(provenance against the lock; with --old-archive, which must be the live archive
-``b098ed4b…`` by SHA-256, the byte-identity comparison of every common file). Exit 0 only when
-every check passes.
+Output (in --out): ``wpcg-vendor-<lock sha256 prefix>.tar``, ``generation.json`` and
+``build-receipt.json`` with the toolchain, input digests, the generation key ``packages_sha256``,
+tree digest, archive SHA-256, counts and the read-only checks (provenance against the lock; with
+--old-archive, which must be the live archive ``b098ed4b…`` by SHA-256, the byte-identity
+comparison of every common file). Exit 0 only when every check passes.
+
+``generation.json`` is the vendor-generation record in its canonical bytes
+(docs/PRODUCTION_VENDOR_GENERATION_FORMAT.md, #595 B0): ``packages_sha256`` (computed from the
+lock and equal to the one computed from the built ``installed.json``), ``tree_sha256``,
+``archive_sha256``, ``build_lock_sha256`` and ``package_count``. Nothing on the host reads it yet.
 """
 from __future__ import annotations
 
@@ -169,24 +174,59 @@ def verify_tar_members(archive: Path) -> dict:
     return counts
 
 
-def build_once(args, workdir: Path, toolchain_env: dict[str, str]) -> dict:
+def build_once(args, workdir: Path, toolchain_env: dict[str, str], lock_bytes: bytes) -> dict:
+    """One build. ``lock_bytes`` is the single read of the lock: it is hashed once (by the caller), written here,
+    and the key is computed from it, so the hash and the key can never describe different bytes."""
     build = workdir / "build"
     build.mkdir()
     shutil.copyfile(args.composer_json, build / "composer.json")
-    shutil.copyfile(args.composer_lock, build / "composer.lock")
+    (build / "composer.lock").write_bytes(lock_bytes)
     composer = php_command(args.php) + [str(args.composer_phar)]
     _run(composer + list(INSTALL_ARGS), build, toolchain_env)
     _run(composer + list(DUMP_ARGS), build, toolchain_env)
+    _require(hashlib.sha256((build / "composer.lock").read_bytes()).digest() == hashlib.sha256(lock_bytes).digest(),
+             "build_lock_changed")
     vendor = build / "vendor"
     normalize(vendor)
     provenance = check.cmd_provenance(build / "composer.lock", vendor, released=False)
     _require(provenance["result"] == "PASS", "provenance_failed:" + json.dumps(provenance, sort_keys=True))
+    digest = packages_digest(build / "composer.lock", vendor)
     tree = check.cmd_tree(vendor, require_root=False)
     _require(tree["result"] == "PASS", "tree_failed:" + json.dumps(tree["violations"][:20]))
     archive = workdir / "vendor.tar"
     write_tar(vendor, archive, toolchain_env)
     return {"vendor": vendor, "archive": archive, "archive_sha256": sha256_file(archive),
-            "tree": tree, "provenance": provenance, "members": verify_tar_members(archive)}
+            "tree": tree, "provenance": provenance, "members": verify_tar_members(archive),
+            "packages_sha256": digest}
+
+
+def packages_digest(lock: Path, vendor: Path) -> str:
+    """The generation key, computed from the lock and from the built installed.json; both must agree."""
+    locked, _ = check._lock(lock)
+    observed = check._package_map(check._installed(vendor).get("packages"))
+    digest = check.packages_sha256(locked)
+    _require(check.packages_sha256(observed) == digest, "packages_sha256_mismatch")
+    return digest
+
+
+def write_generation_json(out: Path, *, packages_sha256: str, tree_sha256: str, archive_sha256: str,
+                          build_lock_sha256: str, package_count: int) -> str:
+    """Write ``generation.json`` once (O_EXCL, 0644) in its canonical bytes; returns their SHA-256."""
+    raw = check.generation_json_bytes({
+        "schema": check.GENERATION_SCHEMA, "packages_sha256": packages_sha256, "tree_sha256": tree_sha256,
+        "archive_sha256": archive_sha256, "build_lock_sha256": build_lock_sha256, "package_count": package_count,
+    })
+    path = out / check.GENERATION_FILE
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    try:
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, "wb", closefd=False) as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+    return hashlib.sha256(raw).hexdigest()
 
 
 def _old_vendor(args, scratch: Path) -> Path | None:
@@ -218,7 +258,8 @@ def main(argv: list[str]) -> int:
     try:
         _require(os.geteuid() != 0, "refusing_to_run_as_root")
         args.out.mkdir(mode=0o755)  # must not exist yet
-        lock_sha256 = sha256_file(args.composer_lock)
+        lock_bytes = check._read_nofollow(args.composer_lock, 16_000_000)
+        lock_sha256 = hashlib.sha256(lock_bytes).hexdigest()
         with tempfile.TemporaryDirectory(prefix="wpcg-vendor-") as temp:
             scratch = Path(temp)
             home = scratch / "home"
@@ -227,15 +268,17 @@ def main(argv: list[str]) -> int:
             toolchain = verify_toolchain(args.php, args.php_sha256, args.composer_phar, env, scratch)
             first_dir = scratch / "a"
             first_dir.mkdir()
-            first = build_once(args, first_dir, env)
+            first = build_once(args, first_dir, env, lock_bytes)
             repeat = None
             if args.repeat:
                 second_dir = scratch / ("b" * 64) / "deeper-build-path"
                 second_dir.mkdir(parents=True)
-                second = build_once(args, second_dir, env)
-                repeat = {"tree_sha256": second["tree"]["tree_sha256"], "archive_sha256": second["archive_sha256"]}
+                second = build_once(args, second_dir, env, lock_bytes)
+                repeat = {"tree_sha256": second["tree"]["tree_sha256"], "archive_sha256": second["archive_sha256"],
+                          "packages_sha256": second["packages_sha256"]}
                 _require(repeat == {"tree_sha256": first["tree"]["tree_sha256"],
-                                    "archive_sha256": first["archive_sha256"]}, "build_not_reproducible")
+                                    "archive_sha256": first["archive_sha256"],
+                                    "packages_sha256": first["packages_sha256"]}, "build_not_reproducible")
             comparison = None
             old_vendor = _old_vendor(args, scratch)
             if old_vendor is not None:
@@ -243,12 +286,20 @@ def main(argv: list[str]) -> int:
             name = f"wpcg-vendor-{lock_sha256[:16]}.tar"
             shutil.copyfile(first["archive"], args.out / name)
             os.chmod(args.out / name, 0o644)
+            archive_sha256 = sha256_file(args.out / name)
+            _require(archive_sha256 == first["archive_sha256"], "archive_copy_mismatch")
+            generation_sha256 = write_generation_json(
+                args.out, packages_sha256=first["packages_sha256"], tree_sha256=first["tree"]["tree_sha256"],
+                archive_sha256=archive_sha256, build_lock_sha256=lock_sha256,
+                package_count=first["provenance"]["package_count"])
             receipt = {
                 "schema": 1, "kind": "wpcaregrid-production-shared-vendor-build",
                 "toolchain": toolchain,
                 "inputs": {"composer_json_sha256": sha256_file(args.composer_json), "composer_lock_sha256": lock_sha256},
                 "commands": [list(INSTALL_ARGS), list(DUMP_ARGS)],
-                "archive": name, "archive_sha256": sha256_file(args.out / name),
+                "archive": name, "archive_sha256": archive_sha256,
+                "packages_sha256": first["packages_sha256"],
+                "generation_json": check.GENERATION_FILE, "generation_json_sha256": generation_sha256,
                 "tree_sha256": first["tree"]["tree_sha256"], "files": first["tree"]["files"],
                 "directories": first["tree"]["directories"], "bytes": first["tree"]["bytes"],
                 "archive_members": first["members"], "package_count": first["provenance"]["package_count"],

@@ -13,6 +13,9 @@ Tools in this repository:
 - `scripts/build_production_vendor.py`: deterministic off-host build (refuses root, never contacts the host).
 - `scripts/production_vendor_refresh_check.py`: read-only checker, stdlib only, mirrors the helper 2.1.41 rules.
 - Helper 2.1.41: [PRODUCTION_HELPER_INSTALL_2_1_41.md](PRODUCTION_HELPER_INSTALL_2_1_41.md).
+- Vendor generations (#595, not used on the host yet): format and the `packages-digest`, `generation`, `bridge-v2`
+  subcommands in [PRODUCTION_VENDOR_GENERATION_FORMAT.md](PRODUCTION_VENDOR_GENERATION_FORMAT.md). The build also
+  writes `generation.json` and `packages_sha256`; this runbook does not use them.
 
 ## 1. Why this is needed
 
