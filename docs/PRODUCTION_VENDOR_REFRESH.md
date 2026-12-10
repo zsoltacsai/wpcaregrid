@@ -74,6 +74,12 @@ release would no longer find its locked package. That needs option A or C.
 - `scripts/tests/ci-supply-chain-policy-test.py` limits the ignore to these IDs and fails CI once it expires or carbon moves past 3.15.1.
 - Removal: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595) (option C or a new helper, then carbon 3.15.2 through §4–§6).
 
+**Temporary audit ignore, guzzle (option A, 2026-12-10):**
+
+- Composer audit flagged `guzzlehttp/guzzle` 8.6.0 (`PKSA-3vmw-783p-b41f` fixed in 8.6.4, `PKSA-qbjw-g7cw-56zd` fixed in 8.6.1; both low, no CVE). The lock is held at 8.6.0; the two IDs sit next to the carbon IDs in `config.audit.ignore`, same string form, review-by 2027-01-31. The exposure analysis is in `docs/PROJECT_STATUS.md`.
+- `scripts/tests/ci-supply-chain-policy-test.py` bounds each ID by its own last affected version (`8.6.3` and `8.6.0`): CI fails when guzzle moves past it, so an ignore cannot outlive its advisory.
+- Removal: with the carbon bump, once [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595) (vendor generations, B) is live, bump guzzle to 8.6.4 or later through §4–§6 and delete both IDs and their `TEMPORARY_AUDIT_IGNORES` entries. Do not bump it in `composer.lock` before then: helper 2.1.41 would reject the changed locked package.
+
 ## 4. Build (off-host, deterministic)
 
 Reproduces the 2026-12-03 procedure that produced the live vendor:

@@ -174,6 +174,9 @@ def validate_sqlite_regression_gate(workflow):
 TEMPORARY_AUDIT_IGNORES = {
     "PKSA-f7y1-63y2-26n7": {"package": "nesbot/carbon", "last_affected": "3.15.1", "review_by": "2027-01-31"},
     "PKSA-4m8w-st5d-6d84": {"package": "nesbot/carbon", "last_affected": "3.15.1", "review_by": "2027-01-31"},
+    # guzzlehttp/guzzle 8.x: affected <8.6.4 (header continuation lines) and <8.6.1 (stream handler proxy credentials).
+    "PKSA-3vmw-783p-b41f": {"package": "guzzlehttp/guzzle", "last_affected": "8.6.3", "review_by": "2027-01-31"},
+    "PKSA-qbjw-g7cw-56zd": {"package": "guzzlehttp/guzzle", "last_affected": "8.6.0", "review_by": "2027-01-31"},
 }
 AUDIT_STEP = (
     "          composer audit --locked --no-interaction\n"
@@ -275,7 +278,13 @@ def main():
             return f"TEMPORARY, review-by {rule['review_by']}. {rule['package']} (see docs/PROJECT_STATUS.md)"
 
         fixture = {"config": {"audit": {"ignore": {advisory_id: reason_for(advisory_id) for advisory_id in TEMPORARY_AUDIT_IGNORES}}}}
-        fixture_lock = {"packages": [{"name": rule["package"], "version": rule["last_affected"]} for rule in TEMPORARY_AUDIT_IGNORES.values()]}
+        # One locked version per package: the lowest last_affected, which every rule of that package accepts.
+        fixture_versions = {}
+        for rule in TEMPORARY_AUDIT_IGNORES.values():
+            known = fixture_versions.get(rule["package"])
+            if known is None or _version_tuple(rule["last_affected"]) < _version_tuple(known):
+                fixture_versions[rule["package"]] = rule["last_affected"]
+        fixture_lock = {"packages": [{"name": name, "version": version} for name, version in fixture_versions.items()]}
         first_id = next(iter(TEMPORARY_AUDIT_IGNORES))
         expired = (datetime.date.fromisoformat(min(r["review_by"] for r in TEMPORARY_AUDIT_IGNORES.values())) + datetime.timedelta(days=1)).isoformat()
         valid_day = min(r["review_by"] for r in TEMPORARY_AUDIT_IGNORES.values())
@@ -296,6 +305,13 @@ def main():
         for package in bumped_lock["packages"]:
             package["version"] += ".1"  # 3.15.1 -> 3.15.1.1: the smallest version past last_affected
 
+        def lock_with(package_name, version):
+            lock = copy.deepcopy(fixture_lock)
+            for package in lock["packages"]:
+                if package["name"] == package_name:
+                    package["version"] = version
+            return lock
+
         def check(manifest=fixture, wordpress=clean_wordpress, lock=fixture_lock, flow=workflow, day=valid_day):
             return lambda _content: validate_audit_ignores(manifest, wordpress, lock, flow, day)
 
@@ -311,6 +327,11 @@ def main():
             (check(day=expired), "an expired review-by date"),
             (check(lock=bumped_lock), "an ignore kept after a fixed version is locked"),
             (check(lock={"packages": []}), "an ignore kept after the package is removed"),
+            *(
+                [(check(lock=lock_with("guzzlehttp/guzzle", "8.6.4")), "guzzle at the fixed 8.6.4 with the ignores still present"),
+                 (check(lock=lock_with("guzzlehttp/guzzle", "8.6.1")), "guzzle at 8.6.1 with the proxy-credential ignore still present")]
+                if "guzzlehttp/guzzle" in fixture_versions else []
+            ),
             (check(flow=workflow.replace("composer audit --locked --no-interaction\n", "composer audit --locked --no-interaction || true\n", 1)), "a non-failing CI audit step"),
         )
         for rejected_check, reason in audit_mutations:
