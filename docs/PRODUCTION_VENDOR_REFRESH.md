@@ -70,8 +70,8 @@ release would no longer find its locked package. That needs option A or C.
 - #594 first held the lock at `nesbot/carbon` 3.15.1 (option A) with a temporary root `config.audit.ignore`. By Owner
   decision the lock now moves five packages: `laravel/framework` v13.44.1 → v13.46.0, `nesbot/carbon` 3.15.1 →
   3.15.2, `guzzlehttp/guzzle` 8.6.0 → 8.6.5 and `guzzlehttp/psr7` 3.6.0 → 3.6.1 and `phpseclib/phpseclib` 3.0.58 → 3.0.59 (advisories published 2026-12-10; Guzzle 8.6.2 is the newest that
-  does not also move psr7). Nothing else moves (`composer update` without `--with-dependencies` would otherwise move
-  27 packages, among them the whole `symfony/*` 8.1 → 8.2). `content-hash` is unchanged.
+  does not also move psr7). Nothing else moves (run from the base lock, `composer update` with `--with-dependencies`
+  would have made 27 updates, 1 install and 1 removal, among them the whole `symfony/*` 8.1 → 8.2). `content-hash` is unchanged.
 - The root `composer.json` has no `config.audit` block, and `composer audit --locked` is clean in the root and in
   `wordpress/` **without any ignore**. (Two laravel/framework advisories, `PKSA-4hy6-m98j-dz9f` and
   `PKSA-8qx3-n5y5-vvnd`, briefly matched every 12.x/13.x version because their Packagist ranges used `|` (OR) where

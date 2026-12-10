@@ -6,6 +6,17 @@ Alap: `claude/vendor-generations-plan` @ `5d50576d` (= `9503ade6` + a #595 terv)
 [PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md) 3.B szakaszát váltja ki; az A-opció
 ott leírt tartalma érvényes marad, de a user a B-t választotta.
 
+> **ELAVULT / FRISSÍTVE a #601 által (Owner-döntés 2026-12-10).** A [#601](https://github.com/zsoltacsai/wpcaregrid/pull/601)
+> (laravel/framework 13.46.0 + nesbot/carbon 3.15.2 + guzzlehttp/guzzle 8.6.5 + guzzlehttp/psr7 3.6.1 +
+> phpseclib 3.0.59, audit-ignore nélkül) a **primaryre kerül a 2.1.42 élesítése előtt**. Ez felülírja az alábbi pontokat
+> (a tartalmukat nem írtuk át, a következő B PR-ok feladata a felülvizsgálatuk): a **kritikus sorrendi szabályt** (7.,
+> „a carbon-lock nem kerülhet a primaryre…"), a **D5-öt** (8.2: az első v2-deploy, M4, csak app-változás ugyanazzal a
+> lockkal; a 2.1.41-gyel a primary head ezzel a lockkal nem release-elhető, ezért az M4 már a frissített lockot is
+> hordozza), a **D6-ot** (csak carbon: a lock most 5 csomag), a **B6** lépést (a lock már a primaryn van, a carbon-only
+> PR megszűnt) és az **M4–M6** migrációs táblát (a G1 nem „csak-carbon"; az M5/M6 külön lépése és az M4 „ugyanazzal a
+> lockkal" feltétele újragondolandó). A #593 az M4-gyel együtt megy ki. Lásd a #601 bejegyzést a
+> [PROJECT_STATUS.md](PROJECT_STATUS.md) tetején.
+
 **Normatív bájtok és CLI:** a `generation.json` kanonikus bájtjai, a v2 bridge bájtjai, a generáció-kulcs képlete és a
 `production_vendor_refresh_check.py` alparancsainak formája a
 [PRODUCTION_VENDOR_GENERATION_FORMAT.md](PRODUCTION_VENDOR_GENERATION_FORMAT.md) fájlban van (B0, #595). Ha ez a
