@@ -1,3 +1,13 @@
+## Update — 2026-12-10 (Plan: per-release vendor generations, option B, #595)
+
+- **Plan written, nothing implemented.** Two documents (Hungarian): [PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md) (how a non-additive `composer.lock` change can be released; options A/B/C) and [PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md) (implementable design for B). No code, config or lock change; no server access; nothing ran on the host.
+- **Decision 2026-12-10:** option B (per-release vendor generations) chosen, option A (helper 2.1.42 with a fixed vendor transition and swap window) rejected. D1–D6 accepted as recommended: generations under `releases/.vendor-generations/<packages_sha256>/`; key = package-map digest; a separate pinned root script installs a generation (not the helper); in helper 2.1.42 a candidate always gets a v2 bridge, and a missing generation is HOLD; the first v2 deploy (M4, one-way) is an app-only change with the same lock; the lock change is carbon only (#596 not merged).
+- **PR split:** B0 vendor-generation spec + off-host tooling (first, small); B1 CI AppArmor/FPM E2E; B2+B3 helper 2.1.42; B4 root installer `install_vendor_generation.py`; B5 runbook; B6 carbon-only lock + removal of the temporary audit ignore; B7 status. B0, B1, B4 can go out under helper 2.1.41.
+- **Release ordering constraints:** the carbon lock must not reach the primary branch before helper 2.1.42 is enabled, the first v2 deploy (M4) is done and generation G1 is installed; otherwise the head is unreleasable and every other release is blocked. No release between the on-host `_PRED_2141_*` measurement and the 2.1.42 install. No other merge between the carbon merge and its deploy.
+- **Root steps (all with Owner GO):** R0 read-only measurement (disk, `releases/` size, `_PRED_2141_*`, loaded profiles, CLI `open_basedir`, OPcache); R1 place the installer script and install G0; R2 install 2.1.42 disabled-first; R3 enable 2.1.42 (`jobs close` → `preflight` PASS → `jobs open`); R4 install G1 (carbon). R1–R4 write; R4 repeats per non-additive lock change.
+- **Not verified yet:** whether the loaded AppArmor profiles and FPM `open_basedir` really allow reads under `releases/.vendor-generations/` (B1 E2E proves it), CLI `open_basedir`, whether the hosted runner can load AppArmor profiles, `_PRED_2141_*` values, G1 digests, free disk space, full tree-hash time.
+- The temporary carbon audit ignore (review-by 2027-01-31) stays until B6.
+
 ## Update — 2026-12-10 (Carbon advisories: production lock held, temporary audit ignore, option A)
 
 - **Advisories (published 2026-12-10, medium):**
