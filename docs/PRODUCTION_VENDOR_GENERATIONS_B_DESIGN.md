@@ -1,21 +1,21 @@
 # Release-enkénti vendor-generációk (B-opció, #595): részletes, implementálható terv
 
-Státusz: **terv, a D1–D6 döntések elfogadva 2026-12-10** (8.2). Nincs implementáció, nem történt szerver-hozzáférés, semmi nem futott a hoston.
+Státusz: **terv, a D1–D4 döntések érvényesek; a D5, a D6, a kritikus sorrendi szabály, a B6 és az M4–M6 a #601 miatt
+felülvizsgálva (2026-12-10). Az érvényes végrehajtási terv az [R. fejezet](#r-felülvizsgált-végrehajtási-terv-a-601-után-2026-12-10);
+ahol az R és a 0–9. fejezet eltér, az R nyer.** Nincs implementáció, nem történt szerver-hozzáférés, semmi nem futott a hoston.
 Alap: `claude/vendor-generations-plan` @ `5d50576d` (= `9503ade6` + a #595 terv). A sorszámok a
 `scripts/deployment_backend_v2_1_41.py` fájlra vonatkoznak, ha más fájl nincs megnevezve. Ez a dokumentum a
 [PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md) 3.B szakaszát váltja ki; az A-opció
 ott leírt tartalma érvényes marad, de a user a B-t választotta.
 
-> **ELAVULT / FRISSÍTVE a #601 által (Owner-döntés 2026-12-10).** A [#601](https://github.com/zsoltacsai/wpcaregrid/pull/601)
+> **FELÜLVIZSGÁLVA a #601 után (Owner-döntés 2026-12-10).** A [#601](https://github.com/zsoltacsai/wpcaregrid/pull/601)
 > (laravel/framework 13.46.0 + nesbot/carbon 3.15.2 + guzzlehttp/guzzle 8.6.5 + guzzlehttp/psr7 3.6.1 +
-> phpseclib 3.0.59, audit-ignore nélkül) a **primaryre kerül a 2.1.42 élesítése előtt**. Ez felülírja az alábbi pontokat
-> (a tartalmukat nem írtuk át, a következő B PR-ok feladata a felülvizsgálatuk): a **kritikus sorrendi szabályt** (7.,
-> „a carbon-lock nem kerülhet a primaryre…"), a **D5-öt** (8.2: az első v2-deploy, M4, csak app-változás ugyanazzal a
-> lockkal; a 2.1.41-gyel a primary head ezzel a lockkal nem release-elhető, ezért az M4 már a frissített lockot is
-> hordozza), a **D6-ot** (csak carbon: a lock most 5 csomag), a **B6** lépést (a lock már a primaryn van, a carbon-only
-> PR megszűnt) és az **M4–M6** migrációs táblát (a G1 nem „csak-carbon"; az M5/M6 külön lépése és az M4 „ugyanazzal a
-> lockkal" feltétele újragondolandó). A #593 az M4-gyel együtt megy ki. Lásd a #601 bejegyzést a
-> [PROJECT_STATUS.md](PROJECT_STATUS.md) tetején.
+> phpseclib 3.0.59, audit-ignore nélkül) a 2.1.42 élesítése **előtt** került a primaryre (merge `6d915e75`). Emiatt
+> **superseded** (a régi szöveg a helyén marad, de jelölve): a **kritikus sorrendi szabály** (7.), a **D5** és a **D6**
+> (8.2), a **B6** és a **B7** sor (7.), az **1.4** migrációs tábla (M1–M6), az **5.1** root-lépéslista, az **5.3**
+> 4–6. pontja és a **6.1**/**6.4** „csak-carbon" tesztesetei. A helyettük érvényes terv az **R. fejezet** (közvetlenül
+> alább). A D1–D4, a 1–4. fejezet technikai tartalma (helyek, formátum, helper-változások, confinement, build-lánc)
+> érvényes marad.
 
 **Normatív bájtok és CLI:** a `generation.json` kanonikus bájtjai, a v2 bridge bájtjai, a generáció-kulcs képlete és a
 `production_vendor_refresh_check.py` alparancsainak formája a
@@ -23,6 +23,214 @@ ott leírt tartalma érvényes marad, de a user a B-t választotta.
 dokumentum és az a fájl bájtban vagy CLI-formában eltér, az nyer; az alábbi példák szemléltetők.
 
 Jelölés: **[nem ellenőrzött]** = a repóból nem bizonyítható, mérni vagy tesztelni kell, mielőtt döntés épül rá.
+
+## R. Felülvizsgált végrehajtási terv a #601 után (2026-12-10)
+
+Csak terv. Nincs kód-, helper-, lock-, `composer.json`-, CI- vagy szerverváltozás. Alap: primary @ `6d915e75` (#601
+merge). A sorszámok a 2.1.41-es backendre vonatkoznak; a 2.1.42-ben a megfelelő helyekre (2.2-es tábla).
+
+### R.0 Kiinduló tények (a repóból mérve, 2026-12-10)
+
+| | Élő release (L) | Jelölt (H) |
+|---|---|---|
+| SHA | `0ee4f182` (#591), helper 2.1.41, durable PASS receipttel | a primary head a GO pillanatában; ma `6d915e75` (#593 + #601) |
+| Bridge | **v1** → `shared/vendor` (tree `94a04109…`, archívum `6b89890e…`) | **v2** → saját generáció (a 2.1.42 építi) |
+| `composer.lock` sha256 | `15095251…` (= `9503ade6`) | `cd8bc535f5e4c6899ef0987d52dc5545ae9cf4e69d39184fc8a6ea5598cde376` |
+| `packages_sha256` (generáció-kulcs) | **G0** = `4f8d69703946450a8165c523226fa1227b5baecc571a1cc754c0d029420b48e6` | **G1** = `3be0896624a5c6c678678c1e384abbed70bb6778493ef7a77a45f7a332005c47` |
+| Csomagok | 97 | 97 |
+
+- `lock-diff L H`: `removed=[]`, `added=[]`, `changed=[guzzlehttp/guzzle, guzzlehttp/psr7, laravel/framework,
+  nesbot/carbon, phpseclib/phpseclib]`. A `content-hash` (`f4d32edd…`) és a `plugin-api-version` (`2.11.0`) azonos.
+  A top-level vendornevek nem változnak.
+- `git diff --name-only 0ee4f182 6d915e75`: 31 fájl, ebből **semmi** a `database/`, `config/` és `bootstrap/` alatt.
+  Az H a repó szerint migráció nélküli (Phase A) release. A végleges besorolás a release-manifesté.
+- **A 2.1.41-gyel semmi nem release-elhető:** minden mostani és jövőbeli head ezt a lockot hordozza. A jelölt pontos
+  szabálya (1416) a változatlan `shared/vendor` ellen `composer_vendor_lock_mismatch`-et ad (1450/1465/6333), és a
+  helper csak a primary headet adja ki (`primary_sha_is_not_latest`). Hotfix-út az N4-ig nincs.
+- **Két mellékhatás:**
+  - Az élő release biztosan `0ee4f182` marad, amíg a 2.1.42 nem él. A `_PRED_2141_*` mérése így nem csúszhat el (a
+    régi „mérés és telepítés között nincs release" szabály magától teljesül).
+  - A 2.1.42 engedélyezése után a „vissza a 2.1.41-re" út csak a `preflight`/fence működését adja vissza, release-t
+    nem. Régi lockos head nem jöhet: egy lock-revert a primaryn újra behozná a 13.44.1 / carbon 3.15.1 / guzzle 8.6.0 /
+    phpseclib 3.0.58 advisory-jait, és a CI audit-lépése (`validate_no_audit_relaxation`, ignore nélkül) bukna.
+
+### R.1 Az új első v2-deploy (N4)
+
+**Mit fogad el pontosan a 2.1.42** (élő L = v1, jelölt H = v2 a G1-en):
+
+1. **Élő/előző release (L), legacy ág.** A bridge-osztályozás (1.3) v1-et lát, ezért a 2.1.41-es szabály fut,
+   bájtra változatlanul, a `shared/vendor` ellen: released + durable PASS receipt (5861, 6032; a gyakorlatban pontos
+   egyezés). Ehhez kell: a `shared/vendor` bájtra változatlan (tree `94a04109…`), a `releases/0ee4f182…` és a PASS
+   receiptje érintetlen. **A G0 itt nem szerepel.**
+2. **Jelölt (H), v2 ág, mindig pontos:**
+   - `packages_sha256(lock(H))` = G1;
+   - `_verify_vendor_generation(G1, full_tree=True)`: dir-lánc root:root 0755, nem symlink, nem `.incoming-*`;
+     `generation.json` kanonikus, hat kulcs, `packages_sha256` = dir név; `installed.json` `dev=false`,
+     `dev-package-names == []`, az újraszámolt digest = G1; a teljes fa újraszámolva = `tree_sha256`; nincs
+     classmap-shadow; `autoload.php` megvan;
+   - v2 bridge a FORMAT §4 bájtjaival a G1-re, a generáció minden top-level nevére egy abszolút symlink, pontos
+     leltár; a bridge digestje = `packages_sha256(lock(H))`;
+   - ha a G1 hiányzik: `vendor_generation_missing`, HOLD, a pointer nem vált.
+3. **Build-lépések** (`package:discover`, `config:cache` a build-profillal, 6210 → 4921). Ez az első valódi olvasás a
+   generáció-úton a hoston, a betöltött AppArmor-profilokkal. Hiba esetén a deploy az aktiválás előtt áll meg.
+4. **Közvetlenül a pointer-váltás előtt** (6333 megfelelője): ismét pontos + `full_tree=True` a H-ra.
+5. **Pointer-váltás** (`_atomic_symlink(final, …)`, 6339), FPM-reload, `_verify_runtime`, bounded acceptance, PASS
+   receipt. A receipt új, csak információs kulcsai: `vendor_generation: {packages_sha256, tree_sha256}` és (a FORMAT §1
+   javaslata szerint) a release `lock_sha256`-ja. A GO-ban elvárt: `lock_sha256` = a G1 `build_lock_sha256`-ja
+   (`cd8bc535…`).
+
+**Melyik generáció kell előre:** csak a **G1** (`3be08966…`). Az N4, az N4 hiba-rollbackje és a megszakított
+aktiválás helyreállítása mind az L-re vezet, a v1-szabállyal, a `shared/vendor` ellen.
+
+**Kell-e a G0?** Az N4-hez és a rollbackjéhez **nem**. A G0 csak akkor kellene, ha egy későbbi primary head újra a
+régi csomagtérképet hordozná (lock-revert). Ezt ma a CI audit-lépése blokkolja (R.0). Javaslat: a G0-t **ne** telepítsük
+a migrációban. Az archívum (`6b89890e…`) és a receipt maradjon meg off-host, így a G0 szükség esetén egy B4-futással
+telepíthető (Owner-kérdés Q1).
+
+**Az egyirányú ajtó pontos pillanata:**
+
+| Szakasz | Állapot | Vissza a 2.1.41-re? |
+|---|---|---|
+| N4 előtt, és az N4 bármely, a 6339 előtti HOLD/FAIL-ja | L él, érintetlen | igen (csak preflight/fence, R.0) |
+| **6339 `_atomic_symlink(final, …)`** = commit-pont | H él, receipt még nincs | **nem**: csak a 2.1.42 tudja lezárni vagy visszaállítani. A 2.1.41 a H-n `composer_vendor_lock_mismatch`-csel bukna (receipt nélkül a pontos ágon, 1416; receipttel a released ágon, 1418–1419) |
+| **Az N4 PASS receiptje** = az ajtó bezárul | H él, L az „előző" | nem. Az L-re nincs út (nincs rollback-művelet, csak a primary head adható ki) |
+
+**Rollback, ha az N4 elbukik:**
+
+- **(a) Aktiválás előtt** (G1 hiányzik vagy hibás, bridge-, build- vagy AppArmor-hiba): az L érintetlen, nincs
+  teendő. Elemzés után új N4-kísérlet (G1 újratelepítése vagy a 2.1.42 javítása), vagy a 2.1.42 tétlenül hagyása, vagy a
+  2.1.41-policy visszaállítása (5.3/3).
+- **(b) Aktiválás után, receipt előtt** (runtime/acceptance-hiba): a helper automatikusan visszaállítja a pointert az
+  L-re (6426–6431 / 6475–6480), FPM-reload, `_current_release(released=True)` az L-en → legacy v1 ág → FAIL-receipt
+  `previous_sha = 0ee4f182`-vel. Ezután az ajtó még nyitva van.
+- **(c) A helper a 6339 és a receipt között megszakad:** a következő 2.1.42-hívás (`preflight`/`deploy`) a
+  megszakított aktiválást rendezi (2347, 2408–2411): acceptance PASS → receipt (az ajtó bezárul), különben vissza az
+  L-re. Ilyenkor a 2.1.41-et **tilos** engedélyezni.
+- **(d) `rollback_verification_failed`:** ugyanaz az incidens-út, mint ma a 2.1.41-gyel: fence zárva, STOP, Owner.
+  Új kézi pointer-út nincs ebben a tervben.
+- **Mit kell megőrizni a második v2-deployig (N5):** a `shared/vendor` bájtjai (`94a04109…`), a `releases/0ee4f182…`
+  könyvtár és a PASS receiptje, a `vendor-archive/` és az off-host archívumok. Az N5 után az L se nem élő, se nem
+  előző. A `shared/vendor` és a legacy kód eltávolítása a 2.1.43+ döntése.
+- **Az N4 PASS után észlelt hiba** (pl. regresszió a laravel 13.46-ban): csak előre. Új head a primaryn
+  (app-javítás, vagy célzott lock-változás → új generáció G2: build + B4 + deploy). A `0ee4f182`-re nincs út.
+
+### R.2 A G1 off-host buildje és a telepítés root-lépései
+
+**Build (off-host, deploy- vagy fejlesztői gépen, nem rootként):**
+
+- Bemenet: `git show <H>:composer.json` és `git show <H>:composer.lock` (sha256 `cd8bc535…`). Ha a GO előtt újabb
+  lock-változás kerül a primaryre, az új G-t újra kell építeni. A #602 nem változtat a lockon, a G1-et nem érinti.
+- Toolchain, változatlanul a 2026-12-09-i buildből: PHP 8.5.13 statikus ELF (`a4c38289…`, `-n`), Composer 2.8.4
+  (`c4c4e2e1…`, a szkript pineli).
+- **Composer 2.8.4 / PHP 8.5 kompatibilitás:**
+  - Az új lockot Composer 2.11 írta (`plugin-api-version` 2.11.0, `published-time` mezők: 15 db). Ugyanez igaz az
+    élő lockra is (2.11.0, 10 db `published-time`), és abból a 2.8.4 2026-12-09-én reprodukálható fát épített.
+    Az `install` a lockból nem old fel, ezért a 2.11 security-blocking itt nem játszik.
+  - A csomagok PHP-igénye (laravel `^8.3`, carbon `^8.1`, guzzle/psr7 `^7.4 || ^8.0`, phpseclib `>=5.6.1`, platform
+    `^8.4.1`) a 8.5-tel teljesül.
+  - **[nem ellenőrzött az új lockon]**: a `--repeat` build igazolja.
+- Parancs:
+  `python3 -I scripts/build_production_vendor.py --composer-json … --composer-lock … --php … --php-sha256 a4c38289…
+  --composer-phar composer-2.8.4.phar --out $OUT --repeat`. **`--old-archive` nélkül:** az a 2026-12-03-i
+  `b098ed4b…`-ra van pinelve, nem a G0-ra. A G0-val való összevetés a checker `compare`-jével megy (lent).
+- **A receipt kulcsai, amelyek a GO-ba kerülnek** (`build-receipt.json`): `toolchain.php_sha256`, `toolchain.php_version`,
+  `toolchain.composer_version`, `toolchain.composer_phar_sha256`, `inputs.composer_json_sha256`,
+  `inputs.composer_lock_sha256` (= `cd8bc535…`), `archive`, `archive_sha256`, `packages_sha256` (= G1),
+  `generation_json_sha256`, `tree_sha256`, `files`, `directories`, `bytes`, `package_count` (97), `repeat` (nem null,
+  azonos digestek). Mellette a `generation.json` (hat kulcs, kanonikus bájtok).
+- **Ellenőrzés (mind PASS, kivéve az informatívakat):**
+  - `packages-digest new.lock` = G1;
+  - `provenance new.lock $OUT/vendor`;
+  - `tree $OUT/vendor`;
+  - `generation $OUT new.lock`;
+  - `compare <G0>/vendor $OUT/vendor` (a `6b89890e…` kicsomagolva): **informatív FAIL**; a `changed_package_files`
+    és az új/hiányzó fájlok csak a `vendor/{laravel/framework, nesbot/carbon, guzzlehttp/guzzle, guzzlehttp/psr7,
+    phpseclib/phpseclib}` alatt, plusz a generált Composer-fájlok. Bármi más: STOP;
+  - `dist-vs-source` mind az öt csomagra (`git archive <reference>`);
+  - `composer.phar audit --locked --no-dev` ignore nélkül tiszta;
+  - runtime-smoke a `bridge-v2 <G1> --raw` bridge-dzsel: `class_exists` a kulcsosztályokra, `php artisan list`
+    eldobható `.env`-vel, `Application::VERSION === '13.46.0'`, `Carbon::now()->translatedFormat('j M Y')`.
+
+**Telepítés (root, B4-installer; N1):**
+
+1. Deploy-ként `scp`: archívum, `generation.json`, `build-receipt.json`, `new.lock`, `install_vendor_generation.py`
+   (a helper `incoming`-ján kívülre).
+2. Root (jelszókártya): `install -m 0600` a `/root/wpcg-vendor-gen-<dátum>/` alá; `sha256sum -c`; az installer sha256-ja
+   = a merge-elt commit fájljáé.
+3. `python3 -I install_vendor_generation.py --archive … --archive-sha256 … --tree-sha256 … --packages-sha256
+   3be08966… --lock new.lock` (az első futás hozza létre a `releases/.vendor-generations` root:root 0755 könyvtárat).
+4. `--verify-only`, majd `production_vendor_refresh_check.py generation <G1-dir> new.lock --installed` (csak olvas).
+
+A forgalomra nincs hatása. A 2.1.41 a könyvtárat nem nézi. Lemez: kb. 120 MiB és ~12 400 fájl (N0 `df`).
+
+### R.3 Új lépéssor, a megmaradt B PR-ok és a GO-pontok
+
+**Host-lépések (mind Owner GO, mind root jelszókártya):**
+
+| # | Lépés | Ír? | Forgalom | Rollback | Kockázat |
+|---|---|---|---|---|---|
+| N0 | Csak olvasó mérés: `df`; a `releases/` mérete; a `shared/vendor` tree = `94a04109…`; a `0ee4f182` PASS receiptje; `_PRED_2141_*`; a betöltött profilok `releases/{,**} r` szabálya; CLI `open_basedir`; OPcache; `TRUSTED_PROXIES` (R.4) | nem | nincs | — | alacsony |
+| N1 | Az installer elhelyezése, **G1** telepítése (a G0 csak Q1 = igen esetén) | igen (új könyvtár) | nincs | a G1 törlése root alatt, amíg nincs rá hivatkozó bridge | alacsony |
+| N2 | 2.1.42 telepítése disabled-first | igen | nincs | `enabled=false`, a 2.1.41 marad | alacsony |
+| N3 | 2.1.42 engedélyezése; `jobs close` → `preflight` PASS (L, legacy ág) → `jobs open` | igen (policy) | fence pár percig | 5.3/3 (csak preflight/fence-képesség, R.0) | közepes (első 2.1.42-futás élesben) |
+| **N4** | **Az első v2-deploy: H a G1-en (Phase A), egyirányú GO** | helper | normál reload | R.1 (a)–(d) | **közepes–magas** (az ajtó, plusz 5 csomag, plusz #593) |
+| N5 | A második v2-deploy (Q2: a #602, vagy a következő head): az első v2 → v2 deploy, az L kikerül az „előző" helyről | helper | normál reload | automatikus pointer-rollback a H-ra (v2, pontos) | alacsony–közepes |
+
+**A megmaradt PR-ok (méret és sorrend szerint):**
+
+| PR | Tartalom (változás az eredeti 7. fejezethez képest) | Méret | Függ | Review / GO | Root? | Kockázat |
+|---|---|---|---|---|---|---|
+| **B1** CI AppArmor/FPM E2E | mint a 6.3, de a második generáció **valódi**: G0 a `0ee4f182` lockjából, G1 a head lockjából (szintetikus helyett). A witness az `Application::VERSION`-t is mutatja (13.44.1 ↔ 13.46.0), és ellenőrzi, hogy egy kérésben nem keveredik a két generáció | 2–4 nap | B0 (kész) | V3 QA + AppSec (CI) | nem | közepes: a hosted runner nem biztos, hogy betölti a profilokat; tartalék az 1.0.31-es VM-harness (+napok). **A D1 útvonalát ez igazolja: B3 előtt kell** |
+| **B4** root installer | mint a 4.3 / 6.1. Az első futás a `.vendor-generations` könyvtárat is létrehozza. Létező kulcsnál a `generation.json` bájtjait veti össze (FORMAT §1) | 2–3 nap | B0 | V3 AppSec (root-kód) + QA | GO + kártya az N1-nél | alacsony–közepes (tar-kezelés rootként) |
+| **B2+B3** helper 2.1.42 | mint a 2.2, ezekkel: **(i)** a tesztek az R.1 útjait fedik valódi lockokkal: v1 élő (`0ee4f182`-típus, G0-térkép a `shared/vendor`-ban) → v2 jelölt **másik** lockkal a G1-en; hiba-rollback a v1-re; megszakított aktiválás v1 bázissal; második v2-deploy (előző = v2). **(ii)** receipt: `vendor_generation` + `lock_sha256`. **(iii)** a `_PRED_2141_*` az N0-ban mérve; elcsúszni nem tud (R.0). **(iv)** valós fás lokális próba G0 (`94a04109…`) + G1 (friss build) fán | 5–8 nap | B0, B1 zöld; a valós fás próbához a G1 build | V3 AppSec + QA a 2.1.41 → 2.1.42 diffen | GO + kártya az N2-nél, N3-nál | magas (deploy-út); csökkenti az AST-cenzus, a mutációk és a pontos v2-szabály |
+| **B5** runbook | `PRODUCTION_VENDOR_GENERATIONS_RUNBOOK.md`: N0–N5 parancsszinten, a G1 build és ellenőrzés (R.2), a GO-sablon digestjei; a `PRODUCTION_VENDOR_REFRESH.md` „legacy, superseded" jelölése | 1 nap | B3, B4 | V3 QA | nem | alacsony |
+| ~~B6~~ | **megszűnt:** a lock (#601) már a primaryn van | — | — | — | — | — |
+| B7 → **N4/N5 státusz** | PROJECT_STATUS: G1 digestek, receiptek, az N4 PASS | — | N4 | V3 | — | — |
+
+**Kritikus út:** B1 ∥ B4 → B3 → B5 → N0 → N1 → N2 → N3 → N4. Kb. 2–3 hét naptári idő (8.1, a B6 nélkül). Ennyi
+ideig nincs production release.
+
+**Új sorrendi szabályok** (a régi „a lock nem kerülhet a primaryre" helyett):
+
+1. **Merge-freeze a primaryn** a G1-GO-tól az N4 PASS-ig. A helper csak a mindenkori primary headet adja ki: minden
+   merge új H-t jelent (új V3-rekordok és CI). Ha a merge lockot is változtat, új G is kell.
+2. Az N4 előtt **nem** változhat a `shared/vendor`, és nem törölhető a `releases/0ee4f182…` és a receiptje.
+3. A G1 telepítése (N1) az N4 GO előfeltétele. A helper hiányzó generációnál HOLD-ot ad (D4), de erre ne építsünk.
+
+### R.4 A #593, a #602 és a `TRUSTED_PROXIES`
+
+- **#593** (`target_version` pin) a `4f95e77f`-ben merge-elve, a #601 előtt. Külön kiadni már nem lehet: az **N4
+  része**. Production-hatása nincs, amíg nincs update-felület.
+- **#602** (Owner: a három Stripe-kulcs megadása; nyitott, nincs benne migráció, lock- vagy env-változás). Két út:
+  - **(a)** merge az N4 előtt → egy közös első v2-deploy (#593 + #601 + #602). Egy deploy-jal kevesebb, de az
+    egyirányú lépés app-felülete nő (Owner-mutáció).
+  - **(b)** merge az N4 PASS után → az **N5** (**ajánlott**). Az N4 kisebb marad. Az N5 az első v2 → v2 deploy (az
+    előző release v2), és kiveszi az L-t az „előző" helyről. Ugyanaz a G1 kell hozzá.
+- **`TRUSTED_PROXIES`** (a #601 PROJECT_STATUS Owner-teendője): független a B-től, és **nem kell rá várni**. Ha az
+  értéke `*`, az élő 13.44.1-en az `X-Forwarded-For` hamisítható (rate limiterek, audit IP) az N4-ig, ami 2–3 hét.
+  - **Olvasás (csak root, jelszókártya, semmi nem íródik):** a hatályos érték a **cache-elt config**, mert minden
+    release `config:cache`-sel épül (6210 → 4921), nem a `.env`. Ezért mindkettőt nézzük, és csak ezt az egy kulcsot:
+    - `grep -E '^TRUSTED_PROXIES=' /var/lib/wpcaregrid-deploy/production/shared/.env`;
+    - `grep -o "'trusted_proxies' => [^,]*" /var/www/wpcaregrid-production/current/bootstrap/cache/config.php`.
+    - A fájlt soha nem `cat`-oljuk: a `config.php` és a `.env` titkokat is tartalmaz.
+  - **Ha `*`:** ideiglenes javítás Owner GO-val: üres érték (ha nincs proxy a host előtt), vagy a proxy pontos címe. A
+    meglévő kézi eljárással megy (`PRODUCTION_RUNTIME_JOBS.md`, „Manual `.env` change": `.env` szerkesztése, root alatt
+    `artisan config:cache` a build-profillal `www-data`-ként, majd a módok visszaállítása). Release nem kell hozzá.
+    Ugyanez az érték megy tovább az N4-be.
+  - **Ha üres vagy explicit lista:** nincs kitettség. Rögzítsük a PROJECT_STATUS-ban.
+
+### R.5 Nyitott kérdések az Ownernek
+
+1. **Q1 – G0:** telepítsük-e a G0-t az N1-ben „biztosításként" (~120 MiB, egy plusz installer-futás)? **Ajánlás:
+   nem.** Az N4 és a rollbackje nem használja, a lock-revertet pedig a CI blokkolja. Az archívum off-host megmarad.
+2. **Q2 – #602:** az N4 után, külön N5-ként (**ajánlott**), vagy az N4-be csomagolva?
+3. **Q3 – `TRUSTED_PROXIES`:** jóváhagyod-e a csak olvasó root-ellenőrzést **most**, az N0-tól külön? És ha `*`, az
+   ideiglenes env + `config:cache` javítást?
+4. **Q4 – merge-freeze:** elfogadod-e, hogy a G1-GO-tól az N4 PASS-ig semmi nem merge-elődik a primaryre (docs-only PR
+   sem, mert az is új headet ad)?
+5. **Q5 – kiadási szünet:** elfogadod-e, hogy kb. 2–3 hétig nincs production release, és hotfix-út sincs (R.0)?
+   Ha nem, a B1 és a B4 párhuzamosan, a B3 rögtön a B1 után, és a B5 a B3-mal együtt mehet. Ez rövidít, de a review-kat
+   nem hagyja ki.
 
 ## 0. Röviden
 
@@ -137,6 +345,8 @@ return $loader;
   `vendor/`-t (1131–1138). A release→generáció kötés így determinisztikusan a release saját, hash-elt lockjából jön.
 
 ### 1.4 Átállás (egyszeri migráció) és rollbackje
+
+> **SUPERSEDED (#601, 2026-12-10):** ez a tábla (M1–M6) a #601 előtti állapotot írja le (G0-ra mutató, csak-app M4; csak-carbon G1). Az érvényes lépéssor az R.3 (N0–N5), az első v2-deploy és a rollbackje az R.1.
 
 | Lépés | Mi történik | Hatás a forgalomra | Rollback |
 |---|---|---|---|
@@ -352,6 +562,8 @@ A telepítés után a `--verify-only` kimenetét a PROJECT_STATUS rögzíti. **S
 
 ### 5.1 Root-lépések listája
 
+> **SUPERSEDED (#601, 2026-12-10):** érvényes lista: R.3 (N0–N5). Az R1 itt a G0-t, az R4 a csak-carbon G1-et telepíti; az új tervben az N1 a G1-et (`3be08966…`) telepíti, a G0 csak Q1 = igen esetén.
+
 | # | Lépés | Írás? | Leállás | Gyakoriság |
 |---|---|---|---|---|
 | R0 | Csak-olvasó mérés: `df` (`/var/www` és `/var/lib`), a `releases/` mérete és darabszáma, az élő release `_PRED_2141_*`-mérése (a 2.1.41 doksi eljárása), a betöltött profilok `releases/{,**} r` / `{,**} r` szabálya, a CLI `open_basedir`, OPcache-beállítások | nem | nincs | egyszer, plusz a pin előtt újra |
@@ -382,6 +594,8 @@ A telepítés után a `--verify-only` kimenetét a PROJECT_STATUS rögzíti. **S
 | Fej-elmozdulás a carbon-merge és a deploy között | ismert | változatlan szabály: közben nincs más merge |
 
 ### 5.3 Visszaállítás lépésenként
+
+> **SUPERSEDED (#601, 2026-12-10):** az 1–3. pont érvényes. A 4–6. pontot az R.1 „Rollback, ha az N4 elbukik” váltja ki: az első v2-deploy már az új lockot hordozza, és a carbon-head külön deployja megszűnt.
 
 1. **R1 után (G0 telepítve, semmi más):** `rm -rf …/.vendor-generations/<G0>` root alatt, ha nincs hivatkozás
    (`grep -l` a release-bridge-ekben). A 2.1.41-re nincs hatás, mert nem nézi a könyvtárat.
@@ -489,6 +703,8 @@ Ma csak fordít (`apparmor_parser -Q -K`, `ci.yml:47–53`), kernelbe nem tölt.
 
 ### 6.4 Valós fás lokális próba és staging
 
+> **SUPERSEDED (#601, 2026-12-10):** a „G1 (friss carbon-build)” helyett a G1 a #601 lockjából épül (`3be08966…`); a próbautak: R.3, B2+B3 (iv). A 6.1-es „csak-carbon lock” teszteset helyett a `0ee4f182` és a `6d915e75` valódi lockja.
+
 - **Valós fák, lokálisan** (mint a 2.1.41-nél): a valódi 2.1.42-kód szintetikus ownerrel a G0 (`94a04109…`) és a G1
   (friss carbon-build) fán:
   - v1 élő release → v2 jelölt G0-n → v2 jelölt G1-en;
@@ -521,6 +737,8 @@ app), és a G0 telepítése (R1).
 
 **Új helpert igényel:** minden v2 bridge (B3), és így a carbon (B6).
 
+> **SUPERSEDED (#601, 2026-12-10):** a táblában a **B6** (csak-carbon lock) megszűnt, a **B7** az N4/N5 státusza lett; az alábbi **kritikus sorrendi szabályt** és a **#593 időzítését** az R.3 új sorrendi szabályai és az R.4 váltják ki (a #593 az N4 része). A „2.1.41 alatt kiadható” felsorolásból a #593 kiesik: a 2.1.41-gyel ma semmi nem release-elhető.
+
 **Kritikus sorrendi szabály** (változatlan a korábbi tervből): a carbon-lock nem kerülhet a primaryre, amíg a 2.1.42
 nincs engedélyezve **és** a G1 nincs telepítve. Különben a head kiadhatatlan, és minden más release blokkolódik.
 
@@ -541,10 +759,12 @@ review-ja köti.
 | B5 | 1 |
 | Host-lépések (R0–R4, a deployok) | 2–3 nap, elosztva |
 
-**Összesen kb. 2–3 hét naptári idő a carbon élesítéséig.** A korábbi terv a B-re 3–5 hetet becsült, mert AppArmor- és
+**Összesen kb. 2–3 hét naptári idő a carbon élesítéséig.** *(#601 után: a B6 nélkül ugyanennyi az N4-ig, R.3.)* A korábbi terv a B-re 3–5 hetet becsült, mert AppArmor- és
 confinement-változással számolt; ez itt kiesik.
 
 ### 8.2 Döntések (elfogadva 2026-12-10, az ajánlások szerint)
+
+> **SUPERSEDED (#601, 2026-12-10):** a **D5**-öt és a **D6**-ot az Owner #601-es döntése felülírta: az első v2-deploy (N4) a #601 lockjával (5 csomag) és a #593-mal megy, a lock-tartalom a #601-é. A D1–D4 érvényes. Az új nyitott kérdések: R.5.
 
 **Elfogadva 2026-12-10.** A user a B-opciót választotta, és a D1–D6 döntéseket az ajánlások szerint elfogadta:
 

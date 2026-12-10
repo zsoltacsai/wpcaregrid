@@ -1,7 +1,8 @@
 # Nem-additív `composer.lock`-változás kiadása production-ben (#595): terv
 
 Státusz: **döntés megszületett 2026-12-10: a B-opció (release-enkénti vendor-generációk) választva, az A-opció
-(helper 2.1.42 rögzített vendor-átmenettel és swap-ablakkal) elvetve.** A B részletes terve és az elfogadott D1–D6
+(helper 2.1.42 rögzített vendor-átmenettel és swap-ablakkal) elvetve. A #601 után felülvizsgálva: lásd az R. fejezetet
+közvetlenül alább.** A B részletes terve és az elfogadott D1–D6
 döntések: [PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md). Az alábbi elemzés
 (benne a 4. fejezet „A most, B később” javaslata és az 5. fejezet nyitott döntései) a döntés előtti állapotot rögzíti.
 Csak terv és elemzés. Nincs implementáció, nem történt szerver-hozzáférés, és nem futott
@@ -11,6 +12,25 @@ semmi a hoston. Alap: `origin/claude/ecstatic-wozniak-oemyuf` @ `9503ade6` (#594
 Kapcsolódó: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595), #594 (carbon ignore), #596 (Dependabot carbon),
 #593 (remote updates PR-1), [PRODUCTION_VENDOR_REFRESH.md](PRODUCTION_VENDOR_REFRESH.md),
 [PRODUCTION_HELPER_INSTALL_2_1_41.md](PRODUCTION_HELPER_INSTALL_2_1_41.md).
+
+## R. Felülvizsgálat a #601 után (2026-12-10): mi érvényes most
+
+> Az alábbi 0–6. fejezet **superseded**: a döntés előtti elemzés, csak a háttér miatt marad meg. Az érvényes
+> végrehajtási terv a [B-terv R. fejezete](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md#r-felülvizsgált-végrehajtási-terv-a-601-után-2026-12-10).
+
+- **Helyzet:** a #601 lockja (5 csomag, ignore nélkül; `cd8bc535…`, generáció-kulcs G1 = `3be08966…`) a 2.1.42 előtt
+  került a primaryre (`6d915e75`). A helper 2.1.41-gyel ma **semmi nem release-elhető**. Az élő `0ee4f182` (v1
+  bridge, `shared/vendor` `94a04109…`, G0 = `4f8d6970…`) marad, amíg az első v2-deploy (N4) le nem fut.
+- **Az első v2-deploy (N4)** a primary headet (#593 + #601) adja ki a G1-en. Előre csak a G1-et kell telepíteni. A G0
+  sem az N4-hez, sem a rollbackjéhez nem kell: a hiba-rollback a v1 `0ee4f182`-re a változatlan `shared/vendor`
+  ellen ellenőriz. Az egyirányú ajtó az N4 pointer-váltásával nyílik (commit-pont), és a PASS receipttel zárul.
+- **Ami megszűnt:** a csak-carbon lock (D6, B6), a „lock nem kerülhet a primaryre a 2.1.42 előtt" szabály, és a csak
+  app-os, azonos lockú első v2-deploy (D5).
+- **Ami maradt:** az A-opció elvetése; a D1–D4; a B0 formátum
+  ([PRODUCTION_VENDOR_GENERATION_FORMAT.md](PRODUCTION_VENDOR_GENERATION_FORMAT.md)); a B1, B4, B2+B3 és B5 PR-ok,
+  az R.3 szerinti módosításokkal.
+- **Nyitott Owner-kérdések:** a B-terv R.5-ös pontja. Ezek: a G0 telepítése, a #602 időzítése, a `TRUSTED_PROXIES`
+  olvasása, a merge-freeze és a kiadási szünet.
 
 ## 0. Röviden
 
