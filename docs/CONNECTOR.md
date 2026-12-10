@@ -121,9 +121,9 @@ Error codes include `INVALID_REQUEST`, `RATE_LIMITED`, `UNAUTHENTICATED`, `CONNE
 | `GET_INVENTORY` | inventory | – | Collects the inventory |
 | `SITE_HEALTH` | health | – | Runs the health checks |
 | `LICENSE_CHECK` | license_check | – | Reports license states |
-| `UPDATE_PLUGIN` | updates | `plugin` (basename, e.g. `akismet/akismet.php`), optional `target_version`, `backup_uuid` | Updates one plugin |
-| `UPDATE_THEME` | updates | `stylesheet` (e.g. `twentytwentyfive`), optional `target_version`, `backup_uuid` | Updates one theme |
-| `UPDATE_CORE` | updates | `policy` (`minor`/`major`), optional `target_version`, `backup_uuid` | Updates WordPress |
+| `UPDATE_PLUGIN` | updates | `plugin` (basename, e.g. `akismet/akismet.php`), `target_version` (required; always set by the server), optional `backup_uuid` | Updates one plugin |
+| `UPDATE_THEME` | updates | `stylesheet` (e.g. `twentytwentyfive`), `target_version` (required; always set by the server), optional `backup_uuid` | Updates one theme |
+| `UPDATE_CORE` | updates | `policy` (`minor`/`major`), `target_version` (required; always set by the server), optional `backup_uuid` | Updates WordPress |
 | `BACKUP_FILES` / `BACKUP_DATABASE` / `BACKUP_FULL` | backup_files / backup_database / backup_full | `backup_uuid`, `reason`, `chunk_size` | Builds a backup locally and uploads it to WP CareGrid ([BACKUP_ENGINE.md](BACKUP_ENGINE.md)) |
 | `CREATE_ADMIN_SESSION` | admin_access | `request_uuid`, `access_level` (`maintenance`/`full_admin`), `website_uuid`, `session_expires_at` | Starts a temporary WordPress session for a managed account. Never delivered by poll: only returned by `/admin-access/claim` inside the customer's browser request ([ADMIN_ACCESS.md](ADMIN_ACCESS.md)) |
 | `RESTORE` | restore_files / restore_database / restore_full (by `scope`) | `restore_uuid`, `backup_uuid`, `scope`, `objects` (name, size, sha256) | Restores one of this site's own backups |
@@ -162,6 +162,8 @@ There is no `RUN_PHP`, `RUN_COMMAND`, `EXECUTE_CODE` or `EVAL`, and no way to ad
 5. runs the health checks and a fresh inventory: `partial` (`UPDATED_HEALTH_CRITICAL`) if the site is critical afterwards.
 
 Results carry `previous_version`, `new_version`, `backup`, `health` and `inventory`.
+
+The server (`RequestUpdate`) pins `target_version` to the exact version string the stored inventory offers, and only when it is a valid version, not `"0"`, and newer (`version_compare`) than the installed version the same inventory reports; otherwise the update is refused with `TARGET_VERSION_UNKNOWN` and nothing is queued. **Known limitation (Connector, unchanged):** the Connector compares the offer with `version_compare(…, '!=')`, which treats differently written but `version_compare`-equal versions as the same (for example `5.4-1` and `5.4.1`), and its own version pattern (`InvalidPayload::version()`) has no `D` modifier. A strict string comparison is planned for a later Connector release ([REMOTE_UPDATES_PLAN.md](REMOTE_UPDATES_PLAN.md) §2.1).
 
 **Admin access entry points in the plugin.** Besides cron, the plugin has two request-time hooks, both for [admin access](ADMIN_ACCESS.md): `wp-login.php?action=wp_caregrid_access` (POST only; the browser landing that claims a one-time token) and an `init` guard that ends expired admin sessions. The site reports the landing URL as `admin_access_url` at pairing and with every heartbeat; poll and heartbeat responses carry `admin_access`, the list of sessions WP CareGrid still considers live, and the plugin ends any other.
 
@@ -213,7 +215,11 @@ Presence (`connector:update-presence`): connected, `stale` after 45 minutes with
 
 ```sh
 php artisan connector:package                           # builds or verifies the immutable private release ZIP
-php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin":"akismet/akismet.php"}'
+php artisan connector:queue-job <website-uuid> GET_INVENTORY
+# Updates go through RequestUpdate like the Operator Console: the server pins target_version from the
+# stored inventory; --offered-version must equal it (otherwise UPDATE_OFFER_CHANGED, nothing queued).
+# --offered-version on a job type that is not an update is an error (nothing queued).
+php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin":"akismet/akismet.php"}' --offered-version=5.4
 ```
 
 `wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.12`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase, except for an explicitly reviewed unpublished-release consolidation pinned to the exact base commit and final plugin Git tree in `scripts/connector-release-consolidations.json`. This permits the single combined 0.4.10 package; it does not permit later same-version source changes. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.

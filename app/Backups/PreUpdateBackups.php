@@ -92,7 +92,7 @@ class PreUpdateBackups
         AuditLog::record($job->website, 'update.blocked', $job->backup, data: ['job' => $job->uuid, 'type' => $job->type->value, 'reason' => $reason]);
     }
 
-    /** @return array{kind: string, identifier: string, previous_version: ?string} */
+    /** @return array{kind: string, identifier: string, previous_version: ?string, target_version: ?string} */
     private function target(Website $website, JobType $type, array $payload): array
     {
         $inventory = $website->inventory;
@@ -101,6 +101,6 @@ class PreUpdateBackups
             JobType::UpdatePlugin => ['kind' => 'plugin', 'identifier' => $payload['plugin'], 'previous_version' => collect($inventory?->plugins)->firstWhere('file', $payload['plugin'])['version'] ?? null],
             JobType::UpdateTheme => ['kind' => 'theme', 'identifier' => $payload['stylesheet'], 'previous_version' => collect($inventory?->themes)->firstWhere('stylesheet', $payload['stylesheet'])['version'] ?? null],
             default => ['kind' => 'core', 'identifier' => 'wordpress', 'previous_version' => $inventory?->core['version'] ?? $website->wordpress_version],
-        };
+        } + ['target_version' => $payload['target_version'] ?? null];
     }
 }

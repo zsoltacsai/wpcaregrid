@@ -46,14 +46,14 @@ class PreUpdateAndRestoreTest extends TestCase
         $site = $this->backupReadySite();
         $this->withHeaders($this->connectorHeaders($site))->postJson(route('api.v1.connector.inventory'), $this->inventoryPayload())->assertStatus(202);
 
-        $update = app(JobQueue::class)->queue($site['website']->refresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+        $update = app(JobQueue::class)->queue($site['website']->refresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
 
         $this->assertSame(JobStatus::Waiting, $update->status);
         $backup = $update->backup;
         $this->assertSame(BackupReason::PreUpdate, $backup->reason);
         $this->assertSame(BackupType::Full, $backup->type);
         $this->assertSame($update->id, $backup->update_job_id);
-        $this->assertEquals(['kind' => 'plugin', 'identifier' => 'akismet/akismet.php', 'previous_version' => '5.3'], $backup->update_target);
+        $this->assertEquals(['kind' => 'plugin', 'identifier' => 'akismet/akismet.php', 'previous_version' => '5.3', 'target_version' => '5.4'], $backup->update_target);
 
         // Only the backup job is handed to the connector; the update is held back.
         $delivered = array_column($this->pollJobs($site), 'type');
@@ -67,6 +67,9 @@ class PreUpdateAndRestoreTest extends TestCase
         $this->assertSame($backup->uuid, $update->payload['backup_uuid']);
         $jobs = collect($this->pollJobs($site))->keyBy('type');
         $this->assertSame($backup->uuid, $jobs['UPDATE_PLUGIN']['payload']['backup_uuid']);
+        // The released update keeps the version pinned when it was requested.
+        $this->assertSame('5.4', $update->payload['target_version']);
+        $this->assertSame('5.4', $jobs['UPDATE_PLUGIN']['payload']['target_version']);
 
         // Shown to the customer as protected.
         $this->actingAs($site['website']->customer->user)->get(route('account.websites.show', $site['website']))->assertSee(__('backups.account.protected'));
@@ -75,7 +78,7 @@ class PreUpdateAndRestoreTest extends TestCase
     public function test_update_is_blocked_when_the_required_backup_fails(): void
     {
         $site = $this->backupReadySite();
-        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdateCore, ['policy' => 'minor']);
+        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdateCore, ['policy' => 'minor', 'target_version' => '7.1.3']);
         $this->pollJobs($site);
 
         $this->reportJob($site, $this->backupJob($update->backup), 'failed', 'INSUFFICIENT_DISK_SPACE', [], ['code' => 'INSUFFICIENT_DISK_SPACE', 'message' => 'Full disk.']);
@@ -93,7 +96,7 @@ class PreUpdateAndRestoreTest extends TestCase
         config(['backup.storage' => null]);
         $site = $this->backupReadySite();
 
-        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive']);
+        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive', 'target_version' => '1.3']);
 
         $this->assertSame(JobStatus::Failed, $update->status);
         $this->assertSame('BACKUP_REQUIRED_FAILED', $update->result_code);
@@ -103,7 +106,7 @@ class PreUpdateAndRestoreTest extends TestCase
     public function test_update_is_blocked_when_the_backup_is_corrupt(): void
     {
         $site = $this->backupReadySite();
-        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
         $this->pollJobs($site);
         $backup = $update->backup;
         app(StorageManager::class)->set('local', new class implements BackupStorage
@@ -139,7 +142,7 @@ class PreUpdateAndRestoreTest extends TestCase
         $this->setUpBackups(['pre_update_backup' => false]);
         $site = $this->backupReadySite();
 
-        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+        $update = app(JobQueue::class)->queue($site['website'], JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
 
         $this->assertSame(JobStatus::Queued, $update->status);
         $this->assertNull($update->backup_id);

@@ -15,6 +15,9 @@ use Illuminate\Validation\ValidationException;
  */
 enum JobType: string
 {
+    /** A WordPress version the Connector accepts as an update target (same pattern as InvalidPayload::version()). */
+    public const VERSION_PATTERN = '/^\d+(\.\d+){0,3}([.-][0-9A-Za-z]+)?$/D';
+
     case GetInventory = 'GET_INVENTORY';
     case SiteHealth = 'SITE_HEALTH';
     case LicenseCheck = 'LICENSE_CHECK';
@@ -105,7 +108,9 @@ enum JobType: string
      */
     public function validatePayload(array $payload): array
     {
-        $version = ['nullable', 'string', 'max:32', 'regex:/^\d+(\.\d+){0,3}([.-][0-9A-Za-z]+)?$/'];
+        // Every update is pinned to the version the server resolved from the stored inventory
+        // (RequestUpdate); the Connector skips it when WordPress offers anything else.
+        $version = ['required', 'string', 'max:32', 'not_in:0', 'regex:'.self::VERSION_PATTERN];
         // Set by the server when a verified backup protects the update.
         $protectingBackup = ['nullable', 'uuid'];
         $backup = [

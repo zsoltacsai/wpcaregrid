@@ -351,7 +351,7 @@ class ProbonoPlanTest extends TestCase
         $site = $this->probonoSite();
         $this->withHeaders($this->connectorHeaders($site))->postJson(route('api.v1.connector.inventory'), $this->inventoryPayload())->assertStatus(202);
 
-        $update = app(JobQueue::class)->queue($site['website']->refresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+        $update = app(JobQueue::class)->queue($site['website']->refresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
 
         $this->assertSame(JobStatus::Queued, $update->status, 'Not waiting for a backup.');
         $this->assertNull($update->backup_id);
