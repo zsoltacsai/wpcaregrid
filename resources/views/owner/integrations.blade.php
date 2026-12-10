@@ -37,10 +37,7 @@
                     <form method="POST" action="{{ route('owner.integrations.store') }}" class="mt-4 grid gap-3 sm:grid-cols-2">
                         @csrf
                         <input type="hidden" name="id" value="{{ $provider['credential_id'] }}">
-                        <label class="block text-sm font-medium">
-                            {{ $provider['state']['configured'] ? __('owner.integrations.ai.replace_secret') : __('owner.integrations.ai.new_secret') }}
-                            <input type="password" name="value" value="" autocomplete="new-password" spellcheck="false" maxlength="8192" required class="mt-1 block h-10 w-full rounded-sm border border-line-strong bg-surface px-3 font-mono text-sm text-ink">
-                        </label>
+                        <x-owner.secret-input :id="'secret-'.$provider['credential_id']" :label="$provider['state']['configured'] ? __('owner.integrations.ai.replace_secret') : __('owner.integrations.ai.new_secret')" required />
                         <label class="block text-sm font-medium">
                             {{ __('owner.integrations.ai.current_password') }}
                             <input type="password" name="current_password" value="" autocomplete="current-password" required class="mt-1 block h-10 w-full rounded-sm border border-line-strong bg-surface px-3 text-sm text-ink">
@@ -108,10 +105,7 @@
                 <form method="POST" action="{{ route('owner.integrations.store') }}" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
                     @csrf
                     <input type="hidden" name="id" value="{{ $id }}">
-                    <label class="block min-w-0 flex-1 text-sm font-medium">
-                        {{ isset($field['credential_label_key']) ? __($field['credential_label_key']) : __('owner.integrations.new_value') }}
-                        <input type="password" name="value" value="" autocomplete="new-password" spellcheck="false" maxlength="8192" class="mt-1 block h-10 w-full rounded-sm border border-line-strong bg-surface px-3 font-mono text-sm text-ink" required>
-                    </label>
+                    <x-owner.secret-input :id="'secret-'.$id" :label="isset($field['credential_label_key']) ? __($field['credential_label_key']) : __('owner.integrations.new_value')" required />
                     <button type="submit" class="h-10 rounded-sm bg-primary px-4 text-sm font-semibold text-white">{{ isset($field['replace_label_key']) && $configured[$id]['owner_managed'] ? __($field['replace_label_key']) : (isset($field['save_label_key']) ? __($field['save_label_key']) : __('owner.integrations.save')) }}</button>
                 </form>
 

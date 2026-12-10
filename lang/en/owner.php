@@ -1212,6 +1212,12 @@ return [
         'empty_means_keep' => 'The current value is never displayed. Submit a new value to replace it; use Clear to remove the owner-managed value.',
         'new_value' => 'New value',
         'save' => 'Save securely',
+        'secret_toggle' => [
+            'show' => 'Show',
+            'hide' => 'Hide',
+            'show_label' => 'Show the value you typed',
+            'hide_label' => 'Hide the value you typed',
+        ],
         'clear' => 'Clear owner-managed value',
         'environment_fallback_will_remain' => 'An environment fallback is also configured and is currently overridden. Clearing this Owner value will NOT revoke the credential: the environment value will become active. Remove or rotate the server-side value to fully revoke it.',
         'environment_fallback_active' => 'No Owner-managed value is set. The server environment credential is active.',

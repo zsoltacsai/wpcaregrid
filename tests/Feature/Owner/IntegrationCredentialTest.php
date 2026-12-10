@@ -85,6 +85,54 @@ class IntegrationCredentialTest extends TestCase
         $this->assertSame(['owner_managed' => false, 'environment_fallback' => false], app(IntegrationCredentials::class)->configured()['stripe_secret']);
     }
 
+    public function test_every_secret_value_field_has_an_accessible_hidden_by_default_show_hide_toggle_and_never_renders_a_value(): void
+    {
+        $this->asOwner();
+        $secret = 'sk_'.'live_'.str_repeat('f', 40);
+
+        // A rejected submission and a saved one must not put the value (or an old() copy) back in the page.
+        $this->from(route('owner.integrations.index'))
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret."\x01"])
+            ->assertRedirect(route('owner.integrations.index'))
+            ->assertSessionHasErrors('value')
+            ->assertSessionMissing('_old_input');
+        $this->get(route('owner.integrations.index'))->assertDontSee($secret);
+        $this->from(route('owner.integrations.index'))
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret])
+            ->assertRedirect(route('owner.integrations.index'));
+        $html = $this->get(route('owner.integrations.index'))->assertOk()->assertDontSee($secret)->assertDontSee(substr($secret, 0, 16))->getContent();
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $xpath = new \DOMXPath($dom);
+        $inputs = $xpath->query('//input[@name="value"]');
+        $toggles = $xpath->query('//button[@data-secret-toggle]');
+
+        $this->assertGreaterThanOrEqual(count(IntegrationCredentials::FIELDS), $inputs->length);
+        $this->assertSame($inputs->length, $toggles->length, 'one toggle per secret value field');
+        foreach ($inputs as $input) {
+            /** @var \DOMElement $input */
+            $this->assertSame('password', $input->getAttribute('type'), 'hidden by default');
+            $this->assertSame('', $input->getAttribute('value'), 'the server never renders a value');
+            $this->assertSame('false', $input->getAttribute('spellcheck'));
+            $this->assertSame('new-password', $input->getAttribute('autocomplete'));
+            $this->assertTrue($input->hasAttribute(':type'), 'Alpine switches the type client-side');
+            $this->assertNotSame('', $input->getAttribute('id'));
+            $this->assertSame(1, $xpath->query('//label[@for="'.$input->getAttribute('id').'"]')->length, 'label is associated by for/id, not wrapped around the toggle');
+        }
+        foreach ($toggles as $toggle) {
+            /** @var \DOMElement $toggle */
+            $this->assertSame('button', $toggle->getAttribute('type'), 'never submits the form');
+            $this->assertSame('false', $toggle->getAttribute('aria-pressed'));
+            $this->assertSame(__('owner.integrations.secret_toggle.show_label'), $toggle->getAttribute('aria-label'));
+            $this->assertSame(__('owner.integrations.secret_toggle.show'), trim($toggle->textContent));
+            $this->assertTrue($toggle->hasAttribute('hidden'), 'not shown without JavaScript');
+        }
+        $this->assertSame($toggles->length, substr_count($html, '@click="show = ! show"'), 'every toggle is wired to the Alpine state');
+        // The rest of the page has no inline script: the toggle is Alpine attributes only.
+        $this->assertSame(0, preg_match('/<script\b(?![^>]*\bsrc=)(?![^>]*type="application\/(?:ld\+)?json")/i', $html));
+    }
+
     public function test_owner_page_reports_environment_credentials_without_rendering_them(): void
     {
         $secret = 'test-only-'.str_repeat('c', 48);
