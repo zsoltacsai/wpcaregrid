@@ -286,6 +286,20 @@ class RequestUpdateTargetVersionTest extends TestCase
         $this->assertSame(['operator'], $jobs->pluck('requested_by')->unique()->values()->all());
     }
 
+    public function test_the_command_line_refuses_an_offered_version_on_a_job_that_is_not_an_update(): void
+    {
+        $site = $this->consoleSite();
+        $uuid = $site['website']->uuid;
+
+        $this->artisan('connector:queue-job', ['website' => $uuid, 'type' => 'GET_INVENTORY', '--offered-version' => '5.4'])
+            ->expectsOutputToContain('--offered-version applies to update jobs only')->assertFailed();
+        $this->artisan('connector:queue-job', ['website' => $uuid, 'type' => 'SITE_HEALTH', '--offered-version' => ''])->assertFailed();
+        $this->assertSame(0, WebsiteJob::count());
+
+        $this->artisan('connector:queue-job', ['website' => $uuid, 'type' => 'GET_INVENTORY'])->assertSuccessful();
+        $this->assertSame(JobType::GetInventory, WebsiteJob::sole()->type);
+    }
+
     public function test_the_console_shows_the_pinned_version_and_explains_a_skipped_mismatch(): void
     {
         $site = $this->consoleSite();

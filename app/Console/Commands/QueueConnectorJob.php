@@ -21,6 +21,7 @@ use Illuminate\Validation\ValidationException;
  * same checks and the pre-update backup. --offered-version is the version the
  * operator expects; a different one is refused (UPDATE_OFFER_CHANGED). The
  * target version, backup and core policy are always set by the server.
+ * --offered-version on any other job type is an error (nothing is queued).
  */
 class QueueConnectorJob extends Command
 {
@@ -45,6 +46,13 @@ class QueueConnectorJob extends Command
 
         if ($type->isUpdate()) {
             return $this->queueUpdate($website, $type, $payload, $updates);
+        }
+
+        // Not silently ignored: the operator may have meant an update job.
+        if ($this->option('offered-version') !== null) {
+            $this->error("--offered-version applies to update jobs only; {$type->value} takes none. Nothing was queued.");
+
+            return self::FAILURE;
         }
 
         try {
