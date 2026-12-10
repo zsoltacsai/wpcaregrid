@@ -65,24 +65,20 @@ the runbook steps below, not by the helper. Either can be a later, separately re
 A **non-additive** dependency change (a locked package removed or changed) is still blocked by 2.1.41: the live
 release would no longer find its locked package. That needs option A or C.
 
-**Laravel 13.46.0, Carbon 3.15.2, Guzzle 8.6.5 and phpseclib 3.0.59 on the primary branch (2026-12-10; the #594 carbon audit ignore is removed, a two-ID false-positive ignore is added):**
+**Laravel 13.46.0, Carbon 3.15.2, Guzzle 8.6.5 and phpseclib 3.0.59 on the primary branch (2026-12-10; the #594 audit ignore is removed, no audit ignore remains):**
 
 - #594 first held the lock at `nesbot/carbon` 3.15.1 (option A) with a temporary root `config.audit.ignore`. By Owner
   decision the lock now moves five packages: `laravel/framework` v13.44.1 → v13.46.0, `nesbot/carbon` 3.15.1 →
   3.15.2, `guzzlehttp/guzzle` 8.6.0 → 8.6.5 and `guzzlehttp/psr7` 3.6.0 → 3.6.1 and `phpseclib/phpseclib` 3.0.58 → 3.0.59 (advisories published 2026-12-10; Guzzle 8.6.2 is the newest that
   does not also move psr7). Nothing else moves (`composer update` without `--with-dependencies` would otherwise move
   27 packages, among them the whole `symfony/*` 8.1 → 8.2). `content-hash` is unchanged.
-- **Temporary audit ignore (Owner decision, PR #601):** `composer audit --locked` still reports two laravel/framework
-  advisories, `PKSA-4hy6-m98j-dz9f` and `PKSA-8qx3-n5y5-vvnd`, because their Packagist ranges use `|` (OR) where GitHub
-  has `,` (AND). GitHub (GHSA-5wcm-3v2w-8362 fixed in 13.27.0, GHSA-78fx-h6xr-vch4 fixed in 12.1.1) shows the lock
-  (13.46.0) is not affected. The two IDs sit in the root `composer.json` `config.audit.ignore` (string form, reason,
-  review-by 2027-01-31); `config.audit` is not part of the lock `content-hash`, so the lock and the shared vendor are
-  unaffected. **Remove the ignore when the Packagist data is corrected.**
-- `scripts/tests/ci-supply-chain-policy-test.py` (`validate_audit_relaxation`) allows exactly these two IDs, the string
-  form only (Composer 2.8.4, §4, rejects the object form `apply`), requires an unexpired review-by date and a locked
-  `laravel/framework` at or past the fixed version, and fails CI on anything else: another ID, `ignore-severity`,
-  another `config.audit` key, any `config.policy` (Composer 2.11 hashes it into the lock), or any `config.audit` in
-  `wordpress/composer.json`.
+- The root `composer.json` has no `config.audit` block, and `composer audit --locked` is clean in the root and in
+  `wordpress/` **without any ignore**. (Two laravel/framework advisories, `PKSA-4hy6-m98j-dz9f` and
+  `PKSA-8qx3-n5y5-vvnd`, briefly matched every 12.x/13.x version because their Packagist ranges used `|` (OR) where
+  GitHub has `,` (AND); Packagist corrected them on 2026-12-10, so no ignore is needed.)
+- `scripts/tests/ci-supply-chain-policy-test.py` (`validate_no_audit_relaxation`) fails CI on any `config.audit` block
+  or `config.policy` in either manifest. If an audit relaxation is ever reviewed again: string form only (Composer
+  2.8.4, §4, rejects the object form `apply`), never `config.policy` (Composer 2.11 hashes it into the lock).
 - **Production consequence:** this is a non-additive lock change (five locked packages changed). The live shared
   vendor (tree `94a04109…`) still has the old versions, so helper 2.1.41 refuses every primary head with this change
   with `composer_vendor_lock_mismatch`; swapping in a new vendor first would instead fail the live release on the
