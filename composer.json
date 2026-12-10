@@ -84,12 +84,6 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": false
-        },
-        "audit": {
-            "ignore": {
-                "PKSA-f7y1-63y2-26n7": "TEMPORARY, review-by 2027-01-31. nesbot/carbon 3.15.1 CVE-2026-141398 (GHSA-2v85-79j8-g549, quadratic isoFormat/translatedFormat). Not reachable with untrusted input: every translatedFormat() format string is a constant and isoFormat()/createFromIsoFormat() are not used (PR #594 exposure analysis, docs/PROJECT_STATUS.md). The production lock stays at 3.15.1 because release helper 2.1.41 rejects any changed locked package (docs/PRODUCTION_VENDOR_REFRESH.md). Remove when carbon is bumped to 3.15.2.",
-                "PKSA-4m8w-st5d-6d84": "TEMPORARY, review-by 2027-01-31. nesbot/carbon 3.15.1 CVE-2026-140253 (GHSA-5m4p-gmwq-gpww, quadratic CarbonInterval::fromString). Not reachable with untrusted input: the only string interval is built by GfsRetentionEvaluator from internal integers (one part); no request interval() or CarbonInterval::make() with request data (PR #594 exposure analysis, docs/PROJECT_STATUS.md). The production lock stays at 3.15.1 because release helper 2.1.41 rejects any changed locked package (docs/PRODUCTION_VENDOR_REFRESH.md). Remove when carbon is bumped to 3.15.2."
-            }
         }
     },
     "minimum-stability": "stable",
