@@ -73,7 +73,7 @@ final class JobQueue
 
         if ($type->isUpdate() && ! isset($links['status'])) {
             $job = app(PreUpdateBackups::class)->queueUpdate($website, $type, $payload, $requestedBy);
-            AuditLog::record($website, 'update.requested', $job->backup, actor: $requestedBy, data: ['job' => $job->uuid, 'type' => $type->value, 'target' => self::updateTarget($payload)]);
+            AuditLog::record($website, 'update.requested', $job->backup, actor: $requestedBy, data: ['job' => $job->uuid, 'type' => $type->value, 'target' => self::updateTarget($payload), 'target_version' => $payload['target_version']]);
 
             return $job;
         }

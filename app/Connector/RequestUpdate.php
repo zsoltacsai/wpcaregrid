@@ -5,6 +5,7 @@ namespace App\Connector;
 use App\Compatibility\CapabilityReadiness;
 use App\Compatibility\RequestCompatibilityCheck;
 use App\Models\Website;
+use App\Models\WebsiteInventory;
 use App\Models\WebsiteJob;
 use Illuminate\Validation\ValidationException;
 
@@ -13,6 +14,13 @@ use Illuminate\Validation\ValidationException;
  * site's own inventory lists as available can be requested, one at a time
  * per target. The job goes through JobQueue, so authorisation, capability
  * and the pre-update backup (PreUpdateBackups) apply as for any update.
+ *
+ * The version to install is pinned by the server from the stored inventory
+ * (plugin/theme new_version, core latest_version) and sent as target_version;
+ * the Connector skips the update when WordPress offers anything else. The
+ * caller sends back the version the operator was shown: it is only compared
+ * with the pinned one, never used as the target. A different or missing
+ * shown version is refused (UPDATE_OFFER_CHANGED) before anything is queued.
  */
 final class RequestUpdate
 {
@@ -21,7 +29,7 @@ final class RequestUpdate
     public function __construct(private readonly JobQueue $jobs) {}
 
     /** @throws UpdateRefused */
-    public function __invoke(Website $website, string $kind, ?string $identifier, string $actor): WebsiteJob
+    public function __invoke(Website $website, string $kind, ?string $identifier, ?string $shownVersion, string $actor): WebsiteJob
     {
         $inventory = $website->inventory;
         $connector = $website->activeConnector;
@@ -71,6 +79,15 @@ final class RequestUpdate
             throw new UpdateRefused('NO_UPDATE_AVAILABLE');
         }
 
+        $target = $this->offeredVersion($inventory, $kind, (string) $identifier);
+        if ($target === null) {
+            throw new UpdateRefused('TARGET_VERSION_UNKNOWN');
+        }
+        if ($shownVersion === null || ! hash_equals($target, $shownVersion)) {
+            throw new UpdateRefused('UPDATE_OFFER_CHANGED');
+        }
+        $payload['target_version'] = $target;
+
         try {
             return $this->jobs->queue($website, $type, $payload, substr($actor, 0, 32));
         } catch (ConnectorError) {
@@ -85,6 +102,21 @@ final class RequestUpdate
     {
         return $website->jobs()->where('type', $type)->whereIn('status', [JobStatus::Queued, JobStatus::Waiting, JobStatus::Delivered])->get()
             ->contains(fn (WebsiteJob $job) => JobQueue::updateTarget($job->payload ?? []) === JobQueue::updateTarget($payload));
+    }
+
+    /**
+     * The version the stored inventory says WordPress offers for this target, or null
+     * when it names none the Connector could be pinned to.
+     */
+    private function offeredVersion(?WebsiteInventory $inventory, string $kind, string $identifier): ?string
+    {
+        $version = match ($kind) {
+            'plugin' => collect($inventory?->plugins)->firstWhere('file', $identifier)['new_version'] ?? null,
+            'theme' => collect($inventory?->themes)->firstWhere('stylesheet', $identifier)['new_version'] ?? null,
+            'core' => $inventory?->core['latest_version'] ?? null,
+        };
+
+        return is_string($version) && strlen($version) <= 32 && preg_match(JobType::VERSION_PATTERN, $version) === 1 ? $version : null;
     }
 
     /** "7.1.2" → "7.1.3" is minor; "7.1" → "7.2" is a major WordPress release. */

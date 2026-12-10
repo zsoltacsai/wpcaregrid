@@ -122,6 +122,21 @@ megnyitása (env: `update_run` a `PRODUCTION_OPERATOR_SURFACES`-be) csak ezek ut
 
 ### 2.1 Javasolt első PR: **PR-1 — `target_version` rögzítés**
 
+> **Állapot (2026-12-10): implementálva** a `claude/remote-updates-pr1-target-version` ágon (PR a base ellen; review,
+> CI és merge még hátra van, élesben semmi nem változott). Eltérések/kiegészítések a lenti tervhez képest:
+> - Az űrlap mezője `offered_version`. Hiányzó vagy üres megjelenített verzió → `UPDATE_OFFER_CHANGED`; 191 karakternél
+>   hosszabb vagy nem szöveges érték → validációs hiba. Az inventory célverziója akkor „ismert”, ha a Connector
+>   payload-mintájának megfelel (`JobType::VERSION_PATTERN`); egyébként `TARGET_VERSION_UNKNOWN`.
+> - `JobType::validatePayload()` minden update jobnál **kötelezővé** teszi a `target_version`-t, így semmilyen útvonal
+>   (konzol, CLI, jövőbeli hívó) nem tud rögzítetlen frissítést sorba tenni.
+> - A `connector:queue-job` CLI update típusoknál ugyanazon a `RequestUpdate` úton megy (ugyanazok az ellenőrzések és
+>   a pre-update backup), `--offered-version` kötelező; a payload csak a plugint/témát nevezheti meg, a
+>   `target_version`, `backup_uuid` és core `policy` mezőt elutasítja. Nincs kerülő út.
+> - A `TARGET_VERSION_UNAVAILABLE` eredményhez az operátori frissítés-előzményben magyarázó szöveg + javasolt
+>   compatibility check jelenik meg; az előzmény a rögzített verziót is mutatja (`cél → verzió`). A teljes
+>   eredménykód-szövegezés továbbra is a PR-2 feladata.
+> - Nincs migráció, nincs Connector-változás, nincs env-változás, nincs új production surface.
+
 Miért ez: tisztán szerveroldali, nem igényel migrációt, Connector-kiadást vagy env-változást; élesben ma nem
 elérhető úton (zárt surface) változtat, tehát **nulla éles kockázat**, ugyanakkor csökkenti a legnagyobb rejtett
 kockázatot (más verzió települ, mint amit az operátor jóváhagyott), és a Connector már ma betartja a mezőt.
@@ -518,6 +533,7 @@ Mátrix (mindegyik bizonyítékkal a `docs/evidence/remote-updates/` alá):
 
 ## 7. Mit kell tudnia a következő Claude-nak
 
-- Ez a fájl terv; egyik PR sincs elkezdve. Az első javasolt PR: **PR-1 (`target_version` rögzítés)**.
+- Ez a fájl terv. D1–D8 elfogadva (2026-12-10, §5.2). **PR-1 (`target_version` rögzítés) implementálva**, review/merge
+  hátra van (§2.1); a többi PR nincs elkezdve. A D6 szerint a nyilvános szöveg rendezése (PR-9) a PR-4 előtt jön.
 - A nyilvános Woo Business/Secure checkout/fizetés/e-mail ígéret ma nem fut (D6) — ne kommunikáld teljesítettként.
 - `SECURITY_REMEDIATION_ENABLED`, `BACKUP_RESTORE_ENABLED`, `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` marad `false`.

@@ -44,10 +44,12 @@ class JobsTest extends TestCase
         $site['website']->jobs()->delete();
 
         $this->artisan('connector:queue-job', ['website' => $site['website']->uuid, 'type' => 'GET_INVENTORY'])->assertSuccessful();
-        $this->artisan('connector:queue-job', ['website' => $site['website']->uuid, 'type' => 'UPDATE_PLUGIN', '--payload' => '{"plugin":"akismet/akismet.php"}'])->assertSuccessful();
-        $this->artisan('connector:queue-job', ['website' => $site['website']->uuid, 'type' => 'UPDATE_PLUGIN', '--payload' => '{"plugin":"../../wp-config.php"}'])->assertFailed();
+        // Updates go through RequestUpdate (RequestUpdateTargetVersionTest): never a raw payload.
+        $this->artisan('connector:queue-job', ['website' => $site['website']->uuid, 'type' => 'UPDATE_PLUGIN', '--payload' => '{"plugin":"akismet/akismet.php"}'])->assertFailed();
+        $this->artisan('connector:queue-job', ['website' => $site['website']->uuid, 'type' => 'UPDATE_PLUGIN', '--payload' => '{"plugin":"../../wp-config.php"}', '--offered-version' => '5.4'])->assertFailed();
 
-        $this->assertSame(['GET_INVENTORY', 'UPDATE_PLUGIN'], $site['website']->jobs()->orderBy('id')->get()->map(fn ($job) => $job->type->value)->all());
+        // The site has no fresh compatibility evidence: RequestUpdate queues only the read-only refresh, never the update.
+        $this->assertSame(['GET_INVENTORY', 'SITE_HEALTH'], $site['website']->jobs()->orderBy('id')->get()->map(fn ($job) => $job->type->value)->all());
     }
 
     public function test_polling_delivers_queued_jobs_once_marked(): void
@@ -67,13 +69,17 @@ class JobsTest extends TestCase
     public static function malformedPayloads(): array
     {
         return [
-            'plugin path traversal' => [JobType::UpdatePlugin, ['plugin' => '../../wp-config.php']],
-            'plugin absolute path' => [JobType::UpdatePlugin, ['plugin' => '/var/www/html/evil.php']],
-            'plugin download URL' => [JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'package' => 'https://evil.example/x.zip']],
-            'plugin missing' => [JobType::UpdatePlugin, []],
-            'theme path' => [JobType::UpdateTheme, ['stylesheet' => '../twentytwentyfive']],
-            'theme code' => [JobType::UpdateTheme, ['stylesheet' => 'x', 'code' => '<?php system("id");']],
-            'core without policy' => [JobType::UpdateCore, []],
+            'plugin path traversal' => [JobType::UpdatePlugin, ['plugin' => '../../wp-config.php', 'target_version' => '5.4']],
+            'plugin absolute path' => [JobType::UpdatePlugin, ['plugin' => '/var/www/html/evil.php', 'target_version' => '5.4']],
+            'plugin download URL' => [JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4', 'package' => 'https://evil.example/x.zip']],
+            'plugin missing' => [JobType::UpdatePlugin, ['target_version' => '5.4']],
+            'plugin without target version' => [JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']],
+            'theme without target version' => [JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive']],
+            'core without target version' => [JobType::UpdateCore, ['policy' => 'minor']],
+            'plugin empty target version' => [JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '']],
+            'theme path' => [JobType::UpdateTheme, ['stylesheet' => '../twentytwentyfive', 'target_version' => '1.3']],
+            'theme code' => [JobType::UpdateTheme, ['stylesheet' => 'x', 'target_version' => '1.3', 'code' => '<?php system("id");']],
+            'core without policy' => [JobType::UpdateCore, ['target_version' => '7.1.3']],
             'core bad version' => [JobType::UpdateCore, ['policy' => 'minor', 'target_version' => '7.1; rm -rf /']],
             'inventory extra field' => [JobType::GetInventory, ['hook' => 'init']],
         ];
@@ -93,12 +99,12 @@ class JobsTest extends TestCase
         $site = $this->pairedWebsite();
 
         $plugin = $this->queue($site['website'], JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
-        $theme = $this->queue($site['website'], JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive']);
-        $core = $this->queue($site['website'], JobType::UpdateCore, ['policy' => 'minor']);
+        $theme = $this->queue($site['website'], JobType::UpdateTheme, ['stylesheet' => 'twentytwentyfive', 'target_version' => '1.3']);
+        $core = $this->queue($site['website'], JobType::UpdateCore, ['policy' => 'minor', 'target_version' => '7.1.3']);
 
         $this->assertEquals(['plugin' => 'akismet/akismet.php', 'target_version' => '5.4'], $plugin->payload);
-        $this->assertSame(['stylesheet' => 'twentytwentyfive'], $theme->payload);
-        $this->assertSame(['policy' => 'minor'], $core->payload);
+        $this->assertEquals(['stylesheet' => 'twentytwentyfive', 'target_version' => '1.3'], $theme->payload);
+        $this->assertEquals(['policy' => 'minor', 'target_version' => '7.1.3'], $core->payload);
     }
 
     public function test_major_core_updates_need_the_service_policy(): void
@@ -106,13 +112,13 @@ class JobsTest extends TestCase
         $site = $this->pairedWebsite();
 
         try {
-            $this->queue($site['website'], JobType::UpdateCore, ['policy' => 'major']);
+            $this->queue($site['website'], JobType::UpdateCore, ['policy' => 'major', 'target_version' => '7.2']);
             $this->fail('Major update was queued.');
         } catch (ValidationException) {
         }
 
         config(['connector.allow_major_core_updates' => true]);
-        $this->assertSame('major', $this->queue($site['website'], JobType::UpdateCore, ['policy' => 'major'])->payload['policy']);
+        $this->assertSame('major', $this->queue($site['website'], JobType::UpdateCore, ['policy' => 'major', 'target_version' => '7.2'])->payload['policy']);
     }
 
     public function test_jobs_need_a_connected_site_an_active_plan_and_the_capability(): void
@@ -139,7 +145,7 @@ class JobsTest extends TestCase
         $site['website']->activeConnector->update(['capabilities' => ['inventory']]);
 
         $this->expectException(ConnectorError::class);
-        $this->queue($site['website']->refresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+        $this->queue($site['website']->refresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
     }
 
     public function test_result_is_recorded_once_and_repeats_are_acknowledged(): void

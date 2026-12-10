@@ -49,7 +49,7 @@ class RecoveryModeTest extends TestCase
         config(['platform.recovery_mode' => true]);
 
         try {
-            app(JobQueue::class)->queue($website->load('activeConnector'), JobType::UpdatePlugin, ['plugin' => 'hello.php']);
+            app(JobQueue::class)->queue($website->load('activeConnector'), JobType::UpdatePlugin, ['plugin' => 'hello.php', 'target_version' => '1.7.3']);
             $this->fail('A site-changing job was queued during platform recovery.');
         } catch (ConnectorError $error) {
             $this->assertSame('JOB_NOT_ALLOWED', $error->errorCode);

@@ -141,7 +141,7 @@ Install locally:
 3. Plugins → Add New → Upload Plugin, activate.
 4. In the account, open the website and generate a pairing code; enter it under Settings → WP CareGrid.
 
-Operators queue jobs with `php artisan connector:queue-job <website-uuid> <TYPE> --payload='{…}'`. Run the scheduler (`php artisan schedule:work` locally) so connection presence is updated.
+Operators queue jobs with `php artisan connector:queue-job <website-uuid> <TYPE> --payload='{…}'`; updates also need `--offered-version=<version>` and go through the same checks as the Operator Console (the server pins the target version, see docs/OPERATOR_CONSOLE.md). Run the scheduler (`php artisan schedule:work` locally) so connection presence is updated.
 
 ## Backups
 

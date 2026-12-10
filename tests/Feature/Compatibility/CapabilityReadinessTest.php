@@ -37,7 +37,7 @@ final class CapabilityReadinessTest extends TestCase
 
         $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', app(CapabilityReadiness::class)->refusal($website->fresh(), JobType::UpdatePlugin));
         try {
-            app(JobQueue::class)->queue($website->fresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+            app(JobQueue::class)->queue($website->fresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
             $this->fail('A site without current facts was allowed to queue an update.');
         } catch (ConnectorError $error) {
             $this->assertSame('JOB_NOT_ALLOWED', $error->errorCode);
@@ -209,7 +209,7 @@ final class CapabilityReadinessTest extends TestCase
 
         $this->assertSame('COMPATIBILITY_UNKNOWN_OR_STALE', app(CapabilityReadiness::class)->refusal($website->fresh(), JobType::UpdatePlugin));
         try {
-            app(JobQueue::class)->queue($website->fresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+            app(JobQueue::class)->queue($website->fresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
             $this->fail('A high-impact action was allowed using old dynamic host facts.');
         } catch (ConnectorError $error) {
             $this->assertSame('JOB_NOT_ALLOWED', $error->errorCode);
@@ -233,7 +233,7 @@ final class CapabilityReadinessTest extends TestCase
 
         $before = $website->jobs()->count();
         try {
-            app(JobQueue::class)->queue($website->fresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php']);
+            app(JobQueue::class)->queue($website->fresh(), JobType::UpdatePlugin, ['plugin' => 'akismet/akismet.php', 'target_version' => '5.4']);
             $this->fail('A delayed inventory refreshed readiness for a high-impact action.');
         } catch (ConnectorError $error) {
             $this->assertSame('JOB_NOT_ALLOWED', $error->errorCode);

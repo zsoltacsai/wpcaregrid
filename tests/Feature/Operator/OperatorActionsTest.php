@@ -124,7 +124,7 @@ class OperatorActionsTest extends TestCase
         $site = $this->consoleSite();
         $site['website']->inventory->delete();
         $this->asOperator();
-        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])
             ->assertSessionHas('operator_error', fn ($error) => $error['code'] === 'COMPATIBILITY_CHECK_PENDING');
         $this->assertSame(1, WebsiteJob::where('type', JobType::GetInventory)->count());
         $this->assertSame(1, WebsiteJob::where('type', JobType::SiteHealth)->count());
@@ -139,7 +139,7 @@ class OperatorActionsTest extends TestCase
         $website->capabilitySnapshot->update(['checked_at' => now()->subSeconds(301)]);
         $this->asOperator();
         $url = route('operator.websites.updates.store', $website);
-        $payload = ['kind' => 'plugin', 'target' => 'akismet/akismet.php'];
+        $payload = ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'];
         for ($i = 0; $i < 2; $i++) {
             $this->post($url, $payload)->assertSessionHas('operator_error', fn ($error) => $error['code'] === 'COMPATIBILITY_CHECK_PENDING'
                 && $error['message'] === __('compatibility.operation_check_pending'));
@@ -159,13 +159,13 @@ class OperatorActionsTest extends TestCase
         $site = $this->consoleSite();
         $operator = $this->asOperator();
 
-        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])
             ->assertRedirect()->assertSessionHas('status', __('operator.updates.queued'));
 
         $job = WebsiteJob::sole();
         $this->assertSame(JobType::UpdatePlugin, $job->type);
         $this->assertSame(JobStatus::Queued, $job->status);
-        $this->assertSame(['plugin' => 'akismet/akismet.php'], $job->payload);
+        $this->assertEquals(['plugin' => 'akismet/akismet.php', 'target_version' => '5.4'], $job->payload);
         $this->assertSame('operator:'.$operator->id, $job->requested_by);
 
         // Delivered by the normal poll, reported by the connector.
@@ -189,9 +189,9 @@ class OperatorActionsTest extends TestCase
         $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'theme', 'target' => 'twentytwentyfive'])
             ->assertSessionHas('operator_error', fn ($e) => $e['code'] === 'NO_UPDATE_AVAILABLE');
 
-        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'core'])->assertSessionHas('status');
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'core', 'offered_version' => '7.1.3'])->assertSessionHas('status');
         $job = WebsiteJob::sole();
-        $this->assertSame(['policy' => 'minor'], $job->payload);
+        $this->assertEquals(['policy' => 'minor', 'target_version' => '7.1.3'], $job->payload);
         $this->pollJobs($site);
         $this->reportJob($site, $job->refresh(), 'failed', 'UPDATE_FAILED', [], ['code' => 'UPDATE_FAILED', 'message' => 'Download failed.'])->assertSuccessful();
 
@@ -216,8 +216,8 @@ class OperatorActionsTest extends TestCase
         $this->post($url, ['kind' => 'plugin'])->assertSessionHasErrors('target');
         $this->assertSame(0, WebsiteJob::count());
 
-        $this->post($url, ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])->assertSessionHas('status');
-        $this->post($url, ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])->assertSessionHas('operator_error', fn ($e) => $e['code'] === 'UPDATE_IN_PROGRESS' && $e['kind'] === 'busy');
+        $this->post($url, ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])->assertSessionHas('status');
+        $this->post($url, ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])->assertSessionHas('operator_error', fn ($e) => $e['code'] === 'UPDATE_IN_PROGRESS' && $e['kind'] === 'busy');
         $this->assertSame(1, WebsiteJob::count());
     }
 
@@ -227,7 +227,7 @@ class OperatorActionsTest extends TestCase
         $site = $this->consoleSite();
         $this->asOperator();
 
-        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php'])
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])
             ->assertSessionHas('status', __('operator.updates.queued_after_backup'));
 
         $update = WebsiteJob::where('type', 'UPDATE_PLUGIN')->sole();

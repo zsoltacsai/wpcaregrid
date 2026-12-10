@@ -188,6 +188,7 @@
                             <form method="POST" action="{{ route('operator.websites.updates.store', $website) }}">
                                 @csrf
                                 <input type="hidden" name="kind" value="core">
+                                <input type="hidden" name="offered_version" value="{{ $core['latest_version'] ?? '' }}">
                                 <x-ui.button type="submit" size="sm">{{ __('operator.updates.update_core') }}</x-ui.button>
                             </form>
                         @endcan
@@ -226,9 +227,10 @@
                                         <td class="px-3 py-2">{{ __('connector.jobs.types.'.$job->type->value) }}
                                             @if ($job->backup?->status === BackupStatus::Verified)<span class="mt-0.5 flex items-center gap-1 text-xs text-accent-ink"><x-ui.icon name="shield" class="size-3.5" />{{ __('operator.updates.protected') }}</span>@endif
                                         </td>
-                                        <td class="px-3 py-2 font-mono text-xs break-all">{{ JobQueue::updateTarget($job->payload ?? []) }}</td>
+                                        <td class="px-3 py-2 font-mono text-xs break-all">{{ JobQueue::updateTarget($job->payload ?? []) }}@if (isset($job->payload['target_version'])) → {{ $job->payload['target_version'] }}@endif</td>
                                         <td class="px-3 py-2"><x-ui.status-badge :tone="$tone" variant="code">{{ __('connector.jobs.statuses.'.$job->status->value) }}</x-ui.status-badge>
                                             @if ($job->result_code)<span class="mt-1 block font-mono text-[11px] text-muted">{{ $job->result_code }}</span>@endif
+                                            @if ($job->result_code === 'TARGET_VERSION_UNAVAILABLE')<span class="mt-1 block text-[11px] text-muted">{{ __('operator.updates.target_version_unavailable') }}</span>@endif
                                         </td>
                                         <td class="px-3 py-2 font-mono text-xs">{{ $job->requested_by }}</td>
                                         <td class="px-3 py-2 font-mono text-xs whitespace-nowrap text-muted">{{ $time($job->completed_at ?? $job->created_at) }}</td>
@@ -303,6 +305,7 @@
                                                         @csrf
                                                         <input type="hidden" name="kind" value="{{ $group === 'plugins' ? 'plugin' : 'theme' }}">
                                                         <input type="hidden" name="target" value="{{ $identifier }}">
+                                                        <input type="hidden" name="offered_version" value="{{ $item['new_version'] ?? '' }}">
                                                         <x-ui.button type="submit" size="sm">{{ __('operator.updates.update') }}</x-ui.button>
                                                     </form>
                                                 @endcan

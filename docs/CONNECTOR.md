@@ -213,7 +213,10 @@ Presence (`connector:update-presence`): connected, `stale` after 45 minutes with
 
 ```sh
 php artisan connector:package                           # builds or verifies the immutable private release ZIP
-php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin":"akismet/akismet.php"}'
+php artisan connector:queue-job <website-uuid> GET_INVENTORY
+# Updates go through RequestUpdate like the Operator Console: the server pins target_version from the
+# stored inventory; --offered-version must equal it (otherwise UPDATE_OFFER_CHANGED, nothing queued).
+php artisan connector:queue-job <website-uuid> UPDATE_PLUGIN --payload='{"plugin":"akismet/akismet.php"}' --offered-version=5.4
 ```
 
 `wordpress/wp-caregrid-connector/release.json` is the canonical Connector version (`0.4.12`). The WordPress plugin header is checked against it. The server derives its advertised version from this file; no `.env` override exists. CI rejects distributable Connector changes without a semantic version increase, except for an explicitly reviewed unpublished-release consolidation pinned to the exact base commit and final plugin Git tree in `scripts/connector-release-consolidations.json`. This permits the single combined 0.4.10 package; it does not permit later same-version source changes. Packaging embeds a per-file SHA-256 manifest and writes a private sidecar containing the release and ZIP SHA-256. Same-version artifacts are immutable: a source mismatch fails and requires a version bump. Deployment always builds or verifies the package from the exact deployed source.
