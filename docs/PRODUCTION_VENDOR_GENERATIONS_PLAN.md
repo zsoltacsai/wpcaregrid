@@ -1,6 +1,10 @@
 # Nem-additív `composer.lock`-változás kiadása production-ben (#595): terv
 
-Státusz: **csak terv és elemzés** (2026-12-10). Nincs implementáció, nem történt szerver-hozzáférés, és nem futott
+Státusz: **döntés megszületett 2026-12-10: a B-opció (release-enkénti vendor-generációk) választva, az A-opció
+(helper 2.1.42 rögzített vendor-átmenettel és swap-ablakkal) elvetve.** A B részletes terve és az elfogadott D1–D6
+döntések: [PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md](PRODUCTION_VENDOR_GENERATIONS_B_DESIGN.md). Az alábbi elemzés
+(benne a 4. fejezet „A most, B később” javaslata és az 5. fejezet nyitott döntései) a döntés előtti állapotot rögzíti.
+Csak terv és elemzés. Nincs implementáció, nem történt szerver-hozzáférés, és nem futott
 semmi a hoston. Alap: `origin/claude/ecstatic-wozniak-oemyuf` @ `9503ade6` (#594 merge). A sorszámok a
 `scripts/deployment_backend_v2_1_41.py` fájlra vonatkoznak, ha más fájl nincs megnevezve.
 

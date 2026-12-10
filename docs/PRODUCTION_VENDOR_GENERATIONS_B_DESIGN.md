@@ -1,6 +1,6 @@
 # Release-enkénti vendor-generációk (B-opció, #595): részletes, implementálható terv
 
-Státusz: **csak terv** (2026-12-10). Nincs implementáció, nem történt szerver-hozzáférés, semmi nem futott a hoston.
+Státusz: **terv, a D1–D6 döntések elfogadva 2026-12-10** (8.2). Nincs implementáció, nem történt szerver-hozzáférés, semmi nem futott a hoston.
 Alap: `claude/vendor-generations-plan` @ `5d50576d` (= `9503ade6` + a #595 terv). A sorszámok a
 `scripts/deployment_backend_v2_1_41.py` fájlra vonatkoznak, ha más fájl nincs megnevezve. Ez a dokumentum a
 [PRODUCTION_VENDOR_GENERATIONS_PLAN.md](PRODUCTION_VENDOR_GENERATIONS_PLAN.md) 3.B szakaszát váltja ki; az A-opció
@@ -524,7 +524,20 @@ review-ja köti.
 **Összesen kb. 2–3 hét naptári idő a carbon élesítéséig.** A korábbi terv a B-re 3–5 hetet becsült, mert AppArmor- és
 confinement-változással számolt; ez itt kiesik.
 
-### 8.2 Döntések a user elé (ajánlással)
+### 8.2 Döntések (elfogadva 2026-12-10, az ajánlások szerint)
+
+**Elfogadva 2026-12-10.** A user a B-opciót választotta, és a D1–D6 döntéseket az ajánlások szerint elfogadta:
+
+- **D1:** a generációk helye `releases/.vendor-generations/<packages_sha256>/` (nem a `shared/vendor-generations/`).
+- **D2:** a generáció-kulcs a csomagtérkép-digest (`packages_sha256`), nem a lock sha256-ja.
+- **D3:** a generációt egy külön, pinelt root szkript (`install_vendor_generation.py`) telepíti, nem a helper.
+- **D4:** a 2.1.42-ben a jelölt mindig v2 bridge-et kap; ha a generáció hiányzik, az eredmény HOLD (nincs v1-tartalék).
+- **D5:** az első v2-deploy (M4) csak app-változás ugyanazzal a lockkal, külön, egyirányú Owner GO-val.
+- **D6:** a lock-változás csak `nesbot/carbon` 3.15.1 → 3.15.2; a #596 nem mergelődik.
+
+A tartalékként említett pont nélküli `releases/vendor-generations/` csak akkor jön szóba, ha a B1 E2E a pontos utat
+nem igazolja; ez új döntés lesz. Az alábbi lista a döntés előtti, eredeti változatokat őrzi.
+
 
 1. **D1 – A generációk helye:** a `releases/.vendor-generations/` (**ajánlott**: nincs AppArmor-, confinement- és
    admission-változás; a B1 igazolja), tartalékként a pont nélküli `releases/vendor-generations/`; vagy a
