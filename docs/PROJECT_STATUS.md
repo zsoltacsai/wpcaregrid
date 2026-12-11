@@ -1,3 +1,10 @@
+## Update — 2026-12-11 (B2/B3 production helper 2.1.42, source only)
+
+- [Helper 2.1.42](PRODUCTION_HELPER_INSTALL_2_1_42.md) uses exact per-release vendor generations for ordinary candidates, including resumed candidates. Existing v1 releases keep the receipt-bound 2.1.41 rules. Both B1 jobs passed on `e62abb80`. No host changes, release, Composer lock change or audit exception change.
+- **N0 remains open.** The current v1 release is `4f70acf9`. Its release artifact SHA-256 is missing. The helper rejects all 2.1.41 predecessors until measurement, repinning, tests and review. Preserve the v1 release, PASS and shared vendor through N5.
+- **N4 correction to design R.1.** Restoring the #601 lock triggers Phase B rehearsal even without DDL. Plan for the existing maintenance gate and journal. Post-switch failure or interruption without a durable receipt requires fenced recovery. The automatic pointer rollback described in R.1 applies only to Phase A.
+- The new suite uses both historical locks, private filesystem metadata and synthetic host identities. It covers discovery, preflight, activation, rollback and receipt recovery with mocked services. The installer remains disabled first. B5 and the separate Owner approvals remain outstanding.
+
 ## Update — 2026-12-11 (B1 generation integration gates)
 
 - B1a uses a fresh GitHub-hosted Ubuntu 26.04 runner. The fixtures under `scripts/tests/vendor-generations` come from trees `399c1f48` (AppArmor 1.0.31) and `9ea566b6` (FPM 1.0.30). Their inventories and bytes must match the 2.1.41 confinement pin. The separate runtime profile comes from the checkout. This exercises AppArmor without the production seccomp chain. Never run the privileged harness on a workstation or a production host.
