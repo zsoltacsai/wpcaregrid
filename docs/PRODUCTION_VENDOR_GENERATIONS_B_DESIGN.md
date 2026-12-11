@@ -26,6 +26,11 @@ Jelölés: **[nem ellenőrzött]** = a repóból nem bizonyítható, mérni vagy
 
 ## R. Felülvizsgált végrehajtási terv a #601 után (2026-12-10)
 
+> **TODO (lock-hold release, Owner-döntés 2026-12-11):** az N4-ben állítsuk vissza a #601 lockot
+> (`git show 6d915e75:composer.lock`-kal egyenértékűen), távolítsuk el a root `config.audit.ignore` összes elemét,
+> és szüntessük meg a `validate_no_audit_relaxation` lock-hold kivételét. A guard ismét utasítson el minden
+> `config.audit` és `config.policy` használatot.
+
 Csak terv. Nincs kód-, helper-, lock-, `composer.json`-, CI- vagy szerverváltozás. Alap: primary @ `6d915e75` (#601
 merge). A sorszámok a 2.1.41-es backendre vonatkoznak; a 2.1.42-ben a megfelelő helyekre (2.2-es tábla).
 

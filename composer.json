@@ -84,6 +84,27 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": false
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-3vmw-783p-b41f": "TEMPORARY lock-hold release: guzzlehttp/guzzle 8.6.0 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-qbjw-g7cw-56zd": "TEMPORARY lock-hold release: guzzlehttp/guzzle 8.6.0 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-t3j2-z489-s8s7": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-3hwq-8887-7jyg": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-5dj2-fd25-jhbd": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-wc5q-4dzj-9kcd": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-xdzw-wz88-g4fr": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-h3t8-9js4-fnmt": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-d6ry-5qks-bts3": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-8xww-thk8-8pd2": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-72qz-99bg-gc1h": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-9k58-88tz-n56v": "TEMPORARY lock-hold release: laravel/framework v13.44.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-f7y1-63y2-26n7": "TEMPORARY lock-hold release: nesbot/carbon 3.15.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-4m8w-st5d-6d84": "TEMPORARY lock-hold release: nesbot/carbon 3.15.1 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-kwny-fnyz-754p": "TEMPORARY lock-hold release: phpseclib/phpseclib 3.0.58 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-6mz8-zz6m-8jbg": "TEMPORARY lock-hold release: phpseclib/phpseclib 3.0.58 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock.",
+                "PKSA-pk8b-hbrx-nn4d": "TEMPORARY lock-hold release: phpseclib/phpseclib 3.0.58 is already running in production; PR claude/lock-hold-release; docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove this exception when vendor-generations N4 restores the #601 lock."
+            }
         }
     },
     "minimum-stability": "stable",

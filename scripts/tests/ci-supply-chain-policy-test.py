@@ -164,23 +164,73 @@ def validate_sqlite_regression_gate(workflow):
         assert forbidden not in job, f"quick SQLite job includes full integration service setup: {forbidden}"
 
 
-# composer audit must run unrelaxed: no config.audit block (ignore, ignore-severity, abandoned, ...) and no
-# config.policy in either manifest, and the CI step must run unmodified in the root and wordpress/. The
-# temporary nesbot/carbon 3.15.1 ignore of #594 was removed when carbon was bumped to 3.15.2, and the two-ID
-# laravel/framework ignore of PR #601 (malformed Packagist ranges) was removed once Packagist corrected them. Relaxing the audit
-# again needs its own review (and an exposure analysis in docs/PROJECT_STATUS.md) and a change to this guard.
+# Temporary root audit exception for the lock-hold release. This exact set is tied to the five packages
+# held at their already-live production versions. Vendor-generations N4 must restore #601's lock and remove
+# this set. Every other audit/policy relaxation remains prohibited.
+HELD_PACKAGES = {
+    "laravel/framework": ("v13.44.1", "8a8c4a84852869e13190d89f9da873cd9a70f14c"),
+    "nesbot/carbon": ("3.15.1", "ce0e5636fae7d1e99856eb70cae4c719a284aa08"),
+    "guzzlehttp/guzzle": ("8.6.0", "ba6574fd975ab16f87dc356729a36777c03851e8"),
+    "guzzlehttp/psr7": ("3.6.0", "1fa0f8319c046b7dec80030460254283d851388e"),
+    "phpseclib/phpseclib": ("3.0.58", "91f3a6436bb84040ac0cf49e761977f17d16a39b"),
+}
+TEMPORARY_AUDIT_IGNORES = {
+    "PKSA-3vmw-783p-b41f": "guzzlehttp/guzzle",
+    "PKSA-qbjw-g7cw-56zd": "guzzlehttp/guzzle",
+    "PKSA-t3j2-z489-s8s7": "laravel/framework",
+    "PKSA-3hwq-8887-7jyg": "laravel/framework",
+    "PKSA-5dj2-fd25-jhbd": "laravel/framework",
+    "PKSA-wc5q-4dzj-9kcd": "laravel/framework",
+    "PKSA-xdzw-wz88-g4fr": "laravel/framework",
+    "PKSA-h3t8-9js4-fnmt": "laravel/framework",
+    "PKSA-d6ry-5qks-bts3": "laravel/framework",
+    "PKSA-8xww-thk8-8pd2": "laravel/framework",
+    "PKSA-72qz-99bg-gc1h": "laravel/framework",
+    "PKSA-9k58-88tz-n56v": "laravel/framework",
+    "PKSA-f7y1-63y2-26n7": "nesbot/carbon",
+    "PKSA-4m8w-st5d-6d84": "nesbot/carbon",
+    "PKSA-kwny-fnyz-754p": "phpseclib/phpseclib",
+    "PKSA-6mz8-zz6m-8jbg": "phpseclib/phpseclib",
+    "PKSA-pk8b-hbrx-nn4d": "phpseclib/phpseclib",
+}
 AUDIT_STEP = (
     "          composer audit --locked --no-interaction\n"
     "          composer audit --locked --no-interaction --working-dir=wordpress\n"
 )
 
 
-def validate_no_audit_relaxation(root_manifest, wordpress_manifest, workflow):
-    """composer audit may not be relaxed in either manifest, and the CI audit step must stay strict."""
-    for label, manifest in (("composer.json", root_manifest), ("wordpress/composer.json", wordpress_manifest)):
-        config = manifest.get("config") or {}
-        assert "audit" not in config, f"{label}: config.audit can relax composer audit; review required"
-        assert "policy" not in config, f"{label}: config.policy can relax advisories and changes the lock content-hash; review required"
+def validate_no_audit_relaxation(root_manifest, wordpress_manifest, root_lock, workflow):
+    """Allow only the exact temporary root ignore set while all five locked versions are held."""
+    root_config = root_manifest.get("config") or {}
+    assert "policy" not in root_config, "composer.json: config.policy can relax advisories; review required"
+    audit = root_config.get("audit")
+    assert isinstance(audit, dict) and set(audit) == {"ignore"}, \
+        "composer.json: only the pinned temporary config.audit.ignore is allowed"
+    ignore = audit.get("ignore")
+    assert isinstance(ignore, dict), "composer.json: config.audit.ignore must map IDs to reason strings"
+    assert set(ignore) == set(TEMPORARY_AUDIT_IGNORES), \
+        "composer.json: config.audit.ignore must contain exactly the pinned advisory IDs"
+    for advisory_id, package_name in TEMPORARY_AUDIT_IGNORES.items():
+        reason = ignore[advisory_id]
+        assert isinstance(reason, str), f"{advisory_id}: reason must be a Composer 2.8.4 string"
+        assert "TEMPORARY" in reason and "PR " in reason, f"{advisory_id}: reason must identify the temporary PR exception"
+        assert "docs/PROJECT_STATUS.md" in reason and "docs/PRODUCTION_VENDOR_REFRESH.md" in reason, \
+            f"{advisory_id}: reason must cite the release and exposure documentation"
+        assert package_name in reason and HELD_PACKAGES[package_name][0] in reason, \
+            f"{advisory_id}: reason must identify its held package version"
+        assert "N4" in reason, f"{advisory_id}: reason must state the vendor-generations N4 removal condition"
+
+    locked = {}
+    for package in root_lock.get("packages", []) + root_lock.get("packages-dev", []):
+        name = package["name"]
+        if name in HELD_PACKAGES:
+            reference = (package.get("dist") or {}).get("reference") or (package.get("source") or {}).get("reference")
+            locked[name] = (package["version"], reference)
+    assert locked == HELD_PACKAGES, \
+        "composer.lock: the five packages must retain their held production versions and references"
+    wordpress_config = wordpress_manifest.get("config") or {}
+    assert "audit" not in wordpress_config and "policy" not in wordpress_config, \
+        "wordpress/composer.json must not relax composer audit"
     assert AUDIT_STEP in workflow, "CI composer audit step must run unmodified in the root and wordpress/"
 
 
@@ -233,25 +283,46 @@ def main():
 
     root_manifest = json.loads((ROOT / "composer.json").read_text(encoding="utf-8"))
     wordpress_manifest = json.loads((ROOT / "wordpress/composer.json").read_text(encoding="utf-8"))
-    validate_no_audit_relaxation(root_manifest, wordpress_manifest, workflow)
+    root_lock = json.loads((ROOT / "composer.lock").read_text(encoding="utf-8"))
+    validate_no_audit_relaxation(root_manifest, wordpress_manifest, root_lock, workflow)
     clean = {"config": {"sort-packages": True}}
-    for unrelaxed in ({}, {"config": {}}, clean):
-        validate_no_audit_relaxation(unrelaxed, unrelaxed, workflow)
+    held_lock = {"packages": [
+        {"name": name, "version": version, "dist": {"reference": reference}}
+        for name, (version, reference) in HELD_PACKAGES.items()
+    ]}
+    valid_ignore = {
+        advisory_id: (
+            f"TEMPORARY lock hold: {package} {HELD_PACKAGES[package][0]}; PR claude/lock-hold-release; "
+            "docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove at N4."
+        )
+        for advisory_id, package in TEMPORARY_AUDIT_IGNORES.items()
+    }
+    valid_root = {"config": {"audit": {"ignore": valid_ignore}}}
+    validate_no_audit_relaxation(valid_root, clean, held_lock, workflow)
     audit_mutations = (
-        ({"config": {"audit": {"ignore": {"PKSA-aaaa-bbbb-cccc": "TEMPORARY, review-by 2027-01-31."}}}}, clean, workflow, "an advisory ignore (map form)"),
-        ({"config": {"audit": {"ignore": ["PKSA-aaaa-bbbb-cccc"]}}}, clean, workflow, "an advisory ignore (list form)"),
-        ({"config": {"audit": {"ignore": {"nesbot/carbon": "x"}}}}, clean, workflow, "a package-wide ignore"),
-        ({"config": {"audit": {"ignore-severity": ["medium"]}}}, clean, workflow, "a severity-wide ignore"),
-        ({"config": {"audit": {"abandoned": "ignore"}}}, clean, workflow, "another composer audit setting"),
-        ({"config": {"audit": {}}}, clean, workflow, "an empty config.audit block"),
-        ({"config": {"policy": {"advisories": {"audit": "report"}}}}, clean, workflow, "config.policy relaxation"),
-        (clean, {"config": {"audit": {"ignore": ["PKSA-aaaa-bbbb-cccc"]}}}, workflow, "an ignore in wordpress/composer.json"),
-        (clean, {"config": {"policy": {"advisories": {"audit": "report"}}}}, workflow, "config.policy in wordpress/composer.json"),
-        (clean, clean, workflow.replace("composer audit --locked --no-interaction\n", "composer audit --locked --no-interaction || true\n", 1), "a non-failing CI audit step"),
-        (clean, clean, workflow.replace("composer audit --locked --no-interaction --working-dir=wordpress\n", "", 1), "a missing wordpress/ CI audit step"),
+        ({"config": {"audit": {"ignore": {**valid_ignore, "*": "wildcard"}}}}, clean, held_lock, workflow, "a wildcard advisory ignore"),
+        ({"config": {"audit": {"ignore": {"PKSA-aaaa-bbbb-cccc": "extra"}}}}, clean, held_lock, workflow, "an additional advisory ignore"),
+        ({"config": {"audit": {"ignore": {**valid_ignore, "PKSA-aaaa-bbbb-cccc": "extra"}}}}, clean, held_lock, workflow, "an additional advisory ignore"),
+        ({"config": {"audit": {"ignore": dict(list(valid_ignore.items())[1:])}}}, clean, held_lock, workflow, "a missing pinned advisory ignore"),
+        ({"config": {"audit": {"ignore": {**valid_ignore, "PKSA-3vmw-783p-b41f": {"reason": "x", "apply": ["direct"]}}}}}, clean, held_lock, workflow, "the object apply form"),
+        ({"config": {"audit": {"ignore": valid_ignore, "ignore-severity": ["low"]}}}, clean, held_lock, workflow, "an additional audit relaxation"),
+        ({"config": {"audit": {}}}, clean, held_lock, workflow, "an empty config.audit block"),
+        ({"config": {"policy": {"advisories": {"audit": "report"}}}}, clean, held_lock, workflow, "config.policy relaxation"),
+        (valid_root, clean, {"packages": [
+            {"name": name, "version": ("v13.46.0" if name == "laravel/framework" else version), "dist": {"reference": reference}}
+            for name, (version, reference) in HELD_PACKAGES.items()
+        ]}, workflow, "a lock that moved past the held package versions"),
+        (valid_root, clean, {"packages": [
+            {"name": name, "version": version, "dist": {"reference": ("0" * 40 if name == "laravel/framework" else reference)}}
+            for name, (version, reference) in HELD_PACKAGES.items()
+        ]}, workflow, "a lock that changed a held package reference"),
+        (valid_root, {"config": {"audit": {"ignore": ["PKSA-aaaa-bbbb-cccc"]}}}, held_lock, workflow, "an ignore in wordpress/composer.json"),
+        (valid_root, {"config": {"policy": {"advisories": {"audit": "report"}}}}, held_lock, workflow, "config.policy in wordpress/composer.json"),
+        (clean, clean, held_lock, workflow.replace("composer audit --locked --no-interaction\n", "composer audit --locked --no-interaction || true\n", 1), "a non-failing CI audit step"),
+        (clean, clean, held_lock, workflow.replace("composer audit --locked --no-interaction --working-dir=wordpress\n", "", 1), "a missing wordpress/ CI audit step"),
     )
-    for root, wordpress, flow, reason in audit_mutations:
-        expect_rejected(lambda _content, r=root, w=wordpress, f=flow: validate_no_audit_relaxation(r, w, f), None, reason)
+    for root, wordpress, lock, flow, reason in audit_mutations:
+        expect_rejected(lambda _content, r=root, w=wordpress, l=lock, f=flow: validate_no_audit_relaxation(r, w, l, f), None, reason)
 
     composer_files = (ROOT / "composer.json", ROOT / "wordpress/composer.json")
     lock_files = (ROOT / "composer.lock", ROOT / "wordpress/composer.lock")
