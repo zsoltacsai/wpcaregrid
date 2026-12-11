@@ -38,6 +38,15 @@ def audit_records(offset, profile, pid):
                 yield line
 
 
+def denied_open(line, path, access):
+    # file_put_contents opens with O_CREAT even for the existing sentinel.
+    # Require the entire requested mask to be denied, including the write.
+    masks = ("w", "wc") if access == "w" else ("r",)
+    return (' operation="open" ' in line and f' name="{path}" ' in line
+            and any(f' requested_mask="{mask}" ' in line and f' denied_mask="{mask}"' in line
+                    for mask in masks))
+
+
 def check_denials(data, profile, key, offset):
     # Both files are accessible by DAC. Match actual kernel events, including
     # the worker pid, so open_basedir errors and missing files cannot pass.
@@ -49,7 +58,7 @@ def check_denials(data, profile, key, offset):
     while time.monotonic() < deadline:
         for line in audit_records(offset, profile, data["pid"]):
             for path, mask in list(files.items()):
-                if f'name="{path}"' in line and f'denied_mask="{mask}"' in line:
+                if denied_open(line, path, mask):
                     del files[path]
         if not files:
             print(profile, data, flush=True)

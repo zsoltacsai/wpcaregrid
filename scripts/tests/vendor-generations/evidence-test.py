@@ -20,6 +20,16 @@ class EvidenceTest(unittest.TestCase):
                                       + record.replace("AVC", "USER_AVC") + record)
             self.assertEqual(list(confined.audit_records(len(record), "build", 42)), [record])
 
+    def test_file_open_masks(self):
+        for requested, denied, valid in (("wc", "wc", True), ("w", "w", True), ("wc", "c", False),
+                                         ("wc", "w", False), ("c", "c", False), ("r", "r", False)):
+            line = (f' operation="open" name="/write-control" requested_mask="{requested}" '
+                    f'denied_mask="{denied}" fsuid=33')
+            with self.subTest(requested=requested, denied=denied):
+                self.assertEqual(confined.denied_open(line, "/write-control", "w"), valid)
+                self.assertFalse(confined.denied_open(line, "/other", "w"))
+                self.assertEqual(confined.denied_open(line, "/write-control", "r"), requested == "r")
+
     def test_pins(self):
         pins()
 

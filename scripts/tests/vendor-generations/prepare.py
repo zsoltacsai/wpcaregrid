@@ -61,7 +61,9 @@ def prepare(out, docker, builds=None):
             if checker.cmd_provenance(lock, source, False)["result"] != "PASS":
                 raise RuntimeError("Vendor provenance mismatch")
             relative = Path(".vendor-generations") / key / "vendor"
-            shutil.copytree(source, out / relative)
+            # Like B4, write fresh files. Preserving the deterministic tar's
+            # mtime=0 prevents OPcache from caching the extracted scripts.
+            shutil.copytree(source, out / relative, copy_function=shutil.copy)
         bridge = release / "vendor"
         bridge.mkdir()
         (bridge / "autoload.php").write_bytes(checker.bridge_v2_bytes(key))
