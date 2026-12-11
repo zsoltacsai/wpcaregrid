@@ -1,5 +1,13 @@
 # Release-enkénti vendor-generációk (B-opció, #595): részletes, implementálható terv
 
+**B3 pontosítás (2026-12-11, csak forrás és izolált tesztek).** Az R.1 és R.3 első kiadásra vonatkozó
+példáit két ponton felülírja az [aktuális helperleírás](PRODUCTION_HELPER_INSTALL_2_1_42.md).
+Az élő v1 előd a `4f70acf9`, a release-artifact SHA-256 még N0-mérésre vár. A `composer.lock` változása
+kívül esik a Phase A engedélylistáján, így az N4 migráció nélkül is Phase B próbát igényel. A pointerváltás
+utáni hiba vagy receipt nélküli megszakítás ekkor zárt fence melletti helyreállítást igényel. Az R.1-ben
+leírt automatikus pointer-rollback csak a Phase A ágra érvényes. A #604 lock és auditkivétel N4-ig marad.
+A B1 mindkét feladata sikeres volt az `e62abb80` commiton, a rejtett generációs út marad.
+
 **B4 megvalósítás (2026-12-11, csak off-host próba).** Az [installer](../scripts/install_vendor_generation.py)
 a [B0 ellenőrző](../scripts/production_vendor_refresh_check.py) pontosan rögzített bájtjait használja.
 Az R.2 és 4.3 szerinti root staginghez **mindkét fájlt** egymás mellé kell másolni. Az installer SHA-256 értéke

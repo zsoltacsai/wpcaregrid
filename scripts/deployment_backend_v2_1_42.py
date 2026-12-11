@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """Production-only fail-closed immutable release backend (Phase A/B), helper 2.1.42.
 
-Successor of backend 2.1.27 (which stays byte-identical and unedited); it
+Successor of backend 2.1.41 (which stays byte-identical and unedited); it
 keeps the 1.0.31 security profiles, the explicit 1.0.30 service files, the
 pinned AF_NETLINK seccomp filter, the V3.2 release-review policy, the measured
 Phase 2B runtime fixes, the fresh post-upgrade 1.0.2 admission consumer and
 the 2.1.25 CI/fence fixes through
 ``deployment_environment_contract_2_1_42``.
 
-2.1.42 preserves the deterministic 2.1.33 vendor-bridge format across upgrades.
-Its only change from 2.1.40 is the shared-vendor rule for an already released
-(active, previous or rollback-target) release: the shared vendor may be a
-strict superset of that release's ``composer.lock`` (every locked package
-present with the same name, version and reference; extra packages only
-non-dev), and its bridge needs links only for the locked top-level names.
-The release being installed keeps the exact 2.1.40 equality and full bridge.
+Ordinary candidates use exact, immutable vendor generations. Existing v1
+bridges retain the receipt-bound 2.1.41 rule. First-install bootstrap keeps
+its v1 bridge and independent shared-tree pin.
 It inherits owner runtime and completed-receipt checks from 2.1.34.
 The inherited first-install protections include:
 
@@ -339,6 +335,7 @@ class StagingProfile:
     allowed_uid: int
     expected_owner_uid: int
     acceptance_urls: tuple[tuple[str, int], ...]
+    vendor_generations_dir: Path | None = None
     build_application_bootstrap: bool = False
     verify_test_database: bool = False
     test_only: bool = False
@@ -449,6 +446,7 @@ def profile_for_environment(contract, *, helper_artifact_sha256: str,
         inbox_dir=Path(contract.inbox_root), state_dir=Path(contract.state_root),
         receipts_dir=Path(contract.state_root).parent / "receipts",
         shared_env_file=Path(contract.shared_env_file), shared_storage_dir=Path(contract.shared_storage_root),
+        vendor_generations_dir=Path(_ENVIRONMENT_MODULE.PRODUCTION_VENDOR_GENERATIONS_ROOT),
         shared_vendor_dir=Path(contract.shared_vendor_root), basic_auth_file=basic_auth,
         mysql_server_uuid_sha256=contract.database_server_uuid_sha256,
         helper_artifact_sha256=helper_artifact_sha256, php_fpm_uid=contract.php_fpm_uid,
@@ -544,7 +542,9 @@ def _safe_profile(profile: StagingProfile) -> None:
                  and str(profile.receipts_dir).startswith(BOUND_ENVIRONMENT.state_root.rsplit("/", 1)[0] + "/")
                  and str(profile.shared_env_file) == BOUND_ENVIRONMENT.shared_env_file
                  and str(profile.shared_storage_dir) == BOUND_ENVIRONMENT.shared_storage_root
-                 and str(profile.shared_vendor_dir) == BOUND_ENVIRONMENT.shared_vendor_root,
+                 and str(profile.shared_vendor_dir) == BOUND_ENVIRONMENT.shared_vendor_root
+                 and str(profile.vendor_generations_dir) == _ENVIRONMENT_MODULE.PRODUCTION_VENDOR_GENERATIONS_ROOT
+                 and profile.vendor_generations_dir == profile.releases_dir / ".vendor-generations",
                  "environment_path_identity_mismatch")
         expected_host = BOUND_ENVIRONMENT.host
         _require(all(url.startswith(f"https://{expected_host}/") and "@" not in url
@@ -559,6 +559,8 @@ def _safe_profile(profile: StagingProfile) -> None:
     paths = (profile.application_link, profile.releases_dir, profile.incoming_dir, profile.inbox_dir,
              profile.state_dir, profile.receipts_dir, profile.shared_env_file,
              profile.shared_storage_dir, profile.shared_vendor_dir)
+    if profile.vendor_generations_dir is not None:
+        paths += (profile.vendor_generations_dir,)
     if profile.basic_auth_file is not None:
         paths += (profile.basic_auth_file,)
     for path in paths:
@@ -693,6 +695,14 @@ _PRED_2140_ARTIFACT = "d4469f75ad3331b261e4f0f14b8fd741fd949c6b19a6095efba74c5c1
 _PRED_2140_HELPER = "e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b"
 _PRED_2140_RECEIPT = "cd43621217c7e797915d8239b7427c9d467f3102851ace279983df2d7d7c0269"
 
+# PROJECT_STATUS records the release and PASS receipt. N0 must confirm all
+# four pins. None cannot authorize any manifest or receipt, including a null.
+_PRED_2141_APP = "4f70acf9c017d75468756d5c53302a6511069a88"
+_PRED_2141_HELPER = "de468d12ec17b5028d350adf329d3f4a40241982fbd2bdf9d9f6c20690e1c8b9"
+_PRED_2141_RECEIPT = "f017faf468056fc6f83f526fa753f0aafed786eabbe46e2684376e27f80d90a6"
+_PRED_2141_ARTIFACT = None
+
+
 def _release_helper_identity(manifest, *, application_sha, artifact_sha256,
                              helper_artifact_sha256):
     if (manifest.get("helper_version") == HELPER_VERSION
@@ -735,6 +745,14 @@ def _release_helper_identity(manifest, *, application_sha, artifact_sha256,
             and artifact_sha256 == _PRED_2140_ARTIFACT
             and manifest.get("helper_version") == "2.1.40"
             and manifest.get("helper_sha256") == _PRED_2140_HELPER
+            and "installation_mode" not in manifest):
+        return True
+    if (_sha(_PRED_2141_ARTIFACT, SHA256_RE)
+            and application_sha == _PRED_2141_APP
+            and manifest.get("application_sha") == _PRED_2141_APP
+            and artifact_sha256 == _PRED_2141_ARTIFACT
+            and manifest.get("helper_version") == "2.1.41"
+            and manifest.get("helper_sha256") == _PRED_2141_HELPER
             and "installation_mode" not in manifest):
         return True
     return (manifest.get("installation_mode") == "BOOTSTRAP_EMPTY_V1"
@@ -987,9 +1005,180 @@ def _vendor_bridge_bytes(profile: StagingProfile) -> bytes:
     return "\n".join(lines).encode("utf-8")
 
 
-def _create_vendor_bridge(profile: StagingProfile, release_dir: Path) -> None:
+def package_map(packages: list[object]) -> dict[str, tuple[str, str]]:
+    result = {}
+    for package in packages:
+        _require(isinstance(package, dict), "composer_provenance_invalid")
+        name, version = package.get("name"), package.get("version")
+        _require(isinstance(name, str) and re.fullmatch(r"[a-z0-9_.-]+/[a-z0-9_.-]+", name)
+                 and isinstance(version, str) and re.fullmatch(r"[A-Za-z0-9.+~-]{1,128}", version),
+                 "composer_provenance_invalid")
+        dist = package.get("dist")
+        source = package.get("source")
+        dist_ref = dist.get("reference") if isinstance(dist, dict) else None
+        source_ref = source.get("reference") if isinstance(source, dict) else None
+        reference = dist_ref or source_ref
+        _require(isinstance(reference, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,256}", reference),
+                 "composer_provenance_invalid")
+        _require(name not in result, "composer_provenance_duplicate_package")
+        result[name] = (version, reference)
+    return result
+
+
+_GENERATION_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+_GENERATION_KEYS = frozenset({"schema", "packages_sha256", "tree_sha256", "archive_sha256",
+                              "build_lock_sha256", "package_count"})
+
+
+def _generation_path(profile, digest):
+    root = profile.vendor_generations_dir
+    _require(root is not None and root == profile.releases_dir / ".vendor-generations"
+             and root.is_absolute() and ".." not in root.parts, "vendor_generation_root_invalid")
+    _require(isinstance(digest, str) and _GENERATION_DIGEST_RE.fullmatch(digest),
+             "vendor_generation_digest_invalid")
+    return root / digest
+
+
+def _vendor_bridge_bytes_v2(profile, digest):
+    loader = _generation_path(profile, digest) / "vendor" / "autoload.php"
+    lines = [
+        "<?php",
+        "// WP CareGrid per-release Composer root-namespace bridge (helper 2.1.42, vendor generation).",
+        f"// Generation {digest}; generation bytes are never modified.",
+        "$loader = require " + _php_single_quoted(str(loader)) + ";",
+        "$base = dirname(__DIR__);",
+    ]
+    for prefix, rel in _ROOT_AUTOLOAD_PREFIXES:
+        lines.append("$loader->setPsr4(" + _php_single_quoted(prefix)
+                     + ", [$base . " + _php_single_quoted("/" + rel) + "]);")
+    lines.extend(["return $loader;", ""])
+    return "\n".join(lines).encode("utf-8")
+
+
+def _generation_directory(profile, path):
+    info = _lstat(path, "vendor_generation_missing")
+    _require(stat.S_ISDIR(info.st_mode) and _bridge_owner_valid(info, profile)
+             and stat.S_IMODE(info.st_mode) == 0o755, "vendor_generation_directory_invalid")
+
+
+def _generation_file(profile, path, limit):
+    info = _lstat(path, "vendor_generation_incomplete")
+    _require(_bridge_owner_valid(info, profile) and info.st_nlink == 1, "vendor_generation_file_invalid")
+    return _read_regular_nofollow(path, max_bytes=limit, expected_uid=profile.expected_owner_uid,
+                                  expected_mode=0o644)
+
+
+def _generation_tree_hash(profile, vendor):
+    entries = {}
+    pending = [vendor]
+    total = 0
+    while pending:
+        with os.scandir(pending.pop()) as scan:
+            for entry in scan:
+                path = Path(entry.path)
+                name = path.relative_to(vendor).as_posix()
+                info = _lstat(path, "vendor_generation_incomplete")
+                total += info.st_size
+                _require(len(entries) < MAX_ARCHIVE_FILES and total <= MAX_UNPACKED_BYTES,
+                         "vendor_generation_unbounded")
+                if stat.S_ISDIR(info.st_mode):
+                    _generation_directory(profile, path)
+                    entries[name + "/"] = "directory"
+                    pending.append(path)
+                else:
+                    raw = _generation_file(profile, path, min(info.st_size, MAX_ARCHIVE_BYTES))
+                    entries[name] = hashlib.sha256(raw).hexdigest()
+    return _bootstrap_json_hash(entries)
+
+
+def _generation_json(raw):
+    try:
+        return _strict_json(raw)
+    except (ValueError, RecursionError):
+        raise DeployRefused("vendor_generation_json_invalid") from None
+
+
+def _generation_packages(document):
+    packages = document.get("packages")
+    _require(isinstance(packages, list) and 1 <= len(packages) <= 512, "composer_provenance_invalid")
+    return _bootstrap_json_hash(package_map(packages))
+
+
+def _verify_vendor_generation(profile, digest, *, full_tree):
+    directory = _generation_path(profile, digest)
+    vendor = directory / "vendor"
+    for path in (directory.parent, directory, vendor, vendor / "composer", vendor / "bin"):
+        _generation_directory(profile, path)
+    with os.scandir(directory) as scan:
+        _require(all(entry.name in {"generation.json", "vendor"} for entry in scan),
+                 "vendor_generation_inventory_invalid")
+    raw = _generation_file(profile, directory / "generation.json", 4096)
+    doc = _generation_json(raw)
+    _require(set(doc) == _GENERATION_KEYS and type(doc["schema"]) is int and doc["schema"] == 1
+             and type(doc["package_count"]) is int and 1 <= doc["package_count"] <= 512
+             and doc["packages_sha256"] == digest
+             and all(_sha(doc[key], SHA256_RE) for key in ("tree_sha256", "archive_sha256", "build_lock_sha256"))
+             and raw == json.dumps(doc, sort_keys=True, separators=(",", ":")).encode() + b"\n",
+             "vendor_generation_manifest_invalid")
+    installed = _generation_json(_generation_file(profile, vendor / "composer/installed.json", 8_000_000))
+    _require(installed.get("dev") is False and installed.get("dev-package-names") == []
+             and _generation_packages(installed) == digest
+             and len(installed["packages"]) == doc["package_count"], "composer_vendor_lock_mismatch")
+    _generation_file(profile, vendor / "autoload.php", 16_000_000)
+    _verify_shared_root_classmap_absent(profile, vendor)
+    real = _generation_file(profile, vendor / "composer/autoload_real.php", 16_000_000)
+    _require(b"setClassMapAuthoritative(true)" not in real and b"setApcuPrefix(" not in real,
+             "vendor_generation_loader_invalid")
+    if full_tree:
+        _require(_generation_tree_hash(profile, vendor) == doc["tree_sha256"], "vendor_generation_tree_mismatch")
+    return doc
+
+
+def _generation_for_lock(profile, release_dir):
+    raw = _read_regular_nofollow(release_dir / "composer.lock", max_bytes=16_000_000,
+                                 expected_uid=profile.expected_owner_uid, expected_mode=0o644)
+    lock = _generation_json(raw)
+    _require(isinstance(lock.get("packages-dev"), list), "composer_provenance_invalid")
+    return _generation_packages(lock), hashlib.sha256(raw).hexdigest()
+
+
+def _verify_generation_for_lock(profile, release_dir, *, full_tree):
+    digest, lock_sha = _generation_for_lock(profile, release_dir)
+    doc = _verify_vendor_generation(profile, digest, full_tree=full_tree)
+    # Regeneration from the lock binds both digest occurrences and the entire
+    # absolute loader path without ever resolving a path supplied by the bridge.
+    _verify_vendor_bridge(profile, release_dir, generation=digest)
+    return {"lock_sha256": lock_sha, "build_lock_sha256": doc["build_lock_sha256"],
+            "vendor_generation": {"packages_sha256": digest, "tree_sha256": doc["tree_sha256"]}}
+
+
+def _verify_release_vendor(profile, release_dir, *, released=False):
+    bridge = release_dir / "vendor"
+    info = _lstat(bridge, "release_vendor_bridge_invalid")
+    _require(stat.S_ISDIR(info.st_mode) and _bridge_owner_valid(info, profile)
+             and stat.S_IMODE(info.st_mode) == 0o755, "release_vendor_bridge_invalid")
+    raw = _read_regular_nofollow(bridge / _VENDOR_BRIDGE_NAME, max_bytes=65_536,
+                                 expected_uid=profile.expected_owner_uid, expected_mode=0o644)
+    if raw == _vendor_bridge_bytes(profile):
+        _verify_shared_vendor_for_lock(profile, release_dir, released=released)
+        return {}
+    return _verify_generation_for_lock(profile, release_dir, full_tree=True)
+
+
+def _create_candidate_bridge(profile, release_dir, *, bootstrap):
+    if bootstrap:
+        _create_vendor_bridge(profile, release_dir, generation=None)
+        _verify_shared_vendor_for_lock(profile, release_dir)
+    else:
+        digest, _ = _generation_for_lock(profile, release_dir)
+        _verify_vendor_generation(profile, digest, full_tree=True)
+        _create_vendor_bridge(profile, release_dir, generation=digest)
+
+
+def _create_vendor_bridge(profile: StagingProfile, release_dir: Path, *, generation: str | None) -> None:
     """Create the per-release vendor bridge without writing shared vendor bytes."""
     _verify_release_root_autoload(release_dir, profile.expected_owner_uid)
+    source = profile.shared_vendor_dir if generation is None else _generation_path(profile, generation) / "vendor"
     vendor = release_dir / "vendor"
     _require(not os.path.lexists(vendor), "release_vendor_bridge_collision")
     try:
@@ -997,11 +1186,11 @@ def _create_vendor_bridge(profile: StagingProfile, release_dir: Path) -> None:
         if os.geteuid() == 0:
             os.chown(vendor, profile.expected_owner_uid, 0)
         os.chmod(vendor, 0o755)
-        for entry in sorted(profile.shared_vendor_dir.iterdir(), key=lambda item: item.name):
+        for entry in sorted(source.iterdir(), key=lambda item: item.name):
             if entry.name == _VENDOR_BRIDGE_NAME:
                 continue
             os.symlink(str(entry), vendor / entry.name)
-        raw = _vendor_bridge_bytes(profile)
+        raw = _vendor_bridge_bytes(profile) if generation is None else _vendor_bridge_bytes_v2(profile, generation)
         path = vendor / _VENDOR_BRIDGE_NAME
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                      | getattr(os, "O_NOFOLLOW", 0), 0o644)
@@ -1015,14 +1204,14 @@ def _create_vendor_bridge(profile: StagingProfile, release_dir: Path) -> None:
                 os.fsync(fd)
         finally:
             os.close(fd)
+        _verify_vendor_bridge(profile, release_dir, generation=generation)
     except BaseException:
         _remove_vendor_bridge(release_dir)
         raise
-    _verify_vendor_bridge(profile, release_dir)
 
 
 def _verify_vendor_bridge(profile: StagingProfile, release_dir: Path, *,
-                          optional_names: frozenset[str] = frozenset()) -> None:
+                          generation: str | None = None, optional_names: frozenset[str] = frozenset()) -> None:
     """Verify the exact per-release bridge.
 
     ``optional_names`` is empty except for an already released release whose lock is a strict
@@ -1039,10 +1228,18 @@ def _verify_vendor_bridge(profile: StagingProfile, release_dir: Path, *,
     _require(stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode)
              and _bridge_owner_valid(info, profile) and stat.S_IMODE(info.st_mode) == 0o755,
              "release_vendor_bridge_invalid")
-    shared = {entry.name: entry for entry in profile.shared_vendor_dir.iterdir()}
+    if generation is None:
+        root = profile.shared_vendor_dir
+        expected = _vendor_bridge_bytes(profile)
+    else:
+        _require(not optional_names, "release_vendor_bridge_inventory_invalid")
+        root = _generation_path(profile, generation) / "vendor"
+        expected = _vendor_bridge_bytes_v2(profile, generation)
+    shared = {entry.name: entry for entry in root.iterdir()}
     with os.scandir(vendor) as scan:
         entries = {entry.name: entry.path for entry in scan}
-    _require(set(entries) <= set(shared) and set(shared) - set(entries) <= optional_names,
+    _require((generation is None or _VENDOR_BRIDGE_NAME in entries) and set(entries) <= set(shared)
+             and set(shared) - set(entries) <= optional_names,
              "release_vendor_bridge_inventory_invalid")
     for name, source in shared.items():
         if name not in entries:
@@ -1057,7 +1254,7 @@ def _verify_vendor_bridge(profile: StagingProfile, release_dir: Path, *,
             raw = _read_regular_nofollow(path, max_bytes=65_536,
                                          expected_uid=profile.expected_owner_uid,
                                          expected_mode=0o644)
-            _require(raw == _vendor_bridge_bytes(profile),
+            _require(raw == expected,
                      "release_vendor_bridge_content_invalid")
         else:
             _require(stat.S_ISLNK(item.st_mode) and _bridge_owner_valid(item, profile),
@@ -1097,9 +1294,9 @@ def _remove_vendor_bridge(release_dir: Path) -> None:
         pass
 
 
-def _verify_shared_root_classmap_absent(profile: StagingProfile) -> None:
+def _verify_shared_root_classmap_absent(profile: StagingProfile, vendor: Path | None = None) -> None:
     """The shared loader must not classmap-shadow the per-release root namespaces."""
-    path = profile.shared_vendor_dir / "composer" / "autoload_classmap.php"
+    path = (vendor or profile.shared_vendor_dir) / "composer" / "autoload_classmap.php"
     try:
         raw = _read_regular_nofollow(path, max_bytes=16_000_000,
                                      expected_uid=profile.expected_owner_uid,
@@ -1194,7 +1391,7 @@ def _current_release(profile: StagingProfile, *,
     _require(REQUIRED_RUNTIME_FILES.issubset(files), "active_release_runtime_incomplete")
     _verify_generated_bootstrap_caches(profile, target)
     _verify_shared_inputs(profile)
-    _verify_shared_vendor_for_lock(profile, target, released=released)
+    _verify_release_vendor(profile, target, released=released)
     return target.name, target, files
 
 
@@ -1336,6 +1533,8 @@ def _verify_shared_inputs(profile: StagingProfile) -> None:
     _require(stat.S_ISDIR(storage_info.st_mode) and storage_info.st_uid == profile.php_fpm_uid
              and storage_info.st_gid == profile.php_fpm_gid
              and stat.S_IMODE(storage_info.st_mode) == 0o2770, "shared_storage_metadata_invalid")
+    if profile.vendor_generations_dir is not None and os.path.lexists(profile.vendor_generations_dir):
+        _generation_directory(profile, profile.vendor_generations_dir)
     vendor_info = _lstat(profile.shared_vendor_dir, "shared_vendor_unavailable")
     _require(stat.S_ISDIR(vendor_info.st_mode) and vendor_info.st_uid == profile.expected_owner_uid
              and stat.S_IMODE(vendor_info.st_mode) == 0o755, "shared_vendor_metadata_invalid")
@@ -1357,9 +1556,9 @@ def _release_has_durable_pass(profile: StagingProfile, release_dir: Path) -> boo
 
 def _verify_shared_vendor_for_lock(profile: StagingProfile, release_dir: Path, *,
                                    require_bridge: bool = True, released: bool = False) -> None:
-    """Bind shared Composer code to this release's locked production packages.
+    """Bind legacy or bootstrap shared Composer code to the locked production packages.
 
-    Default (every release being installed): the installed production package map equals the
+    Default (v1 exact rule): the installed production package map equals the
     release lock exactly, as in 2.1.40.
 
     ``released=True`` (only an already released live/previous/rollback-target release, and only
@@ -1389,27 +1588,8 @@ def _verify_shared_vendor_for_lock(profile: StagingProfile, release_dir: Path, *
              and isinstance(installed, dict) and installed.get("dev") is False
              and isinstance(installed.get("packages"), list), "composer_provenance_invalid")
 
-    def package_map(packages: list[object], *, installed_tree: bool) -> dict[str, tuple[str, str]]:
-        result = {}
-        for package in packages:
-            _require(isinstance(package, dict), "composer_provenance_invalid")
-            name, version = package.get("name"), package.get("version")
-            _require(isinstance(name, str) and re.fullmatch(r"[a-z0-9_.-]+/[a-z0-9_.-]+", name)
-                     and isinstance(version, str) and re.fullmatch(r"[A-Za-z0-9.+~-]{1,128}", version),
-                     "composer_provenance_invalid")
-            dist = package.get("dist")
-            source = package.get("source")
-            dist_ref = dist.get("reference") if isinstance(dist, dict) else None
-            source_ref = source.get("reference") if isinstance(source, dict) else None
-            reference = dist_ref or source_ref
-            _require(isinstance(reference, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,256}", reference),
-                     "composer_provenance_invalid")
-            _require(name not in result, "composer_provenance_duplicate_package")
-            result[name] = (version, reference)
-        return result
-
-    locked = package_map(lock["packages"], installed_tree=False)
-    observed = package_map(installed["packages"], installed_tree=True)
+    locked = package_map(lock["packages"])
+    observed = package_map(installed["packages"])
     _require(len(locked) <= 512 and len(observed) <= 512, "composer_vendor_lock_mismatch")
     optional_names: frozenset[str] = frozenset()
     if not released:
@@ -1421,7 +1601,7 @@ def _verify_shared_vendor_for_lock(profile: StagingProfile, release_dir: Path, *
         dev_names = installed.get("dev-package-names")
         _require(isinstance(dev_names, list) and all(isinstance(name, str) for name in dev_names),
                  "composer_provenance_invalid")
-        locked_dev = package_map(lock["packages-dev"], installed_tree=False)
+        locked_dev = package_map(lock["packages-dev"])
         _require(not extra & (set(dev_names) | set(locked_dev)), "composer_vendor_dev_package_present")
         locked_top = {name.split("/", 1)[0] for name in locked}
         optional_names = frozenset({name.split("/", 1)[0] for name in extra} - locked_top
@@ -1431,7 +1611,7 @@ def _verify_shared_vendor_for_lock(profile: StagingProfile, release_dir: Path, *
         _verify_vendor_bridge(profile, release_dir, optional_names=optional_names)
 
 
-def _attach_candidate_shared_links(profile: StagingProfile, candidate: Path) -> tuple[Path, ...]:
+def _attach_candidate_shared_links(profile: StagingProfile, candidate: Path, *, bootstrap: bool) -> tuple[Path, ...]:
     """Temporarily attach only pinned shared inputs while rehearsing the candidate."""
     _verify_shared_inputs(profile)
     links = ((candidate / ".env", profile.shared_env_file),
@@ -1445,16 +1625,15 @@ def _attach_candidate_shared_links(profile: StagingProfile, candidate: Path) -> 
             created.append(link)
         if os.path.lexists(candidate / "vendor"):
             raise DeployRefused("phase_b_candidate_shared_link_collision")
-        _create_vendor_bridge(profile, candidate)
+        _create_candidate_bridge(profile, candidate, bootstrap=bootstrap)
         created.append(candidate / "vendor")
-        _verify_shared_vendor_for_lock(profile, candidate)
     except BaseException:
         _remove_candidate_shared_links(tuple(created))
         raise
     return tuple(created)
 
 
-def _verify_candidate_shared_links(profile: StagingProfile, candidate: Path) -> None:
+def _verify_candidate_shared_links(profile: StagingProfile, candidate: Path, *, bootstrap: bool) -> None:
     """Verify the exact shared-input links on an already published candidate.
 
     Published candidates can be resumed after a process interruption. Their
@@ -1462,7 +1641,10 @@ def _verify_candidate_shared_links(profile: StagingProfile, candidate: Path) -> 
     them without trying to recreate or replace them.
     """
     _verify_shared_inputs(profile)
-    _verify_shared_vendor_for_lock(profile, candidate)
+    if bootstrap:
+        _verify_shared_vendor_for_lock(profile, candidate)
+    else:
+        _verify_generation_for_lock(profile, candidate, full_tree=True)
     for link, target in ((candidate / ".env", profile.shared_env_file),
                          (candidate / "storage", profile.shared_storage_dir)):
         info = _lstat(link, "release_shared_link_invalid")
@@ -2188,7 +2370,12 @@ def _receipt_helper_identity(receipt, raw):
             or (receipt.get("helper_version") == "2.1.40"
                 and receipt.get("application_sha") == _PRED_2140_APP
                 and receipt.get("artifact_sha256") == _PRED_2140_ARTIFACT
-                and digest == _PRED_2140_RECEIPT))
+                and digest == _PRED_2140_RECEIPT)
+            or (_sha(_PRED_2141_ARTIFACT, SHA256_RE)
+                and receipt.get("helper_version") == "2.1.41"
+                and receipt.get("application_sha") == _PRED_2141_APP
+                and receipt.get("artifact_sha256") == _PRED_2141_ARTIFACT
+                and digest == _PRED_2141_RECEIPT))
 
 
 def _receipt_database_identity_matches(current, final_migration, identity, migrations, *, state):
@@ -2344,13 +2531,13 @@ def _verify_release_directory(profile: StagingProfile, release_path: Path, appli
     _verify_frontend_build(manifest.get("frontend_build"), release_path, files)
     _verify_shared_inputs(profile)
     # Only the previously verified base (rollback target) of an interrupted activation reaches here.
-    _verify_shared_vendor_for_lock(profile, release_path, released=True)
+    _verify_release_vendor(profile, release_path, released=True)
     return manifest
 
 
 def _reconcile_unreceipted_active_release(profile: StagingProfile, *, application_sha: str,
                                           active_path: Path, active_manifest: Mapping[str, object],
-                                          artifact_sha256: str) -> DeploymentResult:
+                                          artifact_sha256: str, vendor_evidence: Mapping[str, object]) -> DeploymentResult:
     """Reconcile a pointer switch that occurred before a durable success receipt."""
     if (active_manifest.get("database_scope") == "migrations"
             or active_manifest.get("database_rehearsal_required") is True):
@@ -2383,6 +2570,7 @@ def _reconcile_unreceipted_active_release(profile: StagingProfile, *, applicatio
         healthy = False
     if healthy:
         receipt = {
+            **vendor_evidence,
             "schema": 1, "profile": profile.name, "result": "PASS",
             "reason": "interrupted_activation_reconciled", "application_sha": application_sha,
             "previous_sha": base_sha, "artifact_sha256": artifact_sha256,
@@ -2415,6 +2603,7 @@ def _reconcile_unreceipted_active_release(profile: StagingProfile, *, applicatio
     base_healthy, base_statuses, base_unauthenticated = _bounded_acceptance(profile)
     _require(base_healthy, "interrupted_release_rollback_acceptance_failed")
     receipt = {
+        **vendor_evidence,
         "schema": 1, "profile": profile.name, "result": "FAIL",
         "reason": "interrupted_activation_acceptance_failed_rolled_back",
         "application_sha": application_sha, "previous_sha": base_sha,
@@ -5866,7 +6055,7 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
         if prior_receipt is None:
             # Without a durable PASS receipt the active release is an interrupted activation, not a
             # released one: it keeps the exact vendor rule before any reconciliation.
-            _verify_shared_vendor_for_lock(profile, active_path)
+            vendor_evidence = _verify_release_vendor(profile, active_path)
         # A retryable no-DDL journal keeps its own maintenance gate closed, so the live HTTP
         # acceptance of the active release cannot succeed. Only with a durable receipt for the
         # active release, a verified closed gate and exactly one such journal is the retry offered;
@@ -5884,12 +6073,17 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
         if prior_receipt is None:
             reconciled = _reconcile_unreceipted_active_release(
                 profile, application_sha=active_sha, active_path=active_path,
-                active_manifest=active_manifest, artifact_sha256=artifact_sha,
+                active_manifest=active_manifest, artifact_sha256=artifact_sha, vendor_evidence=vendor_evidence,
             )
             if reconciled.status != "PASS":
                 return {"result": "HOLD", "reason": reconciled.reason,
                         "application_sha": active_sha, "helper_version": HELPER_VERSION,
                         "helper_contract": HELPER_CONTRACT}
+            # Recovery just published a PASS. Reopen it under the same deploy
+            # lock before reporting success, otherwise preflight falls through.
+            prior_receipt = _successful_receipt(profile, active_sha, artifact_sha)
+            _require(prior_receipt is not None and prior_receipt[1] == reconciled.receipt_sha256,
+                     "interrupted_release_receipt_mismatch")
         runtime = _verify_runtime(profile, active_path)
         if pending_retry is not None:
             # Only the live HTTP acceptance is impossible behind the retry's closed gate; the
@@ -5904,16 +6098,15 @@ def preflight(profile: StagingProfile, *, invoking_uid: int) -> Mapping[str, obj
                 "application_sha": active_sha,
                 "artifact_sha256": active_manifest.get("artifact_sha256"),
                 "runtime": runtime, "pending_retry": pending_retry}
-        if prior_receipt is not None:
-            _reconcile_database_success_receipt(
-                profile, receipt=prior_receipt[0], receipt_sha256=prior_receipt[1],
-                application_sha=active_sha, active_path=active_path, active_manifest=active_manifest,
-            )
-            return {"result": "PASS", "profile": profile.name, "helper_version": HELPER_VERSION,
-                "helper_contract": HELPER_CONTRACT, "helper_artifact_sha256": profile.helper_artifact_sha256,
-                "application_sha": active_sha,
-                "artifact_sha256": active_manifest.get("artifact_sha256"),
-                "runtime": runtime}
+        _reconcile_database_success_receipt(
+            profile, receipt=prior_receipt[0], receipt_sha256=prior_receipt[1],
+            application_sha=active_sha, active_path=active_path, active_manifest=active_manifest,
+        )
+        return {"result": "PASS", "profile": profile.name, "helper_version": HELPER_VERSION,
+            "helper_contract": HELPER_CONTRACT, "helper_artifact_sha256": profile.helper_artifact_sha256,
+            "application_sha": active_sha,
+            "artifact_sha256": active_manifest.get("artifact_sha256"),
+            "runtime": runtime}
     finally:
         if lock_fd is not None:
             try:
@@ -6032,7 +6225,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             previous_sha, previous_path, previous_files = _current_release(profile, released=True)
             if previous_sha == application_sha:
                 # The release being (re)installed is never admitted by the released-release rule.
-                _verify_shared_vendor_for_lock(profile, previous_path)
+                vendor_evidence = _verify_release_vendor(profile, previous_path)
         _basic_auth_header(profile)
         if not bootstrap and previous_sha != application_sha:
             _verify_runtime(profile, previous_path)
@@ -6043,7 +6236,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 if prior_receipt is None:
                     return _reconcile_unreceipted_active_release(
                         profile, application_sha=application_sha, active_path=previous_path,
-                        active_manifest=existing, artifact_sha256=artifact_sha256,
+                        active_manifest=existing, artifact_sha256=artifact_sha256, vendor_evidence=vendor_evidence,
                     )
                 _verify_runtime(profile, previous_path)
                 healthy, observed_statuses, unauthenticated_statuses = _bounded_acceptance(profile)
@@ -6059,6 +6252,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 receipt_reason = ("exact_release_already_active" if has_prior_acceptance
                                   else "interrupted_activation_reconciled")
                 receipt = {
+                    **vendor_evidence,
                     "schema": 1, "profile": profile.name, "result": receipt_result, "reason": receipt_reason,
                     "application_sha": application_sha, "previous_sha": previous_sha,
                     "artifact_sha256": artifact_sha256, "helper_version": HELPER_VERSION,
@@ -6099,6 +6293,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 _bootstrap_verify_inventory(profile, final, manifest)
             else:
                 _require("installation_mode" not in manifest, "bootstrap_requires_explicit_operation")
+            _verify_candidate_shared_links(profile, final, bootstrap=bootstrap)
             _prepare_application_bootstrap(profile, final)
             if manifest.get("database_scope") == "migrations" or manifest.get("database_rehearsal_required") is True:
                 migrations = manifest.get("database_migrations")
@@ -6108,7 +6303,6 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                          "phase_b_policy_unavailable")
                 candidate_links = ()
                 try:
-                    _verify_candidate_shared_links(profile, final)
                     # _prepare_application_bootstrap above already rebuilt and
                     # verified package discovery caches for this published
                     # release. Re-running the rehearsal-only builder would
@@ -6158,7 +6352,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                                                 None if bootstrap else previous_sha, artifact_sha256)
                     candidate_links = ()
                     try:
-                        candidate_links = _attach_candidate_shared_links(profile, staging_dir)
+                        candidate_links = _attach_candidate_shared_links(profile, staging_dir, bootstrap=bootstrap)
                         _prepare_package_discovery_cache(profile, staging_dir)
                         phase_b = _prepare_phase_b_database(
                             profile, staging_dir, previous_sha=previous_sha,
@@ -6196,7 +6390,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 # symlink: Composer's shared baseDir cannot address this release.
                 os.symlink(str(profile.shared_env_file), staging_dir / ".env")
                 os.symlink(str(profile.shared_storage_dir), staging_dir / "storage")
-                _create_vendor_bridge(profile, staging_dir)
+                _create_candidate_bridge(profile, staging_dir, bootstrap=bootstrap)
                 os.chmod(staging_dir, 0o755)
                 os.rename(staging_dir, final)
                 try:
@@ -6328,13 +6522,14 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
         # The candidate cache was www-data-writable while PHP ran: re-verify its exact
         # sealed state (owner, mode, entry set, no symlinks) immediately before switching.
         _verify_generated_bootstrap_caches(profile, final)
-        # Every candidate, Phase A included, is bound to the shared vendor by the exact rule right
-        # before activation: the previous release's released-release rule never covers it.
-        _verify_shared_vendor_for_lock(profile, final)
         if bootstrap:
+            vendor_evidence = {}
+            _verify_shared_vendor_for_lock(profile, final)
             _bootstrap_gate_before_publication(profile, final, bootstrap_policy, bootstrap_state, phase_b)
             maintenance_gate = phase_b["maintenance_gate"]
             _bootstrap_checkpoint(profile, bootstrap_state, "PUBLICATION_STARTED")
+        else:
+            vendor_evidence = _verify_generation_for_lock(profile, final, full_tree=True)
         activated = True
         _atomic_symlink(final, profile.application_link, expected_owner_uid=profile.expected_owner_uid)
         active = Path(os.readlink(profile.application_link))
@@ -6371,6 +6566,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
             })
 
         receipt = {
+            **vendor_evidence,
             "schema": 1, "profile": profile.name, "result": "PASS", "reason": "release_accepted",
             "application_sha": application_sha, "previous_sha": previous_sha,
             "artifact_sha256": artifact_sha256, "files_sha256": manifest["files_sha256"],
@@ -6433,6 +6629,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 return DeploymentResult("FAIL", "rollback_verification_failed", application_sha,
                                         None if bootstrap else previous_sha, artifact_sha256)
             receipt = {
+                **vendor_evidence,
                 "schema": 1, "profile": profile.name, "result": "FAIL", "reason": str(error),
                 "application_sha": application_sha, "previous_sha": previous_sha,
                 "artifact_sha256": artifact_sha256, "helper_version": HELPER_VERSION,
@@ -6482,6 +6679,7 @@ def deploy_release(profile: StagingProfile, *, invoking_uid: int, application_sh
                 return DeploymentResult("FAIL", "rollback_verification_failed", application_sha,
                                         None if bootstrap else previous_sha, artifact_sha256)
             receipt = {
+                **vendor_evidence,
                 "schema": 1, "profile": profile.name, "result": "FAIL", "reason": "backend_internal_error",
                 "application_sha": application_sha, "previous_sha": previous_sha,
                 "artifact_sha256": artifact_sha256, "helper_version": HELPER_VERSION,

@@ -48,6 +48,23 @@ def runner(argv, **kwargs):
 
 
 class ArtifactTests(unittest.TestCase):
+    def test_generation_root_is_compiled_and_policy_and_admission_are_unchanged(self):
+        def read_manifest(version):
+            return json.loads((ROOT / f"deploy/release-manifests/production-deployment-helper-{version}.json").read_bytes())
+
+        prior, current = read_manifest("2.1.41"), read_manifest("2.1.42")
+        for key in ("php_fpm_confinement_pin", "admission", "policy_schema", "bootstrap", "phase2b_rehearsal"):
+            self.assertEqual(current[key], prior[key], key)
+        old_contract = load("contract_2141", prior["environment_contract"])
+        contract = load("contract_2142", current["environment_contract"])
+        self.assertEqual(contract._PRODUCTION_KEYS, old_contract._PRODUCTION_KEYS)
+        self.assertEqual(contract.PRODUCTION_VENDOR_GENERATIONS_ROOT,
+                         "/var/www/wpcaregrid-production/releases/.vendor-generations")
+        old_installer = load("installer_2141", prior["root_installer"])
+        self.assertEqual(INSTALLER.POLICY_KEYS, old_installer.POLICY_KEYS)
+        self.assertEqual(INSTALLER.OPERATIONS, old_installer.OPERATIONS)
+        self.assertIs(json.loads(INSTALLER._disabled_policy())["enabled"], False)
+
     def test_artifact_chain(self):
         manifest = json.loads((ROOT / "deploy/release-manifests/production-deployment-helper-2.1.42.json").read_bytes())
         entry = load("entry_2142", manifest["entrypoint"])

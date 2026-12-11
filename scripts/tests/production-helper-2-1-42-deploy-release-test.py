@@ -96,6 +96,7 @@ class DeployHarness:
             self.vendor_calls.append((pathlib.Path(release_dir).name, kwargs, calls["symlink"]))
             if not kwargs.get("released"):
                 self._fault("vendor_exact")
+            return {}
 
         def write_receipt(_profile, receipt):
             self.receipts.append(receipt)
@@ -116,7 +117,8 @@ class DeployHarness:
             mock.patch.object(B, "_prepare_phase_b_database", prepare),
             mock.patch.object(B, "_verify_generated_bootstrap_caches", lambda *_a, **_k: None),
             mock.patch.object(B, "_atomic_symlink", atomic),
-            mock.patch.object(B, "_verify_shared_vendor_for_lock", vendor_rule),
+            mock.patch.object(B, "_verify_release_vendor", vendor_rule),
+            mock.patch.object(B, "_verify_generation_for_lock", vendor_rule),
             mock.patch.object(B, "_reload_php_fpm", reload),
             mock.patch.object(B, "_remove_maintenance_gate", remove_gate),
             mock.patch.object(B, "_verify_phase_b_fences", fences),
@@ -158,8 +160,8 @@ class DeployReleaseNoDDL(unittest.TestCase):
         d = DeployHarness(self)
         result = d.run()
         self.assertEqual((result.status, result.reason), ("PASS", "release_accepted"), result)
-        self.assertIn((m.APPLICATION_SHA, {}, 0), d.vendor_calls)
-        self.assertEqual(d.vendor_calls[-1], (m.APPLICATION_SHA, {}, 0),
+        self.assertIn((m.APPLICATION_SHA, {"full_tree": True}, 0), d.vendor_calls)
+        self.assertEqual(d.vendor_calls[-1], (m.APPLICATION_SHA, {"full_tree": True}, 0),
                          "the last vendor check before the switch is the exact one on the candidate")
 
     def test_a_candidate_lock_mismatch_never_switches_the_pointer(self):
@@ -279,7 +281,7 @@ class PreflightPendingRetry(unittest.TestCase):
 
         def unreceipted(*_a, **_k):
             calls["unreceipted"] += 1
-            return SimpleNamespace(status="PASS", reason="x")
+            return SimpleNamespace(status="PASS", reason="x", receipt_sha256="e" * 64)
 
         def gate(*_a, **_k):
             if not gate_ok:
@@ -290,10 +292,10 @@ class PreflightPendingRetry(unittest.TestCase):
             calls["vendor_exact"].append((release_dir, kwargs))
 
         extra = [
-            mock.patch.object(B, "_verify_shared_vendor_for_lock", vendor_exact),
+            mock.patch.object(B, "_verify_release_vendor", vendor_exact),
             mock.patch.object(B, "_release_manifest", lambda *_a, **_k: {"artifact_sha256": "c" * 64}),
             mock.patch.object(B, "_successful_receipt",
-                              lambda *_a, **_k: ({"database_changed": False}, "e" * 64) if receipt else None),
+                              lambda *_a, **_k: ({"database_changed": False}, "e" * 64) if receipt or calls["unreceipted"] else None),
             mock.patch.object(B, "_reconcile_database_success_receipt", reconcile),
             mock.patch.object(B, "_reconcile_unreceipted_active_release", unreceipted),
             mock.patch.object(B, "_verify_maintenance_gate_closed", gate),
@@ -330,7 +332,8 @@ class PreflightPendingRetry(unittest.TestCase):
     def test_without_a_durable_receipt_for_the_active_release_no_retry_is_offered(self):
         d = self.retryable()
         result, calls = self.preflight(d, receipt=False)
-        self.assertNotIn("pending_retry", result or {})
+        self.assertEqual(result["result"], "PASS")
+        self.assertNotIn("pending_retry", result)
         self.assertEqual(calls["unreceipted"], 1)
         self.assertEqual(len(calls["vendor_exact"]), 1)
         self.assertEqual(calls["vendor_exact"][0][1], {}, "the receipt-less active release keeps the exact rule")

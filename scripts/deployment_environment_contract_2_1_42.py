@@ -9,8 +9,8 @@ profile.
 Successor of ``deployment_environment_contract_2_1_27.py`` (unchanged and
 still installed, byte-identical). Helper 2.1.42 keeps the fresh post-upgrade
 1.0.2 admission consumer and every 2.1.27 runtime fix and security gate. It
-changes only the helper's versioned install paths; no admission, confinement
-or host pin is relaxed. It binds the exact security profiles of composite
+binds the generation root beneath releases and updates versioned install paths.
+The admission, confinement and host pins remain unchanged. It binds the exact security profiles of composite
 package **1.0.31**
 (``deploy/php-fpm-confinement/1.0.31``) together with the four required prior
 service files from **1.0.30**: 1.0.31 ships only AppArmor profiles, the pinned
@@ -140,6 +140,7 @@ STAGING_NEXT_DEPLOY_UID = 996
 # wpcaregrid-php-cli-production-deploy (runtime probe only) and
 # wpcaregrid-php-cli-production-build (offline package:discover/config:cache),
 # and the pinned AF_NETLINK seccomp filter.
+PRODUCTION_VENDOR_GENERATIONS_ROOT = "/var/www/wpcaregrid-production/releases/.vendor-generations"
 _APPARMOR = "/etc/apparmor.d"
 _SYSTEMD = "/etc/systemd/system"
 _P_PROFILE = f"{_APPARMOR}/wpcaregrid-php-fpm-production"
@@ -904,7 +905,8 @@ def _production_config(data: object) -> EnvironmentContract:
         paths[key] = _fixed_path(data[key], label=key, root=root)
     if (paths["app_root"] != "/var/www/wpcaregrid-production"
             or paths["application_link"] != "/var/www/wpcaregrid-production/current"
-            or paths["release_root"] != "/var/www/wpcaregrid-production/releases"):
+            or paths["release_root"] != "/var/www/wpcaregrid-production/releases"
+            or Path(PRODUCTION_VENDOR_GENERATIONS_ROOT).parent != Path(paths["release_root"])):
         raise EnvironmentRefused("production_application_paths_mismatch")
     expected_data_paths = {
         "incoming_root": "/var/lib/wpcaregrid-deploy/production/incoming",

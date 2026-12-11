@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Helper 2.1.42 shared-vendor transition rule; synthetic, no host access.
 
-The release being installed keeps the exact 2.1.40 rule (installed.json package map == lock).
+The legacy v1 path retains the 2.1.41 exact and released rules. Ordinary candidates use v2.
 Only an already released (live/previous/rollback-target) release may sit on a superset shared
 vendor: every locked package present with the same name, version and reference, extras only
 non-dev, and its older bridge needs links only for the locked top-level names.
@@ -130,7 +130,7 @@ class VendorTransition(unittest.TestCase):
         # The live 87-package release, published (bridge created) while the shared vendor had 87 packages.
         self.fx.install(old_packages())
         self.old = self.fx.release("old", old_packages())
-        B._create_vendor_bridge(self.fx.profile, self.old)
+        B._create_vendor_bridge(self.fx.profile, self.old, generation=None)
         B._verify_shared_vendor_for_lock(self.fx.profile, self.old)
         self.fx.receipt(self.old)  # accepted: a durable PASS receipt exists
 
@@ -196,7 +196,7 @@ class VendorTransition(unittest.TestCase):
         # An extra that the release lock lists as a dev package is a dev install, too.
         old_with_dev = self.fx.release("old-dev", old_packages(), dev_packages=[package("phpunit/phpunit", "11.0.0")])
         self.fx.install(old_packages())
-        B._create_vendor_bridge(self.fx.profile, old_with_dev)
+        B._create_vendor_bridge(self.fx.profile, old_with_dev, generation=None)
         self.fx.receipt(old_with_dev)
         self.widen(new_packages() + [package("phpunit/phpunit", "11.0.0")])
         self.refused("composer_vendor_dev_package_present", old_with_dev, released=True)
@@ -299,25 +299,25 @@ class VendorTransition(unittest.TestCase):
     def test_new_release_97_lock_on_97_vendor_passes_strictly(self):
         self.widen()
         new = self.fx.release("new", new_packages())
-        B._create_vendor_bridge(self.fx.profile, new)
+        B._create_vendor_bridge(self.fx.profile, new, generation=None)
         self.check(new, released=False)
         self.assertEqual({e.name for e in (new / "vendor").iterdir()}, {e.name for e in self.fx.vendor.iterdir()})
 
     def test_new_release_on_different_vendor_still_mismatches(self):
         # Regression of the exact rule: the 97-package release on the 87-package vendor.
         new = self.fx.release("new", new_packages())
-        B._create_vendor_bridge(self.fx.profile, new)
+        B._create_vendor_bridge(self.fx.profile, new, generation=None)
         self.refused("composer_vendor_lock_mismatch", new, released=False)
         # And an 87-package new release on a 97-package vendor.
         self.widen()
         candidate = self.fx.release("candidate", old_packages())
-        B._create_vendor_bridge(self.fx.profile, candidate)
+        B._create_vendor_bridge(self.fx.profile, candidate, generation=None)
         self.refused("composer_vendor_lock_mismatch", candidate, released=False)
 
     def test_new_release_bridge_still_needs_every_shared_name(self):
         self.widen()
         new = self.fx.release("new", new_packages())
-        B._create_vendor_bridge(self.fx.profile, new)
+        B._create_vendor_bridge(self.fx.profile, new, generation=None)
         (new / "vendor" / "minishlink").unlink()
         self.refused("release_vendor_bridge_inventory_invalid", new, released=False)
 
@@ -336,7 +336,7 @@ class VendorTransition(unittest.TestCase):
         fx = Fixture(real)
         fx.install(old_lock)
         live = fx.release("live", old_lock)
-        B._create_vendor_bridge(fx.profile, live)
+        B._create_vendor_bridge(fx.profile, live, generation=None)
         fx.receipt(live)
         B._verify_shared_vendor_for_lock(fx.profile, live)
         fx.install(new_lock)
@@ -344,7 +344,7 @@ class VendorTransition(unittest.TestCase):
         with self.assertRaises(B.DeployRefused):
             B._verify_shared_vendor_for_lock(fx.profile, live)
         candidate = fx.release("candidate", new_lock)
-        B._create_vendor_bridge(fx.profile, candidate)
+        B._create_vendor_bridge(fx.profile, candidate, generation=None)
         B._verify_shared_vendor_for_lock(fx.profile, candidate)
 
 
@@ -352,7 +352,7 @@ def _released_call_sites() -> collections.Counter:
     """(enclosing function, callee, released) for every vendor-rule call in the backend source."""
     tree = ast.parse(BACKEND.read_text())
     sites: collections.Counter = collections.Counter()
-    callees = {"_current_release", "_verify_shared_vendor_for_lock", "_verify_vendor_bridge"}
+    callees = {"_current_release", "_verify_release_vendor", "_verify_generation_for_lock", "_create_vendor_bridge", "_verify_shared_vendor_for_lock", "_verify_vendor_bridge"}
 
     def visit(node, function):
         for child in ast.iter_child_nodes(node):
@@ -363,7 +363,7 @@ def _released_call_sites() -> collections.Counter:
                     and child.func.id in callees):
                 flag = None
                 for keyword in child.keywords:
-                    if keyword.arg in {"released", "optional_names"}:
+                    if keyword.arg in {"released", "optional_names", "full_tree", "generation"}:
                         flag = ast.unparse(keyword.value)
                 sites[(function, child.func.id, flag)] += 1
             visit(child, function)
@@ -377,29 +377,67 @@ class CallSites(unittest.TestCase):
 
     EXPECTED: typing.ClassVar[collections.Counter] = collections.Counter({
         # Released releases only.
-        ("_current_release", "_verify_shared_vendor_for_lock", "released"): 1,
+        ("_current_release", "_verify_release_vendor", "released"): 1,
         ("_reconcile_database_success_receipt", "_current_release", "True"): 1,
-        ("_verify_release_directory", "_verify_shared_vendor_for_lock", "True"): 1,
+        ("_verify_release_directory", "_verify_release_vendor", "True"): 1,
         ("_reconcile_unreceipted_active_release", "_current_release", "True"): 1,
         ("preflight", "_current_release", "True"): 1,
         ("deploy_release", "_current_release", "True"): 3,          # previous release + two rollbacks
         ("_verify_shared_vendor_for_lock", "_verify_vendor_bridge", "optional_names"): 1,
         # Exact rule: the release being installed, and the receipt-less / same-SHA re-checks.
-        ("preflight", "_verify_shared_vendor_for_lock", None): 1,
-        ("deploy_release", "_verify_shared_vendor_for_lock", None): 2,   # same-SHA re-check + pre-activation
+        ("preflight", "_verify_release_vendor", None): 1,
+        ("deploy_release", "_verify_release_vendor", None): 1,
+        ("deploy_release", "_verify_shared_vendor_for_lock", None): 1,
+        ("deploy_release", "_verify_generation_for_lock", "True"): 1,
+        ("_verify_release_vendor", "_verify_generation_for_lock", "True"): 1,
+        ("_verify_release_vendor", "_verify_shared_vendor_for_lock", "released"): 1,
+        ("_verify_generation_for_lock", "_verify_vendor_bridge", "digest"): 1,
+        ("_verify_candidate_shared_links", "_verify_generation_for_lock", "True"): 1,
+        ("_create_candidate_bridge", "_create_vendor_bridge", "None"): 1,
+        ("_create_candidate_bridge", "_create_vendor_bridge", "digest"): 1,
         ("deploy_release", "_current_release", None): 1,            # bootstrap COMPLETE: the installed SHA
-        ("_attach_candidate_shared_links", "_verify_shared_vendor_for_lock", None): 1,
+        ("_create_candidate_bridge", "_verify_shared_vendor_for_lock", None): 1,
         ("_verify_candidate_shared_links", "_verify_shared_vendor_for_lock", None): 1,
         ("_bootstrap_verify_inventory", "_verify_shared_vendor_for_lock", None): 1,
-        ("_create_vendor_bridge", "_verify_vendor_bridge", None): 1,
+        ("_create_vendor_bridge", "_verify_vendor_bridge", "generation"): 1,
     })
 
     def test_every_call_site_is_classified_exactly(self):
         self.assertEqual(_released_call_sites(), self.EXPECTED)
 
+    def test_only_bootstrap_selects_v1_and_all_other_candidates_use_the_lock(self):
+        tree = ast.parse(BACKEND.read_text())
+        functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+        create = functions["_create_candidate_bridge"]
+        guard = next(node for node in create.body if isinstance(node, ast.If))
+        self.assertEqual(ast.unparse(guard.test), "bootstrap")
+        self.assertEqual([ast.unparse(item) for item in guard.body], [
+            "_create_vendor_bridge(profile, release_dir, generation=None)",
+            "_verify_shared_vendor_for_lock(profile, release_dir)",
+        ])
+        self.assertEqual([ast.unparse(item) for item in guard.orelse], [
+            "digest, _ = _generation_for_lock(profile, release_dir)",
+            "_verify_vendor_generation(profile, digest, full_tree=True)",
+            "_create_vendor_bridge(profile, release_dir, generation=digest)",
+        ])
+        callers = collections.Counter()
+        for name, function in functions.items():
+            for node in ast.walk(function):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id in {"_create_candidate_bridge", "_attach_candidate_shared_links",
+                                             "_verify_candidate_shared_links"}):
+                    self.assertEqual([ast.unparse(k) for k in node.keywords], ["bootstrap=bootstrap"])
+                    callers[name, node.func.id] += 1
+        self.assertEqual(callers, collections.Counter({
+            ("deploy_release", "_create_candidate_bridge"): 1,
+            ("deploy_release", "_attach_candidate_shared_links"): 1,
+            ("deploy_release", "_verify_candidate_shared_links"): 1,
+            ("_attach_candidate_shared_links", "_create_candidate_bridge"): 1,
+        }))
+
     def test_defaults_are_exact(self):
         import inspect
-        for function in (B._current_release, B._verify_shared_vendor_for_lock):
+        for function in (B._current_release, B._verify_release_vendor, B._verify_shared_vendor_for_lock):
             self.assertIs(inspect.signature(function).parameters["released"].default, False)
         self.assertEqual(inspect.signature(B._verify_vendor_bridge).parameters["optional_names"].default,
                          frozenset())
@@ -416,14 +454,14 @@ class CallSites(unittest.TestCase):
                           if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                           and node.func.id == name and len(node.args) >= 2
                           and isinstance(node.args[1], ast.Name) and node.args[1].id == first_arg
-                          and not node.keywords)
+                          and (not node.keywords or ast.unparse(node.keywords[0]) == "full_tree=True"))
 
         switches = sorted(
             node.lineno for node in ast.walk(deploy)
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
             and node.func.id == "_atomic_symlink" and isinstance(node.args[0], ast.Name)
             and node.args[0].id == "final")
-        exact = calls("_verify_shared_vendor_for_lock", "final")
+        exact = calls("_verify_generation_for_lock", "final")
         caches = calls("_verify_generated_bootstrap_caches", "final")
         self.assertEqual(len(switches), 1)
         self.assertEqual(len(exact), 1, "exactly one exact candidate check in deploy_release")
@@ -433,8 +471,7 @@ class CallSites(unittest.TestCase):
         between = [node for node in ast.walk(deploy)
                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                    and exact[0] < node.lineno < switches[0]]
-        self.assertEqual({node.func.id for node in between},
-                         {"_bootstrap_gate_before_publication", "_bootstrap_checkpoint"})
+        self.assertEqual(between, [])
 
     def test_released_rule_requires_a_durable_pass_receipt_in_source(self):
         source = BACKEND.read_text()
@@ -445,7 +482,7 @@ class CallSites(unittest.TestCase):
     def test_strict_rechecks_precede_reconciliation(self):
         source = BACKEND.read_text()
         preflight = source[source.index("def preflight("):]
-        self.assertLess(preflight.index("_verify_shared_vendor_for_lock(profile, active_path)"),
+        self.assertLess(preflight.index("_verify_release_vendor(profile, active_path)"),
                         preflight.index("_reconcile_unreceipted_active_release("))
         deploy = source[source.index("def deploy_release("):]
         recheck = deploy.index("if previous_sha == application_sha:\n                # The release being")

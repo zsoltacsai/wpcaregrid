@@ -41,7 +41,7 @@ class NoDDL(unittest.TestCase):
  def test_data_drift_refuses(self):self.run_flow('data_sha256')
  def test_unreceipted_no_ddl_activation_holds_without_writing_pass(self):
   with mock.patch.object(m.BACKEND,'_create_maintenance_gate'), mock.patch.object(m.BACKEND,'_write_receipt') as writer:
-   result=m.BACKEND._reconcile_unreceipted_active_release(object(),application_sha=m.APPLICATION_SHA,active_path=pathlib.Path('/release'),active_manifest={'database_scope':'unchanged','database_rehearsal_required':True},artifact_sha256=m.ARTIFACT_SHA)
+   result=m.BACKEND._reconcile_unreceipted_active_release(object(),application_sha=m.APPLICATION_SHA,active_path=pathlib.Path('/release'),active_manifest={'database_scope':'unchanged','database_rehearsal_required':True},artifact_sha256=m.ARTIFACT_SHA,vendor_evidence={})
    self.assertEqual(result.reason,'phase_b_unreceipted_activation_requires_recovery')
    writer.assert_not_called()
  def test_no_ddl_durable_receipt_is_not_marked_recovery_required(self):

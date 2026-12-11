@@ -436,6 +436,7 @@ jobs:
           python3 scripts/tests/production-helper-2-1-42-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-41-vendor-transition-test.py
           python3 scripts/tests/production-helper-2-1-42-vendor-transition-test.py
+          python3 scripts/tests/production-helper-2-1-42-vendor-generations-test.py
           python3 scripts/tests/production-vendor-refresh-test.py
           sudo -n python3 -I scripts/tests/install-vendor-generation-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py

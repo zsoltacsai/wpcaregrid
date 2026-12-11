@@ -66,8 +66,36 @@ class Predecessor(unittest.TestCase):
         self.assertFalse(B._receipt_helper_identity(dict(receipt, application_sha=APP_2140), b"{}"))
         self.assertEqual(sorted(name for name in vars(B) if name.startswith("_PRED_2140")),
                          ["_PRED_2140_APP", "_PRED_2140_ARTIFACT", "_PRED_2140_HELPER", "_PRED_2140_RECEIPT"])
-        # No identity for a helper newer than 2.1.40 other than 2.1.42 itself.
-        self.assertFalse(any(name.startswith(("_PRED_2141", "_PRED_2142")) for name in vars(B)))
+
+    def test_2141_is_closed_pending_n0_and_requires_the_entire_tuple(self):
+        import json
+        from unittest.mock import patch
+        self.assertEqual(sorted(name for name in vars(B) if name.startswith("_PRED_2141")),
+                         ["_PRED_2141_APP", "_PRED_2141_ARTIFACT", "_PRED_2141_HELPER", "_PRED_2141_RECEIPT"])
+        prior = json.loads((ROOT / "deploy/release-manifests/production-deployment-helper-2.1.41.json").read_text())
+        self.assertEqual(B._PRED_2141_HELPER, prior["helper_artifact_sha256"])
+        self.assertIsNone(B._PRED_2141_ARTIFACT)
+        app = "4f70acf9c017d75468756d5c53302a6511069a88"
+        manifest = dict(application_sha=app, helper_version="2.1.41", helper_sha256=B._PRED_2141_HELPER)
+        raw = b"synthetic"
+        def accepted(artifact, **over):
+            return B._release_helper_identity(dict(manifest, **over), application_sha=app,
+                                               artifact_sha256=artifact, helper_artifact_sha256="b" * 64)
+        receipt = dict(helper_version="2.1.41", application_sha=app, artifact_sha256="a" * 64)
+        with patch.object(B, "_PRED_2141_RECEIPT", hashlib.sha256(raw).hexdigest()):
+            for value in (None, "a" * 64):
+                self.assertFalse(accepted(value))
+                self.assertFalse(B._receipt_helper_identity(dict(receipt, artifact_sha256=value), raw))
+            with patch.object(B, "_PRED_2141_ARTIFACT", "a" * 64):
+                self.assertTrue(accepted("a" * 64))
+                self.assertFalse(accepted("c" * 64))
+                for over in (dict(application_sha="f" * 40), dict(helper_sha256="0" * 64),
+                             dict(installation_mode="BOOTSTRAP_EMPTY_V1")):
+                    self.assertFalse(accepted("a" * 64, **over))
+                self.assertTrue(B._receipt_helper_identity(receipt, raw))
+                self.assertFalse(B._receipt_helper_identity(receipt, raw + b"x"))
+                self.assertFalse(B._receipt_helper_identity(dict(receipt, application_sha="1" * 40), raw))
+                self.assertFalse(B._receipt_helper_identity(dict(receipt, artifact_sha256="2" * 64), raw))
 
 
 APP_2139 = "8b63f36aa404113b756633a081d87cb2c91c44d1"
