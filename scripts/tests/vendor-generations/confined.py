@@ -105,7 +105,9 @@ def main(source):
             raise RuntimeError(f"Profile not enforced: {path.name}")
     shutil.copytree(HERE / "php-fpm/production", POOL)
     run("install", "-d", "-o", "www-data", "-g", "www-data", "/run/php",
-        "/var/log/wpcaregrid-production", STATE / "shared/storage/logs")
+        "/var/log/wpcaregrid-production", STATE / "shared/storage/logs",
+        STATE / "shared/storage/framework/views", STATE / "shared/storage/framework/cache/data",
+        STATE / "shared/storage/framework/sessions")
     shutil.copytree(source, RELEASES, symlinks=True)
     dotted = RELEASES / ".vendor-generations"
     plain = RELEASES / "vendor-generations"
