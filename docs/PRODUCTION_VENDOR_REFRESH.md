@@ -1,5 +1,9 @@
 # Production shared-vendor refresh (runbook)
 
+**Legacy, superseded for vendor generations.** Use the [B5 runbook](PRODUCTION_VENDOR_GENERATIONS_RUNBOOK.md)
+for N0–N5. Do not perform the historical shared-vendor swap for the #601 lock.
+The original procedure remains here for the 2026-12-09 evidence.
+
 Status: **executed once on production, 2026-12-09** (swap 16:05 CET, 87 → 97 packages, new tree `94a04109…`; the
 first 97-package release deployed afterwards was `c2c8e05e`, not `e64901e3`, because the helper only releases the
 current primary head). Record: docs/PROJECT_STATUS.md. Every root step of a later refresh needs an explicit Owner GO
