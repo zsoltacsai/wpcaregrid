@@ -167,6 +167,7 @@ def validate_sqlite_regression_gate(workflow):
 # Temporary root audit exception for the lock-hold release. This exact set is tied to the five packages
 # held at their already-live production versions. Vendor-generations N4 must restore #601's lock and remove
 # this set. Every other audit/policy relaxation remains prohibited.
+LOCK_HOLD_PR = "PR #604"
 HELD_PACKAGES = {
     "laravel/framework": ("v13.44.1", "8a8c4a84852869e13190d89f9da873cd9a70f14c"),
     "nesbot/carbon": ("3.15.1", "ce0e5636fae7d1e99856eb70cae4c719a284aa08"),
@@ -213,7 +214,7 @@ def validate_no_audit_relaxation(root_manifest, wordpress_manifest, root_lock, w
     for advisory_id, package_name in TEMPORARY_AUDIT_IGNORES.items():
         reason = ignore[advisory_id]
         assert isinstance(reason, str), f"{advisory_id}: reason must be a Composer 2.8.4 string"
-        assert "TEMPORARY" in reason and "PR " in reason, f"{advisory_id}: reason must identify the temporary PR exception"
+        assert "TEMPORARY" in reason and LOCK_HOLD_PR in reason, f"{advisory_id}: reason must identify the temporary PR exception"
         assert "docs/PROJECT_STATUS.md" in reason and "docs/PRODUCTION_VENDOR_REFRESH.md" in reason, \
             f"{advisory_id}: reason must cite the release and exposure documentation"
         assert package_name in reason and HELD_PACKAGES[package_name][0] in reason, \
@@ -292,7 +293,7 @@ def main():
     ]}
     valid_ignore = {
         advisory_id: (
-            f"TEMPORARY lock hold: {package} {HELD_PACKAGES[package][0]}; PR claude/lock-hold-release; "
+            f"TEMPORARY lock hold: {package} {HELD_PACKAGES[package][0]}; {LOCK_HOLD_PR}; "
             "docs/PROJECT_STATUS.md and docs/PRODUCTION_VENDOR_REFRESH.md; remove at N4."
         )
         for advisory_id, package in TEMPORARY_AUDIT_IGNORES.items()

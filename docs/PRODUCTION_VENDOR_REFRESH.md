@@ -83,7 +83,7 @@ release would no longer find its locked package. That needs option A or C.
   vendor (tree `94a04109…`) still has the old versions, so helper 2.1.41 refuses a head carrying this lock with
   `composer_vendor_lock_mismatch`; swapping in a new vendor first would instead fail the live release on the
   "released" rule. The Owner's 2026-12-11 **lock-hold release** bypasses this blocker temporarily: release the merged
-  primary with the exact `0ee4f182` lock and a guarded, exact-set temporary Composer audit ignore. The production
+  primary with the exact `0ee4f182` lock and a guarded, exact-set temporary Composer audit ignore (PR #604). The production
   packages remain unchanged. The #601 lock and ignore removal are deferred to vendor-generations N4 under [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595); see the current decision in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## 4. Build (off-host, deterministic)
