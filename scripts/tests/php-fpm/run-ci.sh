@@ -23,13 +23,12 @@ trap cleanup EXIT INT TERM
 
 rm -rf -- "$context"
 mkdir -p "$context/scripts/tests/php-fpm"
-for path in app bootstrap config database lang public resources routes storage vendor; do
-    [[ -d "$repo_root/$path" ]] || { echo "Missing isolated build input: $path" >&2; exit 1; }
-    cp -a -- "$repo_root/$path" "$context/"
-done
-for path in artisan composer.json composer.lock; do
-    cp -a -- "$repo_root/$path" "$context/"
-done
+(
+    umask 022
+    python3 -IB "$repo_root/scripts/tests/vendor-generations/prepare.py" --docker "$context/releases"
+)
+install -m 0644 "$repo_root/scripts/tests/vendor-generations/generations.py" "$context/scripts/tests/php-fpm/"
+chmod 0755 "$context/scripts/tests/php-fpm"
 cp -a -- "$repo_root/scripts/tests/php-fpm/." "$context/scripts/tests/php-fpm/"
 [[ ! -e "$context/.env" && ! -e "$context/.git" && ! -e "$context/.github" ]] || {
     echo "The isolated build context contains a forbidden environment or repository directory." >&2
@@ -41,8 +40,8 @@ docker build --file "$context/scripts/tests/php-fpm/Dockerfile" --pull --no-cach
     --build-arg "PHP_FPM_BASE=$base_image" \
     --tag "php85-fpm-lane:$GITHUB_RUN_ID" "$context"
 image_id="$(docker image inspect --format '{{.Id}}' "php85-fpm-lane:$GITHUB_RUN_ID")"
-lock_sha="$(sha256sum "$repo_root/composer.lock" | awk '{print $1}')"
-[[ "$lock_sha" =~ ^[0-9a-f]{64}$ && "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+lock_sha="$(sha256sum "$context"/releases/*/composer.lock | cut -d" " -f1 | paste -sd,)"
+[[ "$lock_sha" =~ ^[0-9a-f]{64},[0-9a-f]{64}$ && "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || {
     echo "Could not record immutable runtime or dependency identity." >&2
     exit 1
 }
@@ -87,7 +86,7 @@ python3 -c 'import json,sys; data=json.loads(sys.stdin.read()); assert data["php
     echo
     echo "- Base image: $base_image (linux/amd64)"
     echo "- Built disposable image ID: $image_id"
-    echo "- Composer lock SHA-256: $lock_sha"
+    echo "- Fixture lock SHA-256s: $lock_sha"
     echo "- FPM runtime evidence (sanitized):"
     echo
     echo '  ```json'

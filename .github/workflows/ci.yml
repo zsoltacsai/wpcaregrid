@@ -2799,6 +2799,31 @@ jobs:
           set -euo pipefail
           rm -f -- "$RUNNER_TEMP/wpcg-mysql-verifier-password"
 
+  vendor_generations_apparmor:
+    name: Vendor generations under enforced AppArmor (isolated CI)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install distribution PHP and AppArmor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apparmor apparmor-utils libfcgi-bin composer php8.5-cli php8.5-fpm \
+            php8.5-{bcmath,curl,gd,intl,mbstring,mysql,sqlite3,xml,zip}
+      - name: Reject stale, mixed or incomplete witness evidence
+        run: python3 -IB scripts/tests/vendor-generations/evidence-test.py
+      - name: Build both no-dev generations as the runner
+        run: python3 -IB scripts/tests/vendor-generations/prepare.py "$RUNNER_TEMP/releases"
+      - name: Exercise all four CLI profiles and the pinned FPM pool
+        env:
+          B1_RUNNER: ${{ runner.environment }}
+        run: |
+          sudo env B1_RUNNER="$B1_RUNNER" python3 -IB \
+            scripts/tests/vendor-generations/confined.py "$RUNNER_TEMP/releases"
+
   php85_fpm_compat:
     name: Isolated PHP 8.5 FPM compatibility
     runs-on: ubuntu-24.04
@@ -2811,7 +2836,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -2820,9 +2845,6 @@ jobs:
           extensions: ${{ env.PHP_EXTENSIONS }}
           coverage: none
           tools: composer:v2
-
-      - name: Install reviewed Composer dependencies before network isolation
-        run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Verify FPM lane negative isolation policies
         run: python3 scripts/tests/php-fpm/policy-test.py
