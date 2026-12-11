@@ -1,3 +1,15 @@
+## Update — 2026-12-11 (B1 generation integration gates)
+
+- B1a uses a fresh GitHub-hosted Ubuntu 26.04 runner. The fixtures under `scripts/tests/vendor-generations` come from trees `399c1f48` (AppArmor 1.0.31) and `9ea566b6` (FPM 1.0.30). Their inventories and bytes must match the 2.1.41 confinement pin. The separate runtime profile comes from the checkout. This exercises AppArmor without the production seccomp chain. Never run the privileged harness on a workstation or a production host.
+- Both lanes use the checkout's application code with historical Composer inputs from `4f70acf9` (G0, held lock) and `6d915e75` (G1, #601). The fixture release names identify the input commits. Both use v2 bridges. The live predecessor still uses v1. The non-hidden fallback in B1a is a separate path experiment.
+- B1b keeps the sealed FPM network and policy checks. Both lanes require G0 → G1 → G0, worker replacement after USR2, Laravel 13.44.1 → 13.46.0 → 13.44.1 and five reflected paths in OPcache with no foreign vendor. B1a also requires kernel denial records for a DAC-readable copy and a DAC-writable sentinel. The FPM copy is inside the pool's open_basedir to isolate AppArmor.
+- B3 requires both jobs green. No production acceptance or helper change follows from adding these checks.
+
+## Update — 2026-12-11 (vendor generations B4, off-host only)
+
+- Added the standalone generation installer and isolated root tests. The installer uses the pinned B0 checker, holds the existing deploy lock, verifies a private staged tree before publishing, and only verifies an existing generation. The GC report lists references and never deletes anything.
+- Isolated filesystem rehearsal with the held lock (G0) and #601 (G1) passed install, verify and reference reporting for both 97-package builds. No host changes or production acceptance. B1 AppArmor/FPM proof and B2–B3 helper support remain pending. The #604 lock and audit exceptions remain until N4. Since #602 is live, N5 will use a later approved primary head for the second v2 deployment.
+
 ## Update — 2026-12-11 (production release of primary `4f70acf9`: #593 + #602 + #604 LIVE)
 
 - **Live:** release `4f70acf9c017d75468756d5c53302a6511069a88` (previous `0ee4f182`) through helper 2.1.41, Phase A (`database_changed=False`, no migration), no vendor swap. Receipt `deploy-1ddacc55dff7d27ad701-422c03a3032f.json` (sha256 `f017faf468056fc6f83f526fa753f0aafed786eabbe46e2684376e27f80d90a6`), outcome PASS. V3 review records for #602 and #604 are on issue #174.
