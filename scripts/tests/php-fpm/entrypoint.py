@@ -12,7 +12,9 @@ import urllib.request
 from pathlib import Path
 from policy import ALLOWED_ENV, fpm_environment, has_background_consumer, safe_php_fatal_detail, safe_runtime_critical_detail, validate_environment
 
-ROOT = Path("/app")
+from generations import CASES, activate, verify
+
+ROOT = Path("/tmp/current")
 TEST_DIR = Path("/opt/php-fpm-test")
 FPM_CONFIG = TEST_DIR / "php-fpm.conf"
 NGINX_CONFIG = TEST_DIR / "nginx.conf"
@@ -22,7 +24,11 @@ def fail(message):
 
 if os.geteuid() != 33:
     fail("FPM harness must run as the dedicated unprivileged www-data uid.")
-if Path("/app/.env").exists():
+for case in CASES:
+    Path("/tmp/cache-" + case[0]).mkdir()
+activate(ROOT, CASES[0])
+os.chdir(ROOT)
+if (ROOT / ".env").exists():
     fail("An .env file is forbidden in the disposable FPM image.")
 if Path("/var/run/docker.sock").exists() or Path("/run/docker.sock").exists():
     fail("Docker socket is visible inside the FPM sandbox.")
@@ -138,6 +144,17 @@ try:
     if probe_failure is None and probe.get("failures"):
         probe_failure = "FPM probe failed checks: " + ", ".join(probe["failures"])
 
+    generations = []
+    for index in (0, 1, 0):
+        case = CASES[index]
+        if generations:
+            activate(ROOT, case, fpm.pid)
+        with urllib.request.urlopen("http://127.0.0.1:8080/up", timeout=5) as response:
+            if response.status != 200:
+                fail("Laravel health check failed after activation")
+        with urllib.request.urlopen("http://127.0.0.1:8080/generation.php", timeout=5) as response:
+            generations.append(verify(json.load(response), case))
+
     listener_rows = [line.split() for line in checked(
         "TCP listener validation", ["ss", "-H", "-ltn"],
         env={"PATH": fpm_env["PATH"]},
@@ -197,6 +214,7 @@ if runtime_log_failure:
 if probe_failure:
     fail(probe_failure)
 print(json.dumps({
+    "generations": generations,
     "php_version": probe["php_version"],
     "sapi": probe["sapi"],
     "worker_uid": probe["worker_uid"],

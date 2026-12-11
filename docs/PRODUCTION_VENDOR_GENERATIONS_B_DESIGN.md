@@ -1,5 +1,26 @@
 # Release-enkénti vendor-generációk (B-opció, #595): részletes, implementálható terv
 
+**B3 pontosítás (2026-12-11, csak forrás és izolált tesztek).** Az R.1 és R.3 első kiadásra vonatkozó
+példáit két ponton felülírja az [aktuális helperleírás](PRODUCTION_HELPER_INSTALL_2_1_42.md).
+Az élő v1 előd a `4f70acf9`, a release-artifact SHA-256 még N0-mérésre vár. A `composer.lock` változása
+kívül esik a Phase A engedélylistáján, így az N4 migráció nélkül is Phase B próbát igényel. A pointerváltás
+utáni hiba vagy receipt nélküli megszakítás ekkor zárt fence melletti helyreállítást igényel. Az R.1-ben
+leírt automatikus pointer-rollback csak a Phase A ágra érvényes. A #604 lock és auditkivétel N4-ig marad.
+A B1 mindkét feladata sikeres volt az `e62abb80` commiton, a rejtett generációs út marad.
+
+**B4 megvalósítás (2026-12-11, csak off-host próba).** Az [installer](../scripts/install_vendor_generation.py)
+a [B0 ellenőrző](../scripts/production_vendor_refresh_check.py) pontosan rögzített bájtjait használja.
+Az R.2 és 4.3 szerinti root staginghez **mindkét fájlt** egymás mellé kell másolni. Az installer SHA-256 értéke
+`ce3b4c1252d7ff961e4aa630b24100a5799dc7c7cb5826bc48555a38e8381a06`, az ellenőrzőé
+`adb5e66e456e661684723d19fd0ace95cbe1ded8d961955cf6fceca8a6b46f89`.
+Python 3.11+ szükséges. Minden bemeneti útvonal abszolút, a teljes útvonal root:root tulajdonú és csoportnak vagy
+másoknak nem írható. Az archívum mellett legyen a build kanonikus `generation.json` fájlja, vagy adjuk meg
+a `--generation` kapcsolóval. A meglévő `deploy.lock` kötelező. A három digestet a jóváhagyott értékekből
+kell megadni. A build lock SHA-256 értékét is ellenőrizzük a jóváhagyott értékkel a staging során.
+A `--verify-only` és a `--gc-report` ugyanazokat a bemeneteket kéri, és nem ír. A jelentés az adott generációra
+mutató v2 bridge-eket és a be nem sorolható release-eket listázza. Futó PHP-folyamatokat nem vizsgál, törlésre
+nem jogosít. A 4f70acf9 kiadással a #602 már éles, így az N5 a második v2 kiadás lesz egy későbbi primary headből.
+
 Státusz: **terv, a D1–D4 döntések érvényesek; a D5, a D6, a kritikus sorrendi szabály, a B6 és az M4–M6 a #601 miatt
 felülvizsgálva (2026-12-10). Az érvényes végrehajtási terv az [R. fejezet](#r-felülvizsgált-végrehajtási-terv-a-601-után-2026-12-10);
 ahol az R és a 0–9. fejezet eltér, az R nyer.** Nincs implementáció, nem történt szerver-hozzáférés, semmi nem futott a hoston.
