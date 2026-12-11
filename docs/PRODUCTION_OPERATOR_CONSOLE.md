@@ -329,7 +329,7 @@ as one from the environment, and the three live-mode settings stay server-side a
   subscription management, payment-method portal, subscription reader) refuses it, the catalogue guard answers `live_mode_not_enabled`,
   the webhook handler would answer 400 (key mode differs from `STRIPE_MODE`) and the pilot gate closes the surface first with `stripe_secret_not_test`. No payment
   can start. A stored live key therefore sits unused until the Owner (on the server) sets `STRIPE_ALLOW_LIVE_MODE=true`,
-  `STRIPE_MODE=live` and `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`, in that order (live switch step 7). Test keys behave as before.
+  `STRIPE_MODE=live` and `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`, in that order (live switch steps 5, 6 and 8). Test keys behave as before.
 - **A non-test key, or a mixed set, makes the whole pilot gate fail closed** while the pilot is in test mode: customer portal, checkout,
   `/stripe/webhook` and the Connector heartbeat and job polling all answer 404 until the stored keys are test keys again, so monitoring
   and scheduled backups of the pilot site stop. Fix by entering the correct key (replacing). The form therefore refuses, with a fixed English message that never quotes the value, a
@@ -342,7 +342,7 @@ as one from the environment, and the three live-mode settings stay server-side a
   signature (400; Stripe retries for a few days, a long mistake means missed events to replay from the Stripe dashboard); the pilot
   gate checks only that it is set. This is an Owner-level trust over payment events, the same trust the server environment holds.
 - Enter the three values in the same step (secret, publishable, webhook) and in the mode the server is in; to go live, set `STRIPE_ALLOW_LIVE_MODE=true`
-  and `STRIPE_MODE=live` first (the form itself checks only `STRIPE_MODE`; without `STRIPE_ALLOW_LIVE_MODE` every gateway still refuses a live key), then enter the live keys, then set `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` (live switch step 7). Going back to
+  and `STRIPE_MODE=live` first (the form itself checks only `STRIPE_MODE`; without `STRIPE_ALLOW_LIVE_MODE` every gateway still refuses a live key), then enter the live keys, then set `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` (live switch step 8). Going back to
   test: set `STRIPE_MODE=test`, rebuild the configuration cache, then enter the three test keys.
 - After replacing a key, run `php artisan queue:restart`: web requests and the scheduler use it at once, long-running queue workers keep the key they booted with
   (up to their `--max-time`: 1 hour, 4 hours for backups). The webhook inbox job makes no Stripe API call, so the effect of a lag is small.
