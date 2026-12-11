@@ -19,13 +19,26 @@ FPM = "wpcaregrid-php-fpm-production"
 CLI = "wpcaregrid-php-cli-production-"
 WWW = ["setpriv", "--reuid=www-data", "--regid=www-data", "--init-groups", "--"]
 UNIT = "b1-fpm"
+AUDIT = Path("/var/log/audit/audit.log")
 
 
 def run(*args, **kwargs):
     return subprocess.check_output(args, text=True, timeout=60, **kwargs).strip()
 
 
-def check_denials(data, profile, key):
+def audit_records(offset, profile, pid):
+    # auditd receives kernel AVCs directly. The printk ring is rate limited
+    # and may not receive any AVCs while an audit listener is present.
+    with AUDIT.open("rb") as stream:
+        stream.seek(offset)
+        for record in stream:
+            line = record.decode("utf-8", "replace")
+            if all(field in line for field in ('type=AVC ', 'apparmor="DENIED"',
+                                               f' profile="{profile}" ', f' pid={pid} ')):
+                yield line
+
+
+def check_denials(data, profile, key, offset):
     # Both files are accessible by DAC. Match actual kernel events, including
     # the worker pid, so open_basedir errors and missing files cannot pass.
     if not data["read_denied"] or not data["write_denied"]:
@@ -34,10 +47,7 @@ def check_denials(data, profile, key):
     files = {outside / key / "vendor/autoload.php": "r", Path(data["vendor"]) / "write-control": "w"}
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
-        for line in run("dmesg", "--color=never").splitlines():
-            if not all(token in line for token in ('apparmor="DENIED"', f'profile="{profile}"',
-                                                   f'pid={data["pid"]} ')):
-                continue
+        for line in audit_records(offset, profile, data["pid"]):
             for path, mask in list(files.items()):
                 if f'name="{path}"' in line and f'denied_mask="{mask}"' in line:
                     del files[path]
@@ -45,7 +55,8 @@ def check_denials(data, profile, key):
             print(profile, data, flush=True)
             return
         time.sleep(0.2)
-    raise RuntimeError(f"Missing audit evidence for {profile}: {files}")
+    events = [line.strip() for line in audit_records(offset, profile, data["pid"]) if key in line]
+    raise RuntimeError(f"Missing audit evidence for {profile}: {files}, matching events: {events[-4:]}")
 
 
 def cli(case, hidden):
@@ -63,8 +74,9 @@ def cli(case, hidden):
                      "DB_DATABASE": ":memory:", "APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
             if not (cache / "packages.php").stat().st_size:
                 raise RuntimeError("Missing discovery manifest")
+        offset = AUDIT.stat().st_size
         data = json.loads(run(*command, "public/generation.php", "controls", cwd=release))
-        check_denials(verify(data, case, cli=True, hidden=hidden), profile, case[1])
+        check_denials(verify(data, case, cli=True, hidden=hidden), profile, case[1], offset)
 
 
 def fpm(hidden):
@@ -81,12 +93,13 @@ def fpm(hidden):
             case = CASES[index]
             if step:
                 activate(pointer, case, master)
+            offset = AUDIT.stat().st_size
             raw = run("cgi-fcgi", "-bind", "-connect", SOCKET, env={
                 "REQUEST_METHOD": "GET", "QUERY_STRING": "controls=1",
                 "SCRIPT_FILENAME": str(pointer / "public/generation.php"),
             })
             data = json.loads(raw.split("\n\n", 1)[1])
-            check_denials(verify(data, case, hidden=hidden), FPM, case[1])
+            check_denials(verify(data, case, hidden=hidden), FPM, case[1], offset)
     finally:
         run("systemctl", "stop", UNIT)
 

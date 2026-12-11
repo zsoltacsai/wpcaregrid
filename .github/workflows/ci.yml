@@ -2811,8 +2811,9 @@ jobs:
       - name: Install distribution PHP and AppArmor
         run: |
           sudo apt-get update
-          sudo apt-get install -y apparmor apparmor-utils libfcgi-bin composer php8.5-cli php8.5-fpm \
+          sudo apt-get install -y apparmor apparmor-utils auditd libfcgi-bin composer php8.5-cli php8.5-fpm \
             php8.5-{bcmath,curl,gd,intl,mbstring,mysql,sqlite3,xml,zip}
+          sudo systemctl start auditd.service
       - name: Reject stale, mixed or incomplete witness evidence
         run: python3 -IB scripts/tests/vendor-generations/evidence-test.py
       - name: Build both no-dev generations as the runner

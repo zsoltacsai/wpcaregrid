@@ -1,14 +1,25 @@
 """Mutation checks for the B1 gate. No privileges or service required."""
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generations import CASES, RELEASES, verify
 from prepare import pins
+import confined
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_only_new_kernel_denials_for_the_exact_process_and_profile(self):
+        record = 'type=AVC msg=audit(1:1): apparmor="DENIED" profile="build" pid=42 name="/test" denied_mask="r"\n'
+        with TemporaryDirectory() as tmp, patch.object(confined, "AUDIT", Path(tmp) / "audit.log"):
+            confined.AUDIT.write_text(record + record.replace("DENIED", "ALLOWED")
+                                      + record.replace("pid=42", "ppid=42") + record.replace("build", "deploy")
+                                      + record.replace("AVC", "USER_AVC") + record)
+            self.assertEqual(list(confined.audit_records(len(record), "build", 42)), [record])
+
     def test_pins(self):
         pins()
 
