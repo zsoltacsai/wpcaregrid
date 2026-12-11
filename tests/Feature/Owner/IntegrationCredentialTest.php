@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\ActsAsOwner;
 use Tests\TestCase;
 
@@ -26,8 +28,8 @@ class IntegrationCredentialTest extends TestCase
     {
         config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => false]);
         $owner = $this->asOwner();
-        $first = 'test-only-'.str_repeat('a', 48);
-        $replacement = 'test-only-'.str_repeat('b', 48);
+        $first = 'sk_test_'.str_repeat('a', 48);
+        $replacement = 'sk_test_'.str_repeat('b', 48);
 
         Log::spy();
         $queryBindings = [];
@@ -83,6 +85,101 @@ class IntegrationCredentialTest extends TestCase
         $this->assertSame('stripe_secret', $cleared->subject_key);
         $this->assertNull($cleared->data);
         $this->assertSame(['owner_managed' => false, 'environment_fallback' => false], app(IntegrationCredentials::class)->configured()['stripe_secret']);
+    }
+
+    public function test_every_secret_value_field_has_an_accessible_hidden_by_default_show_hide_toggle_and_never_renders_a_value(): void
+    {
+        $this->asOwner();
+        config(['services.stripe.mode' => 'live']); // a live key is only accepted once the server is set to live
+        $secret = 'sk_'.'live_'.str_repeat('f', 40);
+
+        // A rejected submission and a saved one must not put the value (or an old() copy) back in the page.
+        $this->from(route('owner.integrations.index'))
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret."\x01"])
+            ->assertRedirect(route('owner.integrations.index'))
+            ->assertSessionHasErrors('value')
+            ->assertSessionMissing('_old_input');
+        $this->get(route('owner.integrations.index'))->assertDontSee($secret);
+        $this->from(route('owner.integrations.index'))
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret])
+            ->assertRedirect(route('owner.integrations.index'));
+        $html = $this->get(route('owner.integrations.index'))->assertOk()->assertDontSee($secret)->assertDontSee(substr($secret, 0, 16))->getContent();
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $xpath = new \DOMXPath($dom);
+        $inputs = $xpath->query('//input[@name="value"]');
+        $toggles = $xpath->query('//button[@data-secret-toggle]');
+
+        $this->assertGreaterThanOrEqual(count(IntegrationCredentials::FIELDS), $inputs->length);
+        $this->assertSame($inputs->length, $toggles->length, 'one toggle per secret value field');
+        foreach ($inputs as $input) {
+            /** @var \DOMElement $input */
+            $this->assertSame('password', $input->getAttribute('type'), 'hidden by default');
+            $this->assertSame('', $input->getAttribute('value'), 'the server never renders a value');
+            $this->assertSame('false', $input->getAttribute('spellcheck'));
+            $this->assertSame('new-password', $input->getAttribute('autocomplete'));
+            $this->assertSame('off', $input->getAttribute('autocapitalize'));
+            $this->assertSame('off', $input->getAttribute('autocorrect'));
+            $this->assertTrue($input->hasAttribute(':type'), 'Alpine switches the type client-side');
+            $this->assertNotSame('', $input->getAttribute('id'));
+            $this->assertSame(1, $xpath->query('//label[@for="'.$input->getAttribute('id').'"]')->length, 'label is associated by for/id, not wrapped around the toggle');
+        }
+        foreach ($toggles as $toggle) {
+            /** @var \DOMElement $toggle */
+            $this->assertSame('button', $toggle->getAttribute('type'), 'never submits the form');
+            $this->assertSame('false', $toggle->getAttribute('aria-pressed'));
+            $this->assertSame(__('owner.integrations.secret_toggle.label'), $toggle->getAttribute('aria-label'), 'a constant label; the state is aria-pressed only');
+            $this->assertFalse($toggle->hasAttribute(':aria-label'), 'the label does not change with the state');
+            $this->assertSame(__('owner.integrations.secret_toggle.show'), trim($toggle->textContent));
+            $this->assertTrue($toggle->hasAttribute('hidden'), 'not shown without JavaScript');
+        }
+        $this->assertSame($toggles->length, substr_count($html, '@click="show = ! show"'), 'every toggle is wired to the Alpine state');
+        // The rest of the page has no inline script: the toggle is Alpine attributes only.
+        $this->assertSame(0, preg_match('/<script\b(?![^>]*\bsrc=)(?![^>]*type="application\/(?:ld\+)?json")/i', $html));
+    }
+
+    public function test_a_non_string_id_is_a_validation_error_not_a_server_error(): void
+    {
+        $this->asOwner();
+
+        foreach ([['stripe_secret'], ['stripe_secret', 's3_secret'], [['x']]] as $id) {
+            $this->from(route('owner.integrations.index'))
+                ->post(route('owner.integrations.store'), ['id' => $id, 'value' => 'sk'.'_test_'.str_repeat('a1', 10)])
+                ->assertRedirect(route('owner.integrations.index'))
+                ->assertSessionHasErrors('id');
+        }
+        $this->assertDatabaseCount('integration_credentials', 0);
+    }
+
+    public function test_the_value_field_is_never_flashed_back_by_the_exception_handler(): void
+    {
+        // The credential route builds its own validator and flashes nothing. This guards the handler default for any other form
+        // that has a `value` field: a ValidationException must not put it into _old_input.
+        $this->withoutMiddleware(PreventRequestForgery::class);
+        Route::middleware('web')->post('/_test/dont-flash', fn () => throw ValidationException::withMessages(['value' => 'invalid']));
+        $marker = 'sk'.'_test_'.str_repeat('a1', 10);
+
+        $this->from('/_test/back')->post('/_test/dont-flash', ['value' => $marker, 'other' => 'kept', 'token' => $marker, 'password' => $marker])
+            ->assertSessionHasErrors('value');
+
+        $this->assertSame('kept', session()->getOldInput('other'), 'the handler still flashes ordinary fields');
+        $this->assertNull(session()->getOldInput('value'));
+        $this->assertNull(session()->getOldInput('token'));
+        $this->assertNull(session()->getOldInput('password'));
+        $this->assertStringNotContainsString($marker, json_encode(session()->all(), JSON_THROW_ON_ERROR));
+    }
+
+    public function test_the_stripe_fields_say_which_key_is_expected(): void
+    {
+        $this->asOwner();
+
+        $this->get(route('owner.integrations.index'))
+            ->assertOk()
+            ->assertSee(__('owner.integrations.stripe_hint.stripe_secret'))
+            ->assertSee(__('owner.integrations.stripe_hint.stripe_publishable'))
+            ->assertSee(__('owner.integrations.stripe_hint.stripe_webhook'));
+        $this->assertStringContainsString('Restricted keys (rk_', __('owner.integrations.stripe_invalid.stripe_secret'));
     }
 
     public function test_owner_page_reports_environment_credentials_without_rendering_them(): void
@@ -295,8 +392,8 @@ class IntegrationCredentialTest extends TestCase
     public function test_clearing_owner_value_keeps_environment_fallback_active_and_explicit(): void
     {
         $this->asOwner();
-        $fallback = 'test-only-'.str_repeat('g', 48);
-        $ownerValue = 'test-only-'.str_repeat('h', 48);
+        $fallback = 'sk_test_'.str_repeat('g', 48);
+        $ownerValue = 'sk_test_'.str_repeat('h', 48);
         config(['services.stripe.secret' => $fallback]);
         config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => true]);
 

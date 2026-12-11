@@ -10,7 +10,7 @@ Connector) is open. It always requires **one consistent mode**:
 
 | Mode | Switch | Secret key | Publishable key (if set) | `STRIPE_ALLOW_LIVE_MODE` | `STRIPE_MODE` |
 |---|---|---|---|---|---|
-| test (default) | none | `sk_test_` or `rk_test_` | `pk_test_` | `false` | `test` |
+| test (default) | none | `sk_test_` only | `pk_test_` | `false` | `test` |
 | live | `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` | `sk_live_` only | `pk_live_` | `true` | `live` |
 
 - The live approval is read strictly (`StrictBool`: only `true/1/on/yes`), defaults off and is inert unless the
@@ -35,7 +35,7 @@ EUR, USD or GBP. Consequences for this checklist:
   ([docs/tax/WPCareGrid_Accountant_Decision_Pack_HU.md](tax/WPCareGrid_Accountant_Decision_Pack_HU.md)). Non-HU `tax_treatment` is
   `undetermined` today, and foreign-currency invoices use the provider's MNB rate (no explicit rate); the per-invoice approved tax decision still applies
   ([SZAMLAZZ_HU_INTEGRATION.md](SZAMLAZZ_HU_INTEGRATION.md)). **Taking a real non-HU payment before those answers exist would create
-  an invoice and tax problem, so the first live purchase (step 9) is Hungarian, in HUF.** Opening non-HU checkout in live mode needs the
+  an invoice and tax problem, so the first live purchase (step 10) is Hungarian, in HUF.** Opening non-HU checkout in live mode needs the
   accountant's written answers first (Owner).
 
 ## Checklist (Owner unless marked)
@@ -46,24 +46,25 @@ and `system:check`.
 1. **GO and prerequisites:** Stripe account activated (business details, bank account, payout), Radar, receipts and the notification e-mail monitored. Invoice path decided (blocker 2): a paid subscription needs a compliant invoice before any real customer pays.
 2. **Rehearse on test keys first (Claude):** one purchase on the exact release, decline, replay, cancellation (STRIPE_TEST_MODE.md).
 3. **Live Products and Prices:** two Products (WordPress, WooCommerce) and 12 HUF Prices matching `config/pricing.php` (amounts, monthly/annual). Via Owner > Pricing > Stripe Catalogue (needs `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED=true` for the apply, then back to `false`) or by hand in the dashboard.
-4. **Live webhook endpoint:** `https://wpcaregrid.com/stripe/webhook`, with the twelve events in STRIPE_TEST_MODE.md. Create the endpoint in the Dashboard (note its signing secret), then check it with `php artisan stripe:webhook-endpoint --confirm-live` and, if it differs, fix it with `--apply --confirm-live` (asks for confirmation; needs `STRIPE_ALLOW_LIVE_MODE=true`, so run it after step 7, or do the one-time edit in the Dashboard before). The key needs Webhook Endpoints read/write. The live apply is an Owner decision.
-5. **Keys by card, never chat or repo:** Claude requests `sk_live_...`, `pk_live_...` and the live `whsec_...`. Old test values go to `/root/*.bak` (keep for rollback).
-6. **Price IDs:** put the live Product/Price IDs into the `STRIPE_PRODUCT_*` / `STRIPE_PRICE_*` variables (all enabled currencies, each Price in its own currency).
-7. **Last two changes, in this order:** `STRIPE_ALLOW_LIVE_MODE=true` and `STRIPE_MODE=live`, then `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true`. Rebuild config, jobs reopened. The pilot is closed (404) in between, which is the intended safe state.
-8. **Verify (Claude):** `php artisan pricing:verify-stripe` prints `ok` for all HUF prices in live mode; `system:check`; the Owner System page shows Stripe `live`; `/login` answers as before; external `/operator` stays 404.
-9. **One real low-value purchase by the Owner (invited e-mail)**, observed end to end: Stripe payment, signed webhook, account and activation mail, subscription row, invoice; then **refund it** in Stripe and check the resulting state. Record the result in PROJECT_STATUS.md.
-10. **Only then** is a paying customer possible, and only after the separate decision that opens checkout beyond invited e-mails.
+4. **Live webhook endpoint:** `https://wpcaregrid.com/stripe/webhook`, with the twelve events in STRIPE_TEST_MODE.md. Create the endpoint in the Dashboard (note its signing secret), then check it with `php artisan stripe:webhook-endpoint --confirm-live` and, if it differs, fix it with `--apply --confirm-live` (asks for confirmation; needs `STRIPE_ALLOW_LIVE_MODE=true`, so run it after step 5, or do the one-time edit in the Dashboard before). The key needs Webhook Endpoints read/write. The live apply is an Owner decision.
+5. **Set server mode:** set `STRIPE_ALLOW_LIVE_MODE=true` and `STRIPE_MODE=live` in the production `.env`, then rebuild config and run `system:check`. The pilot remains closed (404) until the final approval step, which is the intended safe state.
+6. **Keys by card, never chat or repo** (or, from the release that carries PR #602 (after the vendor generations, together with #593; no environment change), typed by the Owner in Owner > Integrations: stored encrypted, takes precedence over `.env`, cannot be cleared on production. The form accepts only a standard `sk_` secret key (not a restricted `rk_` key) of the server's current `STRIPE_MODE`; enter the live `sk_live_...`, `pk_live_...` and live `whsec_...` here after step 5 and before the final approval. Claude requests them by card. Keep the old test values for rollback. After any key replacement run `php artisan queue:restart` (long-running queue workers keep the key they booted with, up to their `--max-time` of 1 hour, 4 hours for backups; web requests and the scheduler use the new key at once).
+7. **Price IDs:** put the live Product/Price IDs into the `STRIPE_PRODUCT_*` / `STRIPE_PRICE_*` variables (all enabled currencies, each Price in its own currency).
+8. **Final approval:** set `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` last, then rebuild config; jobs reopen.
+9. **Verify (Claude):** `php artisan pricing:verify-stripe` prints `ok` for all HUF prices in live mode; `system:check`; the Owner System page shows Stripe `live`; `/login` answers as before; external `/operator` stays 404.
+10. **One real low-value purchase by the Owner (invited e-mail)**, observed end to end: Stripe payment, signed webhook, account and activation mail, subscription row, invoice; then **refund it** in Stripe and check the resulting state. Record the result in PROJECT_STATUS.md.
+11. **Only then** is a paying customer possible, and only after the separate decision that opens checkout beyond invited e-mails.
 
 ## Rollback
 
 - Fast close: `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=false`, rebuild config. The whole pilot surface, **including `/stripe/webhook`**, returns 404. Stripe retries failed deliveries for a few days, so events during a short close are delivered after reopening; a long close means missed events, which are replayed from the Stripe dashboard (Resend).
 - If the live catalogue was changed, `STRIPE_CATALOGUE_LIVE_APPLY_APPROVED` must be back to `false`.
-- Back to test mode: also restore the saved test values (`STRIPE_*`, mode, `STRIPE_ALLOW_LIVE_MODE=false`).
+- Back to test mode: also restore the saved test values (`STRIPE_*`, mode, `STRIPE_ALLOW_LIVE_MODE=false`). **A value stored in Owner > Integrations is stronger than `.env` and production cannot clear it:** restoring `.env` leaves the stored live key active and the pilot stays closed (`stripe_secret_not_test`) until the test keys are typed again in Owner > Integrations (secret, publishable and webhook secret; set `STRIPE_MODE=test` first and rebuild the configuration cache, otherwise the form still sees `live` and refuses the test keys), then run `php artisan queue:restart`. Do not rely on the `.env` rollback alone while any Owner-stored Stripe value exists.
 - **Live subscriptions stay in Stripe.** Decide the customer handling (cancel and refund, or keep) before the first real customer exists. Owner decision, open.
 
 ## Open items before a live GO
 
-- The webhook secret is only checked for presence: a test `whsec_` with live keys would pass the gate and live events would then be rejected by signature. `pricing:verify-stripe` and the real purchase in step 9 are the proof.
+- The webhook secret is only checked for presence: a test `whsec_` with live keys would pass the gate and live events would then be rejected by signature. `pricing:verify-stripe` and the real purchase in step 10 are the proof.
 - Release helper: confirm the production release helper's environment checks accept the live set (it validated test-mode values until now). Check on a rehearsal release, not on the day.
 - Refunds and disputes are decided and paid in the Stripe dashboard. The application only records a reconciliation marker for the Owner from `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed` (three of the twelve events); it never refunds, cancels or issues a correction by itself ([BILLING_RECONCILIATION_MARKERS.md](BILLING_RECONCILIATION_MARKERS.md)). The Owner's process for acting on a marker is still an Owner decision.
 - Dunning grace period (when service stops after failed payments) is an Owner decision.

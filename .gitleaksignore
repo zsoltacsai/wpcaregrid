@@ -31,10 +31,7 @@ eae966a746e9cb2ca9a815229f0eee3a6b66fc19:tests/Unit/TotpTest.php:generic-api-key
 # This is the 1 exact historical finding in commit 8efa69b5 (file, rule and line pinned); nothing else is pinned.
 8efa69b5dfd503991486b3f0d1dfccda4feb0227:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:stripe-access-token:304
 
-# Owner Stripe credential entry (PR #602, branch claude/owner-stripe-credentials), commit 144684bd: the stripeFormats() fixtures
-# (synthetic sequential digits used as WRONG values for the `stripe_secret` field, never credentials) match generic-api-key. The
-# CI secret scan reads every fetched ref, so this branch's history fails other PRs too. TEMPORARY here: the same 4 lines are
-# pinned on #602 (d83d678b), so this block becomes redundant once #602 is merged. The commit is not rewritten.
+# Owner Stripe credential entry (PR #602, commits 144684bd and d83d678b): four negative-case fixtures in stripeFormats() use synthetic sequential digits as WRONG values for stripe_secret, never credentials. The exact four historical findings are pinned below; no broader patterns are ignored. Fixtures were rebuilt from low-entropy fragments in a follow-up commit.
 # These are the 4 exact historical findings (commit, file, rule and line pinned); nothing else is pinned.
 144684bd9dd6e9d935fcac7f6fb55a83c5496f86:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:generic-api-key:409
 144684bd9dd6e9d935fcac7f6fb55a83c5496f86:tests/Feature/Owner/ProductionOwnerAdminSurfacesTest.php:generic-api-key:411

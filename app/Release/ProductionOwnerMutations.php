@@ -49,10 +49,12 @@ final class ProductionOwnerMutations
 
     /**
      * Credential ids that POST /owner/integrations may carry while integrations_manage is open. Fixed, exact, lowercase.
-     * Every other id (Stripe keys and webhook secret, backup storage and its SSE-C key, mail and SMTP, invoicing, AI keys,
-     * Cloudflare) is a separate decision. Widening this list is a code change with its own review.
+     * The Stripe publishable key, secret key and webhook secret are in (Owner decision 2026-12-10); the live-mode guard
+     * stays server settings (STRIPE_ALLOW_LIVE_MODE, STRIPE_MODE, PRODUCTION_PILOT_STRIPE_LIVE_APPROVED), never this list.
+     * Every other id (backup storage and its SSE-C key, mail and SMTP, invoicing, AI keys, Cloudflare) is a separate
+     * decision. Widening this list is a code change with its own review.
      */
-    public const INTEGRATION_CREDENTIAL_IDS = ['wordfence_feed'];
+    public const INTEGRATION_CREDENTIAL_IDS = ['wordfence_feed', 'stripe_publishable', 'stripe_secret', 'stripe_webhook'];
 
     /** The route that takes a credential id in the request body. */
     private const INTEGRATIONS_PATH = '/owner/integrations';
@@ -164,8 +166,8 @@ final class ProductionOwnerMutations
             ],
             'PUT' => [],
         ],
-        // Integration credentials: entering or replacing one of INTEGRATION_CREDENTIAL_IDS (today wordfence_feed only; the gate
-        // reads the body field id). The value is encrypted at rest and never shown, logged or audited. Every other credential,
+        // Integration credentials: entering or replacing one of INTEGRATION_CREDENTIAL_IDS (wordfence_feed and the three Stripe ids; the
+        // gate reads the body field id). The value is encrypted at rest and never shown, logged or audited. Every other credential,
         // removing a key (DELETE) and the AI provider health check are not here.
         'integrations_manage' => [
             'POST' => ['~^/owner/integrations$~D'],
@@ -254,8 +256,10 @@ final class ProductionOwnerMutations
 
     /**
      * Some paths carry what they act on in the body. For the credential form that is the form field `id`: it has to be one
-     * string, exactly one of INTEGRATION_CREDENTIAL_IDS, in the form body (not the query string, not JSON). Missing, empty,
-     * an array, other case or padding: closed.
+     * string, exactly one of INTEGRATION_CREDENTIAL_IDS, in the form body (not the query string). The body has to be a real
+     * form (urlencoded or multipart): Request::capture() replaces the request bag with the decoded JSON for a JSON body,
+     * so the Content-Type is checked here instead of relying on an empty bag. Missing, empty, an array, other case or
+     * padding: closed.
      */
     private function bodyAllowed(Request $request): bool
     {
@@ -264,7 +268,9 @@ final class ProductionOwnerMutations
         }
         $id = $request->request->all()['id'] ?? null;
 
-        return ! $request->query->has('id')
+        return $request->getContentTypeFormat() === 'form'
+            && ! $request->isJson()
+            && ! $request->query->has('id')
             && is_string($id)
             && in_array($id, self::INTEGRATION_CREDENTIAL_IDS, true);
     }

@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Mockery;
+use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Tests\TestCase;
 
 /**
@@ -436,17 +437,46 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
     public function test_the_credential_form_opens_for_a_fixed_id_allowlist_only(): void
     {
         config(['marketing_release.production_owner_mutations' => 'integrations_manage']);
-        $this->assertSame(['wordfence_feed'], ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, 'widening this list needs its own review');
-        $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => 'wordfence_feed', 'value' => 'x']));
-        $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => 'wordfence_feed']));
+        $this->assertSame(['wordfence_feed', 'stripe_publishable', 'stripe_secret', 'stripe_webhook'], ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, 'widening this list needs its own review');
+        foreach (ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS as $id) {
+            $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), $id);
+            $this->assertSame(204, $this->gate('/owner/integrations', 'POST', ['id' => $id]), $id.' without a value (the controller validates it)');
+        }
 
-        // Every other credential id the page can store stays closed (Stripe, webhook secret, S3 and SSE-C, mail, invoicing, AI, Cloudflare).
+        // Every other credential id the page can store stays closed (S3 and SSE-C, mail, invoicing, AI, Cloudflare).
         $ids = array_keys(IntegrationCredentials::FIELDS);
         $this->assertContains('s3_sse_c', $ids);
         $this->assertContains('stripe_webhook', $ids);
+        $this->assertEqualsCanonicalizing(ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, array_values(array_intersect($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS)), 'every allowed id is a real credential field');
         foreach (array_diff($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS) as $id) {
             $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), $id);
         }
+        // An independent, hardcoded list of credential ids that must stay closed, so widening INTEGRATION_CREDENTIAL_IDS together
+        // with the pinned list above is not enough to pass: these need their own decision.
+        foreach (['s3_access', 's3_secret', 's3_sse_c', 'platform_backup_s3_access_key', 'platform_backup_s3_secret_key', 'ses_access', 'ses_secret', 'smtp_password', 'postmark', 'resend',
+            'szamlazz_agent', 'cloudflare_api_token', 'ai_openai_api_key', 'ai_anthropic_api_key', 'ai_google_gemini_api_key'] as $id) {
+            $this->assertNotContains($id, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS, $id);
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), 'closed '.$id);
+        }
+        // Stripe near-misses: other case, padding, separators, an id list and a prefix or suffix of an allowed id are not an id.
+        foreach (['Stripe_Secret', 'STRIPE_SECRET', ' stripe_secret', 'stripe_secret ', "stripe_secret\n", "stripe_secret\0", 'stripe_secret,stripe_webhook', 'stripe_secret,s3_sse_c',
+            'stripe_secret2', 'stripe_secret_', 'stripe', 'stripe_', 'stripe_key', 'stripe_publishable_key', 'stripe_webhook_secret', 'stripe-secret', 'stripe.secret', 'STRIPE_WEBHOOK', 'stripe_webhook ',
+            "stripe_publishable\t", 'Stripe_Publishable', 'strıpe_secret'] as $id) {
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x']), 'near miss '.json_encode($id));
+        }
+        $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => ['stripe_secret'], 'value' => 'x']), 'array id');
+        $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => ['stripe_secret', 's3_secret'], 'value' => 'x']), 'array with a closed id');
+        $this->assertSame(404, $this->gate('/owner/integrations?id=stripe_secret', 'POST', ['_noid' => 1, 'value' => 'x']), 'Stripe id only in the query string');
+        $this->assertSame(404, $this->gate('/owner/integrations?id=s3_secret', 'POST', ['id' => 'stripe_secret']), 'a second id in the query string');
+        // No DELETE (clearing a key), no form DELETE, no real PUT, not the id in the path, and not the AI health check.
+        foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
+            $this->assertSame(404, $this->gate('/owner/integrations/'.$id, 'DELETE'), 'DELETE '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations/'.$id, 'POST', ['_method' => 'DELETE']), 'form DELETE '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations/'.$id, 'POST', ['value' => 'x']), 'id in the path '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations', 'PUT', ['id' => $id, 'value' => 'x']), 'real PUT '.$id);
+            $this->assertSame(404, $this->gate('/owner/integrations', 'POST', ['id' => $id, 'value' => 'x', '_method' => 'DELETE']), 'DELETE override on the form '.$id);
+        }
+        $this->assertSame(404, $this->gate('/owner/integrations/ai/openai/health', 'POST'), 'AI health check');
         // Fail closed: missing, empty, unknown, array, other case, padded, near-miss, JSON, query-string id.
         foreach ([
             ['_noid' => 1, 'value' => 'x'], ['id' => '', 'value' => 'x'], ['id' => 'unknown', 'value' => 'x'], ['id' => ['wordfence_feed'], 'value' => 'x'],
@@ -457,8 +487,21 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         }
         $this->assertSame(404, $this->gate('/owner/integrations?id=wordfence_feed', 'POST', ['_noid' => 1, 'value' => 'x']), 'id only in the query string');
         $this->assertSame(404, $this->gate('/owner/integrations?id=s3_sse_c', 'POST', ['id' => 'wordfence_feed']), 'a second id in the query string');
-        $json = Request::create('https://wpcaregrid.com/owner/integrations', 'POST', server: ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on', 'CONTENT_TYPE' => 'application/json'], content: json_encode(['id' => 'wordfence_feed', 'value' => 'x']));
-        $this->assertSame(404, (new MarketingOnlyReleaseGate(false))->handle($json, fn () => response('', 204))->getStatusCode(), 'JSON body');
+        // A JSON body: built the way the real kernel builds it (Request::createFromBase replaces the request bag with the
+        // decoded JSON), so the bag does hold an allowed id and only the Content-Type check closes it.
+        foreach (['application/json', 'application/json; charset=utf-8', 'application/vnd.api+json', 'text/plain', ''] as $contentType) {
+            $server = ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on', 'CONTENT_TYPE' => $contentType];
+            foreach (['wordfence_feed', 'stripe_secret'] as $id) {
+                $json = Request::createFromBase(SymfonyRequest::create('https://wpcaregrid.com/owner/integrations', 'POST', server: $server, content: json_encode(['id' => $id, 'value' => 'x'])));
+                if (str_contains($contentType, 'json')) {
+                    $this->assertSame($id, $json->request->all()['id'] ?? null, 'the real request path puts the JSON id in the form bag');
+                }
+                $this->assertSame(404, (new MarketingOnlyReleaseGate(false))->handle($json, fn () => response('', 204))->getStatusCode(), 'JSON body '.$contentType.' '.$id);
+            }
+        }
+        // The same request as a real form passes.
+        $form = Request::createFromBase(SymfonyRequest::create('https://wpcaregrid.com/owner/integrations', 'POST', ['id' => 'stripe_secret', 'value' => 'x'], server: ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_HOST' => 'wpcaregrid.com', 'HTTPS' => 'on']));
+        $this->assertSame(204, (new MarketingOnlyReleaseGate(false))->handle($form, fn () => response('', 204))->getStatusCode(), 'urlencoded form');
         // The allowlist applies to the credential form only: the other open paths do not read an id.
         config(['marketing_release.production_owner_mutations' => 'monitoring_manage']);
         $this->assertSame(404, $this->gate('/owner/integrations', 'POST'), 'the name is not open');
