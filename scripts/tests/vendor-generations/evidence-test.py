@@ -15,10 +15,23 @@ class EvidenceTest(unittest.TestCase):
     def test_only_new_kernel_denials_for_the_exact_process_and_profile(self):
         record = 'type=AVC msg=audit(1:1): apparmor="DENIED" profile="build" pid=42 name="/test" denied_mask="r"\n'
         with TemporaryDirectory() as tmp, patch.object(confined, "AUDIT", Path(tmp) / "audit.log"):
-            confined.AUDIT.write_text(record + record.replace("DENIED", "ALLOWED")
+            stacked = record.replace("build", "unconfined//&build")
+            confined.AUDIT.write_text(record + stacked.replace("unconfined", "other") + record.replace("DENIED", "ALLOWED")
                                       + record.replace("pid=42", "ppid=42") + record.replace("build", "deploy")
-                                      + record.replace("AVC", "USER_AVC") + record)
-            self.assertEqual(list(confined.audit_records(len(record), "build", 42)), [record])
+                                      + record.replace("AVC", "USER_AVC") + record + stacked)
+            self.assertEqual(list(confined.audit_records(len(record), "build", 42)), [record, stacked])
+
+    def test_exact_fpm_enforcement(self):
+        profile = confined.FPM
+        with patch.object(Path, "read_text") as read, patch("builtins.print"):
+            for name in (profile, "unconfined//&" + profile):
+                read.return_value = name + " (enforce)\n"
+                confined.check_fpm_label(42)
+            for label in ("unconfined", profile + " (complain)", "other//&" + profile + " (enforce)",
+                          profile + "-probe (enforce)", "unconfined//&" + profile + " (complain)"):
+                read.return_value = label
+                with self.subTest(label=label), self.assertRaises(RuntimeError):
+                    confined.check_fpm_label(42)
 
     def test_file_open_masks(self):
         for requested, denied, valid in (("wc", "wc", True), ("w", "w", True), ("wc", "c", False),

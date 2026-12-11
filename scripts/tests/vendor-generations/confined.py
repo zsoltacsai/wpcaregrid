@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from generations import CASES, RELEASES, activate, verify
 from prepare import REPO, pins
+from deployment_environment_contract_2_1_41 import _enforced_labels, _label_enforced
 
 STATE = Path("/var/lib/wpcaregrid-deploy/production")
 POOL = Path("/etc/php/8.5/fpm-wpcaregrid-production")
@@ -29,12 +30,13 @@ def run(*args, **kwargs):
 def audit_records(offset, profile, pid):
     # auditd receives kernel AVCs directly. The printk ring is rate limited
     # and may not receive any AVCs while an audit listener is present.
+    labels = [label.removesuffix(" (enforce)") for label in _enforced_labels(profile)]
     with AUDIT.open("rb") as stream:
         stream.seek(offset)
         for record in stream:
             line = record.decode("utf-8", "replace")
-            if all(field in line for field in ('type=AVC ', 'apparmor="DENIED"',
-                                               f' profile="{profile}" ', f' pid={pid} ')):
+            if (all(field in line for field in ('type=AVC ', 'apparmor="DENIED"', f' pid={pid} '))
+                    and any(f' profile="{name}" ' in line for name in labels)):
                 yield line
 
 
@@ -88,6 +90,15 @@ def cli(case, hidden):
         check_denials(verify(data, case, cli=True, hidden=hidden), profile, case[1], offset)
 
 
+def check_fpm_label(pid):
+    if type(pid) is not int or pid <= 1:
+        raise RuntimeError(f"Invalid FPM PID: {pid!r}")
+    label = Path(f"/proc/{pid}/attr/current").read_text().strip("\0\n ")
+    if not _label_enforced(FPM, label):
+        raise RuntimeError(f"Unexpected FPM AppArmor label for {pid}: {label!r}")
+    print(f"FPM PID {pid}: {label}", flush=True)
+
+
 def fpm(hidden):
     pointer = RELEASES.parent / "current"
     activate(pointer, CASES[0])
@@ -96,18 +107,18 @@ def fpm(hidden):
         "/usr/sbin/php-fpm8.5", "-F", "-y", POOL / "php-fpm.conf")
     try:
         master = int(run("systemctl", "show", UNIT, "-p", "MainPID", "--value"))
-        if master <= 1 or Path(f"/proc/{master}/attr/current").read_text().strip() != FPM + " (enforce)":
-            raise RuntimeError("FPM master is not confined")
         for step, index in enumerate((0, 1, 0)):
             case = CASES[index]
             if step:
                 activate(pointer, case, master)
+            check_fpm_label(master)
             offset = AUDIT.stat().st_size
             raw = run("cgi-fcgi", "-bind", "-connect", SOCKET, env={
                 "REQUEST_METHOD": "GET", "QUERY_STRING": "controls=1",
                 "SCRIPT_FILENAME": str(pointer / "public/generation.php"),
             })
             data = json.loads(raw.split("\n\n", 1)[1])
+            check_fpm_label(data["pid"])
             check_denials(verify(data, case, hidden=hidden), FPM, case[1], offset)
     finally:
         run("systemctl", "stop", UNIT)
