@@ -1,3 +1,8 @@
+## Update — 2026-12-11 (vendor generations B4, off-host only)
+
+- Added the standalone generation installer and isolated root tests. The installer uses the pinned B0 checker, holds the existing deploy lock, verifies a private staged tree before publishing, and only verifies an existing generation. The GC report lists references and never deletes anything.
+- Isolated filesystem rehearsal with the held lock (G0) and #601 (G1) passed install, verify and reference reporting for both 97-package builds. No host changes or production acceptance. B1 AppArmor/FPM proof and B2–B3 helper support remain pending. The #604 lock and audit exceptions remain until N4. Since #602 is live, N5 will use a later approved primary head for the second v2 deployment.
+
 ## Update — 2026-12-11 (production release of primary `4f70acf9`: #593 + #602 + #604 LIVE)
 
 - **Live:** release `4f70acf9c017d75468756d5c53302a6511069a88` (previous `0ee4f182`) through helper 2.1.41, Phase A (`database_changed=False`, no migration), no vendor swap. Receipt `deploy-1ddacc55dff7d27ad701-422c03a3032f.json` (sha256 `f017faf468056fc6f83f526fa753f0aafed786eabbe46e2684376e27f80d90a6`), outcome PASS. V3 review records for #602 and #604 are on issue #174.
