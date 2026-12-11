@@ -1,3 +1,12 @@
+## Update — 2026-12-11 (production release of primary `4f70acf9`: #593 + #602 + #604 LIVE)
+
+- **Live:** release `4f70acf9c017d75468756d5c53302a6511069a88` (previous `0ee4f182`) through helper 2.1.41, Phase A (`database_changed=False`, no migration), no vendor swap. Receipt `deploy-1ddacc55dff7d27ad701-422c03a3032f.json` (sha256 `f017faf468056fc6f83f526fa753f0aafed786eabbe46e2684376e27f80d90a6`), outcome PASS. V3 review records for #602 and #604 are on issue #174.
+- **As usual:** the first deploy attempt gave the known `file_mode_invalid` HOLD; the identical retry passed.
+- **Shared vendor untouched:** 97 packages, tree `94a04109…`, live lock package digest `4f8d6970…` (the lock-hold of #604). Production still runs laravel/framework 13.44.1, nesbot/carbon 3.15.1, guzzlehttp/guzzle 8.6.0, guzzlehttp/psr7 3.6.0, phpseclib/phpseclib 3.0.58. The 17 advisories ignored by the temporary `config.audit.ignore` stay Owner-accepted until vendor-generations N4, which restores the #601 lock and removes the ignore and the guard exception.
+- **Post-checks:** jobs fence open, both queue workers and the scheduler running, `/up` and `/login` 200, `/owner` and `/operator` redirect to login, 0 `production.ERROR` in the worker log. `BACKUP_RESTORE_ENABLED` and `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` false; `SECURITY_REMEDIATION_ENABLED` unchanged (the release does not touch `.env`).
+- **#602 (Owner Stripe credential form) is released.** The Owner entered the TEST keys in Owner → Integrations. Read-only production check afterwards: `STRIPE_MODE=test`, `STRIPE_ALLOW_LIVE_MODE=false`, both Product IDs and all 48 Price IDs configured, `pricing:verify-stripe` 48/48 `ok`, `system:check` Stripe OK and Mail OK. Not yet done: the test purchase and the webhook endpoint check in the Stripe sandbox. Live switch (steps 5–8 of [STRIPE_LIVE_SWITCH.md](STRIPE_LIVE_SWITCH.md)) needs its own Owner GO.
+- **Open:** vendor-generations N0–N5 (restores the #601 lock), #592 remote updates, escrow archives and shred only on Owner go, Owner decision on an optional `current_password` for Stripe saves.
+
 ## Update — 2026-12-11 (Owner decision: lock-hold release under helper 2.1.41)
 
 - **Decision:** release the current primary (#593 + #602 + docs, all merged) now under helper 2.1.41 by holding `composer.lock` at the exact `0ee4f182` lock. The 2.1.41 package-map rule requires a candidate to match the live shared vendor (97 packages, tree `94a04109…`); changing five locked packages is non-additive and also makes the live release fail the released rule if the vendor is swapped first.

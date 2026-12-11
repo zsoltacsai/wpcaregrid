@@ -55,6 +55,7 @@ merge). A sorszámok a 2.1.41-es backendre vonatkoznak; a 2.1.42-ben a megfelel�
 - **Két mellékhatás:**
   - Az élő release biztosan `0ee4f182` marad, amíg a 2.1.42 nem él. A `_PRED_2141_*` mérése így nem csúszhat el (a
     régi „mérés és telepítés között nincs release" szabály magától teljesül).
+  - *(2026-12-10-i állapot, #604 előtt: 2026-12-11 óta a primary a `0ee4f182` lockot tartja, ideiglenes, Owner által elfogadott `config.audit.ignore`-ral; az ignore-t az N4 távolítja el. Lásd PROJECT_STATUS.)*
   - A 2.1.42 engedélyezése után a „vissza a 2.1.41-re" út csak a `preflight`/fence működését adja vissza, release-t
     nem. Régi lockos head nem jöhet: egy lock-revert a primaryn újra behozná a 13.44.1 / carbon 3.15.1 / guzzle 8.6.0 /
     phpseclib 3.0.58 advisory-jait, és a CI audit-lépése (`validate_no_audit_relaxation`, ignore nélkül) bukna.
