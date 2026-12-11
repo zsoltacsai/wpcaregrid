@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Psr7\Request;
 use Illuminate\Foundation\Application;
+use phpseclib3\Crypt\AES;
 
 $release = dirname(__DIR__);
 require $release.'/vendor/autoload.php';
@@ -10,9 +13,9 @@ require $release.'/vendor/autoload.php';
 $classes = [
     Application::class,
     Carbon\Carbon::class,
-    GuzzleHttp\Client::class,
-    GuzzleHttp\Psr7\Request::class,
-    phpseclib3\Crypt\AES::class,
+    Client::class,
+    Request::class,
+    AES::class,
 ];
 $paths = [];
 foreach ($classes as $class) {
