@@ -18,6 +18,7 @@ class Fixture:
             (self.root / d).mkdir(parents=True)
         (self.www / "releases").mkdir(parents=True)
         (self.root / "state" / "deploy.lock").write_text("")
+        (self.root / "state" / "jobs.lock").write_text("")
         for i in range(1, n + 1):
             (self.www / "releases" / sha(i)).mkdir()
             ((self.www / "releases" / sha(i)) / "f").write_text("x" * 10)
@@ -183,6 +184,29 @@ class AuditFailureTest(unittest.TestCase):
         finally:
             os.close(fd)
         self.assertTrue((f.www / "releases" / sha(1)).exists())
+
+
+class ReceiptAndJobsLockTest(unittest.TestCase):
+    def test_orphan_dba_receipt_refuses(self):
+        f = Fixture()
+        (f.root / "state" / "phase2b-dba-receipt-abc.json").write_text('{"schema":1}')
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+        (f.root / "state" / "phase2b-rehearsal-abc.json").write_text('{"state":"RUNNING"}')
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+        (f.root / "state" / "phase2b-rehearsal-abc.json").write_text('{"state":"CLEANED","cleanup_verified":true}')
+        self.assertEqual(len(r.plan(f.paths, 5)["remove_releases"]), 4)
+
+    def test_busy_jobs_lock_refuses(self):
+        f = Fixture()
+        fd = os.open(f.root / "state" / "jobs.lock", os.O_RDONLY)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            self.assertEqual(r.main(f.argv()), 2)
+        finally:
+            os.close(fd)
+        self.assertEqual(r.main(f.argv()), 0)
 
 
 class JournalFileTypeTest(unittest.TestCase):

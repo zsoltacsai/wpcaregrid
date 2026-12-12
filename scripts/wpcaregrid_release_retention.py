@@ -89,9 +89,13 @@ def _check_state(state: Path) -> None:
             if not done:
                 raise Refused(f"state_not_idle:{name}")
             continue
-        if re.fullmatch(r"phase2b-dba-receipt-[0-9A-Za-z_-]+\.json", name):
+        receipt = re.fullmatch(r"phase2b-dba-receipt-([0-9A-Za-z_-]+)\.json", name)
+        if receipt:
+            # A receipt is only idle history when the same transaction's rehearsal journal is CLEANED and verified.
             try:
                 ok = json.loads(_read_regular(entry)).get("schema") == 1
+                rehearsal = json.loads(_read_regular(state / f"phase2b-rehearsal-{receipt.group(1)}.json"))
+                ok = ok and rehearsal.get("state") == "CLEANED" and rehearsal.get("cleanup_verified") is True
             except (OSError, ValueError, AttributeError):
                 ok = False
             if not ok:
@@ -268,12 +272,19 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     paths = layout(Path(args.root), Path(args.www))
     lock_fd = None
+    jobs_fd = None
     try:
         lock_fd = os.open(paths["state"] / "deploy.lock", os.O_RDWR | os.O_NOFOLLOW)
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Refused("deployment_lock_busy") from None
+        # Also serialise against runtime-jobs close/open/boot transitions.
+        jobs_fd = os.open(paths["state"] / "jobs.lock", os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(jobs_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("jobs_transition_busy") from None
         result = plan(paths, args.keep)
         print(json.dumps(result, indent=1, sort_keys=True))
         if args.apply is None:
@@ -305,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if lock_fd is not None:
             os.close(lock_fd)
+        if jobs_fd is not None:
+            os.close(jobs_fd)
 
 
 if __name__ == "__main__":
