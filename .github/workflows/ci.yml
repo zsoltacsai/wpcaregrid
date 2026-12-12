@@ -387,30 +387,37 @@ jobs:
           python3 scripts/tests/production-helper-2-1-39-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-40-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-41-owner-runtime-test.py
+          python3 scripts/tests/production-helper-2-1-42-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-38-installer-test.py
           python3 scripts/tests/production-helper-2-1-39-installer-test.py
           python3 scripts/tests/production-helper-2-1-40-installer-test.py
           python3 scripts/tests/production-helper-2-1-41-installer-test.py
+          python3 scripts/tests/production-helper-2-1-42-installer-test.py
           python3 scripts/tests/production-helper-2-1-38-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-39-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-40-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-41-cleanup-test.py
+          python3 scripts/tests/production-helper-2-1-42-cleanup-test.py
           python3 scripts/tests/production-helper-2-1-38-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-39-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-40-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-41-ci-evidence-test.py
+          python3 scripts/tests/production-helper-2-1-42-ci-evidence-test.py
           python3 scripts/tests/production-helper-2-1-38-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-39-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-40-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-41-dba-handoff-resume-test.py
+          python3 scripts/tests/production-helper-2-1-42-dba-handoff-resume-test.py
           python3 scripts/tests/production-helper-2-1-38-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-39-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-40-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-41-no-ddl-test.py
+          python3 scripts/tests/production-helper-2-1-42-no-ddl-test.py
           python3 scripts/tests/production-helper-2-1-38-deploy-release-test.py
           python3 scripts/tests/production-helper-2-1-39-deploy-release-test.py
           python3 scripts/tests/production-helper-2-1-40-deploy-release-test.py
           python3 scripts/tests/production-helper-2-1-41-deploy-release-test.py
+          python3 scripts/tests/production-helper-2-1-42-deploy-release-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-5-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-6-test.py
           python3 scripts/tests/production-owner-provisioning-1-0-7-test.py
@@ -418,14 +425,20 @@ jobs:
           python3 scripts/tests/production-helper-2-1-39-owner-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-40-owner-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-41-owner-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-42-owner-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-40-operator-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-41-operator-acceptance-test.py
+          python3 scripts/tests/production-helper-2-1-42-operator-acceptance-test.py
           python3 scripts/tests/production-helper-2-1-38-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-39-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-40-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-41-predecessor-test.py
+          python3 scripts/tests/production-helper-2-1-42-predecessor-test.py
           python3 scripts/tests/production-helper-2-1-41-vendor-transition-test.py
+          python3 scripts/tests/production-helper-2-1-42-vendor-transition-test.py
+          python3 scripts/tests/production-helper-2-1-42-vendor-generations-test.py
           python3 scripts/tests/production-vendor-refresh-test.py
+          sudo -n python3 -I scripts/tests/install-vendor-generation-test.py
           python3 scripts/tests/deployment-environment-transaction-test.py
           python3 scripts/tests/production-deployment-profile-isolation-test.py
           python3 scripts/tests/production-deployment-controller-test.py
@@ -549,7 +562,7 @@ jobs:
           composer audit --locked --no-interaction
           composer audit --locked --no-interaction --working-dir=wordpress
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -692,7 +705,7 @@ jobs:
           WPCG_RECOVERY_MYSQL_ROOT_PASSWORD: ci-root-password
         run: python3 scripts/tests/staging-recovery-mysql-rehearsal.py
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -2798,6 +2811,32 @@ jobs:
           set -euo pipefail
           rm -f -- "$RUNNER_TEMP/wpcg-mysql-verifier-password"
 
+  vendor_generations_apparmor:
+    name: Vendor generations under enforced AppArmor (isolated CI)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install distribution PHP and AppArmor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apparmor apparmor-utils auditd libfcgi-bin composer php8.5-cli php8.5-fpm \
+            php8.5-{bcmath,curl,gd,intl,mbstring,mysql,sqlite3,xml,zip}
+          sudo systemctl start auditd.service
+      - name: Reject stale, mixed or incomplete witness evidence
+        run: python3 -IB scripts/tests/vendor-generations/evidence-test.py
+      - name: Build both no-dev generations as the runner
+        run: python3 -IB scripts/tests/vendor-generations/prepare.py "$RUNNER_TEMP/releases"
+      - name: Exercise all four CLI profiles and the pinned FPM pool
+        env:
+          B1_RUNNER: ${{ runner.environment }}
+        run: |
+          sudo env B1_RUNNER="$B1_RUNNER" python3 -IB \
+            scripts/tests/vendor-generations/confined.py "$RUNNER_TEMP/releases"
+
   php85_fpm_compat:
     name: Isolated PHP 8.5 FPM compatibility
     runs-on: ubuntu-24.04
@@ -2810,7 +2849,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -2819,9 +2858,6 @@ jobs:
           extensions: ${{ env.PHP_EXTENSIONS }}
           coverage: none
           tools: composer:v2
-
-      - name: Install reviewed Composer dependencies before network isolation
-        run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Verify FPM lane negative isolation policies
         run: python3 scripts/tests/php-fpm/policy-test.py
@@ -2862,7 +2898,7 @@ jobs:
           php artisan key:generate --force
           php artisan migrate --force
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm

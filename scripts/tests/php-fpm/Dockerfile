@@ -17,17 +17,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY app/ ./app/
-COPY bootstrap/ ./bootstrap/
-COPY config/ ./config/
-COPY database/ ./database/
-COPY lang/ ./lang/
-COPY public/ ./public/
-COPY resources/ ./resources/
-COPY routes/ ./routes/
-COPY storage/ ./storage/
-COPY vendor/ ./vendor/
-COPY artisan composer.json composer.lock ./
+COPY releases/ /var/www/wpcaregrid-production/releases/
+RUN mkdir -p /app/storage
 COPY scripts/tests/php-fpm/ /opt/php-fpm-test/
 
 ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
