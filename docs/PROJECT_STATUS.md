@@ -1,3 +1,8 @@
+## Update — 2026-12-12 (#592 PR-9: public text matches what runs, D6)
+
+- Owner GO 2026-12-12 for the D6 text clean-up. Public copy (en/hu) no longer promises a functional check or an owner notification that does not run: "Functional checks/test" became "Manual check of key pages after important updates" (Business/Secure; wording is the D6 text from the plan), the demo step result "Passed" is "Checked", the WooCommerce "Checkout flow check" and "Payment and order email checks" carry "(planned)", and the license section says WP CareGrid "records it and shows it in your dashboard" (the e-mail/portal notice is PR-7).
+- Files: `lang/{en,hu}/home.php`, `lang/{en,hu}/pricing.php`, `lang/{en,hu}/dashboard.php` (demo labels). No config, price or plan change. Owner-published CMS content in the database is not changed by this PR: check Owner > Content for the old wording after release.
+- Tests: `HomepageTest` updated, plus a guard that no public page says "functional test/checks" or "notifies the website owner" and that the two WooCommerce items stay "(planned)".
 ## Update — 2026-12-12 (#592 PR-2: honest update outcomes)
 
 - `JobLifecycle::finished()` no longer calls a skipped update "completed" or an installed-with-critical-health update "failed": new audit events `update.not_run` and `update.installed_attention` (old rows unchanged). Each update event now also carries `from_version`, `to_version` (validated, bounded) and `checks` (`health_check` only when the connector reported a health result, else `none`).

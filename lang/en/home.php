@@ -44,7 +44,7 @@ return [
 
     'hero' => [
         'title' => 'We work in the background. You see it all clearly.',
-        'text' => 'WordPress and WooCommerce maintenance, backups, security checks and updates — with functional checks after important updates.',
+        'text' => 'WordPress and WooCommerce maintenance, backups, security checks and updates — with checks after important updates.',
         'primary_cta' => 'View plans',
         'secondary_cta' => 'How it works',
         'trust' => [
@@ -60,7 +60,7 @@ return [
             'updates' => ['title' => 'Updates', 'text' => 'WordPress, plugins and themes'],
             'backups' => ['title' => 'Backups', 'text' => 'Backups for supported setups; separate storage where configured'],
             'security' => ['title' => 'Security', 'text' => 'Plan-specific scheduled security checks'],
-            'functional' => ['title' => 'Functional checks', 'text' => 'We verify important functions after updates'],
+            'functional' => ['title' => 'Checks after updates', 'text' => 'We check the site after updates; Business and Secure add a manual check of key pages'],
         ],
     ],
 
@@ -78,13 +78,13 @@ return [
     'verification' => [
         'eyebrow' => 'Update process',
         'title' => "We don't just update. We check.",
-        'lead' => 'Where supported by the plan and site setup, maintenance includes a backup, updates, technical checks and functional verification.',
+        'lead' => 'Where supported by the plan and site setup, maintenance includes a backup, updates and technical checks. Business and Secure plans add a manual check of key pages.',
         'step_label' => 'Step :number',
         'steps' => [
             'backup' => ['title' => 'Backup', 'text' => 'A pre-update backup is made where the plan and site setup support it.', 'result' => 'Verified'],
             'update' => ['title' => 'Update', 'text' => 'Core, plugins and themes are updated in a controlled order.', 'result' => 'Updated'],
             'check' => ['title' => 'Check', 'text' => 'We confirm the site loads without errors.', 'result' => 'No errors'],
-            'functional' => ['title' => 'Functional test', 'text' => 'Key pages, forms and logins are tested.', 'result' => 'Passed'],
+            'functional' => ['title' => 'Manual check', 'text' => 'Business and Secure plans: key pages are checked manually after important updates.', 'result' => 'Checked'],
             'done' => ['title' => 'Done', 'text' => 'The result is recorded in your activity log.', 'result' => 'Logged'],
         ],
     ],
@@ -106,7 +106,7 @@ return [
     'licenses' => [
         'eyebrow' => 'License management',
         'title' => "Expired licenses don't go unnoticed.",
-        'lead' => 'Premium plugins and themes stop receiving updates when their license runs out. When a license appears expired or invalid, WP CareGrid records it and notifies the website owner.',
+        'lead' => 'Premium plugins and themes stop receiving updates when their license runs out. When a license appears expired or invalid, WP CareGrid records it and shows it in your dashboard.',
         'limitation' => 'Not every plugin license can be checked automatically; some vendors do not expose license status.',
         'responsibility' => "Third-party plugin and theme licenses remain the customer's responsibility.",
     ],
@@ -168,7 +168,7 @@ return [
         'items' => [
             'includes' => [
                 'question' => 'What does WordPress maintenance include?',
-                'answer' => 'Depending on the plan: WordPress, plugin and theme updates, backups, security checks, uptime monitoring on supported websites and an activity log. Business and Secure also include functional checks after important updates and license checks; Secure adds priority support, a monthly report and malware cleanup in eligible, supported cases. Third-party licenses and custom development are not included.',
+                'answer' => 'Depending on the plan: WordPress, plugin and theme updates, backups, security checks, uptime monitoring on supported websites and an activity log. Business and Secure also include a manual check of key pages after important updates and license checks; Secure adds priority support, a monthly report and malware cleanup in eligible, supported cases. Third-party licenses and custom development are not included.',
             ],
             'why' => [
                 'question' => 'Why is regular WordPress maintenance important?',
@@ -176,7 +176,7 @@ return [
             ],
             'woocommerce' => [
                 'question' => 'Do you maintain WooCommerce stores too?',
-                'answer' => 'Yes, with separate WooCommerce plans. Besides WordPress maintenance, the Business and Secure plans also check the checkout flow and payment and order emails after updates. Backups are made weekly on Basic and daily on Business and Secure, where the plan and website setup support them.',
+                'answer' => 'Yes, with separate WooCommerce plans. Besides WordPress maintenance, the Business and Secure plans also include a manual check of key pages after important updates. Checks of the checkout flow and of payment and order emails after updates are planned and not yet part of the service. Backups are made weekly on Basic and daily on Business and Secure, where the plan and website setup support them.',
             ],
             'start' => [
                 'question' => 'How does working together begin?',
