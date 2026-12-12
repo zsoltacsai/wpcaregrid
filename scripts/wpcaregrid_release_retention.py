@@ -39,6 +39,39 @@ def layout(root: Path, www: Path) -> dict[str, Path]:
     }
 
 
+def _check_roots(paths: dict[str, Path]) -> None:
+    """Every root must be a real directory reached without any symlink, owned by the running user (except incoming)."""
+    for name in ("releases", "inbox", "incoming", "receipts", "state"):
+        path = paths[name]
+        try:
+            info = path.lstat()
+        except OSError:
+            raise Refused(f"root_missing:{name}") from None
+        # incoming is the deploy-owned transfer directory; every other root belongs to the running (root) user.
+        owner_ok = name == "incoming" or info.st_uid == os.geteuid()
+        if not stat.S_ISDIR(info.st_mode) or not owner_ok or os.path.realpath(path) != str(path):
+            raise Refused(f"root_invalid:{name}")
+
+
+def _check_state(state: Path) -> None:
+    """Refuse on any fence, maintenance marker, temp file, rehearsal journal or unfinished release journal."""
+    for entry in sorted(state.iterdir()):
+        name = entry.name
+        if name in ("deploy.lock", "database-release.lock", "bootstrap-install.json"):
+            continue
+        if name.startswith(".") or name.startswith("phase2b-") or name in ("workers-disabled", "maintenance"):
+            raise Refused(f"state_not_idle:{name}")
+        if re.fullmatch(r"db-release-[0-9A-Za-z_-]+\.json", name):
+            try:
+                done = json.loads(entry.read_text(encoding="utf-8")).get("state") == "COMPLETE"
+            except (OSError, ValueError, AttributeError):
+                done = False
+            if not done:
+                raise Refused(f"state_not_idle:{name}")
+            continue
+        raise Refused(f"state_unknown:{name}")
+
+
 def _receipts(receipts_dir: Path) -> list[dict]:
     """PASS receipts, oldest first. An unreadable or malformed receipt refuses the whole run (fail closed)."""
     out = []
@@ -76,11 +109,16 @@ def _live_sha(current: Path, releases: Path) -> str:
     return target.name
 
 
+def _ident(path: Path) -> list[int]:
+    info = path.lstat()
+    return [info.st_dev, info.st_ino, info.st_mtime_ns]
+
+
 def plan(paths: dict[str, Path], keep: int) -> dict:
     if keep < KEEP_MIN:
         raise Refused("keep_too_small")
-    if (paths["state"] / "workers-disabled").exists():
-        raise Refused("jobs_fence_closed")
+    _check_roots(paths)
+    _check_state(paths["state"])
     live = _live_sha(paths["current"], paths["releases"])
     receipts = _receipts(paths["receipts"])
     if not receipts:
@@ -103,16 +141,18 @@ def plan(paths: dict[str, Path], keep: int) -> dict:
     present = sorted(p.name for p in paths["releases"].iterdir()
                      if SHA_RE.fullmatch(p.name) and p.is_dir() and not p.is_symlink())
     remove_releases = [s for s in present if s in ordered and s not in kept]
+    identity = {f"releases/{s}": _ident(paths["releases"] / s) for s in remove_releases}
     remove_tars = []
     for key in ("inbox", "incoming"):
         for p in sorted(paths[key].iterdir()):
             m = re.fullmatch(r"([0-9a-f]{40})\.tar", p.name)
             if m and p.is_file() and not p.is_symlink() and m.group(1) in ordered and m.group(1) not in kept:
                 remove_tars.append(f"{key}/{p.name}")
+                identity[f"{key}/{p.name}"] = _ident(p)
     result = {"keep": keep, "live": live, "protected": sorted(protected), "kept": sorted(kept),
-              "remove_releases": remove_releases, "remove_tars": remove_tars}
+              "remove_releases": remove_releases, "remove_tars": remove_tars, "identity": identity}
     result["plan_sha256"] = hashlib.sha256(json.dumps(
-        {k: result[k] for k in ("keep", "live", "remove_releases", "remove_tars")},
+        {k: result[k] for k in ("keep", "live", "remove_releases", "remove_tars", "identity")},
         sort_keys=True).encode()).hexdigest()
     return result
 
@@ -123,24 +163,37 @@ def _size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
 
 
+def _open_dir(path: Path) -> int:
+    return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+
 def apply(paths: dict[str, Path], result: dict) -> dict:
+    """Delete relative to pinned directory descriptors; a swapped object (identity changed) refuses."""
     freed = 0
     removed = []
-    for sha in result["remove_releases"]:
-        target = paths["releases"] / sha
-        if target.parent != paths["releases"] or target.is_symlink():
-            raise Refused("release_path_invalid")
-        freed += _size(target)
-        shutil.rmtree(target)
-        removed.append(f"releases/{sha}")
-    for rel in result["remove_tars"]:
-        key, name = rel.split("/", 1)
-        target = paths[key] / name
-        if target.parent != paths[key] or target.is_symlink():
-            raise Refused("tar_path_invalid")
-        freed += _size(target)
-        target.unlink()
-        removed.append(rel)
+    fds = {k: _open_dir(paths[k]) for k in ("releases", "inbox", "incoming")}
+    try:
+        for rel, expect in result["identity"].items():
+            key, name = rel.split("/", 1)
+            if key not in fds or "/" in name or name in ("", ".", ".."):
+                raise Refused("path_invalid")
+            info = os.stat(name, dir_fd=fds[key], follow_symlinks=False)
+            if [info.st_dev, info.st_ino, info.st_mtime_ns] != expect:
+                raise Refused(f"object_changed:{rel}")
+            if key == "releases":
+                if not stat.S_ISDIR(info.st_mode):
+                    raise Refused(f"not_a_directory:{rel}")
+                freed += _size(paths["releases"] / name)
+                shutil.rmtree(name, dir_fd=fds[key])
+            else:
+                if not stat.S_ISREG(info.st_mode):
+                    raise Refused(f"not_a_file:{rel}")
+                freed += info.st_size
+                os.unlink(name, dir_fd=fds[key])
+            removed.append(rel)
+    finally:
+        for fd in fds.values():
+            os.close(fd)
     return {"removed": removed, "freed_bytes": freed}
 
 

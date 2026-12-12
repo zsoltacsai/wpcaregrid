@@ -109,5 +109,49 @@ class Tests(unittest.TestCase):
         self.assertNotIn(sha(1), p["remove_releases"])
 
 
+class HardeningTests(unittest.TestCase):
+    def test_symlinked_root_refuses(self):
+        f = Fixture()
+        other = Path(f.tmp.name) / "other"
+        other.mkdir()
+        os.rename(f.www / "releases", Path(f.tmp.name) / "real-releases")
+        os.symlink(other, f.www / "releases")
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+
+    def test_open_journal_and_markers_refuse(self):
+        for name, body in (("db-release-abc.json", '{"state":"MIGRATING"}'), ("db-release-bad.json", "{x"),
+                           (".db-release-tmp", ""), ("phase2b-rehearsal-1.json", "{}"), ("maintenance", ""),
+                           ("surprise.txt", "")):
+            f = Fixture()
+            (f.root / "state" / name).write_text(body)
+            with self.assertRaises(r.Refused, msg=name):
+                r.plan(f.paths, 5)
+
+    def test_completed_journal_is_fine(self):
+        f = Fixture()
+        (f.root / "state" / "db-release-abc.json").write_text('{"state":"COMPLETE"}')
+        self.assertEqual(len(r.plan(f.paths, 5)["remove_releases"]), 4)
+
+    def test_object_swapped_after_plan_refuses(self):
+        f = Fixture()
+        p = r.plan(f.paths, 5)
+        victim = f.www / "releases" / sha(1)
+        import shutil
+        shutil.rmtree(victim)
+        victim.mkdir()
+        with self.assertRaises(r.Refused):
+            r.apply(f.paths, p)
+        self.assertTrue(f.www.joinpath("releases", sha(2)).exists())
+
+    def test_plan_hash_changes_with_object_identity(self):
+        f = Fixture()
+        h1 = r.plan(f.paths, 5)["plan_sha256"]
+        import shutil
+        shutil.rmtree(f.www / "releases" / sha(1))
+        (f.www / "releases" / sha(1)).mkdir()
+        self.assertNotEqual(h1, r.plan(f.paths, 5)["plan_sha256"])
+
+
 if __name__ == "__main__":
     unittest.main()
