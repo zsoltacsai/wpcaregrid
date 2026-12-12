@@ -54,6 +54,17 @@ def _check_roots(paths: dict[str, Path]) -> None:
             raise Refused(f"root_invalid:{name}")
 
 
+def _read_regular(path: Path, limit: int = 1_000_000) -> str:
+    """Read a regular file without following a final symlink; anything else is an error."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        return os.read(fd, limit).decode("utf-8")
+    finally:
+        os.close(fd)
+
+
 def _check_state(state: Path) -> None:
     """Refuse on any fence, maintenance marker, temp file, rehearsal journal or unfinished release journal."""
     for entry in sorted(state.iterdir()):
@@ -64,7 +75,7 @@ def _check_state(state: Path) -> None:
             raise Refused(f"state_not_idle:{name}")
         if (name == "bootstrap-install.json" or re.fullmatch(r"db-release-[0-9A-Za-z_-]+\.json", name)):
             try:
-                done = json.loads(entry.read_text(encoding="utf-8")).get("state") == "COMPLETE"
+                done = json.loads(_read_regular(entry)).get("state") == "COMPLETE"
             except (OSError, ValueError, AttributeError):
                 done = False
             if not done:
@@ -179,6 +190,7 @@ def apply(paths: dict[str, Path], result: dict, audit_fd: int | None = None) -> 
     """Delete relative to pinned directory descriptors; a swapped object (identity changed) refuses."""
     freed = 0
     removed = []
+    audit_incomplete: list[str] = []
     fds = {k: _open_dir(paths[k]) for k in ("releases", "inbox", "incoming")}
     try:
         for rel, expect in result["identity"].items():
@@ -202,13 +214,16 @@ def apply(paths: dict[str, Path], result: dict, audit_fd: int | None = None) -> 
                 freed += info.st_size
                 os.unlink(name, dir_fd=fds[key])
             removed.append(rel)
-            _audit(audit_fd, {"event": "removed", "path": rel, "bytes": freed - before,
+            try:
+                _audit(audit_fd, {"event": "removed", "path": rel, "bytes": freed - before,
                               "sha": name.removesuffix(".tar"),
-                              "reason": "beyond_keep_with_pass_receipt"})
+                                  "reason": "beyond_keep_with_pass_receipt"})
+            except OSError:
+                audit_incomplete.append(rel)  # the durable "removing" record already exists
     finally:
         for fd in fds.values():
             os.close(fd)
-    return {"removed": removed, "freed_bytes": freed}
+    return {"removed": removed, "freed_bytes": freed, "audit_incomplete": audit_incomplete}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -234,14 +249,23 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.apply != result["plan_sha256"]:
             raise Refused("plan_hash_mismatch")
-        audit_fd = os.open(args.audit_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        audit_fd = os.open(args.audit_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         try:
+            if not stat.S_ISREG(os.fstat(audit_fd).st_mode):
+                raise Refused("audit_log_not_regular")
             summary = apply(paths, result, audit_fd)
-            _audit(audit_fd, {"event": "summary", "kept": len(result["kept"]), "removed": len(summary["removed"]),
-                              "freed_bytes": summary["freed_bytes"], "plan_sha256": result["plan_sha256"]})
+            try:
+                _audit(audit_fd, {"event": "summary", "kept": len(result["kept"]),
+                                  "removed": len(summary["removed"]), "freed_bytes": summary["freed_bytes"],
+                                  "plan_sha256": result["plan_sha256"]})
+            except OSError:
+                summary["audit_incomplete"].append("summary")
         finally:
             os.close(audit_fd)
         print(json.dumps(summary, indent=1, sort_keys=True))
+        if summary["audit_incomplete"]:
+            print("DELETION DONE, audit trail incomplete (see audit_incomplete)", file=sys.stderr)
+            return 3
         return 0
     except (Refused, OSError) as error:
         print(f"REFUSED: {error}", file=sys.stderr)

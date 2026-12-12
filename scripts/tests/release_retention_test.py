@@ -174,5 +174,44 @@ class AuditFailureTest(unittest.TestCase):
         self.assertTrue((f.www / "releases" / sha(1)).exists())
 
 
+class JournalFileTypeTest(unittest.TestCase):
+    def test_symlinked_journal_refuses(self):
+        f = Fixture()
+        ext = Path(f.tmp.name) / "ext.json"
+        ext.write_text('{"state":"COMPLETE"}')
+        os.symlink(ext, f.root / "state" / "bootstrap-install.json")
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+
+    def test_non_regular_audit_log_refuses_before_deletion(self):
+        f = Fixture()
+        h = r.plan(f.paths, 5)["plan_sha256"]
+        fifo = f.root / "audit.fifo"
+        os.mkfifo(fifo)
+        self.assertEqual(r.main(f.argv("--apply", h, "--audit-log", str(fifo))), 2)
+        self.assertTrue((f.www / "releases" / sha(1)).exists())
+
+    def test_removed_record_failure_reports_partial_audit(self):
+        f = Fixture()
+        p = r.plan(f.paths, 5)
+        calls = {"n": 0}
+        real = r._audit
+
+        def flaky(fd, rec):
+            if rec["event"] == "removed":
+                raise OSError("disk full")
+            real(fd, rec)
+
+        r._audit = flaky
+        try:
+            fd = os.open(f.root / "a.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            out = r.apply(f.paths, p, fd)
+            os.close(fd)
+        finally:
+            r._audit = real
+        self.assertEqual(len(out["removed"]), 12)
+        self.assertEqual(len(out["audit_incomplete"]), 12)
+
+
 if __name__ == "__main__":
     unittest.main()
