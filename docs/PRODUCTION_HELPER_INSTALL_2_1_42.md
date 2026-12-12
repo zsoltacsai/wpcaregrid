@@ -102,13 +102,13 @@ the base. Both v1 and v2 bases are checked using their respective rules.
 | Item | SHA-256 |
 |---|---|
 | entrypoint | `773a4c1868131a484f2cfc2402385a2b1ab69e31453466ca78bdbab356ab65da` |
-| backend | `d23a0d4adc89ba0e028934e30733c88aed122f83ff2ba473acd474be8a1628bc` |
+| backend | `86cda11cd915ae96ff16583bacd74660aaaa6377d2268d08dd28cc415616f6e9` |
 | transaction module | `e5648f7f40e3c22f0d7f6cda48db8f650335d2494cc964f2a142dbd8fc10052a` |
 | environment contract | `c304bb8ed6d1740f967b5ee0ae504c207c5fe56ac93355ea48b30f2c95a4207c` |
 | release review policy | `59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9` |
-| helper artifact | `e7dcc275064e81dd656a88ee3373454754d6894029d4e6c65ec927fa04a23dd2` |
-| controller | `d37e7c6ae53a51e47bf09d82c3c5e2c7f68b7cb5d621076da61c445d68c2e9d0` |
-| root installer | `5509f8c0bc64b33cac561c581e8d1d67635c0240a5b6cea2591475bac3249f80` |
+| helper artifact | `fb2919392086784e42f00e5f91fb1b510d9079882e6474df1ee18d38c944c5c7` |
+| controller | `156fd218cea9633387bbe4337631ed599c055c39164eed42c5e3b091422122cb` |
+| root installer | `5bbfc716886ea0a9ea37198f194ee07dd826079e9525f43926215e2b8c79041f` |
 
 Hash individual sources first. The entrypoint computes `artifact_digest` over
 the version, schema, compatibility contract and seven digests including both
