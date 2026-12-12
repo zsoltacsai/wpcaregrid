@@ -199,6 +199,71 @@ class OperatorActionsTest extends TestCase
         $this->assertSame('UPDATE_FAILED', $failed->data['result']);
     }
 
+    private function finishedUpdateEvent(string $status, string $code, array $data): WebsiteEvent
+    {
+        $site = $this->consoleSite();
+        $this->asOperator();
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])->assertSessionHas('status');
+        $job = WebsiteJob::sole();
+        $this->pollJobs($site);
+        $this->reportJob($site, $job->refresh(), $status, $code, $data)->assertSuccessful();
+
+        return WebsiteEvent::where('event', 'like', 'update.%')->whereNotIn('event', ['update.requested', 'update.started'])->sole();
+    }
+
+    public function test_a_skipped_update_is_not_recorded_as_completed(): void
+    {
+        $event = $this->finishedUpdateEvent('skipped', 'NO_UPDATE_AVAILABLE', []);
+        $this->assertSame('update.not_run', $event->event);
+        $this->assertSame('none', $event->data['checks']);
+    }
+
+    public function test_an_installed_update_with_critical_health_is_attention_not_failed(): void
+    {
+        $event = $this->finishedUpdateEvent('partial', 'UPDATED_HEALTH_CRITICAL', ['from_version' => '5.3', 'to_version' => '5.4', 'health' => ['status' => 'critical', 'findings' => [['id' => 'homepage', 'status' => 'fail', 'label' => 'Home page', 'message' => 'HTTP 500']]]]);
+        $this->assertSame('update.installed_attention', $event->event);
+        $this->assertSame('health_check', $event->data['checks']);
+        $this->assertSame('5.3', $event->data['from_version']);
+    }
+
+    public function test_a_successful_update_records_versions_and_the_check_level(): void
+    {
+        $event = $this->finishedUpdateEvent('success', 'PLUGIN_UPDATED', ['from_version' => '5.3', 'to_version' => '5.4', 'health' => ['status' => 'healthy', 'findings' => []]]);
+        $this->assertSame('update.completed', $event->event);
+        $this->assertSame(['health_check', '5.3', '5.4'], [$event->data['checks'], $event->data['from_version'], $event->data['to_version']]);
+    }
+
+    public function test_a_successful_update_without_a_health_result_claims_no_check(): void
+    {
+        $event = $this->finishedUpdateEvent('success', 'PLUGIN_UPDATED', ['from_version' => '5.3', 'to_version' => '5.4']);
+        $this->assertSame('update.completed', $event->event);
+        $this->assertSame('none', $event->data['checks']);
+    }
+
+    public function test_malformed_versions_are_not_stored(): void
+    {
+        $event = $this->finishedUpdateEvent('success', 'PLUGIN_UPDATED', ['from_version' => '<script>alert(1)</script>', 'to_version' => str_repeat('9', 80)]);
+        $this->assertArrayNotHasKey('from_version', $event->data);
+        $this->assertArrayNotHasKey('to_version', $event->data);
+    }
+
+    public function test_update_event_texts_never_claim_a_functional_check_passed(): void
+    {
+        foreach (['en', 'hu'] as $locale) {
+            $keys = [
+                'backups.events.update.not_run', 'backups.events.update.installed_attention', 'backups.events.update.completed',
+                'backups.update_checks.health_check', 'backups.update_checks.none',
+            ];
+            foreach ($keys as $key) {
+                $text = mb_strtolower(__($key, [], $locale));
+                $this->assertNotSame($key, __($key, [], $locale), "$locale $key missing");
+                $this->assertDoesNotMatchRegularExpression('/(functional|funkcionális)[^.]*(passed|sikeres|rendben|lefutott)(?!.*nem)/u', $text, "$locale $key");
+            }
+        }
+        $this->assertStringContainsString('no functional check ran', __('backups.update_checks.health_check', [], 'en'));
+        $this->assertStringContainsString('funkcionális ellenőrzés nem futott', __('backups.update_checks.health_check', [], 'hu'));
+    }
+
     public function test_only_updates_the_site_reports_can_be_requested_once_at_a_time(): void
     {
         $site = $this->consoleSite();

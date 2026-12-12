@@ -62,14 +62,18 @@ class JobLifecycle
 
         // Blocked updates (no verified pre-update backup) are recorded as update.blocked instead.
         if ($job->type->isUpdate() && $job->result_code !== PreUpdateBackups::BLOCKED) {
-            AuditLog::record($job->website, in_array($job->status, [JobStatus::Success, JobStatus::Skipped], true) ? 'update.completed' : 'update.failed', data: [
+            AuditLog::record($job->website, self::updateEvent($job->status), data: array_filter([
                 'job' => $job->uuid,
                 'type' => $job->type->value,
                 'target' => JobQueue::updateTarget($job->payload ?? []),
                 'status' => $job->status->value,
                 // Not "code": that key holds backup error codes in the customer's backup activity.
                 'result' => $job->result_code ?? ($job->error['code'] ?? null),
-            ]);
+                'from_version' => self::versionOf($job->result, 'from_version'),
+                'to_version' => self::versionOf($job->result, 'to_version'),
+                // What was actually verified: a health check ran only when the connector reported one.
+                'checks' => self::checkLevel($job),
+            ], static fn ($value) => $value !== null));
         }
 
         if ($job->type === JobType::SecurityScan && ($scan = SecurityScan::where('job_id', $job->id)->first())) {
@@ -83,5 +87,34 @@ class JobLifecycle
         if ($job->type === JobType::CreateAdminSession && ($request = AdminAccessRequest::where('job_id', $job->id)->first())) {
             app(AdminAccessService::class)->jobFinished($request, $job);
         }
+    }
+
+    /**
+     * The audit event for a finished update. A skipped update installed nothing and a partial one installed
+     * something that needs attention: neither may read as "completed" or "failed".
+     */
+    public static function updateEvent(JobStatus $status): string
+    {
+        return match ($status) {
+            JobStatus::Success => 'update.completed',
+            JobStatus::Skipped => 'update.not_run',
+            JobStatus::Partial => 'update.installed_attention',
+            default => 'update.failed',
+        };
+    }
+
+    /** "health_check" only when the connector reported a health result for an update that installed something; else "none". */
+    public static function checkLevel(WebsiteJob $job): string
+    {
+        $installed = in_array($job->status, [JobStatus::Success, JobStatus::Partial], true);
+
+        return $installed && is_array($job->result['health'] ?? null) ? 'health_check' : 'none';
+    }
+
+    private static function versionOf(mixed $result, string $key): ?string
+    {
+        $value = is_array($result) ? ($result[$key] ?? null) : null;
+
+        return is_string($value) && $value !== '' && strlen($value) <= 64 && preg_match('/^[0-9A-Za-z.+_-]+$/', $value) === 1 ? $value : null;
     }
 }

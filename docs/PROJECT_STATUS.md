@@ -4,6 +4,12 @@
 - Tests: `IntegrationCredentialTest` (+2: password required for save and clear, other credentials not asked) and the existing Stripe saves in `ProductionOwnerAdminSurfacesTest` send the password. Needs a release to take effect on production.
 - Cleanup done the same day: the Wordfence 200 proof is still outstanding (the daily run answers 304 until Wordfence changes the feed); local scratch (`wpcg-vendor-602`, `/tmp/wpcg-pr615-prod.*`) removed, the pinned Composer 2.8.4 phar moved to `~/.local/share/wpcg-tools/composer284/`.
 
+## Update — 2026-12-12 (#592 PR-2: honest update outcomes)
+
+- `JobLifecycle::finished()` no longer calls a skipped update "completed" or an installed-with-critical-health update "failed": new audit events `update.not_run` and `update.installed_attention` (old rows unchanged). Each update event now also carries `from_version`, `to_version` (validated, bounded) and `checks` (`health_check` only when the connector reported a health result, else `none`).
+- Customer activity (en/hu) shows the version change and "Health check ran; no functional check ran." / "No health result was reported; no functional check ran." Operator console labels (en) added. No migration, no config, no public text or pricing change; the production update surface stays closed.
+- Tests: `OperatorActionsTest` +6 (skipped, partial, success with and without health, malformed versions, text guard).
+
 ## Update — 2026-12-12 (B5 operator procedure, off-host)
 
 - [Vendor generations runbook](PRODUCTION_VENDOR_GENERATIONS_RUNBOOK.md) covers the G1 build, N0–N5 approvals, disabled installation, Phase B recovery and the second v2 release. It supersedes the shared-vendor swap for this transition.

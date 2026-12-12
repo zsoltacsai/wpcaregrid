@@ -266,7 +266,14 @@ return [
             'completed' => 'Frissítés befejeződött',
             'failed' => 'Frissítés sikertelen',
             'blocked' => 'A frissítés nem futott le: mentés szükséges',
+            'not_run' => 'A frissítés nem települt: nem volt mit telepíteni',
+            'installed_attention' => 'A frissítés települt, figyelmet igényel',
         ],
+    ],
+
+    'update_checks' => [
+        'health_check' => 'Állapotellenőrzés lefutott; funkcionális ellenőrzés nem futott.',
+        'none' => 'Állapotellenőrzési eredmény nem érkezett; funkcionális ellenőrzés nem futott.',
     ],
 
 ];

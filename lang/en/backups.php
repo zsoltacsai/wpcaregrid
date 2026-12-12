@@ -266,7 +266,14 @@ return [
             'completed' => 'Update completed',
             'failed' => 'Update failed',
             'blocked' => 'Update not run: backup required',
+            'not_run' => 'Update not installed: nothing to install',
+            'installed_attention' => 'Update installed, attention needed',
         ],
+    ],
+
+    'update_checks' => [
+        'health_check' => 'Health check ran; no functional check ran.',
+        'none' => 'No health result was reported; no functional check ran.',
     ],
 
 ];

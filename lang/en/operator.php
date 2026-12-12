@@ -593,6 +593,8 @@ return [
             'completed' => 'Update completed',
             'failed' => 'Update failed',
             'blocked' => 'Update blocked: backup required',
+            'not_run' => 'Update not installed: nothing to install',
+            'installed_attention' => 'Update installed, attention needed',
         ],
         'admin_access' => [
             'requested' => 'Admin access requested',
