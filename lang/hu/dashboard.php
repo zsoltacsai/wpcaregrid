@@ -77,7 +77,7 @@ return [
         'backup' => 'Mentés',
         'update' => 'Frissítés',
         'check' => 'Ellenőrzés',
-        'functional' => 'Funkcionális teszt',
+        'functional' => 'Kézi ellenőrzés',
     ],
 
     'pending_updates' => 'Függőben lévő frissítések',
@@ -110,7 +110,7 @@ return [
         'events' => [
             'backup' => 'Mentés',
             'plugin_update' => 'Bővítményfrissítés',
-            'functional_check' => 'Funkcionális ellenőrzés',
+            'functional_check' => 'Kézi oldalellenőrzés',
             'license_check' => 'Licencellenőrzés',
         ],
         'details' => [

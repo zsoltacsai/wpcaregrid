@@ -46,7 +46,7 @@ return [
 
     'hero' => [
         'title' => 'A háttérben dolgozunk. Ön tisztán lát.',
-        'text' => 'WordPress- és WooCommerce-karbantartás, mentések, biztonsági ellenőrzések és frissítések – a fontos frissítések után funkcionális ellenőrzéssel.',
+        'text' => 'WordPress- és WooCommerce-karbantartás, mentések, biztonsági ellenőrzések és frissítések – a fontos frissítések utáni ellenőrzéssel.',
         'primary_cta' => 'Csomagok megtekintése',
         'secondary_cta' => 'Hogyan működik',
         'trust' => [
@@ -62,7 +62,7 @@ return [
             'updates' => ['title' => 'Frissítések', 'text' => 'WordPress, bővítmények és témák'],
             'backups' => ['title' => 'Biztonsági mentések', 'text' => 'Biztonsági mentések támogatott beállításokhoz; elkülönített tárhely, ahol be van állítva'],
             'security' => ['title' => 'Biztonság', 'text' => 'A csomag szerinti, ütemezett biztonsági ellenőrzések'],
-            'functional' => ['title' => 'Funkcionális ellenőrzés', 'text' => 'A frissítések után ellenőrizzük a fontos funkciókat'],
+            'functional' => ['title' => 'Ellenőrzés frissítés után', 'text' => 'A frissítések után ellenőrizzük az oldalt; a Business és a Secure a fontos oldalak kézi ellenőrzését is tartalmazza'],
         ],
     ],
 
@@ -80,13 +80,13 @@ return [
     'verification' => [
         'eyebrow' => 'Frissítési folyamat',
         'title' => 'Nemcsak frissítünk. Ellenőrzünk is.',
-        'lead' => 'A csomag és a webhely beállításainak támogatása esetén a karbantartás mentést, frissítéseket, technikai és funkcionális ellenőrzéseket is tartalmaz.',
+        'lead' => 'A csomag és a webhely beállításainak támogatása esetén a karbantartás mentést, frissítéseket és technikai ellenőrzéseket tartalmaz. A Business és a Secure csomag a fontos oldalak kézi ellenőrzésével egészül ki.',
         'step_label' => ':number. lépés',
         'steps' => [
             'backup' => ['title' => 'Biztonsági mentés', 'text' => 'Frissítés előtti biztonsági mentés ott készül, ahol ezt a csomag és a webhely beállítása támogatja.', 'result' => 'Ellenőrizve'],
             'update' => ['title' => 'Frissítés', 'text' => 'A WordPress-mag, a bővítmények és a témák ellenőrzött sorrendben frissülnek.', 'result' => 'Frissítve'],
             'check' => ['title' => 'Ellenőrzés', 'text' => 'Meggyőződünk arról, hogy az oldal hibák nélkül betöltődik.', 'result' => 'Nincs hiba'],
-            'functional' => ['title' => 'Funkcionális teszt', 'text' => 'A fontos oldalakat, űrlapokat és a belépést teszteljük.', 'result' => 'Sikeres'],
+            'functional' => ['title' => 'Kézi ellenőrzés', 'text' => 'Business és Secure csomagnál a fontos oldalakat kézzel ellenőrizzük a fontos frissítések után.', 'result' => 'Ellenőrizve'],
             'done' => ['title' => 'Kész', 'text' => 'Az eredményt rögzítjük a tevékenységnaplóban.', 'result' => 'Naplózva'],
         ],
     ],
@@ -108,7 +108,7 @@ return [
     'licenses' => [
         'eyebrow' => 'Licenckezelés',
         'title' => 'A lejárt licencek nem maradnak észrevétlenek.',
-        'lead' => 'A prémium bővítmények és témák a licenc lejártakor nem kapnak több frissítést. Ha egy licenc lejártnak vagy érvénytelennek tűnik, a WP CareGrid rögzíti, és értesíti a weboldal tulajdonosát.',
+        'lead' => 'A prémium bővítmények és témák a licenc lejártakor nem kapnak több frissítést. Ha egy licenc lejártnak vagy érvénytelennek tűnik, a WP CareGrid rögzíti, és megjeleníti az irányítópulton.',
         'limitation' => 'Nem minden bővítmény licence ellenőrizhető automatikusan; egyes gyártók nem teszik elérhetővé a licenc állapotát.',
         'responsibility' => 'A harmadik féltől származó bővítmények és témák licencei továbbra is az ügyfél felelősségi körébe tartoznak.',
     ],
@@ -170,7 +170,7 @@ return [
         'items' => [
             'includes' => [
                 'question' => 'Mit tartalmaz a WordPress karbantartás?',
-                'answer' => 'A csomagtól függően: WordPress-, bővítmény- és témafrissítések, biztonsági mentések, biztonsági ellenőrzések, elérhetőség-figyelés támogatott weboldalakon és tevékenységnapló. A Business és a Secure csomag a fontos frissítések utáni funkcionális ellenőrzést és licencellenőrzést is tartalmaz; a Secure ezen felül elsőbbségi támogatást, havi jelentést és jogosult, támogatott esetekben malware-eltávolítást. Harmadik féltől származó licencek és egyedi fejlesztés nem tartoznak bele.',
+                'answer' => 'A csomagtól függően: WordPress-, bővítmény- és témafrissítések, biztonsági mentések, biztonsági ellenőrzések, elérhetőség-figyelés támogatott weboldalakon és tevékenységnapló. A Business és a Secure csomag a fontos frissítések utáni kézi oldalellenőrzést és licencellenőrzést is tartalmaz; a Secure ezen felül elsőbbségi támogatást, havi jelentést és jogosult, támogatott esetekben malware-eltávolítást. Harmadik féltől származó licencek és egyedi fejlesztés nem tartoznak bele.',
             ],
             'why' => [
                 'question' => 'Miért fontos a rendszeres WordPress karbantartás?',

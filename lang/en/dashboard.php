@@ -77,7 +77,7 @@ return [
         'backup' => 'Backup',
         'update' => 'Update',
         'check' => 'Check',
-        'functional' => 'Functional test',
+        'functional' => 'Manual check',
     ],
 
     'pending_updates' => 'Pending updates',
@@ -110,7 +110,7 @@ return [
         'events' => [
             'backup' => 'Backup',
             'plugin_update' => 'Plugin update',
-            'functional_check' => 'Functional check',
+            'functional_check' => 'Manual page check',
             'license_check' => 'License check',
         ],
         'details' => [

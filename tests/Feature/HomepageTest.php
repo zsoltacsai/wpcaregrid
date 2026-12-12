@@ -114,7 +114,7 @@ class HomepageTest extends TestCase
     {
         $this->get('/en/')->assertSeeInOrder([
             'We work in the background. You see it all clearly.',
-            'Functional checks',
+            'Checks after updates',
             'Up and running in three steps.',
             'WordPress doesn&#039;t maintain itself.',
             'We don&#039;t just update. We check.',
@@ -163,9 +163,9 @@ class HomepageTest extends TestCase
     public function test_key_service_messages_are_present(): void
     {
         $this->get('/en/')
-            ->assertSee('Where supported by the plan and site setup, maintenance includes a backup, updates, technical checks and functional verification.')
-            ->assertSeeInOrder(['Step 01', 'Backup', 'Step 02', 'Update', 'Step 03', 'Check', 'Step 04', 'Functional test', 'Step 05', 'Done'])
-            ->assertSee('WP CareGrid records it and notifies the website owner')
+            ->assertSee('Where supported by the plan and site setup, maintenance includes a backup, updates and technical checks. Business and Secure plans add a manual check of key pages.')
+            ->assertSeeInOrder(['Step 01', 'Backup', 'Step 02', 'Update', 'Step 03', 'Check', 'Step 04', 'Manual check', 'Step 05', 'Done'])
+            ->assertSee('WP CareGrid records it and shows it in your dashboard')
             ->assertSee('Not every plugin license can be checked automatically')
             ->assertSee('Custom development is a separate service')
             ->assertSeeInOrder(['Product', 'Cart', 'Checkout', 'Payment', 'Order', 'Email']);
@@ -286,6 +286,23 @@ class HomepageTest extends TestCase
                 $this->assertNotNull($backupFeature, "Plan {$offer->plan->id()} must retain its backup feature.");
                 $this->assertStringContainsString($backupFeature->label, $card[0]);
             }
+        }
+    }
+
+    public function test_public_text_promises_no_functional_check_or_notification_that_does_not_run(): void
+    {
+        // D6 (docs/REMOTE_UPDATES_PLAN.md): until the checks exist, the public copy says what actually runs.
+        foreach (['en', 'hu'] as $locale) {
+            $html = mb_strtolower(strip_tags($this->get("/$locale/")->assertOk()->getContent()));
+            $this->assertStringNotContainsString($locale === 'en' ? 'functional test' : 'funkcionális teszt', $html);
+            $this->assertStringNotContainsString($locale === 'en' ? 'functional checks' : 'funkcionális ellenőrzés', $html);
+            $this->assertStringNotContainsString($locale === 'en' ? 'notifies the website owner' : 'értesíti a weboldal tulajdonosát', $html);
+        }
+        foreach (['en', 'hu'] as $locale) {
+            foreach (['checkout_flow_check', 'payment_email_checks'] as $key) {
+                $this->assertMatchesRegularExpression('/\((planned|tervezett)\)$/u', __("pricing.features.$key", [], $locale));
+            }
+            $this->assertStringContainsString($locale === 'en' ? 'Manual' : 'kézi', __('pricing.features.functional_checks', [], $locale));
         }
     }
 }

@@ -1,3 +1,9 @@
+## Update — 2026-12-12 (#592 PR-9: public text matches what runs, D6)
+
+- Owner GO 2026-12-12 for the D6 text clean-up. Public copy (en/hu) no longer promises a functional check or an owner notification that does not run: "Functional checks/test" became "Manual check of key pages after important updates" (Business/Secure; wording is the D6 text from the plan), the demo step result "Passed" is "Checked", the WooCommerce "Checkout flow check" and "Payment and order email checks" carry "(planned)", and the license section says WP CareGrid "records it and shows it in your dashboard" (the e-mail/portal notice is PR-7).
+- Files: `lang/{en,hu}/home.php`, `lang/{en,hu}/pricing.php`, `lang/{en,hu}/dashboard.php` (demo labels). No config, price or plan change. Owner-published CMS content in the database is not changed by this PR: check Owner > Content for the old wording after release.
+- Tests: `HomepageTest` updated, plus a guard that no public page says "functional test/checks" or "notifies the website owner" and that the two WooCommerce items stay "(planned)".
+
 ## Update — 2026-12-12 (Owner password for Stripe credential saves)
 
 - Saving or clearing `stripe_publishable`, `stripe_secret` or `stripe_webhook` in Owner → Integrations now asks for the current Owner password, like the AI provider keys (AppSec P3-5, Owner decision). The check is one shared `passwordRefusal()` in `IntegrationCredentialController`; a missing or wrong password writes nothing and shows `current_password` error. Other credentials (S3, Wordfence, SMTP, Számlázz.hu) are unchanged. On production the DELETE route stays closed by the surface gate; only POST (save) is reachable.
