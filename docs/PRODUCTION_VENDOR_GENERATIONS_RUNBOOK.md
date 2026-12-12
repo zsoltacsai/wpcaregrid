@@ -1,9 +1,10 @@
 # Production vendor generations · operator runbook (B5)
 
-**Current decision — HOLD at N0.** This is a procedure for future approved
-windows. No host step has run under this runbook. The checked-in 2.1.42
-backend has `_PRED_2141_ARTIFACT = None`. Never install those preliminary
-bytes. First measure the live release, then review and merge the final pins.
+**Current state (2026-12-12): N0–N3 done, N4 pending.** N0 measured the live
+release and #613 pinned the 2.1.41 artifact `6cac34f3…` in helper 2.1.42. N1
+installed G1, N2 installed 2.1.42 disabled and N3 enabled it (controller
+preflight PASS for `4f70acf9`). The steps below are the reference for the
+remaining approved windows. Each one still needs its own Owner GO.
 
 Use the [format](PRODUCTION_VENDOR_GENERATION_FORMAT.md), [helper contract](PRODUCTION_HELPER_INSTALL_2_1_42.md)
 and [jobs procedure](PRODUCTION_RUNTIME_JOBS.md#releases-close-the-fences-first).

@@ -15,7 +15,7 @@ Kapcsolódó: [#595](https://github.com/zsoltacsai/wpcaregrid/issues/595), #594 
 
 ## R. Felülvizsgálat a #601 után (2026-12-10): mi érvényes most
 
-> **TODO (lock-hold release, Owner-döntés 2026-12-11):** az N4 lépés állítsa vissza a #601 lockot (a
+> **KÉSZ az N4 forrás-PR-ban (2026-12-12), eredeti TODO (lock-hold release, Owner-döntés 2026-12-11):** az N4 lépés állítsa vissza a #601 lockot (a
 > `git show 6d915e75:composer.lock`-kal egyenértékű állapotot), és ugyanebben a változásban távolítsa el a root
 > `config.audit.ignore` bejegyzéseit, valamint a `validate_no_audit_relaxation` ideiglenes lock-hold kivételét.
 > Ekkor a teszt térjen vissza ahhoz a szabályhoz, hogy bármely `config.audit` vagy `config.policy` tiltott.
