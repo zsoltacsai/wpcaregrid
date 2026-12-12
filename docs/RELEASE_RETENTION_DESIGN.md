@@ -97,3 +97,9 @@ PASS releases, the live release, the previous release of the live release and of
 candidates are limited to 40-hex release directories and `<40-hex>.tar` files that have a PASS receipt; nothing else
 (`.vendor-generations`, `retired`, `shared`, unknown names, symlinks) is ever touched. It prints a plan with a hash;
 `--apply <hash>` deletes only that plan. The first production run is a dry run; the apply needs the Owner's GO.
+
+Audit and ordering: an apply run appends one JSON line per removed path (path, bytes, reason) and a summary line
+(kept, removed, freed bytes, plan hash) to `/var/log/wpcaregrid-release-retention.log` (root, 0600). Receipts are
+ordered by `completed_at`, ties by receipt file name. The tool refuses while `state/` holds a fence, maintenance
+marker, temp file, `phase2b-*` journal or any `db-release-*.json` whose state is not `COMPLETE`, and when any root is
+a symlink; deletion runs relative to pinned directory descriptors and refuses if an object changed after planning.

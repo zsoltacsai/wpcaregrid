@@ -44,10 +44,15 @@ class Tests(unittest.TestCase):
 
     def test_apply_needs_matching_hash(self):
         f = Fixture()
-        self.assertEqual(r.main(f.argv("--apply", "0" * 64)), 2)
+        self.assertEqual(r.main(f.argv("--apply", "0" * 64, "--audit-log", str(f.root / "audit.log"))), 2)
+        self.assertFalse((f.root / "audit.log").exists())
         self.assertTrue((f.www / "releases" / sha(1)).exists())
         h = r.plan(f.paths, 5)["plan_sha256"]
-        self.assertEqual(r.main(f.argv("--apply", h)), 0)
+        self.assertEqual(r.main(f.argv("--apply", h, "--audit-log", str(f.root / "audit.log"))), 0)
+        lines = [json.loads(l) for l in (f.root / "audit.log").read_text().splitlines()]
+        self.assertEqual(len([l for l in lines if l["event"] == "removed"]), 12)
+        self.assertEqual(lines[-1]["event"], "summary")
+        self.assertEqual(lines[-1]["removed"], 12)
         self.assertFalse((f.www / "releases" / sha(1)).exists())
         self.assertFalse((f.root / "inbox" / f"{sha(1)}.tar").exists())
         self.assertTrue((f.www / "releases" / sha(9)).exists())

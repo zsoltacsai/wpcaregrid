@@ -17,6 +17,7 @@ import re
 import shutil
 import stat
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 SHA_RE = re.compile(r"[0-9a-f]{40}")
@@ -94,7 +95,7 @@ def _receipts(receipts_dir: Path) -> list[dict]:
         if prev is not None and not (isinstance(prev, str) and SHA_RE.fullmatch(prev)):
             raise Refused(f"receipt_malformed:{path.name}")
         out.append({"sha": sha, "previous": prev, "at": completed})
-    out.sort(key=lambda r: r["at"])
+    out.sort(key=lambda r: r["at"])  # stable: equal timestamps keep receipt filename order
     return out
 
 
@@ -163,11 +164,18 @@ def _size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
 
 
+def _audit(fd: int | None, record: dict) -> None:
+    if fd is not None:
+        record = {"time": datetime.now(timezone.utc).isoformat(), **record}
+        os.write(fd, (json.dumps(record, sort_keys=True) + "\n").encode())
+        os.fsync(fd)
+
+
 def _open_dir(path: Path) -> int:
     return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 
 
-def apply(paths: dict[str, Path], result: dict) -> dict:
+def apply(paths: dict[str, Path], result: dict, audit_fd: int | None = None) -> dict:
     """Delete relative to pinned directory descriptors; a swapped object (identity changed) refuses."""
     freed = 0
     removed = []
@@ -180,6 +188,7 @@ def apply(paths: dict[str, Path], result: dict) -> dict:
             info = os.stat(name, dir_fd=fds[key], follow_symlinks=False)
             if [info.st_dev, info.st_ino, info.st_mtime_ns] != expect:
                 raise Refused(f"object_changed:{rel}")
+            before = freed
             if key == "releases":
                 if not stat.S_ISDIR(info.st_mode):
                     raise Refused(f"not_a_directory:{rel}")
@@ -191,6 +200,8 @@ def apply(paths: dict[str, Path], result: dict) -> dict:
                 freed += info.st_size
                 os.unlink(name, dir_fd=fds[key])
             removed.append(rel)
+            _audit(audit_fd, {"event": "removed", "path": rel, "bytes": freed - before,
+                              "reason": "beyond_keep_with_pass_receipt"})
     finally:
         for fd in fds.values():
             os.close(fd)
@@ -202,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", default="/var/lib/wpcaregrid-deploy/production")
     ap.add_argument("--www", default="/var/www/wpcaregrid-production")
     ap.add_argument("--keep", type=int, default=KEEP_DEFAULT)
+    ap.add_argument("--audit-log", default="/var/log/wpcaregrid-release-retention.log")
     ap.add_argument("--apply", metavar="PLAN_SHA256", help="delete, only if the plan hash matches")
     args = ap.parse_args(argv)
     paths = layout(Path(args.root), Path(args.www))
@@ -219,7 +231,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.apply != result["plan_sha256"]:
             raise Refused("plan_hash_mismatch")
-        print(json.dumps(apply(paths, result), indent=1, sort_keys=True))
+        audit_fd = os.open(args.audit_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            summary = apply(paths, result, audit_fd)
+            _audit(audit_fd, {"event": "summary", "kept": len(result["kept"]), "removed": len(summary["removed"]),
+                              "freed_bytes": summary["freed_bytes"], "plan_sha256": result["plan_sha256"]})
+        finally:
+            os.close(audit_fd)
+        print(json.dumps(summary, indent=1, sort_keys=True))
         return 0
     except (Refused, OSError) as error:
         print(f"REFUSED: {error}", file=sys.stderr)
