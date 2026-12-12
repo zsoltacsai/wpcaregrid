@@ -22,7 +22,7 @@ final class AuditLog
         'backup.schedule_exhausted', 'backup.corrupt', 'backup.expired', 'backup.deleted', 'backup.deletion_requested', 'backup.deletion_partial', 'backup.deletion_reconciliation_required',
         'restore.requested', 'restore.queued', 'restore.started', 'restore.completed', 'restore.failed',
         'restore.recovery_requested', 'restore.recovery_started', 'restore.recovery_completed', 'restore.recovery_failed', 'restore.manual_recovery_required',
-        'update.requested', 'update.started', 'update.completed', 'update.failed', 'update.blocked', 'update.not_run', 'update.installed_attention',
+        'update.requested', 'update.started', 'update.completed', 'update.failed', 'update.blocked', 'update.not_run', 'update.installed_attention', 'update.outcome_unknown', 'update.outcome_closed',
         'admin_access.requested', 'admin_access.authorized', 'admin_access.started', 'admin_access.expired', 'admin_access.revoked', 'admin_access.failed',
         'connector.update_reported', 'connector.paired', 'connector.disconnected',
         'license.expired',

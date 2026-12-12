@@ -18,6 +18,7 @@ use App\Connector\HealthStatus;
 use App\Connector\JobType;
 use App\Connector\PairingCodes;
 use App\Connector\ReadinessProjection;
+use App\Connector\UnknownUpdateOutcome;
 use App\Http\Controllers\Controller;
 use App\Models\Backup;
 use App\Models\Connector;
@@ -124,6 +125,7 @@ class WebsiteController extends Controller
             'updateJobs' => $can(Permission::UpdatesView)
                 ? $website->jobs()->with('backup')->whereIn('type', [JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore])->latest('id')->limit(15)->get()
                 : collect(),
+            'unknownUpdates' => $can(Permission::UpdatesView) ? app(UnknownUpdateOutcome::class)->open($website) : collect(),
             'openAccess' => $website->adminAccessRequests()->with('requestedBy')->whereIn('status', ['pending', 'authorized', 'active'])->latest('id')->get(),
             'maintenanceRefusal' => $access->refusal($website, $user, ActorType::Operator, AccessLevel::Maintenance, false),
             'events' => $can(Permission::AuditView) ? $website->events()->with('actorUser')->latest('id')->limit(20)->get() : collect(),

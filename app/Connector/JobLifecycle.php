@@ -60,8 +60,11 @@ class JobLifecycle
             $this->restores->jobFinished($job->restore, $job);
         }
 
-        // Blocked updates (no verified pre-update backup) are recorded as update.blocked instead.
-        if ($job->type->isUpdate() && $job->result_code !== PreUpdateBackups::BLOCKED) {
+        // Blocked updates (no verified pre-update backup) are recorded as update.blocked instead; an update with no
+        // reported result is recorded as update.outcome_unknown, never as failed.
+        if (UnknownUpdateOutcome::applies($job)) {
+            app(UnknownUpdateOutcome::class)->record($job);
+        } elseif ($job->type->isUpdate() && $job->result_code !== PreUpdateBackups::BLOCKED) {
             AuditLog::record($job->website, self::updateEvent($job->status), data: array_filter([
                 'job' => $job->uuid,
                 'type' => $job->type->value,

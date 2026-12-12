@@ -268,6 +268,8 @@ return [
             'blocked' => 'A frissítés nem futott le: mentés szükséges',
             'not_run' => 'A frissítés nem települt: nem volt mit telepíteni',
             'installed_attention' => 'A frissítés települt, figyelmet igényel',
+            'outcome_unknown' => 'A frissítés kimenetele ismeretlen: nem érkezett eredmény',
+            'outcome_closed' => 'Az ismeretlen frissítési kimenetel lezárva',
         ],
     ],
 

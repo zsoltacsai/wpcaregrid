@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operator;
 
 use App\Connector\RequestUpdate;
+use App\Connector\UnknownUpdateOutcome;
 use App\Connector\UpdateRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Website;
@@ -35,5 +36,18 @@ class UpdateController extends Controller
         }
 
         return back()->with('status', $job->status->value === 'waiting' ? __('operator.updates.queued_after_backup') : __('operator.updates.queued'));
+    }
+
+    /**
+     * The operator has looked at the site and understands what the interrupted update left behind.
+     * This only lifts the block on a new update for that target; it never declares the update a success.
+     */
+    public function closeUnknown(Request $request, Website $website, string $job, UnknownUpdateOutcome $unknown): RedirectResponse
+    {
+        if (! $unknown->close($website, $job, 'operator:'.$request->user()->id)) {
+            return back()->with('operator_error', __('operator.updates.unknown_not_open'));
+        }
+
+        return back()->with('status', __('operator.updates.unknown_closed'));
     }
 }
