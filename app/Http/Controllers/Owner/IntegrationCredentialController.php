@@ -16,6 +16,9 @@ use Illuminate\View\View;
 
 class IntegrationCredentialController extends Controller
 {
+    /** Payment credentials need the Owner password again, like the AI provider keys. */
+    private const PASSWORD_CONFIRMED_IDS = ['stripe_publishable', 'stripe_secret', 'stripe_webhook'];
+
     public function index(IntegrationCredentials $credentials, ProviderRegistry $providers, ProviderCredentialState $providerState): View
     {
         $aiProviders = [];
@@ -62,15 +65,9 @@ class IntegrationCredentialController extends Controller
         }
 
         $data = $validator->validated();
-        if ($isAiCredential) {
-            $passwordValidator = Validator::make($request->only('current_password'), [
-                'current_password' => ['required', 'string', 'max:255'],
-            ]);
-            if ($passwordValidator->fails()) {
-                return back()->withErrors($passwordValidator);
-            }
-            if (! Hash::check($passwordValidator->validated()['current_password'], (string) $request->user('owner')?->getAuthPassword())) {
-                return back()->withErrors(['current_password' => __('owner.integrations.ai.password_failed')]);
+        if ($isAiCredential || in_array($data['id'], self::PASSWORD_CONFIRMED_IDS, true)) {
+            if ($refusal = $this->passwordRefusal($request)) {
+                return $refusal;
             }
         }
 
@@ -106,15 +103,9 @@ class IntegrationCredentialController extends Controller
     {
         abort_unless(isset(IntegrationCredentials::FIELDS[$id]), 404);
         $isAiCredential = in_array($id, array_map(fn (string $providerId): string => $providers->get($providerId)['credential_id'], array_keys($providers->all())), true);
-        if ($isAiCredential) {
-            $passwordValidator = Validator::make($request->only('current_password'), [
-                'current_password' => ['required', 'string', 'max:255'],
-            ]);
-            if ($passwordValidator->fails()) {
-                return back()->withErrors($passwordValidator);
-            }
-            if (! Hash::check($passwordValidator->validated()['current_password'], (string) $request->user('owner')?->getAuthPassword())) {
-                return back()->withErrors(['current_password' => __('owner.integrations.ai.password_failed')]);
+        if ($isAiCredential || in_array($id, self::PASSWORD_CONFIRMED_IDS, true)) {
+            if ($refusal = $this->passwordRefusal($request)) {
+                return $refusal;
             }
         }
 
@@ -168,6 +159,23 @@ class IntegrationCredentialController extends Controller
         }
         if (isset($match[1]) && $match[1] !== (string) config('services.stripe.mode')) {
             return __('owner.integrations.stripe_mode_mismatch', ['key_mode' => $match[1], 'server_mode' => (string) config('services.stripe.mode')]);
+        }
+
+        return null;
+    }
+
+    /** Re-asks for the Owner password; null when it was confirmed. */
+    private function passwordRefusal(Request $request): ?RedirectResponse
+    {
+        // Only the POST body: a password in the query string would end up in URLs, history and access logs.
+        $passwordValidator = Validator::make(['current_password' => $request->request->all()['current_password'] ?? null], [
+            'current_password' => ['required', 'string', 'max:255'],
+        ]);
+        if ($passwordValidator->fails()) {
+            return back()->withErrors($passwordValidator);
+        }
+        if (! Hash::check($passwordValidator->validated()['current_password'], (string) $request->user('owner')?->getAuthPassword())) {
+            return back()->withErrors(['current_password' => __('owner.integrations.ai.password_failed')]);
         }
 
         return null;
