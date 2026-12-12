@@ -189,6 +189,8 @@ def apply(paths: dict[str, Path], result: dict, audit_fd: int | None = None) -> 
             if [info.st_dev, info.st_ino, info.st_mtime_ns] != expect:
                 raise Refused(f"object_changed:{rel}")
             before = freed
+            # Intent is made durable first: if the audit trail cannot be written, nothing more is deleted.
+            _audit(audit_fd, {"event": "removing", "path": rel, "sha": name.removesuffix(".tar")})
             if key == "releases":
                 if not stat.S_ISDIR(info.st_mode):
                     raise Refused(f"not_a_directory:{rel}")

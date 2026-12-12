@@ -50,6 +50,7 @@ class Tests(unittest.TestCase):
         h = r.plan(f.paths, 5)["plan_sha256"]
         self.assertEqual(r.main(f.argv("--apply", h, "--audit-log", str(f.root / "audit.log"))), 0)
         lines = [json.loads(l) for l in (f.root / "audit.log").read_text().splitlines()]
+        self.assertEqual(len([l for l in lines if l["event"] == "removing"]), 12)
         self.assertEqual(len([l for l in lines if l["event"] == "removed"]), 12)
         self.assertTrue(all(len(l["sha"]) == 40 for l in lines if l["event"] == "removed"))
         self.assertEqual(lines[-1]["event"], "summary")
@@ -158,6 +159,19 @@ class HardeningTests(unittest.TestCase):
         shutil.rmtree(f.www / "releases" / sha(1))
         (f.www / "releases" / sha(1)).mkdir()
         self.assertNotEqual(h1, r.plan(f.paths, 5)["plan_sha256"])
+
+
+class AuditFailureTest(unittest.TestCase):
+    def test_audit_failure_stops_before_any_deletion(self):
+        f = Fixture()
+        p = r.plan(f.paths, 5)
+        fd = os.open(f.root / "ro.log", os.O_RDONLY | os.O_CREAT, 0o600)  # writes fail with EBADF
+        try:
+            with self.assertRaises(OSError):
+                r.apply(f.paths, p, fd)
+        finally:
+            os.close(fd)
+        self.assertTrue((f.www / "releases" / sha(1)).exists())
 
 
 if __name__ == "__main__":
