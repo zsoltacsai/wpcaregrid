@@ -1,3 +1,9 @@
+## Update — 2026-12-12 (#592 PR-2: honest update outcomes)
+
+- `JobLifecycle::finished()` no longer calls a skipped update "completed" or an installed-with-critical-health update "failed": new audit events `update.not_run` and `update.installed_attention` (old rows unchanged). Each update event now also carries `from_version`, `to_version` (validated, bounded) and `checks` (`health_check` only when the connector reported a health result, else `none`).
+- Customer activity (en/hu) shows the version change and "Health check ran; no functional check ran." / "No health result was reported; no functional check ran." Operator console labels (en) added. No migration, no config, no public text or pricing change; the production update surface stays closed.
+- Tests: `OperatorActionsTest` +6 (skipped, partial, success with and without health, malformed versions, text guard).
+
 ## Update — 2026-12-12 (Owner password for Stripe credential saves)
 
 - Saving or clearing `stripe_publishable`, `stripe_secret` or `stripe_webhook` in Owner → Integrations now asks for the current Owner password, like the AI provider keys (AppSec P3-5, Owner decision). The check is one shared `passwordRefusal()` in `IntegrationCredentialController`; a missing or wrong password writes nothing and shows `current_password` error. Other credentials (S3, Wordfence, SMTP, Számlázz.hu) are unchanged. On production the DELETE route stays closed by the surface gate; only POST (save) is reachable.

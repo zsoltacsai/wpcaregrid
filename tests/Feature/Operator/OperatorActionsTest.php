@@ -199,6 +199,102 @@ class OperatorActionsTest extends TestCase
         $this->assertSame('UPDATE_FAILED', $failed->data['result']);
     }
 
+    private function finishedUpdateEvent(string $status, string $code, array $data): WebsiteEvent
+    {
+        $site = $this->consoleSite();
+        $this->asOperator();
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])->assertSessionHas('status');
+        $job = WebsiteJob::sole();
+        $this->pollJobs($site);
+        $this->reportJob($site, $job->refresh(), $status, $code, $data)->assertSuccessful();
+
+        return WebsiteEvent::where('event', 'like', 'update.%')->whereNotIn('event', ['update.requested', 'update.started'])->sole();
+    }
+
+    public function test_a_skipped_update_is_not_recorded_as_completed(): void
+    {
+        $event = $this->finishedUpdateEvent('skipped', 'NO_UPDATE_AVAILABLE', []);
+        $this->assertSame('update.not_run', $event->event);
+        $this->assertSame('none', $event->data['checks']);
+    }
+
+    public function test_an_installed_update_with_critical_health_is_attention_not_failed(): void
+    {
+        $event = $this->finishedUpdateEvent('partial', 'UPDATED_HEALTH_CRITICAL', ['from_version' => '5.3', 'to_version' => '5.4', 'health' => ['status' => 'critical', 'findings' => [['id' => 'homepage', 'status' => 'fail', 'label' => 'Home page', 'message' => 'HTTP 500']]]]);
+        $this->assertSame('update.installed_attention', $event->event);
+        $this->assertSame('health_check', $event->data['checks']);
+        $this->assertSame('5.3', $event->data['from_version']);
+    }
+
+    public function test_a_successful_update_records_versions_and_the_check_level(): void
+    {
+        $event = $this->finishedUpdateEvent('success', 'PLUGIN_UPDATED', ['from_version' => '5.3', 'to_version' => '5.4', 'health' => ['status' => 'healthy', 'findings' => []]]);
+        $this->assertSame('update.completed', $event->event);
+        $this->assertSame(['health_check', '5.3', '5.4'], [$event->data['checks'], $event->data['from_version'], $event->data['to_version']]);
+    }
+
+    public function test_a_successful_update_without_a_health_result_claims_no_check(): void
+    {
+        $event = $this->finishedUpdateEvent('success', 'PLUGIN_UPDATED', ['from_version' => '5.3', 'to_version' => '5.4']);
+        $this->assertSame('update.completed', $event->event);
+        $this->assertSame('none', $event->data['checks']);
+    }
+
+    public function test_malformed_versions_are_not_stored(): void
+    {
+        $event = $this->finishedUpdateEvent('success', 'PLUGIN_UPDATED', ['from_version' => '<script>alert(1)</script>', 'to_version' => str_repeat('9', 80)]);
+        $this->assertArrayNotHasKey('from_version', $event->data);
+        $this->assertArrayNotHasKey('to_version', $event->data);
+    }
+
+    public function test_every_update_result_code_has_customer_and_operator_text(): void
+    {
+        $codes = ['PLUGIN_UPDATED', 'THEME_UPDATED', 'CORE_UPDATED', 'NO_UPDATE_AVAILABLE', 'TARGET_VERSION_UNAVAILABLE', 'UPDATED_HEALTH_CRITICAL',
+            'PLUGIN_REACTIVATION_FAILED', 'PLUGIN_UPDATE_FAILED', 'THEME_UPDATE_FAILED', 'CORE_UPDATE_FAILED', 'BACKUP_REQUIRED_FAILED', 'JOB_INTERRUPTED', 'NOT_REPORTED'];
+        foreach ($codes as $code) {
+            foreach (['en', 'hu'] as $locale) {
+                $this->assertNotSame('backups.update_results.'.$code, __('backups.update_results.'.$code, [], $locale), "$locale $code");
+            }
+            $this->assertNotSame('operator.update_results.'.$code, __('operator.update_results.'.$code, [], 'en'), $code);
+        }
+        // An installed-but-critical result never reads as success or as a passed functional check.
+        $this->assertStringNotContainsStringIgnoringCase('functional', __('backups.update_results.UPDATED_HEALTH_CRITICAL', [], 'en'));
+    }
+
+    public function test_operator_and_customer_rows_show_versions_checks_and_result_text(): void
+    {
+        $site = $this->consoleSite();
+        $this->asOperator();
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])->assertSessionHas('status');
+        $job = WebsiteJob::sole();
+        $this->pollJobs($site);
+        $this->reportJob($site, $job->refresh(), 'partial', 'UPDATED_HEALTH_CRITICAL', ['from_version' => '5.3', 'to_version' => '5.4',
+            'health' => ['status' => 'critical', 'findings' => [['id' => 'homepage', 'status' => 'fail', 'label' => 'Home page', 'message' => 'HTTP 500']]]])->assertSuccessful();
+
+        $this->get(route('operator.websites.show', $site['website']))->assertOk();
+        $row = view('components.operator.event-row', ['event' => WebsiteEvent::where('event', 'update.installed_attention')->sole()->load('website', 'actorUser')])->render();
+        $this->assertStringContainsString('5.3 → 5.4', $row);
+        $this->assertStringContainsString(__('operator.update_checks.health_check'), $row);
+        $this->assertStringContainsString(__('operator.update_results.UPDATED_HEALTH_CRITICAL'), $row);
+    }
+
+    public function test_update_event_texts_never_claim_a_functional_check_passed(): void
+    {
+        foreach (['en', 'hu'] as $locale) {
+            $keys = [
+                'backups.events.update.not_run', 'backups.events.update.installed_attention', 'backups.events.update.completed',
+                'backups.update_checks.health_check', 'backups.update_checks.none',
+            ];
+            foreach ($keys as $key) {
+                $text = mb_strtolower(__($key, [], $locale));
+                $this->assertNotSame($key, __($key, [], $locale), "$locale $key missing");
+                $this->assertDoesNotMatchRegularExpression('/(functional|funkcionális)[^.]*(passed|sikeres|rendben|lefutott)(?!.*nem)/u', $text, "$locale $key");
+            }
+        }
+        $this->assertStringContainsString('no functional check ran', __('backups.update_checks.health_check', [], 'en'));
+        $this->assertStringContainsString('funkcionális ellenőrzés nem futott', __('backups.update_checks.health_check', [], 'hu'));
+    }
+
     public function test_only_updates_the_site_reports_can_be_requested_once_at_a_time(): void
     {
         $site = $this->consoleSite();

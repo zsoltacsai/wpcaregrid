@@ -36,9 +36,12 @@
     <td class="px-3 py-2 text-sm text-primary">
         {{ $label }}
         @if ($target)<span class="block font-mono text-[11px] break-all text-muted">{{ $target }}</span>@endif
+        @if (str_starts_with($event->event, 'update.') && ! empty($event->data['from_version']) && ! empty($event->data['to_version']))<span class="block font-mono text-[11px] text-muted">{{ $event->data['from_version'] }} → {{ $event->data['to_version'] }}</span>@endif
+        @if (in_array($event->data['checks'] ?? null, ['health_check', 'none'], true))<span class="block text-[11px] text-muted">{{ __('operator.update_checks.'.$event->data['checks']) }}</span>@endif
     </td>
     <td class="px-3 py-2 whitespace-nowrap">
         <x-ui.status-badge :tone="$tone" variant="code">{{ __('operator.results.'.$result) }}</x-ui.status-badge>
         @if ($detail)<span class="mt-1 block font-mono text-[11px] text-muted">{{ $detail }}</span>@endif
+        @if (str_starts_with($event->event, 'update.') && ! empty($event->data['result']) && __('operator.update_results.'.$event->data['result']) !== 'operator.update_results.'.$event->data['result'])<span class="mt-1 block text-[11px] text-muted whitespace-normal">{{ __('operator.update_results.'.$event->data['result']) }}</span>@endif
     </td>
 </tr>

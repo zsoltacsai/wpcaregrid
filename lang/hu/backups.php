@@ -266,7 +266,30 @@ return [
             'completed' => 'Frissítés befejeződött',
             'failed' => 'Frissítés sikertelen',
             'blocked' => 'A frissítés nem futott le: mentés szükséges',
+            'not_run' => 'A frissítés nem települt: nem volt mit telepíteni',
+            'installed_attention' => 'A frissítés települt, figyelmet igényel',
         ],
+    ],
+
+    'update_results' => [
+        'PLUGIN_UPDATED' => 'Bővítmény frissítve.',
+        'THEME_UPDATED' => 'Sablon frissítve.',
+        'CORE_UPDATED' => 'A WordPress mag frissítve.',
+        'NO_UPDATE_AVAILABLE' => 'Nem települt semmi: nem volt elérhető frissítés.',
+        'TARGET_VERSION_UNAVAILABLE' => 'Nem települt semmi: a felajánlott verzió már nem volt elérhető.',
+        'UPDATED_HEALTH_CRITICAL' => 'Települt, de az állapotellenőrzés kritikus problémát talált.',
+        'PLUGIN_REACTIVATION_FAILED' => 'A bővítmény frissült, de nem sikerült újra aktiválni.',
+        'PLUGIN_UPDATE_FAILED' => 'A bővítmény frissítése sikertelen.',
+        'THEME_UPDATE_FAILED' => 'A sablon frissítése sikertelen.',
+        'CORE_UPDATE_FAILED' => 'A WordPress mag frissítése sikertelen.',
+        'BACKUP_REQUIRED_FAILED' => 'Nem futott le: a kötelező mentés nem készült el.',
+        'JOB_INTERRUPTED' => 'Megszakadt: az eredmény ismeretlen, ellenőrzés alatt.',
+        'NOT_REPORTED' => 'A weboldal nem jelentett eredményt: az eredmény ismeretlen.',
+    ],
+
+    'update_checks' => [
+        'health_check' => 'Állapotellenőrzés lefutott; funkcionális ellenőrzés nem futott.',
+        'none' => 'Állapotellenőrzési eredmény nem érkezett; funkcionális ellenőrzés nem futott.',
     ],
 
 ];
