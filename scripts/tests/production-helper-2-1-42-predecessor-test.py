@@ -67,14 +67,14 @@ class Predecessor(unittest.TestCase):
         self.assertEqual(sorted(name for name in vars(B) if name.startswith("_PRED_2140")),
                          ["_PRED_2140_APP", "_PRED_2140_ARTIFACT", "_PRED_2140_HELPER", "_PRED_2140_RECEIPT"])
 
-    def test_2141_is_closed_pending_n0_and_requires_the_entire_tuple(self):
+    def test_2141_pins_the_n0_measured_tuple_and_requires_the_entire_tuple(self):
         import json
         from unittest.mock import patch
         self.assertEqual(sorted(name for name in vars(B) if name.startswith("_PRED_2141")),
                          ["_PRED_2141_APP", "_PRED_2141_ARTIFACT", "_PRED_2141_HELPER", "_PRED_2141_RECEIPT"])
         prior = json.loads((ROOT / "deploy/release-manifests/production-deployment-helper-2.1.41.json").read_text())
         self.assertEqual(B._PRED_2141_HELPER, prior["helper_artifact_sha256"])
-        self.assertIsNone(B._PRED_2141_ARTIFACT)
+        self.assertEqual(B._PRED_2141_ARTIFACT, "6cac34f396e42ae9a1d9168a8cc2bc2739b06a41af4442777f48c5b3b80f691c")
         app = "4f70acf9c017d75468756d5c53302a6511069a88"
         manifest = dict(application_sha=app, helper_version="2.1.41", helper_sha256=B._PRED_2141_HELPER)
         raw = b"synthetic"

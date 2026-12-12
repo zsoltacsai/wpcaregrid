@@ -695,12 +695,13 @@ _PRED_2140_ARTIFACT = "d4469f75ad3331b261e4f0f14b8fd741fd949c6b19a6095efba74c5c1
 _PRED_2140_HELPER = "e9e518087f5a6a81e250fbc252bc9a0239c36bf85a07c2c284a53bfde0ef8d5b"
 _PRED_2140_RECEIPT = "cd43621217c7e797915d8239b7427c9d467f3102851ace279983df2d7d7c0269"
 
-# PROJECT_STATUS records the release and PASS receipt. N0 must confirm all
-# four pins. None cannot authorize any manifest or receipt, including a null.
+# Measured read-only on the host by N0 (2026-12-11 23:24-23:26 UTC): the live
+# release manifest and the PASS receipt carry the same application artifact.
+# All four pins must match; a missing or different value authorizes nothing.
 _PRED_2141_APP = "4f70acf9c017d75468756d5c53302a6511069a88"
 _PRED_2141_HELPER = "de468d12ec17b5028d350adf329d3f4a40241982fbd2bdf9d9f6c20690e1c8b9"
 _PRED_2141_RECEIPT = "f017faf468056fc6f83f526fa753f0aafed786eabbe46e2684376e27f80d90a6"
-_PRED_2141_ARTIFACT = None
+_PRED_2141_ARTIFACT = "6cac34f396e42ae9a1d9168a8cc2bc2739b06a41af4442777f48c5b3b80f691c"
 
 
 def _release_helper_identity(manifest, *, application_sha, artifact_sha256,
