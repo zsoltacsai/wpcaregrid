@@ -51,6 +51,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(r.main(f.argv("--apply", h, "--audit-log", str(f.root / "audit.log"))), 0)
         lines = [json.loads(l) for l in (f.root / "audit.log").read_text().splitlines()]
         self.assertEqual(len([l for l in lines if l["event"] == "removed"]), 12)
+        self.assertTrue(all(len(l["sha"]) == 40 for l in lines if l["event"] == "removed"))
         self.assertEqual(lines[-1]["event"], "summary")
         self.assertEqual(lines[-1]["removed"], 12)
         self.assertFalse((f.www / "releases" / sha(1)).exists())
@@ -125,7 +126,7 @@ class HardeningTests(unittest.TestCase):
             r.plan(f.paths, 5)
 
     def test_open_journal_and_markers_refuse(self):
-        for name, body in (("db-release-abc.json", '{"state":"MIGRATING"}'), ("db-release-bad.json", "{x"),
+        for name, body in (("db-release-abc.json", '{"state":"MIGRATING"}'), ("bootstrap-install.json", '{"state":"RECOVERY_REQUIRED"}'), ("db-release-bad.json", "{x"),
                            (".db-release-tmp", ""), ("phase2b-rehearsal-1.json", "{}"), ("maintenance", ""),
                            ("surprise.txt", "")):
             f = Fixture()
@@ -136,6 +137,7 @@ class HardeningTests(unittest.TestCase):
     def test_completed_journal_is_fine(self):
         f = Fixture()
         (f.root / "state" / "db-release-abc.json").write_text('{"state":"COMPLETE"}')
+        (f.root / "state" / "bootstrap-install.json").write_text('{"state":"COMPLETE"}')
         self.assertEqual(len(r.plan(f.paths, 5)["remove_releases"]), 4)
 
     def test_object_swapped_after_plan_refuses(self):

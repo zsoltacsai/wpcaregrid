@@ -58,11 +58,11 @@ def _check_state(state: Path) -> None:
     """Refuse on any fence, maintenance marker, temp file, rehearsal journal or unfinished release journal."""
     for entry in sorted(state.iterdir()):
         name = entry.name
-        if name in ("deploy.lock", "database-release.lock", "bootstrap-install.json"):
+        if name in ("deploy.lock", "database-release.lock"):
             continue
         if name.startswith(".") or name.startswith("phase2b-") or name in ("workers-disabled", "maintenance"):
             raise Refused(f"state_not_idle:{name}")
-        if re.fullmatch(r"db-release-[0-9A-Za-z_-]+\.json", name):
+        if (name == "bootstrap-install.json" or re.fullmatch(r"db-release-[0-9A-Za-z_-]+\.json", name)):
             try:
                 done = json.loads(entry.read_text(encoding="utf-8")).get("state") == "COMPLETE"
             except (OSError, ValueError, AttributeError):
@@ -201,6 +201,7 @@ def apply(paths: dict[str, Path], result: dict, audit_fd: int | None = None) -> 
                 os.unlink(name, dir_fd=fds[key])
             removed.append(rel)
             _audit(audit_fd, {"event": "removed", "path": rel, "bytes": freed - before,
+                              "sha": name.removesuffix(".tar"),
                               "reason": "beyond_keep_with_pass_receipt"})
     finally:
         for fd in fds.values():
