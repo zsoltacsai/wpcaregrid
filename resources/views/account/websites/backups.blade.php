@@ -206,6 +206,9 @@
                     <li class="flex flex-wrap items-center justify-between gap-3 py-2.5">
                         <span class="text-primary">{{ __('backups.events.'.$event->event) }}
                             @if (! empty($event->data['code']))<span class="block text-xs text-muted">{{ BackupText::error($event->data['code']) }}</span>@endif
+                            @if (str_starts_with($event->event, 'update.') && ! empty($event->data['result']) && __('backups.update_results.'.$event->data['result']) !== 'backups.update_results.'.$event->data['result'])<span class="block text-xs text-muted">{{ __('backups.update_results.'.$event->data['result']) }}</span>@endif
+                            @if (! empty($event->data['from_version']) && ! empty($event->data['to_version']))<span class="block text-xs text-muted">{{ $event->data['from_version'] }} → {{ $event->data['to_version'] }}</span>@endif
+                            @if (in_array($event->event, ['update.completed', 'update.installed_attention'], true) && in_array($event->data['checks'] ?? null, ['health_check', 'none'], true))<span class="block text-xs text-muted">{{ __('backups.update_checks.'.$event->data['checks']) }}</span>@endif
                         </span>
                         <span class="font-mono text-xs text-muted">@displayDateTime($event->created_at)</span>
                     </li>

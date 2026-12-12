@@ -266,7 +266,30 @@ return [
             'completed' => 'Update completed',
             'failed' => 'Update failed',
             'blocked' => 'Update not run: backup required',
+            'not_run' => 'Update not installed: nothing to install',
+            'installed_attention' => 'Update installed, attention needed',
         ],
+    ],
+
+    'update_results' => [
+        'PLUGIN_UPDATED' => 'Plugin updated.',
+        'THEME_UPDATED' => 'Theme updated.',
+        'CORE_UPDATED' => 'WordPress core updated.',
+        'NO_UPDATE_AVAILABLE' => 'Nothing was installed: no update was available.',
+        'TARGET_VERSION_UNAVAILABLE' => 'Nothing was installed: the offered version was no longer available.',
+        'UPDATED_HEALTH_CRITICAL' => 'Installed, but the health check found a critical problem.',
+        'PLUGIN_REACTIVATION_FAILED' => 'Plugin updated, but it could not be reactivated.',
+        'PLUGIN_UPDATE_FAILED' => 'Plugin update failed.',
+        'THEME_UPDATE_FAILED' => 'Theme update failed.',
+        'CORE_UPDATE_FAILED' => 'WordPress core update failed.',
+        'BACKUP_REQUIRED_FAILED' => 'Not run: the required backup did not complete.',
+        'JOB_INTERRUPTED' => 'Interrupted: the outcome is unknown and is being checked.',
+        'NOT_REPORTED' => 'The site did not report a result: the outcome is unknown.',
+    ],
+
+    'update_checks' => [
+        'health_check' => 'Health check ran; no functional check ran.',
+        'none' => 'No health result was reported; no functional check ran.',
     ],
 
 ];
