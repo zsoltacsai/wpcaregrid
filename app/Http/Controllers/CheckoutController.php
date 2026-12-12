@@ -245,8 +245,12 @@ class CheckoutController extends Controller
             if ($intent && ! $this->startedInThisSession($request, $intent)) {
                 $intent = null;
             }
+            // A logged-out browser that started this checkout keeps its view after
+            // the webhook has provisioned the customer; only a different logged-in
+            // customer is refused.
             if ($intent && $intent->customer_id !== null
-                && $request->user()?->customer?->id !== $intent->customer_id) {
+                && $request->user() !== null
+                && $request->user()->customer?->id !== $intent->customer_id) {
                 $intent = null;
             }
             $intent?->loadMissing('subscription.website', 'customer.user');

@@ -752,6 +752,35 @@ class CheckoutTest extends TestCase
             ->assertDontSee('Your payment is being confirmed.');
     }
 
+    public function test_success_page_confirms_for_the_logged_out_browser_after_the_customer_is_provisioned(): void
+    {
+        $this->submit();
+        $intent = CheckoutIntent::sole();
+        $customer = Customer::factory()->create();
+        $intent->update(['status' => CheckoutStatus::Completed, 'customer_id' => $customer->id]);
+
+        $this->get(route('checkout.success', ['session_id' => $intent->stripe_checkout_session_id]))
+            ->assertOk()
+            ->assertSee('Payment received')
+            ->assertDontSee('Your payment is being confirmed.');
+    }
+
+    public function test_success_page_hides_a_provisioned_order_from_a_different_logged_in_customer(): void
+    {
+        $this->submit();
+        $intent = CheckoutIntent::sole();
+        $customer = Customer::factory()->create();
+        $intent->update(['status' => CheckoutStatus::Completed, 'customer_id' => $customer->id]);
+
+        $other = Customer::factory()->withUser()->create();
+        $this->actingAs($other->user);
+
+        $this->get(route('checkout.success', ['session_id' => $intent->stripe_checkout_session_id]))
+            ->assertOk()
+            ->assertDontSee($intent->email)
+            ->assertDontSee('Payment received');
+    }
+
     public function test_success_page_hides_order_details_from_other_sessions(): void
     {
         $this->submit();
