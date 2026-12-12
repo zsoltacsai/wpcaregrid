@@ -103,3 +103,8 @@ Audit and ordering: an apply run appends one JSON line per removed path (path, b
 ordered by `completed_at`, ties by receipt file name. The tool refuses while `state/` holds a fence, maintenance
 marker, temp file, `phase2b-*` journal or any `db-release-*.json` whose state is not `COMPLETE`, and when any root is
 a symlink; deletion runs relative to pinned directory descriptors and refuses if an object changed after planning.
+
+Measured production `state/` (2026-12-12 dry run): `deploy.lock`, `database-release.lock`, `jobs.lock`,
+`bootstrap-install.json` (COMPLETE), 36 `db-release-*.json` (all COMPLETE), `maintenance` (the static bootstrap
+fixture canary `WPCG-FIXTURE-CANARY-v1`), `phase2b-rehearsal-*.json` (CLEANED, cleanup verified) and
+`phase2b-dba-receipt-*.json` (schema 1). The tool accepts exactly these shapes; any other content or name still refuses.

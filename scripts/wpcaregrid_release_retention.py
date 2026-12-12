@@ -69,9 +69,35 @@ def _check_state(state: Path) -> None:
     """Refuse on any fence, maintenance marker, temp file, rehearsal journal or unfinished release journal."""
     for entry in sorted(state.iterdir()):
         name = entry.name
-        if name in ("deploy.lock", "database-release.lock"):
+        if name in ("deploy.lock", "database-release.lock", "jobs.lock"):
             continue
-        if name.startswith(".") or name.startswith("phase2b-") or name in ("workers-disabled", "maintenance"):
+        if name == "maintenance":
+            # Measured on production 2026-12-12: a static bootstrap fixture canary, not a live maintenance marker.
+            try:
+                canary = _read_regular(entry) == "WPCG-FIXTURE-CANARY-v1\n"
+            except OSError:
+                canary = False
+            if not canary:
+                raise Refused("state_not_idle:maintenance")
+            continue
+        if re.fullmatch(r"phase2b-rehearsal-[0-9A-Za-z_-]+\.json", name):
+            try:
+                data = json.loads(_read_regular(entry))
+                done = data.get("state") == "CLEANED" and data.get("cleanup_verified") is True
+            except (OSError, ValueError, AttributeError):
+                done = False
+            if not done:
+                raise Refused(f"state_not_idle:{name}")
+            continue
+        if re.fullmatch(r"phase2b-dba-receipt-[0-9A-Za-z_-]+\.json", name):
+            try:
+                ok = json.loads(_read_regular(entry)).get("schema") == 1
+            except (OSError, ValueError, AttributeError):
+                ok = False
+            if not ok:
+                raise Refused(f"state_not_idle:{name}")
+            continue
+        if name.startswith(".") or name.startswith("phase2b-") or name == "workers-disabled":
             raise Refused(f"state_not_idle:{name}")
         if (name == "bootstrap-install.json" or re.fullmatch(r"db-release-[0-9A-Za-z_-]+\.json", name)):
             try:

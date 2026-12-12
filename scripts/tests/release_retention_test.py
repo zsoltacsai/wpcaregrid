@@ -128,12 +128,23 @@ class HardeningTests(unittest.TestCase):
 
     def test_open_journal_and_markers_refuse(self):
         for name, body in (("db-release-abc.json", '{"state":"MIGRATING"}'), ("bootstrap-install.json", '{"state":"RECOVERY_REQUIRED"}'), ("db-release-bad.json", "{x"),
-                           (".db-release-tmp", ""), ("phase2b-rehearsal-1.json", "{}"), ("maintenance", ""),
+                           (".db-release-tmp", ""), ("phase2b-rehearsal-1.json", "{}"), ("maintenance", "other"), ("phase2b-rehearsal-1.json", '{"state":"RUNNING"}'),
+                           ("phase2b-rehearsal-2.json", '{"state":"CLEANED","cleanup_verified":false}'),
+                           ("phase2b-restore-definer-1.json", "{}"),
                            ("surprise.txt", "")):
             f = Fixture()
             (f.root / "state" / name).write_text(body)
             with self.assertRaises(r.Refused, msg=name):
                 r.plan(f.paths, 5)
+
+    def test_known_idle_production_state_files_are_fine(self):
+        f = Fixture()
+        st = f.root / "state"
+        (st / "jobs.lock").write_text("")
+        (st / "maintenance").write_text("WPCG-FIXTURE-CANARY-v1\n")
+        (st / "phase2b-rehearsal-abc.json").write_text('{"state":"CLEANED","cleanup_verified":true}')
+        (st / "phase2b-dba-receipt-abc.json").write_text('{"schema":1}')
+        self.assertEqual(len(r.plan(f.paths, 5)["remove_releases"]), 4)
 
     def test_completed_journal_is_fine(self):
         f = Fixture()
