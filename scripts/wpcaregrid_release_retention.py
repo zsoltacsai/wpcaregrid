@@ -178,7 +178,13 @@ def _size(path: Path) -> int:
 def _audit(fd: int | None, record: dict) -> None:
     if fd is not None:
         record = {"time": datetime.now(timezone.utc).isoformat(), **record}
-        os.write(fd, (json.dumps(record, sort_keys=True) + "\n").encode())
+        data = (json.dumps(record, sort_keys=True) + "\n").encode()
+        view = memoryview(data)
+        while view:  # os.write may be short; a truncated record must never count as written
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("audit write made no progress")
+            view = view[written:]
         os.fsync(fd)
 
 

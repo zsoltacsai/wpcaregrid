@@ -213,5 +213,33 @@ class JournalFileTypeTest(unittest.TestCase):
         self.assertEqual(len(out["audit_incomplete"]), 12)
 
 
+class ShortWriteTest(unittest.TestCase):
+    def test_short_writes_are_completed(self):
+        f = Fixture()
+        path = f.root / "a.log"
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        real = os.write
+        os.write = lambda d, b: real(d, bytes(b)[:3])
+        try:
+            r._audit(fd, {"event": "removing", "path": "x"})
+        finally:
+            os.write = real
+            os.close(fd)
+        rec = json.loads(path.read_text())
+        self.assertEqual(rec["event"], "removing")
+
+    def test_zero_progress_write_raises(self):
+        f = Fixture()
+        fd = os.open(f.root / "a.log", os.O_WRONLY | os.O_CREAT, 0o600)
+        real = os.write
+        os.write = lambda d, b: 0
+        try:
+            with self.assertRaises(OSError):
+                r._audit(fd, {"event": "x"})
+        finally:
+            os.write = real
+            os.close(fd)
+
+
 if __name__ == "__main__":
     unittest.main()
