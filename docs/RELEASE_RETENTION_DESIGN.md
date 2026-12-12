@@ -78,3 +78,28 @@ a flat footprint.
   missing receipt keeps the tar, dry run deletes nothing.
 - AppSec review of the deletion path (path canonicalisation, symlink handling, no deletion outside the three roots)
   and integration QA review, then the normal release and root-install steps with the Owner's GO.
+
+## 7. Owner decisions (2026-12-12) and implementation
+
+Owner accepted section 4 (N = 5), accepted deleting `inbox` tarballs after a PASS receipt, and chose option B.
+
+Implementation: `scripts/wpcaregrid_release_retention.py` with `scripts/tests/release_retention_test.py`
+(CI: `.github/workflows/release-retention.yml`). Facts established from the helper source (open questions 1 and 2):
+
+- `inbox/<SHA>.tar` is a root-owned **copy** of the deploy-owned `incoming/<SHA>.tar`; the controller only refuses a
+  conflicting file under the same name. Both copies of a retired SHA can therefore go.
+- A PASS receipt (`receipts/deploy-*.json`) carries `application_sha`, `previous_sha`, `completed_at`. The live
+  release is the `current` symlink. The helper takes `state/deploy.lock` (`flock`) for a deploy, and the jobs fence
+  marker is `state/workers-disabled`.
+
+Behaviour: the tool takes the deploy lock exclusively and refuses while the fence is closed. It keeps the newest 5
+PASS releases, the live release, the previous release of the live release and of the last three deploys. Removal
+candidates are limited to 40-hex release directories and `<40-hex>.tar` files that have a PASS receipt; nothing else
+(`.vendor-generations`, `retired`, `shared`, unknown names, symlinks) is ever touched. It prints a plan with a hash;
+`--apply <hash>` deletes only that plan. The first production run is a dry run; the apply needs the Owner's GO.
+
+Audit and ordering: an apply run appends one JSON line per removed path (path, bytes, reason) and a summary line
+(kept, removed, freed bytes, plan hash) to `/var/log/wpcaregrid-release-retention.log` (root, 0600). Receipts are
+ordered by `completed_at`, ties by receipt file name. The tool refuses while `state/` holds a fence, maintenance
+marker, temp file, `phase2b-*` journal or any `db-release-*.json` whose state is not `COMPLETE`, and when any root is
+a symlink; deletion runs relative to pinned directory descriptors and refuses if an object changed after planning.
