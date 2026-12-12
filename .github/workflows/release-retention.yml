@@ -1,0 +1,36 @@
+name: Release retention tool (synthetic)
+
+on:
+  push:
+    branches:
+      - claude/ecstatic-wozniak-oemyuf
+    paths:
+      - docs/RELEASE_RETENTION_DESIGN.md
+      - scripts/wpcaregrid_release_retention.py
+      - scripts/tests/release_retention_test.py
+      - .github/workflows/release-retention.yml
+      - .github/workflows/actions.lock
+  pull_request:
+    paths:
+      - docs/RELEASE_RETENTION_DESIGN.md
+      - scripts/wpcaregrid_release_retention.py
+      - scripts/tests/release_retention_test.py
+      - .github/workflows/release-retention.yml
+      - .github/workflows/actions.lock
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Release retention synthetic validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run retention regressions
+        run: |
+          python3 scripts/tests/release_retention_test.py
+          python3 -m py_compile scripts/wpcaregrid_release_retention.py scripts/tests/release_retention_test.py

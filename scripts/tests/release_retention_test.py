@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+import json, os, sys, tempfile, unittest, fcntl
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import wpcaregrid_release_retention as r
+
+
+def sha(i):
+    return f"{i:040x}"
+
+
+class Fixture:
+    def __init__(self, n=9, live=None):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root, self.www = base / "root", base / "www"
+        for d in ("inbox", "incoming", "receipts", "state"):
+            (self.root / d).mkdir(parents=True)
+        (self.www / "releases").mkdir(parents=True)
+        (self.root / "state" / "deploy.lock").write_text("")
+        for i in range(1, n + 1):
+            (self.www / "releases" / sha(i)).mkdir()
+            ((self.www / "releases" / sha(i)) / "f").write_text("x" * 10)
+            for d in ("inbox", "incoming"):
+                (self.root / d / f"{sha(i)}.tar").write_text("t" * 5)
+            rec = {"result": "PASS", "application_sha": sha(i), "previous_sha": sha(i - 1) if i > 1 else None,
+                   "completed_at": f"2026-12-{i:02d}T00:00:00+00:00"}
+            (self.root / "receipts" / f"deploy-{i:020d}-aaaaaaaaaaaa.json").write_text(json.dumps(rec))
+        os.symlink(self.www / "releases" / sha(live or n), self.www / "current")
+        self.paths = r.layout(self.root, self.www)
+
+    def argv(self, *extra):
+        return ["--root", str(self.root), "--www", str(self.www), *extra]
+
+
+class Tests(unittest.TestCase):
+    def test_dry_run_deletes_nothing_and_keeps_newest_five(self):
+        f = Fixture()
+        p = r.plan(f.paths, 5)
+        self.assertEqual(p["remove_releases"], [sha(i) for i in (1, 2, 3, 4)])
+        self.assertEqual(len(p["remove_tars"]), 8)
+        self.assertEqual(r.main(f.argv()), 0)
+        self.assertTrue((f.www / "releases" / sha(1)).exists())
+
+    def test_apply_needs_matching_hash(self):
+        f = Fixture()
+        self.assertEqual(r.main(f.argv("--apply", "0" * 64)), 2)
+        self.assertTrue((f.www / "releases" / sha(1)).exists())
+        h = r.plan(f.paths, 5)["plan_sha256"]
+        self.assertEqual(r.main(f.argv("--apply", h)), 0)
+        self.assertFalse((f.www / "releases" / sha(1)).exists())
+        self.assertFalse((f.root / "inbox" / f"{sha(1)}.tar").exists())
+        self.assertTrue((f.www / "releases" / sha(9)).exists())
+
+    def test_live_and_previous_survive_even_if_old(self):
+        f = Fixture(live=2)
+        p = r.plan(f.paths, 5)
+        self.assertNotIn(sha(2), p["remove_releases"])
+        self.assertNotIn(sha(1), p["remove_releases"])
+
+    def test_release_without_receipt_is_kept(self):
+        f = Fixture()
+        (f.www / "releases" / sha(99)).mkdir()
+        (f.root / "inbox" / f"{sha(98)}.tar").write_text("t")
+        p = r.plan(f.paths, 5)
+        self.assertNotIn(sha(99), p["remove_releases"])
+        self.assertNotIn("inbox/" + f"{sha(98)}.tar", p["remove_tars"])
+
+    def test_other_names_never_touched(self):
+        f = Fixture()
+        for n in (".vendor-generations", "retired", "notasha"):
+            (f.www / "releases" / n).mkdir()
+        (f.root / "inbox" / "keep.txt").write_text("x")
+        p = r.plan(f.paths, 5)
+        self.assertEqual(set(p["remove_releases"]), {sha(i) for i in (1, 2, 3, 4)})
+        self.assertFalse(any("keep.txt" in t for t in p["remove_tars"]))
+
+    def test_fence_lock_and_bad_receipt_refuse(self):
+        f = Fixture()
+        (f.root / "state" / "workers-disabled").write_text("")
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+        (f.root / "state" / "workers-disabled").unlink()
+        fd = os.open(f.root / "state" / "deploy.lock", os.O_RDWR)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self.assertEqual(r.main(f.argv()), 2)
+        os.close(fd)
+        (f.root / "receipts" / "deploy-bad.json").write_text("{not json")
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+
+    def test_keep_floor_and_missing_live_receipt(self):
+        f = Fixture()
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 2)
+        os.remove(f.www / "current")
+        os.symlink(f.www / "releases" / sha(99), f.www / "current")
+        with self.assertRaises(r.Refused):
+            r.plan(f.paths, 5)
+
+    def test_symlinked_release_dir_is_not_followed(self):
+        f = Fixture()
+        outside = Path(f.tmp.name) / "outside"
+        outside.mkdir()
+        (outside / "x").write_text("x")
+        os.rename(f.www / "releases" / sha(1), Path(f.tmp.name) / "moved")
+        os.symlink(outside, f.www / "releases" / sha(1))
+        p = r.plan(f.paths, 5)
+        self.assertNotIn(sha(1), p["remove_releases"])
+
+
+if __name__ == "__main__":
+    unittest.main()

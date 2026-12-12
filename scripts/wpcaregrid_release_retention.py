@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Production release and artifact retention (docs/RELEASE_RETENTION_DESIGN.md).
+
+Reads helper state (the ``current`` link, PASS receipts) and removes only old release trees and old transfer
+tarballs. It never creates, activates or modifies a release. Default is a dry run that prints a plan hash; an
+apply run must present that exact hash. The deploy lock is held exclusively while the tool runs, so it can never
+overlap a deploy.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+from pathlib import Path
+
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+KEEP_DEFAULT = 5
+KEEP_MIN = 3
+
+
+class Refused(Exception):
+    pass
+
+
+def layout(root: Path, www: Path) -> dict[str, Path]:
+    return {
+        "releases": www / "releases",
+        "current": www / "current",
+        "inbox": root / "inbox",
+        "incoming": root / "incoming",
+        "receipts": root / "receipts",
+        "state": root / "state",
+    }
+
+
+def _receipts(receipts_dir: Path) -> list[dict]:
+    """PASS receipts, oldest first. An unreadable or malformed receipt refuses the whole run (fail closed)."""
+    out = []
+    for path in sorted(receipts_dir.glob("deploy-*.json")):
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise Refused(f"receipt_not_regular:{path.name}")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise Refused(f"receipt_unreadable:{path.name}") from None
+        if not isinstance(data, dict):
+            raise Refused(f"receipt_malformed:{path.name}")
+        if data.get("result") != "PASS":
+            continue
+        sha, completed = data.get("application_sha"), data.get("completed_at")
+        if not (isinstance(sha, str) and SHA_RE.fullmatch(sha) and isinstance(completed, str)):
+            raise Refused(f"receipt_malformed:{path.name}")
+        prev = data.get("previous_sha")
+        if prev is not None and not (isinstance(prev, str) and SHA_RE.fullmatch(prev)):
+            raise Refused(f"receipt_malformed:{path.name}")
+        out.append({"sha": sha, "previous": prev, "at": completed})
+    out.sort(key=lambda r: r["at"])
+    return out
+
+
+def _live_sha(current: Path, releases: Path) -> str:
+    if not current.is_symlink():
+        raise Refused("current_not_symlink")
+    target = Path(os.readlink(current))
+    if not target.is_absolute():
+        target = current.parent / target
+    if target.parent != releases or not SHA_RE.fullmatch(target.name):
+        raise Refused("current_target_invalid")
+    return target.name
+
+
+def plan(paths: dict[str, Path], keep: int) -> dict:
+    if keep < KEEP_MIN:
+        raise Refused("keep_too_small")
+    if (paths["state"] / "workers-disabled").exists():
+        raise Refused("jobs_fence_closed")
+    live = _live_sha(paths["current"], paths["releases"])
+    receipts = _receipts(paths["receipts"])
+    if not receipts:
+        raise Refused("no_pass_receipts")
+    passed = [r["sha"] for r in receipts]
+    # Newest PASS per SHA, newest first.
+    ordered: list[str] = []
+    for sha in reversed(passed):
+        if sha not in ordered:
+            ordered.append(sha)
+    if live not in ordered:
+        raise Refused("live_release_without_pass_receipt")
+    protected = {live}
+    protected.add(receipts[-1]["sha"])
+    for r in receipts:
+        # The previous release of the live release and of the last three deploys is a rollback target.
+        if r["previous"] and (r["sha"] == live or r in receipts[-3:]):
+            protected.add(r["previous"])
+    kept = set(ordered[:keep]) | protected
+    present = sorted(p.name for p in paths["releases"].iterdir()
+                     if SHA_RE.fullmatch(p.name) and p.is_dir() and not p.is_symlink())
+    remove_releases = [s for s in present if s in ordered and s not in kept]
+    remove_tars = []
+    for key in ("inbox", "incoming"):
+        for p in sorted(paths[key].iterdir()):
+            m = re.fullmatch(r"([0-9a-f]{40})\.tar", p.name)
+            if m and p.is_file() and not p.is_symlink() and m.group(1) in ordered and m.group(1) not in kept:
+                remove_tars.append(f"{key}/{p.name}")
+    result = {"keep": keep, "live": live, "protected": sorted(protected), "kept": sorted(kept),
+              "remove_releases": remove_releases, "remove_tars": remove_tars}
+    result["plan_sha256"] = hashlib.sha256(json.dumps(
+        {k: result[k] for k in ("keep", "live", "remove_releases", "remove_tars")},
+        sort_keys=True).encode()).hexdigest()
+    return result
+
+
+def _size(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
+
+
+def apply(paths: dict[str, Path], result: dict) -> dict:
+    freed = 0
+    removed = []
+    for sha in result["remove_releases"]:
+        target = paths["releases"] / sha
+        if target.parent != paths["releases"] or target.is_symlink():
+            raise Refused("release_path_invalid")
+        freed += _size(target)
+        shutil.rmtree(target)
+        removed.append(f"releases/{sha}")
+    for rel in result["remove_tars"]:
+        key, name = rel.split("/", 1)
+        target = paths[key] / name
+        if target.parent != paths[key] or target.is_symlink():
+            raise Refused("tar_path_invalid")
+        freed += _size(target)
+        target.unlink()
+        removed.append(rel)
+    return {"removed": removed, "freed_bytes": freed}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--root", default="/var/lib/wpcaregrid-deploy/production")
+    ap.add_argument("--www", default="/var/www/wpcaregrid-production")
+    ap.add_argument("--keep", type=int, default=KEEP_DEFAULT)
+    ap.add_argument("--apply", metavar="PLAN_SHA256", help="delete, only if the plan hash matches")
+    args = ap.parse_args(argv)
+    paths = layout(Path(args.root), Path(args.www))
+    lock_fd = None
+    try:
+        lock_fd = os.open(paths["state"] / "deploy.lock", os.O_RDWR | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("deployment_lock_busy") from None
+        result = plan(paths, args.keep)
+        print(json.dumps(result, indent=1, sort_keys=True))
+        if args.apply is None:
+            print("DRY RUN: nothing deleted", file=sys.stderr)
+            return 0
+        if args.apply != result["plan_sha256"]:
+            raise Refused("plan_hash_mismatch")
+        print(json.dumps(apply(paths, result), indent=1, sort_keys=True))
+        return 0
+    except (Refused, OSError) as error:
+        print(f"REFUSED: {error}", file=sys.stderr)
+        return 2
+    finally:
+        if lock_fd is not None:
+            os.close(lock_fd)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
