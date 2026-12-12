@@ -316,7 +316,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
             $logged[] = $event->message.' '.json_encode($event->context);
         });
 
-        $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $secret])
+        $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $secret, 'current_password' => self::PASSWORD])
             ->assertRedirect(route('owner.integrations.index'))->assertSessionHasNoErrors();
         $stored = (string) DB::table('integration_credentials')->where('id', $id)->value('value');
         $this->assertStringNotContainsString($secret, $stored, 'stored encrypted, never in clear text');
@@ -326,7 +326,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         // Replacing it keeps one row and a new ciphertext.
         Cache::flush();
         $replacement = $secret.'Replaced';
-        $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $replacement])->assertRedirect(route('owner.integrations.index'));
+        $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $replacement, 'current_password' => self::PASSWORD])->assertRedirect(route('owner.integrations.index'));
         $this->assertSame(1, DB::table('integration_credentials')->where('id', $id)->count());
         $this->assertSame($replacement, Crypt::decryptString((string) DB::table('integration_credentials')->where('id', $id)->value('value')));
 
@@ -370,7 +370,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
                 'empty' => '',
             ] as $label => $value) {
                 Cache::flush();
-                $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $value]);
+                $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $value, 'current_password' => self::PASSWORD]);
                 $this->assertStringNotContainsString($marker, (string) $response->getContent(), "{$id} {$label}");
                 $this->assertStringNotContainsString($marker, json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id} {$label}");
                 $this->assertSame(0, DB::table('integration_credentials')->count(), "{$id} {$label}: nothing stored");
@@ -446,7 +446,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
             $logged[] = $event->message.' '.json_encode($event->context);
         });
 
-        $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $value]);
+        $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $value, 'current_password' => self::PASSWORD]);
 
         $prefix = strlen($value) >= 14 ? substr($value, 0, 14) : $value.'#'; // the fixed message names the bare prefixes, so only a longer part of the value counts as a leak
         if ($accepted) {
@@ -488,7 +488,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         $this->signInOwner();
         $this->openEverything();
         config(['services.stripe.mode' => 'test']);
-        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => 'sk'.'_live_'.str_repeat('a1', 10)])->assertSessionHasErrors('value');
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => 'sk'.'_live_'.str_repeat('a1', 10), 'current_password' => self::PASSWORD])->assertSessionHasErrors('value');
         $message = (string) session('errors')->first('value');
         $this->assertStringContainsString('live mode', $message);
         $this->assertStringContainsString('set to test mode', $message);
@@ -496,12 +496,12 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         // A server mode that is neither test nor live accepts no key at all (fail closed).
         Cache::flush();
         config(['services.stripe.mode' => 'staging']);
-        $this->request('POST', '/owner/integrations', ['id' => 'stripe_publishable', 'value' => 'pk'.'_test_'.str_repeat('a1', 10)])->assertSessionHasErrors('value');
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_publishable', 'value' => 'pk'.'_test_'.str_repeat('a1', 10), 'current_password' => self::PASSWORD])->assertSessionHasErrors('value');
         $this->assertStringContainsString('not set to test or live', (string) session('errors')->first('value'), 'a clear message, not "live but set to live"');
         $this->assertSame(0, DB::table('integration_credentials')->count());
         // The webhook signing secret carries no mode, so it does not depend on the server mode.
         Cache::flush();
-        $this->request('POST', '/owner/integrations', ['id' => 'stripe_webhook', 'value' => 'whsec'.'_'.str_repeat('a1', 10)])->assertSessionHasNoErrors();
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_webhook', 'value' => 'whsec'.'_'.str_repeat('a1', 10), 'current_password' => self::PASSWORD])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('integration_credentials')->count());
     }
 
@@ -515,7 +515,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         });
         foreach (self::stripeCredentials() as [$id, $secret]) {
             Cache::flush();
-            $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $secret])->assertRedirect(route('owner.integrations.index'));
+            $response = $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => $secret, 'current_password' => self::PASSWORD])->assertRedirect(route('owner.integrations.index'));
             $this->assertStringNotContainsString($secret, (string) $response->headers->get('Location'));
             $this->assertStringNotContainsString($secret, json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id}: session after the save");
             $this->assertStringNotContainsString(substr($secret, 0, 14), json_encode(session()->all(), JSON_THROW_ON_ERROR), "{$id}: session after the save");
@@ -539,11 +539,11 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         // The form accepts a live key only while the server is set to live (the live switch order: server settings first)...
         config(['services.stripe.mode' => 'test']);
         $this->assertSame(0, DB::table('integration_credentials')->count());
-        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live])->assertSessionHasErrors('value');
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live, 'current_password' => self::PASSWORD])->assertSessionHasErrors('value');
         $this->assertSame(0, DB::table('integration_credentials')->count(), 'refused in test mode');
         Cache::flush();
         config(['services.stripe.mode' => 'live']);
-        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live])->assertRedirect(route('owner.integrations.index'));
+        $this->request('POST', '/owner/integrations', ['id' => 'stripe_secret', 'value' => $live, 'current_password' => self::PASSWORD])->assertRedirect(route('owner.integrations.index'));
         // ...then the server settings are rolled back to test while the stored key stays: the guards must still refuse it.
         config(['services.stripe.allow_live_mode' => false, 'services.stripe.mode' => 'test', 'marketing_release.production_pilot_stripe_live_approved' => false]);
         app(IntegrationCredentials::class)->apply();
@@ -577,7 +577,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         $ids = array_keys(IntegrationCredentials::FIELDS);
         $this->assertGreaterThan(5, count($ids));
         foreach (array_diff($ids, ProductionOwnerMutations::INTEGRATION_CREDENTIAL_IDS) as $id) {
-            $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => $id, 'value' => 'should-never-be-stored-'.$id]), $id);
+            $this->assertClosed($this->request('POST', '/owner/integrations', ['id' => $id, 'value' => 'should-never-be-stored-'.$id, 'current_password' => self::PASSWORD]), $id);
         }
         foreach ([[], ['id' => ''], ['id' => ['s3_sse_c']], ['id' => ['wordfence_feed']], ['id' => ['stripe_secret']], ['id' => 'WORDFENCE_FEED'], ['id' => ' wordfence_feed'],
             ['id' => 'STRIPE_SECRET'], ['id' => 'Stripe_Webhook'], ['id' => ' stripe_publishable'], ['id' => 'stripe_secret '], ['id' => 'stripe_secret,stripe_webhook']] as $i => $body) {
@@ -644,7 +644,7 @@ class ProductionOwnerAdminSurfacesTest extends TestCase
         // The Stripe credentials cannot be removed from here either.
         foreach (['stripe_publishable', 'stripe_secret', 'stripe_webhook'] as $id) {
             Cache::flush();
-            $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => self::validStripeValue($id)])->assertRedirect();
+            $this->request('POST', '/owner/integrations', ['id' => $id, 'value' => self::validStripeValue($id), 'current_password' => self::PASSWORD])->assertRedirect();
             Cache::flush();
             $this->assertClosed($this->request('POST', '/owner/integrations/'.$id, ['_method' => 'DELETE']), 'form DELETE '.$id);
             $this->assertClosed($this->request('DELETE', '/owner/integrations/'.$id), 'real DELETE '.$id);

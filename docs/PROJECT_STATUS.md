@@ -1,3 +1,9 @@
+## Update — 2026-12-12 (Owner password for Stripe credential saves)
+
+- Saving or clearing `stripe_publishable`, `stripe_secret` or `stripe_webhook` in Owner → Integrations now asks for the current Owner password, like the AI provider keys (AppSec P3-5, Owner decision). The check is one shared `passwordRefusal()` in `IntegrationCredentialController`; a missing or wrong password writes nothing and shows `current_password` error. Other credentials (S3, Wordfence, SMTP, Számlázz.hu) are unchanged. On production the DELETE route stays closed by the surface gate; only POST (save) is reachable.
+- Tests: `IntegrationCredentialTest` (+2: password required for save and clear, other credentials not asked) and the existing Stripe saves in `ProductionOwnerAdminSurfacesTest` send the password. Needs a release to take effect on production.
+- Cleanup done the same day: the Wordfence 200 proof is still outstanding (the daily run answers 304 until Wordfence changes the feed); local scratch (`wpcg-vendor-602`, `/tmp/wpcg-pr615-prod.*`) removed, the pinned Composer 2.8.4 phar moved to `~/.local/share/wpcg-tools/composer284/`.
+
 ## Update — 2026-12-12 (B5 operator procedure, off-host)
 
 - [Vendor generations runbook](PRODUCTION_VENDOR_GENERATIONS_RUNBOOK.md) covers the G1 build, N0–N5 approvals, disabled installation, Phase B recovery and the second v2 release. It supersedes the shared-vendor swap for this transition.

@@ -37,7 +37,7 @@ class IntegrationCredentialTest extends TestCase
             $queryBindings[] = json_encode($query->bindings);
         });
         $this->from(route('owner.integrations.index'))
-            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $first])
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $first, 'current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'))
             ->assertSessionMissing('_old_input')
             ->assertDontSee($first);
@@ -63,7 +63,7 @@ class IntegrationCredentialTest extends TestCase
         app(IntegrationCredentials::class)->apply();
         $this->assertSame($first, config('services.stripe.secret'));
 
-        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $replacement])
+        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $replacement, 'current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'))
             ->assertSessionMissing('_old_input')
             ->assertDontSee($replacement);
@@ -75,7 +75,7 @@ class IntegrationCredentialTest extends TestCase
         $this->assertSame($replacement, config('services.stripe.secret'));
 
         config(['services.stripe.secret' => null]);
-        $this->delete(route('owner.integrations.destroy', 'stripe_secret'))
+        $this->delete(route('owner.integrations.destroy', 'stripe_secret'), ['current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'))
             ->assertDontSee($replacement);
 
@@ -95,13 +95,13 @@ class IntegrationCredentialTest extends TestCase
 
         // A rejected submission and a saved one must not put the value (or an old() copy) back in the page.
         $this->from(route('owner.integrations.index'))
-            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret."\x01"])
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret."\x01", 'current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'))
             ->assertSessionHasErrors('value')
             ->assertSessionMissing('_old_input');
         $this->get(route('owner.integrations.index'))->assertDontSee($secret);
         $this->from(route('owner.integrations.index'))
-            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret])
+            ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret, 'current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'));
         $html = $this->get(route('owner.integrations.index'))->assertOk()->assertDontSee($secret)->assertDontSee(substr($secret, 0, 16))->getContent();
 
@@ -397,7 +397,7 @@ class IntegrationCredentialTest extends TestCase
         config(['services.stripe.secret' => $fallback]);
         config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => true]);
 
-        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $ownerValue])
+        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $ownerValue, 'current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'));
         app(IntegrationCredentials::class)->apply();
 
@@ -411,7 +411,7 @@ class IntegrationCredentialTest extends TestCase
             ->assertDontSee($fallback)
             ->assertDontSee($ownerValue);
 
-        $this->delete(route('owner.integrations.destroy', 'stripe_secret'))
+        $this->delete(route('owner.integrations.destroy', 'stripe_secret'), ['current_password' => 'password'])
             ->assertRedirect(route('owner.integrations.index'))
             ->assertDontSee($fallback)
             ->assertDontSee($ownerValue);
@@ -556,9 +556,9 @@ class IntegrationCredentialTest extends TestCase
         foreach ([$customer, $operator] as $user) {
             $this->actingAs($user, 'owner');
             $this->get(route('owner.integrations.index'))->assertRedirect(route('owner.login'));
-            $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret])->assertRedirect(route('owner.login'));
+            $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret, 'current_password' => 'password'])->assertRedirect(route('owner.login'));
             $this->post(route('owner.integrations.store'), ['id' => 'platform_backup_s3_secret_key', 'value' => $secret])->assertRedirect(route('owner.login'));
-            $this->delete(route('owner.integrations.destroy', 'stripe_secret'))->assertRedirect(route('owner.login'));
+            $this->delete(route('owner.integrations.destroy', 'stripe_secret'), ['current_password' => 'password'])->assertRedirect(route('owner.login'));
             $this->delete(route('owner.integrations.destroy', 'platform_backup_s3_secret_key'))->assertRedirect(route('owner.login'));
             $this->assertDatabaseMissing('integration_credentials', ['id' => 'stripe_secret']);
             $this->assertDatabaseMissing('integration_credentials', ['id' => 'platform_backup_s3_secret_key']);
@@ -592,8 +592,41 @@ class IntegrationCredentialTest extends TestCase
         });
         $this->asOwner();
 
-        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => 'test-only-'.str_repeat('f', 48)])->assertStatus(419);
-        $this->delete(route('owner.integrations.destroy', 'stripe_secret'))->assertStatus(419);
+        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => 'test-only-'.str_repeat('f', 48), 'current_password' => 'password'])->assertStatus(419);
+        $this->delete(route('owner.integrations.destroy', 'stripe_secret'), ['current_password' => 'password'])->assertStatus(419);
         $this->assertDatabaseMissing('integration_credentials', ['id' => 'stripe_secret']);
+    }
+
+    public function test_stripe_credentials_need_the_owner_password_to_save_or_clear(): void
+    {
+        config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => false]);
+        $this->asOwner();
+        $secret = 'sk_test_'.str_repeat('p', 48);
+
+        foreach ([[], ['current_password' => 'wrong-password']] as $extra) {
+            $this->from(route('owner.integrations.index'))
+                ->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret] + $extra)
+                ->assertSessionHasErrors('current_password');
+            $this->assertDatabaseMissing('integration_credentials', ['id' => 'stripe_secret']);
+        }
+
+        $this->post(route('owner.integrations.store'), ['id' => 'stripe_secret', 'value' => $secret, 'current_password' => 'password'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('integration_credentials', ['id' => 'stripe_secret']);
+
+        $this->delete(route('owner.integrations.destroy', 'stripe_secret'), ['current_password' => 'wrong-password'])
+            ->assertSessionHasErrors('current_password');
+        $this->assertDatabaseHas('integration_credentials', ['id' => 'stripe_secret']);
+        $this->delete(route('owner.integrations.destroy', 'stripe_secret'), ['current_password' => 'password'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('integration_credentials', ['id' => 'stripe_secret']);
+    }
+
+    public function test_non_payment_credentials_do_not_ask_for_the_password(): void
+    {
+        $this->asOwner();
+        $this->post(route('owner.integrations.store'), ['id' => 's3_secret', 'value' => 'abcdef123456'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('integration_credentials', ['id' => 's3_secret']);
     }
 }

@@ -109,6 +109,12 @@
                     @csrf
                     <input type="hidden" name="id" value="{{ $id }}">
                     <x-owner.secret-input :id="'secret-'.$id" :label="isset($field['credential_label_key']) ? __($field['credential_label_key']) : __('owner.integrations.new_value')" required />
+                    @if (in_array($id, ['stripe_secret', 'stripe_publishable', 'stripe_webhook'], true))
+                        <label class="block text-sm font-medium text-ink">
+                            {{ __('owner.integrations.ai.current_password') }}
+                            <input type="password" name="current_password" value="" autocomplete="current-password" required class="mt-1 block h-10 w-full rounded-sm border border-line-strong bg-surface px-3 text-sm text-ink">
+                        </label>
+                    @endif
                     <button type="submit" class="h-10 rounded-sm bg-primary px-4 text-sm font-semibold text-white">{{ isset($field['replace_label_key']) && $configured[$id]['owner_managed'] ? __($field['replace_label_key']) : (isset($field['save_label_key']) ? __($field['save_label_key']) : __('owner.integrations.save')) }}</button>
                 </form>
 
@@ -116,6 +122,12 @@
                     <form method="POST" action="{{ route('owner.integrations.destroy', $id) }}" class="mt-3" onsubmit="return confirm(@js(__('owner.integrations.confirm_clear')))">
                         @csrf
                         @method('DELETE')
+                        @if (in_array($id, ['stripe_secret', 'stripe_publishable', 'stripe_webhook'], true))
+                            <label class="mb-2 block text-sm font-medium text-ink">
+                                {{ __('owner.integrations.ai.current_password') }}
+                                <input type="password" name="current_password" value="" autocomplete="current-password" required class="mt-1 block h-10 rounded-sm border border-line-strong bg-surface px-3 text-sm text-ink">
+                            </label>
+                        @endif
                         <button type="submit" class="text-sm font-medium text-danger-ink underline">{{ isset($field['clear_label_key']) ? __($field['clear_label_key']) : __('owner.integrations.clear') }}</button>
                     </form>
                 @endif
