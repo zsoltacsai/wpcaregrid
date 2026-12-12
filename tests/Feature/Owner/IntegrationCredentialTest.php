@@ -629,4 +629,15 @@ class IntegrationCredentialTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('integration_credentials', ['id' => 's3_secret']);
     }
+
+    public function test_the_owner_password_is_not_accepted_from_the_query_string(): void
+    {
+        config(['owner_integration_credentials.environment_fallbacks.stripe_secret' => false]);
+        $this->asOwner();
+        $secret = 'sk_test_'.str_repeat('q', 48);
+
+        $this->post(route('owner.integrations.store').'?current_password=password', ['id' => 'stripe_secret', 'value' => $secret])
+            ->assertSessionHasErrors('current_password');
+        $this->assertDatabaseMissing('integration_credentials', ['id' => 'stripe_secret']);
+    }
 }

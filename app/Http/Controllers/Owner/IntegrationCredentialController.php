@@ -167,7 +167,8 @@ class IntegrationCredentialController extends Controller
     /** Re-asks for the Owner password; null when it was confirmed. */
     private function passwordRefusal(Request $request): ?RedirectResponse
     {
-        $passwordValidator = Validator::make($request->only('current_password'), [
+        // Only the POST body: a password in the query string would end up in URLs, history and access logs.
+        $passwordValidator = Validator::make(['current_password' => $request->request->all()['current_password'] ?? null], [
             'current_password' => ['required', 'string', 'max:255'],
         ]);
         if ($passwordValidator->fails()) {
