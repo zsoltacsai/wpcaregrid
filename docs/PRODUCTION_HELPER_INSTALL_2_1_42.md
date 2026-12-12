@@ -1,6 +1,6 @@
 # Production helper 2.1.42 — immutable vendor generations
 
-**Source review only. Installation is blocked on N0.** The
+**Status 2026-12-12: installed and enabled on production (N0–N3 done); the first v2 release (N4) is pending.** The
 [manifest](../deploy/release-manifests/production-deployment-helper-2.1.42.json)
 pins a new version alongside 2.1.41. Operations, policy keys, V3.2 review,
 confinement, admission, database gates and first-install bootstrap stay fixed.
@@ -56,7 +56,7 @@ The [live release record](PROJECT_STATUS.md) supersedes the older example in
    regenerate the source chain, rerun tests and review the exact final diff.
 2. **N1.** Only G1 is needed for N4. Verify it with B4 before proceeding.
    Keep the shared vendor, the live v1 release and its PASS through N5.
-   The #604 lock hold remains in place until N4.
+   The #604 lock hold is removed by the N4 source PR.
 3. **N2, disabled first.** After separate approval, use the nine-file chain
    specified by the versioned installer under
    `/home/deploy/.private/wpcg-production-helper-2.1.42`. Verify the
@@ -77,7 +77,7 @@ The [live release record](PROJECT_STATUS.md) supersedes the older example in
 | Predecessor field | Repository evidence to confirm at N0 |
 |---|---|
 | Application | `4f70acf9c017d75468756d5c53302a6511069a88` |
-| Release artifact | **Unknown.** `_PRED_2141_ARTIFACT = None` rejects every 2.1.41 manifest and receipt. |
+| Release artifact | `6cac34f396e42ae9a1d9168a8cc2bc2739b06a41af4442777f48c5b3b80f691c`, measured by N0 and pinned by #613. |
 | Building helper | `de468d12ec17b5028d350adf329d3f4a40241982fbd2bdf9d9f6c20690e1c8b9` |
 | PASS file | `deploy-1ddacc55dff7d27ad701-422c03a3032f.json`, SHA-256 `f017faf468056fc6f83f526fa753f0aafed786eabbe46e2684376e27f80d90a6` |
 
