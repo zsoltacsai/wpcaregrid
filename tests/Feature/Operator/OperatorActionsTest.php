@@ -247,6 +247,37 @@ class OperatorActionsTest extends TestCase
         $this->assertArrayNotHasKey('to_version', $event->data);
     }
 
+    public function test_every_update_result_code_has_customer_and_operator_text(): void
+    {
+        $codes = ['PLUGIN_UPDATED', 'THEME_UPDATED', 'CORE_UPDATED', 'NO_UPDATE_AVAILABLE', 'TARGET_VERSION_UNAVAILABLE', 'UPDATED_HEALTH_CRITICAL',
+            'PLUGIN_REACTIVATION_FAILED', 'PLUGIN_UPDATE_FAILED', 'THEME_UPDATE_FAILED', 'CORE_UPDATE_FAILED', 'BACKUP_REQUIRED_FAILED', 'JOB_INTERRUPTED', 'NOT_REPORTED'];
+        foreach ($codes as $code) {
+            foreach (['en', 'hu'] as $locale) {
+                $this->assertNotSame('backups.update_results.'.$code, __('backups.update_results.'.$code, [], $locale), "$locale $code");
+            }
+            $this->assertNotSame('operator.update_results.'.$code, __('operator.update_results.'.$code, [], 'en'), $code);
+        }
+        // An installed-but-critical result never reads as success or as a passed functional check.
+        $this->assertStringNotContainsStringIgnoringCase('functional', __('backups.update_results.UPDATED_HEALTH_CRITICAL', [], 'en'));
+    }
+
+    public function test_operator_and_customer_rows_show_versions_checks_and_result_text(): void
+    {
+        $site = $this->consoleSite();
+        $this->asOperator();
+        $this->post(route('operator.websites.updates.store', $site['website']), ['kind' => 'plugin', 'target' => 'akismet/akismet.php', 'offered_version' => '5.4'])->assertSessionHas('status');
+        $job = WebsiteJob::sole();
+        $this->pollJobs($site);
+        $this->reportJob($site, $job->refresh(), 'partial', 'UPDATED_HEALTH_CRITICAL', ['from_version' => '5.3', 'to_version' => '5.4',
+            'health' => ['status' => 'critical', 'findings' => [['id' => 'homepage', 'status' => 'fail', 'label' => 'Home page', 'message' => 'HTTP 500']]]])->assertSuccessful();
+
+        $this->get(route('operator.websites.show', $site['website']))->assertOk();
+        $row = view('components.operator.event-row', ['event' => WebsiteEvent::where('event', 'update.installed_attention')->sole()->load('website', 'actorUser')])->render();
+        $this->assertStringContainsString('5.3 → 5.4', $row);
+        $this->assertStringContainsString(__('operator.update_checks.health_check'), $row);
+        $this->assertStringContainsString(__('operator.update_results.UPDATED_HEALTH_CRITICAL'), $row);
+    }
+
     public function test_update_event_texts_never_claim_a_functional_check_passed(): void
     {
         foreach (['en', 'hu'] as $locale) {
