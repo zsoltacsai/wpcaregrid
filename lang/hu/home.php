@@ -178,7 +178,7 @@ return [
             ],
             'woocommerce' => [
                 'question' => 'WooCommerce webáruházakat is karbantartotok?',
-                'answer' => 'Igen, külön WooCommerce csomagokkal. A WordPress-karbantartás mellett a Business és a Secure csomag a frissítések után a pénztári folyamatot, valamint a fizetési és rendelési e-maileket is ellenőrzi. A biztonsági mentés a Basic csomagban hetente, a Business és a Secure csomagban naponta készül, ahol a csomag és a weboldal beállítása ezt támogatja.',
+                'answer' => 'Igen, külön WooCommerce csomagokkal. A WordPress-karbantartás mellett a Business és a Secure csomag a fontos frissítések után a fontos oldalak kézi ellenőrzését is tartalmazza. A pénztári folyamat, valamint a fizetési és rendelési e-mailek frissítések utáni ellenőrzése tervezett, de még nem része a szolgáltatásnak. A biztonsági mentés a Basic csomagban hetente, a Business és a Secure csomagban naponta készül, ahol a csomag és a weboldal beállítása ezt támogatja.',
             ],
             'start' => [
                 'question' => 'Hogyan indul az együttműködés?',

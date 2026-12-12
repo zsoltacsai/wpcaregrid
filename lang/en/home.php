@@ -176,7 +176,7 @@ return [
             ],
             'woocommerce' => [
                 'question' => 'Do you maintain WooCommerce stores too?',
-                'answer' => 'Yes, with separate WooCommerce plans. Besides WordPress maintenance, the Business and Secure plans also check the checkout flow and payment and order emails after updates. Backups are made weekly on Basic and daily on Business and Secure, where the plan and website setup support them.',
+                'answer' => 'Yes, with separate WooCommerce plans. Besides WordPress maintenance, the Business and Secure plans also include a manual check of key pages after important updates. Checks of the checkout flow and of payment and order emails after updates are planned and not yet part of the service. Backups are made weekly on Basic and daily on Business and Secure, where the plan and website setup support them.',
             ],
             'start' => [
                 'question' => 'How does working together begin?',

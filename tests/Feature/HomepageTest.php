@@ -303,6 +303,10 @@ class HomepageTest extends TestCase
                 $this->assertMatchesRegularExpression('/\((planned|tervezett)\)$/u', __("pricing.features.$key", [], $locale));
             }
             $this->assertStringContainsString($locale === 'en' ? 'Manual' : 'kézi', __('pricing.features.functional_checks', [], $locale));
+            // The WooCommerce FAQ may name the checkout and payment e-mail checks only as planned.
+            $faq = __('home.faq.items.woocommerce.answer', [], $locale);
+            $this->assertStringContainsString($locale === 'en' ? 'are planned and not yet part of the service' : 'tervezett, de még nem része a szolgáltatásnak', $faq);
+            $this->assertStringNotContainsString($locale === 'en' ? 'also check the checkout flow' : 'e-maileket is ellenőrzi', $faq);
         }
     }
 }
