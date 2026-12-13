@@ -261,6 +261,30 @@
                                         <td class="px-3 py-2 font-mono text-xs break-all">{{ JobQueue::updateTarget($job->payload ?? []) }}@if (isset($job->payload['target_version'])) → {{ $job->payload['target_version'] }}@endif</td>
                                         <td class="px-3 py-2"><x-ui.status-badge :tone="$tone" variant="code">{{ __('connector.jobs.statuses.'.$job->status->value) }}</x-ui.status-badge>
                                             @if ($job->result_code)<span class="mt-1 block font-mono text-[11px] text-muted">{{ $job->result_code }}</span>@endif
+                                            @php $checked = $verifications[$job->id] ?? null; @endphp
+                                            @if ($checked)<span class="mt-1 block text-[11px] text-muted">{{ __('operator.updates.verify_last') }}: {{ __('operator.updates.verify_'.$checked->result) }}@if ($checked->note) · {{ $checked->note }}@endif</span>@endif
+                                            @if ($actions['update_run'] && in_array($job->status->value, ['success', 'partial'], true))
+                                                <details class="mt-1">
+                                                    <summary class="cursor-pointer text-[11px] text-muted underline underline-offset-2">{{ __('operator.updates.verify_open') }}</summary>
+                                                    <form method="POST" action="{{ route('operator.websites.updates.verification', [$website, $job->uuid]) }}" class="mt-2 grid gap-1.5">
+                                                        @csrf
+                                                        <p class="text-[11px] text-muted">{{ __('operator.updates.verify_intro') }}</p>
+                                                        @foreach (\App\Connector\RecordUpdateVerification::CHECKS as $check)
+                                                            <label class="flex items-center justify-between gap-2 text-xs text-ink">{{ __('operator.updates.verify_checks.'.$check) }}
+                                                                <select name="checks[{{ $check }}]" class="h-8 rounded-sm border border-line-strong bg-surface px-2 text-xs text-ink">
+                                                                    <option value="">{{ __('operator.updates.verify_not_checked') }}</option>
+                                                                    <option value="passed">{{ __('operator.updates.verify_passed') }}</option>
+                                                                    <option value="failed">{{ __('operator.updates.verify_failed') }}</option>
+                                                                </select>
+                                                            </label>
+                                                        @endforeach
+                                                        <label class="text-xs text-ink">{{ __('operator.updates.verify_note') }}
+                                                            <textarea name="note" rows="2" maxlength="500" class="mt-1 w-full rounded-sm border border-line-strong bg-surface px-2 py-1 text-xs text-ink"></textarea>
+                                                        </label>
+                                                        <x-ui.button type="submit" variant="secondary" size="sm">{{ __('operator.updates.verify_submit') }}</x-ui.button>
+                                                    </form>
+                                                </details>
+                                            @endif
                                             @if ($job->result_code === 'TARGET_VERSION_UNAVAILABLE')<span class="mt-1 block text-[11px] text-muted">{{ __('operator.updates.target_version_unavailable') }}</span>@endif
                                         </td>
                                         <td class="px-3 py-2 font-mono text-xs">{{ $job->requested_by }}</td>

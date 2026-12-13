@@ -270,6 +270,7 @@ return [
             'installed_attention' => 'Update installed, attention needed',
             'outcome_unknown' => 'Update outcome unknown: no result was reported',
             'outcome_closed' => 'Unknown update outcome closed',
+            'manual_check' => 'Checked by hand by an operator',
         ],
     ],
 
@@ -289,6 +290,10 @@ return [
         'NOT_REPORTED' => 'The site did not report a result: the outcome is unknown.',
     ],
 
+    'manual_check_results' => [
+        'passed' => 'Result of the manual check: passed',
+        'failed' => 'Result of the manual check: a problem was found',
+    ],
     'update_checks' => [
         'health_check' => 'Health check ran; no functional check ran.',
         'none' => 'No health result was reported; no functional check ran.',

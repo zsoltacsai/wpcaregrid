@@ -99,7 +99,7 @@ in the never-open list.
 | `backup_download` | POST | `/operator/websites/{uuid}/backups/{uuid}/download/{files\|database\|manifest}` (internal support download of one stored backup object), `{uuid}` of the website in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.download` |
 | `compat_check` | POST | `/operator/websites/{uuid}/compatibility-check` (read-only compatibility check), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `websites.view` |
 | `security_triage` | POST | `/operator/websites/{uuid}/security/triage` (group decision of low/low file findings), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `security.manage` |
-| `update_run` | POST | `/operator/websites/{uuid}/updates` (one plugin, theme or core update), `/operator/websites/{uuid}/updates/{uuid}/close-unknown` (close an unknown update outcome), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `updates.run` |
+| `update_run` | POST | `/operator/websites/{uuid}/updates` (one plugin, theme or core update), `/operator/websites/{uuid}/updates/{uuid}/close-unknown` (close an unknown update outcome), `/operator/websites/{uuid}/updates/{uuid}/verification` (record a manual check), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `updates.run` |
 
 **`backup_download`** (Owner decision 2026-12-08: no customer restore promise at launch, staff help instead) is the internal
 support download of one stored backup object ([BACKUP_ENGINE.md](BACKUP_ENGINE.md#operator-support-download-internal-owner-decision-2026-12-08)).
@@ -163,7 +163,8 @@ count, reason, digest of the decided findings and their hashes).
 
 **`update_run`** (#592 PR-5, [REMOTE_UPDATES_PLAN.md](REMOTE_UPDATES_PLAN.md#25-pr-5--update_run-production-surface-zárt-alapból)) queues one
 update through `RequestUpdate` (target version pinned by the server, pre-update backup first, interrupted outcomes
-never re-run) and lets an operator close an unknown update outcome (audit only).
+never re-run), lets an operator close an unknown update outcome (audit only) and record a manual functional check
+(see below).
 
 - Needs the explicit operator permission `updates.run` (route middleware, no implicit grant). Website scope is checked
   by the gate on the path and again in `Operator\UpdateController` (404, nothing queued).
@@ -172,6 +173,11 @@ never re-run) and lets an operator close an unknown update outcome (audit only).
   `PRE_UPDATE_BACKUP_NOT_REQUIRED`; nothing is queued, no backup is started. The update buttons are not shown then.
 - The update buttons and the close form appear only while the surface is open for that website and the operator holds
   `updates.run`.
+- **Manual functional check** (#592 PR-6): after an installed update (job `success` or `partial`) the operator may record
+  what they checked by hand from a fixed list (home page, login, contact form, WooCommerce product page, cart, checkout
+  page loads), each `passed` or `failed`, plus an internal note. Level `functional_manual`; table `update_verifications`
+  (append-only: a later check is a new row). It changes nothing on the site and never alters the update result. The
+  customer activity shows "Checked by hand by an operator" with the result, never the note, and never claims an automatic test.
 - **Closed by default**, not in the surface list production runs with; this PR changes no production env. Opening it is
   a separate Owner decision after the end-to-end rehearsal: add `update_run` to `PRODUCTION_OPERATOR_SURFACES`, rebuild
   the configuration cache (every operator session ends), grant `updates.run` and `updates.view` in the Owner UI.

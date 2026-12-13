@@ -270,6 +270,7 @@ return [
             'installed_attention' => 'A frissítés települt, figyelmet igényel',
             'outcome_unknown' => 'A frissítés kimenetele ismeretlen: nem érkezett eredmény',
             'outcome_closed' => 'Az ismeretlen frissítési kimenetel lezárva',
+            'manual_check' => 'Operátor kézzel ellenőrizte',
         ],
     ],
 
@@ -289,6 +290,10 @@ return [
         'NOT_REPORTED' => 'A weboldal nem jelentett eredményt: az eredmény ismeretlen.',
     ],
 
+    'manual_check_results' => [
+        'passed' => 'A kézi ellenőrzés eredménye: rendben',
+        'failed' => 'A kézi ellenőrzés eredménye: hibát találtunk',
+    ],
     'update_checks' => [
         'health_check' => 'Állapotellenőrzés lefutott; funkcionális ellenőrzés nem futott.',
         'none' => 'Állapotellenőrzési eredmény nem érkezett; funkcionális ellenőrzés nem futott.',

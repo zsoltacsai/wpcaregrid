@@ -3,9 +3,11 @@
 namespace Tests\Feature\Operator;
 
 use App\Backups\BackupPolicy;
+use App\Connector\JobStatus;
 use App\Connector\JobType;
 use App\Connector\RequestUpdate;
 use App\Http\Controllers\Operator\UpdateController;
+use App\Models\UpdateVerification;
 use App\Models\User;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
@@ -200,5 +202,20 @@ class ProductionOperatorUpdateRunTest extends TestCase
         $this->assertSame(419, $this->throughGate('POST', $this->updatePath($this->listed), self::PLUGIN)->getStatusCode());
         $this->assertSame(0, WebsiteJob::count());
         $this->assertSame(0, WebsiteEvent::where('event', 'like', 'update.%')->count());
+    }
+
+    public function test_the_manual_check_path_follows_the_surface_and_the_website_list(): void
+    {
+        $this->signedInOperator();
+        $job = $this->listed->jobs()->create(['type' => JobType::UpdatePlugin, 'payload' => ['plugin' => 'akismet/akismet.php'], 'status' => JobStatus::Success, 'requested_by' => 'operator:1']);
+        $path = fn (Website $website, string $uuid) => $this->updatePath($website).'/'.$uuid.'/verification';
+
+        $this->throughGate('POST', $path($this->listed, $job->uuid), ['checks' => ['homepage' => 'passed']])->assertRedirect()->assertSessionHas('status');
+        $this->assertSame(1, UpdateVerification::count());
+
+        $this->assertGateClosed($this->throughGate('POST', $path($this->other, $job->uuid), ['checks' => ['homepage' => 'passed']]), 'other website');
+        config(['marketing_release.production_operator_surfaces' => self::CURRENT_SURFACES]);
+        $this->assertGateClosed($this->throughGate('POST', $path($this->listed, $job->uuid), ['checks' => ['homepage' => 'passed']]), 'surface closed');
+        $this->assertSame(1, UpdateVerification::count());
     }
 }
