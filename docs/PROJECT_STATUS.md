@@ -10,6 +10,8 @@
 
 ## Update — 2026-12-13 (#592 Linux rehearsal harness and local pairing)
 
+> **Superseded.** This entry describes the first (SQLite) pass. The MariaDB pass-3 rehearsal above replaced it: cases 1–10 passed (case 10 via focused tests), case 11 only the blocked-loopback subcase. The statements below that cases 1–8 were not started, and the closing instruction not to treat an update case as rehearsed, are historical.
+
 - Added `scripts/e2e/linux/` to provision Laravel + SQLite and the vendored WordPress 7.1.5 + SQLite + Connector 0.4.14 fixture under ignored `storage/e2e/`. Both PHP servers bind to 127.0.0.1; local mail is sunk, backup storage is configured to the local driver, and WordPress external HTTP is blocked.
 - Added a Linux E2E router limited to the exact `APP_ENV=e2e` + testing deployment/enforcement settings and loopback clients. The release gate still requires its in-process source marker, so environment variables alone do not open it. Feature tests cover the e2e config with and without that marker.
 - Provisioning, public HTTP smoke, actual Connector pairing, credential encryption/redaction, heartbeat, local marker-tagged plugin/theme ZIP offers, and authenticated inventory ingest passed. The real snapshot reports `database.engine=unknown` under the SQLite drop-in and blocks database backup scope (`DB_ENGINE_UNSUPPORTED`). Since update policy requires a verified FULL pre-update backup, update cases 1–8 were not started. The case 11 blocked-loopback subcase did run end to end and correctly returned `unknown` without `functional_http`.
