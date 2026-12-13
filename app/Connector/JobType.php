@@ -37,6 +37,8 @@ enum JobType: string
     case SecurityRestoreQuarantine = 'SECURITY_RESTORE_QUARANTINE';
     case SecurityRepairFile = 'SECURITY_REPAIR_FILE';
     case SecurityDisablePlugin = 'SECURITY_DISABLE_PLUGIN';
+    // Fixed, read-only HTTP checks of the site's own pages after an update. The server names kinds, never URLs.
+    case FunctionalCheck = 'FUNCTIONAL_CHECK';
 
     /** A path relative to the WordPress root: a root file, or inside wp-admin, wp-includes or wp-content. */
     public const SITE_PATH = '/^(?:(?:wp-admin|wp-includes|wp-content)\/[A-Za-z0-9._\-\/@+~ ]{1,480}|[A-Za-z0-9._-]{1,191})$/';
@@ -66,6 +68,7 @@ enum JobType: string
             self::SecurityScan => Capability::SecurityScan,
             self::SecurityQuarantine, self::SecurityRestoreQuarantine => Capability::SecurityQuarantine,
             self::SecurityRepairFile, self::SecurityDisablePlugin => Capability::SecurityRemediate,
+            self::FunctionalCheck => Capability::FunctionalCheck,
         };
     }
 
@@ -121,6 +124,12 @@ enum JobType: string
 
         $rules = match ($this) {
             self::GetInventory, self::SiteHealth, self::LicenseCheck => [],
+            // Closed list of check kinds (FunctionalCheckKinds); the update job this belongs to is only a reference.
+            self::FunctionalCheck => [
+                'checks' => ['required', 'array', 'min:1', 'max:'.count(FunctionalCheckKinds::ALL)],
+                'checks.*' => ['required', 'string', Rule::in(FunctionalCheckKinds::ALL), 'distinct'],
+                'update_job_uuid' => ['nullable', 'uuid'],
+            ],
             // "akismet/akismet.php" or "hello.php": the plugin basename WordPress uses.
             self::UpdatePlugin => [
                 'plugin' => ['required', 'string', 'max:191', 'regex:/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)?\.php$/', 'not_regex:/\.\./'],

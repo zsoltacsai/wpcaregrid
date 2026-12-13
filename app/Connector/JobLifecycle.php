@@ -80,6 +80,12 @@ class JobLifecycle
                 'license' => ($expired = ExpiredLicenseNote::forJob($job, $job->website->inventory)) ? 'expired' : null,
                 'license_source' => $expired['source'] ?? null,
             ], static fn ($value) => $value !== null));
+            // Fixed, read-only HTTP check after something was installed (a no-op without the capability).
+            app(FunctionalCheckOutcome::class)->queueAfter($job);
+        }
+
+        if ($job->type === JobType::FunctionalCheck) {
+            app(FunctionalCheckOutcome::class)->record($job);
         }
 
         if ($job->type === JobType::SecurityScan && ($scan = SecurityScan::where('job_id', $job->id)->first())) {

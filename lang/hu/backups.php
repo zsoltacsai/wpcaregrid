@@ -274,6 +274,7 @@ return [
             'outcome_unknown' => 'A frissítés kimenetele ismeretlen: nem érkezett eredmény',
             'outcome_closed' => 'Az ismeretlen frissítési kimenetel lezárva',
             'manual_check' => 'Operátor kézzel ellenőrizte',
+            'functional_check' => 'Oldalellenőrzés a frissítés után',
         ],
     ],
 
@@ -295,6 +296,24 @@ return [
 
     'license_expired_update' => 'Nem települt frissítés. A bővítmény lejártnak jelzi a licencét (forrás: :source). A licenc megújítása az ügyfél feladata.',
     'license_expired_plugin' => 'Bővítmény: :plugin. A licenchez kötött frissítések a megújításig nem biztos, hogy elérhetők.',
+    'functional_http' => [
+        'summary' => [
+            'pass' => 'Az ellenőrzött oldalak a várt módon válaszoltak. Ez csak oldalbetöltési ellenőrzés: bejelentkezést, vásárlást és e-mailt nem teszteltünk.',
+            'fail' => 'Legalább egy ellenőrzött oldal nem a várt módon válaszolt. Kérjük, vegye fel velünk a kapcsolatot.',
+            'attention' => 'Néhány ellenőrzött oldal figyelmet igényel (például egy biztonsági bővítmény módosított egy oldalt).',
+            'unknown' => 'Az oldalakat nem sikerült ellenőrizni (például a tárhely blokkolja az önmagára irányuló kéréseket). Ez nem jelent sikeres ellenőrzést.',
+        ],
+        'results' => ['pass' => 'Rendben', 'fail' => 'Hiba', 'attention' => 'Figyelem', 'unknown' => 'Nem ellenőrizhető', 'not_applicable' => 'Nem releváns'],
+        'kinds' => [
+            'front_page' => 'Kezdőoldal',
+            'login_page' => 'Bejelentkezési oldal',
+            'rest_root' => 'REST API-végpont',
+            'woo_shop' => 'Bolt oldal',
+            'woo_product' => 'Termékoldal',
+            'woo_cart' => 'Kosár oldal',
+            'woo_checkout' => 'Pénztár oldal betöltése',
+        ],
+    ],
     'manual_check_results' => [
         'passed' => 'A kézi ellenőrzés eredménye: rendben',
         'failed' => 'A kézi ellenőrzés eredménye: hibát találtunk',

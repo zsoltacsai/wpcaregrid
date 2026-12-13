@@ -57,6 +57,9 @@ return [
     // Jobs returned per poll.
     'jobs_per_poll' => 5,
 
+    // Queue the fixed read-only FUNCTIONAL_CHECK after an update that installed something (D3). Needs the connector capability.
+    'functional_check' => ['auto' => env('CONNECTOR_FUNCTIONAL_CHECK_AUTO', true)],
+
     // Major WordPress core updates (e.g. 7.x → 8.0) are refused unless enabled.
     'allow_major_core_updates' => (bool) env('CONNECTOR_ALLOW_MAJOR_CORE_UPDATES', false),
 
