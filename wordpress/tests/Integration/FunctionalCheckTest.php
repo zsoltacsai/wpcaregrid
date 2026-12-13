@@ -84,11 +84,16 @@ final class FunctionalCheckTest extends TestCase
         ];
     }
 
+    private function checker(): FunctionalChecker
+    {
+        return new FunctionalChecker(static fn (string $host): array => strtolower($host) === 'localhost' ? ['127.0.0.1'] : ['93.184.216.34']);
+    }
+
     public function test_healthy_pages_pass_and_woocommerce_checks_are_not_applicable_without_woocommerce(): void
     {
         $this->serve_pages($this->healthy_pages());
 
-        $results = (new FunctionalChecker)->run(FunctionalChecker::KINDS);
+        $results = $this->checker()->run(FunctionalChecker::KINDS);
 
         $this->assertSame('pass', $results['front_page']['result']);
         $this->assertSame('pass', $results['login_page']['result']);
@@ -107,12 +112,12 @@ final class FunctionalCheckTest extends TestCase
         $pages = $this->healthy_pages();
         $pages[self::HOME] = ['status' => 500, 'body' => 'boom'];
         $this->serve_pages($pages);
-        $this->assertSame(['result' => 'fail', 'http_code' => 500, 'code' => 'SERVER_ERROR'], (new FunctionalChecker)->run(['front_page'])['front_page']);
+        $this->assertSame(['result' => 'fail', 'http_code' => 500, 'code' => 'SERVER_ERROR'], $this->checker()->run(['front_page'])['front_page']);
 
         remove_filter('pre_http_request', $this->filter, 99);
         $pages[self::HOME] = ['status' => 200, 'body' => $this->html('There has been a critical error on this website.')];
         $this->serve_pages($pages);
-        $this->assertSame('FATAL_ERROR_PAGE', (new FunctionalChecker)->run(['front_page'])['front_page']['code']);
+        $this->assertSame('FATAL_ERROR_PAGE', $this->checker()->run(['front_page'])['front_page']['code']);
     }
 
     public function test_a_blocked_loopback_is_unknown_never_a_pass(): void
@@ -120,13 +125,36 @@ final class FunctionalCheckTest extends TestCase
         $blocked = new \WP_Error('http_request_failed', 'blocked');
         $this->serve_pages([self::HOME => $blocked, $this->key(wp_login_url()) => $blocked, $this->key(rest_url()) => $blocked]);
 
-        $results = (new FunctionalChecker)->run(['front_page', 'login_page', 'rest_root']);
+        $results = $this->checker()->run(['front_page', 'login_page', 'rest_root']);
 
         foreach ($results as $result) {
             $this->assertSame('unknown', $result['result']);
             $this->assertSame('REQUEST_FAILED', $result['code']);
             $this->assertNull($result['http_code']);
         }
+    }
+
+    public function test_same_home_loopback_is_rejected_before_the_safe_http_request(): void
+    {
+        $homeFilter = static fn () => 'http://localhost:8318';
+        add_filter('pre_option_home', $homeFilter);
+        $requests = [];
+        $requestFilter = static function ($pre, array $args, string $url) use (&$requests) {
+            $requests[] = $url;
+
+            return ['headers' => [], 'body' => '<html></html>', 'response' => ['code' => 200, 'message' => ''], 'cookies' => [], 'filename' => null];
+        };
+        add_filter('pre_http_request', $requestFilter, 99, 3);
+
+        try {
+            $result = $this->checker()->run(['front_page'])['front_page'];
+        } finally {
+            remove_filter('pre_http_request', $requestFilter, 99);
+            remove_filter('pre_option_home', $homeFilter);
+        }
+
+        $this->assertSame(['result' => 'unknown', 'http_code' => null, 'code' => 'REQUEST_FAILED'], $result);
+        $this->assertSame([], $requests, 'same-host localhost must be refused before HTTP');
     }
 
     public function test_a_moved_login_page_and_a_restricted_rest_api_need_attention_not_failure(): void
@@ -136,7 +164,7 @@ final class FunctionalCheckTest extends TestCase
         $pages[$this->key(rest_url())] = ['status' => 401, 'body' => '{"code":"rest_cannot_access"}'];
         $this->serve_pages($pages);
 
-        $results = (new FunctionalChecker)->run(['login_page', 'rest_root']);
+        $results = $this->checker()->run(['login_page', 'rest_root']);
 
         $this->assertSame('attention', $results['login_page']['result']);
         $this->assertSame('attention', $results['rest_root']['result']);
@@ -148,7 +176,7 @@ final class FunctionalCheckTest extends TestCase
         $pages[self::HOME] = ['status' => 301, 'body' => '', 'headers' => ['location' => 'https://evil.example/']];
         $this->serve_pages($pages);
 
-        $result = (new FunctionalChecker)->run(['front_page'])['front_page'];
+        $result = $this->checker()->run(['front_page'])['front_page'];
 
         $this->assertSame('attention', $result['result']);
         $this->assertSame('REDIRECT_OTHER_HOST', $result['code']);

@@ -2,6 +2,8 @@
 
 namespace WPCareGrid\Connector\Health;
 
+use Closure;
+
 /**
  * Fixed, read-only HTTP checks of the site's own pages after an update (FUNCTIONAL_CHECK).
  *
@@ -25,6 +27,30 @@ final class FunctionalChecker
     private const MAX_BYTES = 1048576;
 
     private float $deadline = 0.0;
+
+    private ?Closure $hostResolver;
+
+    /** A resolver can be injected by the isolated integration tests; production always uses the system resolver. */
+    public function __construct(?callable $hostResolver = null)
+    {
+        $this->hostResolver = $hostResolver === null ? null : Closure::fromCallable($hostResolver);
+    }
+
+    /** Resolve the already host-matched home URL before WordPress's safe API, which exempts its exact home host. */
+    private function resolveHostAddresses(string $host): array
+    {
+        if ($this->hostResolver !== null) {
+            return ($this->hostResolver)($host);
+        }
+        $addresses = gethostbynamel($host) ?: [];
+        foreach (@dns_get_record($host, DNS_AAAA) ?: [] as $record) {
+            if (is_string($record['ipv6'] ?? null)) {
+                $addresses[] = $record['ipv6'];
+            }
+        }
+
+        return array_values(array_unique($addresses));
+    }
 
     /**
      * @param  list<string>  $kinds
@@ -200,12 +226,15 @@ final class FunctionalChecker
         if ($url === '' || $home_host === '' || $host !== $home_host) {
             return ['outcome' => $this->outcome('unknown', null, 'URL_NOT_ON_OWN_HOST')];
         }
+        if (! $this->host_resolves_only_to_public_addresses($host)) {
+            return ['outcome' => $this->outcome('unknown', null, 'REQUEST_FAILED')];
+        }
         if ($bust_cache) {
             $url = add_query_arg('wpcg_check', '1', $url);
         }
         $timeout = (int) max(1, min(self::REQUEST_TIMEOUT, floor($this->deadline - microtime(true))));
-        // The safe API refuses loopback, private and link-local destinations (also after name resolution) and unusual ports:
-        // a manipulated home URL cannot turn this check into a request to an internal service. Such a site reports unknown.
+        // WordPress deliberately exempts the exact home host from its private-address check. Resolve it explicitly first:
+        // a manipulated home URL must not turn this check into a request to a loopback/private service.
         $response = wp_safe_remote_get($url, [
             'timeout' => $timeout,
             'reject_unsafe_urls' => true,
@@ -227,6 +256,28 @@ final class FunctionalChecker
             'location' => (string) wp_remote_retrieve_header($response, 'location'),
             'truncated' => strlen($body) >= self::MAX_BYTES,
         ];
+    }
+
+    /** WordPress's URL validator skips DNS classification when the request host matches the configured home host. */
+    private function host_resolves_only_to_public_addresses(string $host): bool
+    {
+        $host = rtrim($host, '.');
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost')) {
+            return false;
+        }
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : $this->resolveHostAddresses($host);
+        if ($addresses === []) {
+            return false;
+        }
+
+        foreach ($addresses as $address) {
+            if (! is_string($address)
+                || filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function is_redirect(int $code): bool
