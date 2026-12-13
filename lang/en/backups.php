@@ -268,6 +268,8 @@ return [
             'blocked' => 'Update not run: backup required',
             'not_run' => 'Update not installed: nothing to install',
             'installed_attention' => 'Update installed, attention needed',
+            'outcome_unknown' => 'Update outcome unknown: no result was reported',
+            'outcome_closed' => 'Unknown update outcome closed',
         ],
     ],
 

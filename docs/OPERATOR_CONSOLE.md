@@ -100,6 +100,7 @@ Maintenance access needs `admin_access.request`, checked by the route and again 
 | POST | `/operator/websites/{uuid}/pairing-code` | `….pairing-code` | `websites.manage` | `operator-connector` |
 | POST | `/operator/websites/{uuid}/disconnect` | `….disconnect` | `websites.manage` | `operator-connector` |
 | POST | `/operator/websites/{uuid}/updates` | `….updates.store` | `updates.run` | `operator-update` |
+| POST | `/operator/websites/{uuid}/updates/{job}/close-unknown` | `….updates.close-unknown` | `updates.run` | `operator-update` |
 | POST | `/operator/websites/{uuid}/backups` | `….backups.store` | `backups.run` | `operator-backup` |
 | GET/POST | `/operator/websites/{uuid}/backups/{uuid}/restore` | `….backups.restore(.store)` | `backups.restore` | `operator-restore` |
 | POST | `/operator/websites/{uuid}/backups/{uuid}/download/{files\|database\|manifest}` | `….backups.download` | `backups.download` | `operator-download` |

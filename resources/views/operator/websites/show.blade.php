@@ -206,6 +206,33 @@
                         · {{ __('connector.jobs.statuses.'.$lastUpdate->status->value) }}@if ($lastUpdate->result_code) <span class="font-mono">({{ $lastUpdate->result_code }})</span>@endif
                     </p>
                 @endif
+                @foreach ($unknownUpdates as $unknownJob)
+                    @php
+                        $unknownTarget = JobQueue::updateTarget($unknownJob->payload ?? []);
+                        $unknownNow = match ($unknownJob->type->value) {
+                            'UPDATE_PLUGIN' => collect($inventory?->plugins)->firstWhere('file', $unknownTarget)['version'] ?? null,
+                            'UPDATE_THEME' => collect($inventory?->themes)->firstWhere('stylesheet', $unknownTarget)['version'] ?? null,
+                            default => $inventory?->core['version'] ?? null,
+                        };
+                    @endphp
+                    <div class="mt-3 rounded-sm border border-warning/40 bg-warning-soft p-3 text-sm text-warning-ink" role="status">
+                        <p class="font-medium text-primary">{{ __('operator.updates.unknown_title') }}: <span class="font-mono">{{ $unknownTarget }}</span></p>
+                        <p class="mt-1 text-xs text-muted">{{ __('operator.updates.unknown_text') }}</p>
+                        <p class="mt-1 text-xs">
+                            @if (is_string($unknownNow) && $unknownNow !== '')
+                                {{ __('operator.updates.unknown_now', ['now' => $unknownNow, 'target' => $unknownJob->payload['target_version'] ?? '?']) }}
+                            @else
+                                {{ __('operator.updates.unknown_now_unreported') }}
+                            @endif
+                        </p>
+                        @can('operator.updates.run')
+                            <form method="POST" action="{{ route('operator.websites.updates.close-unknown', [$website, $unknownJob->uuid]) }}" class="mt-2">
+                                @csrf
+                                <x-ui.button type="submit" variant="secondary" size="sm">{{ __('operator.updates.unknown_close') }}</x-ui.button>
+                            </form>
+                        @endcan
+                    </div>
+                @endforeach
                 @if ($updateJobs->isEmpty())
                     <p class="mt-2 text-sm text-muted">{{ __('operator.updates.history_none') }}</p>
                 @else

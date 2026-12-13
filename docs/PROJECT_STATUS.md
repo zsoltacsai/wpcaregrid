@@ -1,3 +1,9 @@
+## Update — 2026-12-13 (#592 PR-3: unknown update outcome)
+
+- An update job that ends `JOB_INTERRUPTED` or expires as `NOT_REPORTED` is now recorded as `update.outcome_unknown` (not `update.failed`), is never re-run, and queues exactly one read-only `GET_INVENTORY` + `SITE_HEALTH` pair through `JobQueue::refreshCompatibility` (deduplicated; a site that cannot take read-only jobs just keeps the open state). New class `App\Connector\UnknownUpdateOutcome`; the open state is derived from the audit events `update.outcome_unknown` / `update.outcome_closed` by job UUID, so no migration.
+- A new update for the same target is refused with `UPDATE_OUTCOME_UNRESOLVED` until an operator with `updates.run` closes the unknown outcome on that website (`POST operator/websites/{website}/updates/{job}/close-unknown`). The operator page shows "on the site now: X (update was pinned to Y)" from the stored inventory and never declares the update installed or failed (D4/D8). Customer activity text (en/hu) and operator text (en) added.
+- Tests: `UnknownUpdateOutcomeTest` (6): interrupted, expired, no duplicate pair, refusal then close, permission and cross-website close, reported failure stays failed. Production update surface stays closed.
+
 ## Update — 2026-12-12 (#592 PR-9: public text matches what runs, D6)
 
 - Owner GO 2026-12-12 for the D6 text clean-up. Public copy (en/hu) no longer promises a functional check or an owner notification that does not run: "Functional checks/test" became "Manual check of key pages after important updates" (Business/Secure; wording is the D6 text from the plan), the demo step result "Passed" is "Checked", the WooCommerce "Checkout flow check" and "Payment and order email checks" carry "(planned)", and the license section says WP CareGrid "records it and shows it in your dashboard" (the e-mail/portal notice is PR-7).

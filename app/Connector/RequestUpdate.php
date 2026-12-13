@@ -52,6 +52,7 @@ final class RequestUpdate
             ! $website->allowsServiceOperations() => 'SUBSCRIPTION_INACTIVE',
             ! $connector->can(Capability::Updates) => 'CONNECTOR_OUTDATED',
             $this->inFlight($website, $type, $payload) => 'UPDATE_IN_PROGRESS',
+            app(UnknownUpdateOutcome::class)->unresolvedFor($website, JobQueue::updateTarget($payload)) => 'UPDATE_OUTCOME_UNRESOLVED',
             default => null,
         };
 
