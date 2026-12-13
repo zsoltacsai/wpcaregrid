@@ -1,3 +1,10 @@
+## Update — 2026-12-13 (#592 Linux rehearsal, MariaDB rerun)
+
+- Replaced the E2E WordPress SQLite drop-in with stock `wpdb` backed by disposable MariaDB 11.4 from rootless Podman. The DB uses a random loopback-only host port and random password stored only in ignored `storage/e2e/mariadb.env`; `stop.sh` removes the tagged container. Laravel remains on SQLite and backups use the isolated local storage driver. The Connector inventory reported `database.engine=mariadb`; the backup engine rejection from the first pass no longer applies.
+- Provisioning, local HTTP, real pairing/heartbeat, marker-tagged fixture offers, inventory ingest and the blocked-loopback functional-check subcase passed. No update was executed: this harness still lacks the operator-session plus worker path for a complete operator-initiated backup/update E2E. Cases 1–8 therefore remain NOT RUN; cases 4, 5, 6 and 10 have passing focused Laravel feature coverage only. Case 9 observed unknown/not-available license statuses without an expiry claim. Case 11 loopback-blocked passed; page-pass and HTTP-500 were not run because the public-address guard correctly blocks this loopback fixture.
+- Focused Laravel regression command passed: 72 tests / 1,190 assertions. The first attempt inherited `APP_ENV=e2e` and failed due to environment interference; rerun in normal PHPUnit environment passed. This is supplementary evidence, not E2E.
+- Evidence: [MariaDB Linux rehearsal record](evidence/remote-updates/linux-2026-12-13.txt). No production code change or backup-policy weakening was needed. No staging, production, Stripe, WordPress.org update provider, customer site or external backup storage was contacted.
+
 ## Update — 2026-12-13 (#592 Linux rehearsal harness and local pairing)
 
 - Added `scripts/e2e/linux/` to provision Laravel + SQLite and the vendored WordPress 7.1.5 + SQLite + Connector 0.4.14 fixture under ignored `storage/e2e/`. Both PHP servers bind to 127.0.0.1; local mail is sunk, backup storage is configured to the local driver, and WordPress external HTTP is blocked.

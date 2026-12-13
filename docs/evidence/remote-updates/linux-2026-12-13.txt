@@ -1,40 +1,40 @@
 WP CareGrid remote update Linux rehearsal — 2026-12-13
-Requested base HEAD: 47688154 (merge #631, connector functional-check work)
-Observed starting HEAD: 47688154
-Runtime: PHP 8.5.13 CLI for services and final provisioning; PHP 8.6.0 was used for initial dependency installation; Composer 2.11.2; WordPress 7.1.5; Connector 0.4.14
-Isolation: Laravel SQLite and WordPress SQLite under ignored storage/e2e/; both listeners bound to 127.0.0.1; local backup root configured; mail sink installed; Stripe/provider secrets blank; WordPress external HTTP blocked.
+Requested base HEAD: 986448395811905a72250bcf64214275d943d6aa (prior Linux rehearsal plus #592 PR-8)
+Observed starting HEAD: 986448395811905a72250bcf64214275d943d6aa
+Runtime: PHP 8.6.0 CLI; Composer 2.11.2; WordPress 7.1.5; Connector 0.4.14; rootless Podman 6.2.1; disposable MariaDB 11.4.14.
+Isolation: Laravel SQLite and WordPress stock mysqli/MariaDB under ignored storage/e2e/; random DB password stored mode 0600; MariaDB and both HTTP listeners bound to 127.0.0.1; local backup root configured; mail sink installed; Stripe/provider secrets blank; WordPress external HTTP blocked.
 
 Provisioning and smoke checks
-PASS — `scripts/e2e/linux/setup.sh`: Composer dependencies prepared, Laravel migrations completed, WordPress installed, Connector active.
+PASS — `scripts/e2e/linux/setup.sh`: Composer dependencies prepared, Laravel migrations completed, MariaDB 11.4.14 started on a random loopback port, WordPress installed using stock `wpdb` (no SQLite drop-in), Connector active. Connector inventory capability facts reported `database.engine=mariadb`, version `11.4.14-MariaDB-ubu2404`, charset `utf8mb4`, and standard prefix true.
 PASS — `scripts/e2e/linux/start.sh`: Laravel and WordPress HTTP services started; Laravel uses the source-marked Linux E2E router, which requires the exact e2e/testing identity and a loopback client.
 PASS — Laravel `GET /up`: HTTP 200 on http://localhost:8317 (localhost resolved to 127.0.0.1).
 PASS — WordPress `GET /`: HTTP 200 on http://localhost:8318.
 PASS — WordPress local status: version 7.1.5, Connector active, home URL localhost:8318.
 PASS — unauthenticated `GET /api/v1/connector/jobs`: HTTP 401 on the local Connector API, confirming the route is reachable and protected.
 PASS — real Connector pairing and heartbeat through `scripts/e2e/php/connector-e2e-wordpress.php`: local one-time code exchanged over HTTP, encrypted credential persisted, authenticated heartbeat succeeded, and log redaction checks passed. Pairing material remained in ignored state only.
-PASS — marker-tagged synthetic plugin and theme fixtures created; local ZIP offers prepared at `http://localhost:8318/wp-content/e2e-update-artifacts/`; package GETs returned HTTP 200 from the local WordPress listener only.
+PASS — marker-tagged synthetic plugin and theme fixtures created; local ZIP offers prepared at `http://localhost:8318/wp-content/e2e-update-artifacts/`; package GETs returned HTTP 200 from the local WordPress listener only. This prepares offers but does not execute updates.
 PASS — real Connector inventory report accepted by local Laravel after the local plugin/theme offers were installed.
-PASS — final `scripts/e2e/linux/pair.sh` run seeded a fresh synthetic website, performed the real HTTP pair/heartbeat, verified encryption/redaction, reported inventory, then stopped both listeners.
-BLOCKER — the actual WordPress inventory reported PHP 8.5.13 (tested branch) and `database.engine=unknown` from the SQLite drop-in. The server capability snapshot reports `UPDATE_READY=PASS`, but database backup scope is `BLOCK` (`DB_ENGINE_UNSUPPORTED`); a required verified FULL pre-update backup cannot be produced honestly on this fixture.
+PASS — `scripts/e2e/linux/pair.sh` seeded a synthetic website, performed the real HTTP pair/heartbeat, and verified encryption/redaction. The listeners remained active for fixture, inventory, and functional-check steps below.
+PASS — a fresh real `FUNCTIONAL_CHECK` job was delivered to the paired Connector. Because the fixture home is on loopback and the same-host private-address guard is active, Laravel stored `check_result=unknown`, `level=health_check`, and no `functional_http` claim.
 
 §6.2 end-to-end matrix
-Cases 1–8 are NOT RUN as update end-to-end scenarios because pre-update policy requires a verified FULL backup, while the SQLite WordPress fixture's real database backup capability is blocked (`DB_ENGINE_UNSUPPORTED`). Case 9 is NOT RUN as an end-to-end operator/UI scenario. Case 10 is covered only by its focused Laravel feature tests. Case 11's blocked-loopback subcase was run end to end; page-pass and HTTP-500 subcases were not.
+The MariaDB engine blocker from the first pass is fixed. Cases 1–8 remain NOT RUN as full E2E scenarios because this harness does not yet provision an operator session and drive backup/update workers through the complete operator-initiated update lifecycle. No update was requested, no backup was forged, and no product rule was weakened. Focused feature tests are supplementary and are identified below.
 
-1. Plugin patch update; verified FULL backup → PLUGIN_UPDATED: NOT RUN.
-2. Theme update → THEME_UPDATED: NOT RUN.
-3. Minor core update → CORE_UPDATED and clean maintenance marker: NOT RUN; it requires the same unavailable verified FULL pre-update backup and a live core upgrader.
-4. Offer changes after request → TARGET_VERSION_UNAVAILABLE: NOT RUN.
-5. Stale operator offer → UPDATE_OFFER_CHANGED, no job/backup: NOT RUN.
-6. Backup failure → BACKUP_REQUIRED_FAILED and no update: NOT RUN.
-7. Fatal plugin 1.1.0 → UPDATED_HEALTH_CRITICAL or NOT_REPORTED, never completed: NOT RUN.
-8. Stop PHP during upgrade → JOB_INTERRUPTED with stage, no retry: NOT RUN; requires a live upgrader and reachable server API.
-9. Expired/unknown license display: NOT RUN.
-10. Production-profile route matrix: NOT RUN as E2E.
-11. FUNCTIONAL_CHECK: blocked loopback subcase PASS — real Connector job resolved to `unknown`/`health_check`, no `functional_http`; page-pass and HTTP-500 subcases NOT RUN.
+1. Plugin patch update; verified FULL backup → PLUGIN_UPDATED: NOT RUN (E2E lifecycle harness gap).
+2. Theme update → THEME_UPDATED: NOT RUN (E2E lifecycle harness gap).
+3. Minor core update → CORE_UPDATED and clean maintenance marker: NOT RUN (live core upgrader not driven).
+4. Offer changes after request → TARGET_VERSION_UNAVAILABLE: NOT RUN E2E; focused Laravel regression PASS.
+5. Stale operator offer → UPDATE_OFFER_CHANGED, no job/backup: NOT RUN E2E; focused Laravel regression PASS.
+6. Backup failure → BACKUP_REQUIRED_FAILED and update not run: NOT RUN E2E; focused Laravel regression PASS.
+7. Fatal plugin 1.1.0 → UPDATED_HEALTH_CRITICAL or NOT_REPORTED, never completed: NOT RUN (live update not driven).
+8. Stop PHP during upgrade → JOB_INTERRUPTED with stage, no retry: NOT RUN (live upgrader not driven).
+9. Expired-license display: NOT RUN as an expired-license scenario. Observed real inventory had fixture license statuses `unknown`/`not_available`; no expiry claim was made for unknown status (subcheck PASS).
+10. Production `update_run` route/gate matrix: PASS only in focused Laravel feature tests; NOT RUN as local fixture E2E.
+11. FUNCTIONAL_CHECK: blocked loopback subcase PASS — real Connector job resolved to `unknown`/`health_check`, no `functional_http`; page-pass and HTTP-500 subcases NOT RUN because a loopback-only target is intentionally blocked and no production-code test seam was added.
 
 Focused existing Laravel regression checks (supplementary, not E2E)
 Command: `vendor/bin/phpunit tests/Feature/Connector/RequestUpdateTargetVersionTest.php tests/Feature/Backups/PreUpdateAndRestoreTest.php tests/Feature/Operator/ProductionOperatorUpdateRunTest.php tests/Feature/Operator/FunctionalCheckTest.php tests/Feature/MarketingOnlyReleaseGateTest.php`
-PASS — 72 tests, 1,190 assertions, 0 failures (43.8 seconds). This includes stale-offer refusal, backup failure, production update-run gates, server-side functional result classification, and the e2e test-router marker boundary. It does not claim that those cases ran through the WordPress updater.
+PASS — 72 tests, 1,190 assertions, 0 failures (35.3 seconds). This includes offer-change refusal, stale-offer refusal, backup failure, production update-run gates, server-side functional result classification, and the E2E test-router marker boundary. It does not claim those cases ran through the WordPress updater. An initial run that inherited `APP_ENV=e2e` failed due to test-environment interference; the successful rerun used the normal PHPUnit environment.
 From `wordpress/`, command `vendor/bin/phpunit tests/Integration/FunctionalCheckTest.php`
 PASS — 8 tests, 87 assertions, 0 failures. The same-host loopback regression and mocked page/pass/500 classifications pass.
 
@@ -43,4 +43,6 @@ PASS — local update ZIPs/transients removed; only marker-tagged fixture plugin
 These verify feature behavior inside Laravel's test runtime; they do not prove that the local WordPress Connector paired or ran an update.
 
 Shutdown
-PASS — `scripts/e2e/linux/stop.sh`; both local listeners stopped. No staging, production, Stripe, WordPress.org update provider, or real customer site was contacted.
+PASS — `scripts/e2e/linux/stop.sh`; both local listeners and the tagged disposable MariaDB container were removed. No staging, production, Stripe, WordPress.org update provider, or real customer site was contacted.
+
+Rerun: follow [REMOTE_UPDATES_E2E_LINUX.md](../../REMOTE_UPDATES_E2E_LINUX.md), then run `scripts/e2e/linux/run-functional-check.sh` for the blocked-loopback subcase. For the focused matrix regressions, run the exact PHPUnit command above without sourcing `storage/e2e/laravel.env`. MariaDB credentials are newly generated by setup and must not be copied into evidence.
