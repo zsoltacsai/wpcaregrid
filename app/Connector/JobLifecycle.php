@@ -76,6 +76,9 @@ class JobLifecycle
                 'to_version' => self::versionOf($job->result, 'to_version'),
                 // What was actually verified: a health check ran only when the connector reported one.
                 'checks' => self::checkLevel($job),
+                // A skipped plugin update with a proven expired license says so (renewing it is the customer's job).
+                'license' => ($expired = ExpiredLicenseNote::forJob($job, $job->website->inventory)) ? 'expired' : null,
+                'license_source' => $expired['source'] ?? null,
             ], static fn ($value) => $value !== null));
         }
 

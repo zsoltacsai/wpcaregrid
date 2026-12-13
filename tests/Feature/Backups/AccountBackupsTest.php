@@ -12,6 +12,7 @@ use App\Models\Backup;
 use App\Models\BackupObject;
 use App\Models\BackupRestore;
 use App\Models\WebsiteJob;
+use App\Websites\AuditLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesBackups;
 use Tests\TestCase;
@@ -294,5 +295,23 @@ class AccountBackupsTest extends TestCase
         $this->assertSame(1, Backup::count());
         $this->assertSame(0, BackupRestore::count());
         $this->assertSame(0, WebsiteJob::whereIn('type', ['RESTORE', 'BACKUP_FULL'])->count());
+    }
+
+    public function test_the_customer_sees_an_expired_license_notice_only_for_their_own_website_and_never_the_other_ones(): void
+    {
+        $site = $this->backupReadySite();
+        $other = $this->backupReadySite('https://other-customer.example');
+        $user = $site['website']->customer->user;
+        AuditLog::record($site['website'], 'license.expired', data: ['plugin' => 'wp-rocket/wp-rocket.php']);
+        AuditLog::record($site['website'], 'update.not_run', data: ['target' => 'akismet/akismet.php', 'result' => 'NO_UPDATE_AVAILABLE', 'license' => 'expired', 'license_source' => 'wpmudev']);
+        AuditLog::record($other['website'], 'license.expired', data: ['plugin' => 'secret-other/secret-other.php']);
+
+        $this->actingAs($user)->get(route('account.websites.backups.index', $site['website']))->assertOk()
+            ->assertSee(__('backups.events.license.expired'))
+            ->assertSee('wp-rocket/wp-rocket.php')
+            ->assertSee(__('backups.license_expired_update', ['source' => 'wpmudev']))
+            ->assertDontSee('secret-other')
+            ->assertDontSee('license key');
+        $this->actingAs($user)->get(route('account.websites.backups.index', $other['website']))->assertForbidden();
     }
 }
