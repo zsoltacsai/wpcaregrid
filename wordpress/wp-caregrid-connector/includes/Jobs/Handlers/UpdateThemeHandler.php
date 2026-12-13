@@ -2,10 +2,12 @@
 
 namespace WPCareGrid\Connector\Jobs\Handlers;
 
+use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Jobs\InvalidPayload;
 use WPCareGrid\Connector\Jobs\JobHandler;
 use WPCareGrid\Connector\Jobs\JobResult;
 use WPCareGrid\Connector\Updates\UpdateGuard;
+use WPCareGrid\Connector\Updates\UpdateStage;
 use WPCareGrid\Connector\Updates\UpgraderLoader;
 
 /**
@@ -35,6 +37,8 @@ final class UpdateThemeHandler implements JobHandler
 
     public function handle(array $payload): JobResult
     {
+        @set_time_limit(0);
+        ignore_user_abort(true);
         UpgraderLoader::load();
 
         $stylesheet = $payload['stylesheet'];
@@ -64,7 +68,11 @@ final class UpdateThemeHandler implements JobHandler
 
         $backup = $this->guard->backup_state($payload['backup_uuid'] ?? null);
         $skin = new \WP_Ajax_Upgrader_Skin;
+        // A fresh 900 s lease right before the long step, then a durable marker of where the update is.
+        Lock::refreshOrFail();
+        UpdateStage::mark('upgrading', ['previous_version' => $previous]);
         $result = UpgraderLoader::quietly(fn () => (new \Theme_Upgrader($skin))->upgrade($stylesheet));
+        UpdateStage::mark('verifying');
 
         wp_clean_themes_cache();
         $new_version = (string) wp_get_theme($stylesheet)->get('Version');

@@ -361,6 +361,12 @@ return [
         'unknown_text' => 'No result was reported for this update. It is not re-run. Inventory and health checks were queued so you can see what is on the site now; this page does not declare the update installed or failed.',
         'unknown_now' => 'On the site now: :now (update was pinned to :target)',
         'unknown_now_unreported' => 'The site has not reported this item since. Wait for the inventory check.',
+        'unknown_stage' => [
+            'before_upgrade' => 'The connector stopped before the upgrade started.',
+            'upgrading' => 'The connector stopped while the upgrade was running.',
+            'verifying' => 'The connector stopped after the upgrade, while checking the result.',
+        ],
+        'unknown_maintenance' => 'A maintenance file is present in the site root; it was not removed.',
         'unknown_close' => 'Close unknown outcome',
         'unknown_closed' => 'The unknown outcome is closed. A new update for this item can be requested.',
         'unknown_not_open' => 'This unknown outcome is not open.',

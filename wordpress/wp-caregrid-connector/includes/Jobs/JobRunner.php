@@ -13,6 +13,7 @@ use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Core\Scheduler;
 use WPCareGrid\Connector\Core\Settings;
 use WPCareGrid\Connector\Security\Logger;
+use WPCareGrid\Connector\Updates\UpdateStage;
 
 /**
  * Polls for jobs, runs each at most once, and delivers results.
@@ -149,6 +150,10 @@ final class JobRunner
                         'failure_stage' => $stage,
                     ];
                 }
+                if (UpdateStage::is_update_type((string) ($known['type'] ?? ''))) {
+                    // Read-only: where the update stopped and what is on disk now. Never re-run, nothing removed.
+                    $details = UpdateStage::interrupted_details($uuid, (string) $known['type'], (array) ($known['payload'] ?? []));
+                }
                 $this->store->complete($uuid, JobResult::failed('JOB_INTERRUPTED', 'The job started but did not finish; it was not run again.', $details), $known['started_at'] ?? null);
                 Logger::warning('job.interrupted', ['job' => $uuid, 'type' => $known['type']]);
                 if (($known['type'] ?? null) === 'RESTORE') {
@@ -194,6 +199,9 @@ final class JobRunner
         // Recorded before execution: if this process dies, the job is not repeated.
         $this->store->begin($uuid, $type, $payload);
         Logger::info('job.started', ['job' => $uuid, 'type' => $type]);
+        if (UpdateStage::is_update_type($type)) {
+            UpdateStage::begin($uuid);
+        }
 
         try {
             Lock::refreshOrFail();
@@ -207,6 +215,9 @@ final class JobRunner
         }
 
         $this->store->complete($uuid, $result);
+        if (UpdateStage::is_update_type($type)) {
+            UpdateStage::clear();
+        }
         Logger::info('job.finished', ['job' => $uuid, 'type' => $type, 'status' => $result->status, 'code' => $result->code]);
 
         return true;

@@ -1,3 +1,9 @@
+## Update — 2026-12-13 (#592 PR-4: Connector 0.4.13, update stage marker)
+
+- Connector source 0.4.13 (`release.json`, plugin header, CLAUDE.md, docs/CONNECTOR.md): the three update handlers call `set_time_limit(0)`/`ignore_user_abort(true)`, refresh the poll lease right before the upgrader, and write a durable stage marker through the new `Updates/UpdateStage` (`before_upgrade` → `upgrading` + previous version → `verifying`; cleared when the job finishes). A `JOB_INTERRUPTED` update result carries `stage`, `previous_version`, `target_version`, `version_on_disk`, `maintenance_file_present` (read-only: no re-run, no `.maintenance` removal). No payload/job-type change; operator page shows the stage and the maintenance-file note for an open unknown outcome.
+- Tests: `UpdatesTest` +5 (marker during upgrade and cleared after, interrupted details with no re-run, unknown stage without own marker, maintenance file kept, plain version strings) run in the CI `wordpress` job (no local WordPress environment); `UnknownUpdateOutcomeTest` +1.
+- NOT released: the signed 0.4.13 package, the Owner-key signing and the rollout (`CONNECTOR_UPDATE_ROLLOUT`) are a separate step with Owner GO. The server derives its advertised version from `release.json`, so check the package/signing gate before the next platform release.
+
 ## Update — 2026-12-13 (#592 PR-3: unknown update outcome)
 
 - An update job that ends `JOB_INTERRUPTED` or expires as `NOT_REPORTED` is now recorded as `update.outcome_unknown` (not `update.failed`), is never re-run, and queues exactly one read-only `GET_INVENTORY` + `SITE_HEALTH` pair through `JobQueue::refreshCompatibility` (deduplicated; a site that cannot take read-only jobs just keeps the open state). New class `App\Connector\UnknownUpdateOutcome`; the open state is derived from the audit events `update.outcome_unknown` / `update.outcome_closed` by job UUID, so no migration.

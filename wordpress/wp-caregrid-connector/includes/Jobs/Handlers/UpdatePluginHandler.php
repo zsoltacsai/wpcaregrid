@@ -2,10 +2,12 @@
 
 namespace WPCareGrid\Connector\Jobs\Handlers;
 
+use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Jobs\InvalidPayload;
 use WPCareGrid\Connector\Jobs\JobHandler;
 use WPCareGrid\Connector\Jobs\JobResult;
 use WPCareGrid\Connector\Updates\UpdateGuard;
+use WPCareGrid\Connector\Updates\UpdateStage;
 use WPCareGrid\Connector\Updates\UpgraderLoader;
 
 /**
@@ -39,6 +41,8 @@ final class UpdatePluginHandler implements JobHandler
 
     public function handle(array $payload): JobResult
     {
+        @set_time_limit(0);
+        ignore_user_abort(true);
         UpgraderLoader::load();
 
         $plugin = $payload['plugin'];
@@ -69,7 +73,11 @@ final class UpdatePluginHandler implements JobHandler
 
         $backup = $this->guard->backup_state($payload['backup_uuid'] ?? null);
         $skin = new \WP_Ajax_Upgrader_Skin;
+        // A fresh 900 s lease right before the long step, then a durable marker of where the update is.
+        Lock::refreshOrFail();
+        UpdateStage::mark('upgrading', ['previous_version' => $previous]);
         $result = UpgraderLoader::quietly(fn () => (new \Plugin_Upgrader($skin))->upgrade($plugin));
+        UpdateStage::mark('verifying');
 
         wp_clean_plugins_cache();
         $after = get_plugin_data(WP_PLUGIN_DIR.'/'.$plugin, false, false);

@@ -138,4 +138,14 @@ class UnknownUpdateOutcomeTest extends TestCase
         $this->assertSame(1, WebsiteEvent::where('event', 'update.failed')->count());
         $this->assertSame(0, WebsiteEvent::where('event', 'update.outcome_unknown')->count());
     }
+
+    public function test_the_stage_the_connector_reported_is_shown_to_the_operator(): void
+    {
+        [$site, $job] = $this->deliveredUpdate();
+        $this->reportJob($site, $job, 'failed', 'JOB_INTERRUPTED', [], ['code' => 'JOB_INTERRUPTED', 'message' => 'x', 'details' => ['stage' => 'upgrading', 'maintenance_file_present' => true]])->assertSuccessful();
+
+        $this->get(route('operator.websites.show', $site['website']))->assertOk()
+            ->assertSee(__('operator.updates.unknown_stage.upgrading'))
+            ->assertSee(__('operator.updates.unknown_maintenance'));
+    }
 }

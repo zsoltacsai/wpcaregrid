@@ -225,6 +225,10 @@
                                 {{ __('operator.updates.unknown_now_unreported') }}
                             @endif
                         </p>
+                        @php $stopped = is_array($unknownJob->error['details'] ?? null) ? $unknownJob->error['details'] : []; @endphp
+                        @if (in_array($stopped['stage'] ?? null, ['before_upgrade', 'upgrading', 'verifying'], true))
+                            <p class="mt-1 text-xs">{{ __('operator.updates.unknown_stage.'.$stopped['stage']) }}@if (($stopped['maintenance_file_present'] ?? null) === true) {{ __('operator.updates.unknown_maintenance') }}@endif</p>
+                        @endif
                         @can('operator.updates.run')
                             <form method="POST" action="{{ route('operator.websites.updates.close-unknown', [$website, $unknownJob->uuid]) }}" class="mt-2">
                                 @csrf
