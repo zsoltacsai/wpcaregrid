@@ -49,13 +49,19 @@ class ExpiredLicenseUpdateTest extends TestCase
         return [$site, $job->refresh()];
     }
 
-    public function test_a_proven_expired_license_is_named_to_the_operator_and_the_customer_without_renewing_anything(): void
+    public function test_a_proven_expired_license_is_recorded_and_named_to_the_operator_from_the_event_time_facts(): void
     {
         [$site] = $this->skippedWith(['status' => 'expired', 'source' => 'wpmudev', 'expires_at' => '2026-01-01']);
 
         $event = WebsiteEvent::where('event', 'update.not_run')->sole();
         $this->assertSame('expired', $event->data['license']);
         $this->assertSame('wpmudev', $event->data['license_source']);
+        $this->get(route('operator.websites.show', $site['website']))->assertOk()
+            ->assertSee('reports its license as expired (source: wpmudev)', false);
+
+        // A later inventory that no longer says expired does not rewrite what was recorded for that update.
+        $plugins = collect($site['website']->inventory->refresh()->plugins)->map(fn (array $p) => $p['file'] === 'akismet/akismet.php' ? [...$p, 'license' => ['status' => 'valid']] : $p)->all();
+        $site['website']->inventory->forceFill(['plugins' => $plugins])->save();
         $this->get(route('operator.websites.show', $site['website']))->assertOk()
             ->assertSee('reports its license as expired (source: wpmudev)', false);
     }

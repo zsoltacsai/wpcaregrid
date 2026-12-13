@@ -285,7 +285,7 @@
                                                     </form>
                                                 </details>
                                             @endif
-                                            @if ($expiredLicense = \App\Connector\ExpiredLicenseNote::forJob($job, $inventory))<span class="mt-1 block text-[11px] text-muted">{{ __('operator.updates.license_expired', ['source' => $expiredLicense['source'] ?? '—']) }}</span>@endif
+                                            @if ($licenseNotes->has($job->uuid))<span class="mt-1 block text-[11px] text-muted">{{ __('operator.updates.license_expired', ['source' => $licenseNotes[$job->uuid] ?? '—']) }}</span>@endif
                                             @if ($job->result_code === 'TARGET_VERSION_UNAVAILABLE')<span class="mt-1 block text-[11px] text-muted">{{ __('operator.updates.target_version_unavailable') }}</span>@endif
                                         </td>
                                         <td class="px-3 py-2 font-mono text-xs">{{ $job->requested_by }}</td>
