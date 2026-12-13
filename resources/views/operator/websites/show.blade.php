@@ -184,14 +184,14 @@
                         @endif
                     </span>
                     @if (($core['update_available'] ?? null) === true)
-                        @can('operator.updates.run')
+                        @if ($actions['update_run'])
                             <form method="POST" action="{{ route('operator.websites.updates.store', $website) }}">
                                 @csrf
                                 <input type="hidden" name="kind" value="core">
                                 <input type="hidden" name="offered_version" value="{{ $core['latest_version'] ?? '' }}">
                                 <x-ui.button type="submit" size="sm">{{ __('operator.updates.update_core') }}</x-ui.button>
                             </form>
-                        @endcan
+                        @endif
                     @endif
                 </div>
             @else
@@ -229,12 +229,12 @@
                         @if (in_array($stopped['stage'] ?? null, ['before_upgrade', 'upgrading', 'verifying'], true))
                             <p class="mt-1 text-xs">{{ __('operator.updates.unknown_stage.'.$stopped['stage']) }}@if (($stopped['maintenance_file_present'] ?? null) === true) {{ __('operator.updates.unknown_maintenance') }}@endif</p>
                         @endif
-                        @can('operator.updates.run')
+                        @if ($actions['update_run'])
                             <form method="POST" action="{{ route('operator.websites.updates.close-unknown', [$website, $unknownJob->uuid]) }}" class="mt-2">
                                 @csrf
                                 <x-ui.button type="submit" variant="secondary" size="sm">{{ __('operator.updates.unknown_close') }}</x-ui.button>
                             </form>
-                        @endcan
+                        @endif
                     </div>
                 @endforeach
                 @if ($updateJobs->isEmpty())
@@ -331,7 +331,7 @@
                                         @endif
                                         <td class="px-3 py-2 text-right">
                                             @if ($item['update_available'] === true)
-                                                @can('operator.updates.run')
+                                                @if ($actions['update_run'])
                                                     <form method="POST" action="{{ route('operator.websites.updates.store', $website) }}">
                                                         @csrf
                                                         <input type="hidden" name="kind" value="{{ $group === 'plugins' ? 'plugin' : 'theme' }}">
@@ -339,7 +339,7 @@
                                                         <input type="hidden" name="offered_version" value="{{ $item['new_version'] ?? '' }}">
                                                         <x-ui.button type="submit" size="sm">{{ __('operator.updates.update') }}</x-ui.button>
                                                     </form>
-                                                @endcan
+                                                @endif
                                             @endif
                                         </td>
                                     </tr>

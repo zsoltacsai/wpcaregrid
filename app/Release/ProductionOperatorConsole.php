@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
  * Any problem closes the whole console (every operator path 404), it never narrows it to a guessed subset.
  *
  * Only the pinned e-mails can sign in, finish MFA, activate an invitation or keep a session (allowsUser()).
- * The action surfaces (security_scan, backup_run, compat_check, backup_download, security_triage) act only on the
+ * The action surfaces (security_scan, backup_run, compat_check, backup_download, security_triage, update_run) act only on the
  * websites listed in PRODUCTION_OPERATOR_WEBSITE_IDS; an empty or malformed list keeps all of them closed.
  *
  * Sessions: the global gate answers 404 before the session starts, so closing the console blocks operators but signs
@@ -50,7 +50,7 @@ final class ProductionOperatorConsole
     public const AUTH = 'auth';
 
     /** Surfaces that act on one website (connector work, a download or a finding decision): only the listed websites. */
-    public const ACTION_SURFACES = ['security_scan', 'backup_run', 'compat_check', 'backup_download', 'security_triage'];
+    public const ACTION_SURFACES = ['security_scan', 'backup_run', 'compat_check', 'backup_download', 'security_triage', 'update_run'];
 
     /** Hard absolute lifetime of a production operator session, counted from sign-in (not from the last request). */
     public const SESSION_MAX_MINUTES = 60;
@@ -111,6 +111,16 @@ final class ProductionOperatorConsole
         'compat_check' => [
             'GET' => [],
             'POST' => ['~^/operator/websites/'.self::UUID.'/compatibility-check$~D'],
+        ],
+        // One update for one website (RequestUpdate: pinned target version, pre-update backup first) and closing an
+        // unknown update outcome (audit only). Needs operator updates.run. UpdateController also refuses, in production,
+        // a website whose backup policy does not require a pre-update backup (PRE_UPDATE_BACKUP_NOT_REQUIRED).
+        'update_run' => [
+            'GET' => [],
+            'POST' => [
+                '~^/operator/websites/'.self::UUID.'/updates$~D',
+                '~^/operator/websites/'.self::UUID.'/updates/'.self::UUID.'/close-unknown$~D',
+            ],
         ],
         // Group decision (false positive / ignored) of the low/low suspicious_file codes in FindingDecisions::GROUP_CODES;
         // needs operator security.manage. Queues nothing. Single finding decisions stay closed.

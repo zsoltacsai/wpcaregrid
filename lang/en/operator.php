@@ -94,6 +94,7 @@ return [
         'SUBSCRIPTION_INACTIVE' => 'The website\'s subscription is not active.',
         'NO_BACKUP_PLAN' => 'The website\'s plan does not include backups.',
         'BACKUPS_NOT_INCLUDED' => 'The website\'s plan explicitly excludes backups (internal plan).',
+        'PRE_UPDATE_BACKUP_NOT_REQUIRED' => 'Production updates run only with the pre-update backup, and this website\'s backup policy does not require one. Nothing was queued.',
         'MANUAL_NOT_ALLOWED' => 'The website\'s plan does not include on-demand backups.',
         'RESTORE_NOT_AVAILABLE' => 'Restores are not enabled for this plan or service.',
         'RESTORE_ISOLATION_UNAVAILABLE' => 'Restore is blocked because this website has not reported a reviewed host-isolation provider. Backups remain available.',

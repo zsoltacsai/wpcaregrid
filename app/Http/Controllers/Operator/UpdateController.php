@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Operator;
 
+use App\Backups\BackupPolicy;
 use App\Connector\RequestUpdate;
 use App\Connector\UnknownUpdateOutcome;
 use App\Connector\UpdateRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Website;
 use App\Operator\Refusal;
+use App\Release\ProductionOperatorConsole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,8 +21,17 @@ use Illuminate\Validation\Rule;
  */
 class UpdateController extends Controller
 {
-    public function store(Request $request, Website $website, RequestUpdate $updates): RedirectResponse
+    public function store(Request $request, Website $website, RequestUpdate $updates, BackupPolicy $policy): RedirectResponse
     {
+        // Production: only the websites named for the update_run surface (the release gate already checked the path).
+        $production = config('marketing_release.profile') === 'production_owner';
+        abort_if($production && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'update_run'), 404);
+        // Production never updates without the pre-update backup: where the policy does not require one (PROBONO,
+        // BACKUP_PRE_UPDATE_REQUIRED=false) the production console refuses, whatever the surface says.
+        if ($production && ! $policy->for($website->loadMissing('subscription'))->preUpdateRequired) {
+            return back()->with('operator_error', Refusal::flash('PRE_UPDATE_BACKUP_NOT_REQUIRED'));
+        }
+
         $data = $request->validate([
             'kind' => ['required', Rule::in(RequestUpdate::KINDS)],
             'target' => ['required_unless:kind,core', 'nullable', 'string', 'max:191'],
@@ -44,6 +55,9 @@ class UpdateController extends Controller
      */
     public function closeUnknown(Request $request, Website $website, string $job, UnknownUpdateOutcome $unknown): RedirectResponse
     {
+        abort_if(config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'update_run'), 404);
+
         if (! $unknown->close($website, $job, 'operator:'.$request->user()->id)) {
             return back()->with('operator_error', __('operator.updates.unknown_not_open'));
         }

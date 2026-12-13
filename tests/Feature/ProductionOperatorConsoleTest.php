@@ -57,8 +57,8 @@ class ProductionOperatorConsoleTest extends TestCase
         // Never opened by this gate, whatever the configuration.
         'POST operator/websites/{website}/pairing-code' => 'never',
         'POST operator/websites/{website}/disconnect' => 'never',
-        'POST operator/websites/{website}/updates' => 'never',
-        'POST operator/websites/{website}/updates/{job}/close-unknown' => 'never',
+        'POST operator/websites/{website}/updates' => 'update_run',
+        'POST operator/websites/{website}/updates/{job}/close-unknown' => 'update_run',
         'GET operator/websites/{website}/backups/{backup}/restore' => 'never',
         'POST operator/websites/{website}/backups/{backup}/restore' => 'never',
         'POST operator/websites/{website}/admin-access' => 'never',
@@ -79,7 +79,7 @@ class ProductionOperatorConsoleTest extends TestCase
     /** The surface list production runs with before compat_check and backup_download existed: it must open exactly what it opened. */
     private const ALL_SURFACES = 'websites_read,backups_read,security_read,security_scan,backup_run';
 
-    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check,backup_download,security_triage';
+    private const EVERY_SURFACE = self::ALL_SURFACES.',compat_check,backup_download,security_triage,update_run';
 
     private const LISTED_WEBSITE = '123e4567-e89b-42d3-a456-000000000001';
 
@@ -218,8 +218,8 @@ class ProductionOperatorConsoleTest extends TestCase
                 }
             }
         }
-        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'backup_download', 'compat_check', 'security_triage'], array_keys(ProductionOperatorConsole::SURFACES));
-        $this->assertSame(['security_scan', 'backup_run', 'compat_check', 'backup_download', 'security_triage'], ProductionOperatorConsole::ACTION_SURFACES);
+        $this->assertSame(['auth', 'websites_read', 'backups_read', 'security_read', 'security_scan', 'backup_run', 'backup_download', 'compat_check', 'update_run', 'security_triage'], array_keys(ProductionOperatorConsole::SURFACES));
+        $this->assertSame(['security_scan', 'backup_run', 'compat_check', 'backup_download', 'security_triage', 'update_run'], ProductionOperatorConsole::ACTION_SURFACES);
     }
 
     public function test_the_console_is_closed_by_default_for_every_route_and_method(): void

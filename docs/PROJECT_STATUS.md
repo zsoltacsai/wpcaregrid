@@ -1,3 +1,10 @@
+## Update — 2026-12-13 (#592 PR-5: `update_run` production surface, closed)
+
+- New action surface `update_run` in `ProductionOperatorConsole` (exact paths `POST operator/websites/{uuid}/updates` and `.../updates/{uuid}/close-unknown`, only websites in `PRODUCTION_OPERATOR_WEBSITE_IDS`, controller re-check). **Closed by default**; this PR changes no production env. Needs `updates.run` (no new permission).
+- Production-only gate: `UpdateController::store` refuses with `PRE_UPDATE_BACKUP_NOT_REQUIRED` when the website's `BackupPolicy` does not require a pre-update backup (PROBONO, `BACKUP_PRE_UPDATE_REQUIRED=false`); nothing is queued. Update and close buttons show only while the surface is open for the website (and, for updates, the policy requires the backup).
+- Route census: both update routes are now `update_run` (count stays 41). Tests: `ProductionOperatorUpdateRunTest` (10) plus the surface/order assertions in `ProductionOperatorConsoleTest`.
+- Opening the surface is a separate Owner GO after the E2E rehearsal (PR-6/7/8 and Connector 0.4.13 rollout first).
+
 ## Update — 2026-12-13 (#592 PR-4: Connector 0.4.13, update stage marker)
 
 - Connector source 0.4.13 (`release.json`, plugin header, CLAUDE.md, docs/CONNECTOR.md): the three update handlers call `set_time_limit(0)`/`ignore_user_abort(true)`, refresh the poll lease right before the upgrader, and write a durable stage marker through the new `Updates/UpdateStage` (`before_upgrade` → `upgrading` + previous version → `verifying`; cleared when the job finishes). A `JOB_INTERRUPTED` update result carries `stage`, `previous_version`, `target_version`, `version_on_disk`, `maintenance_file_present` (read-only: no re-run, no `.maintenance` removal). No payload/job-type change; operator page shows the stage and the maintenance-file note for an open unknown outcome.
