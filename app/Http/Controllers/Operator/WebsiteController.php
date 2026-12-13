@@ -22,6 +22,7 @@ use App\Connector\UnknownUpdateOutcome;
 use App\Http\Controllers\Controller;
 use App\Models\Backup;
 use App\Models\Connector;
+use App\Models\UpdateVerification;
 use App\Models\Website;
 use App\Operator\BackupState;
 use App\Operator\ConnectorState;
@@ -127,6 +128,9 @@ class WebsiteController extends Controller
             ],
             'updateJobs' => $can(Permission::UpdatesView)
                 ? $website->jobs()->with('backup')->whereIn('type', [JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore])->latest('id')->limit(15)->get()
+                : collect(),
+            'verifications' => $can(Permission::UpdatesView)
+                ? UpdateVerification::where('website_id', $website->id)->latest('id')->get()->unique('website_job_id')->keyBy('website_job_id')
                 : collect(),
             'unknownUpdates' => $can(Permission::UpdatesView) ? app(UnknownUpdateOutcome::class)->open($website) : collect(),
             'openAccess' => $website->adminAccessRequests()->with('requestedBy')->whereIn('status', ['pending', 'authorized', 'active'])->latest('id')->get(),

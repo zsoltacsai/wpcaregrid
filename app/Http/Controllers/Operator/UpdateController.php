@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operator;
 
 use App\Backups\BackupPolicy;
+use App\Connector\RecordUpdateVerification;
 use App\Connector\RequestUpdate;
 use App\Connector\UnknownUpdateOutcome;
 use App\Connector\UpdateRefused;
@@ -63,5 +64,29 @@ class UpdateController extends Controller
         }
 
         return back()->with('status', __('operator.updates.unknown_closed'));
+    }
+
+    /**
+     * The operator records what they checked by hand after an installed update. Level "functional_manual":
+     * it changes nothing on the site and never alters the update's own result.
+     */
+    public function verify(Request $request, Website $website, string $job, RecordUpdateVerification $verification): RedirectResponse
+    {
+        abort_if(config('marketing_release.profile') === 'production_owner'
+            && ! app(ProductionOperatorConsole::class)->allowsWebsiteAction($website, 'update_run'), 404);
+
+        $data = $request->validate([
+            'checks' => ['required', 'array'],
+            'checks.*' => ['nullable', 'string', Rule::in(RecordUpdateVerification::RESULTS)],
+            'note' => ['nullable', 'string', 'max:'.RecordUpdateVerification::NOTE_MAX],
+        ]);
+
+        try {
+            $verification($website, $job, array_filter($data['checks']), $data['note'] ?? null, 'operator:'.$request->user()->id);
+        } catch (UpdateRefused $e) {
+            return back()->with('operator_error', Refusal::flash($e->errorCode));
+        }
+
+        return back()->with('status', __('operator.updates.verify_recorded'));
     }
 }

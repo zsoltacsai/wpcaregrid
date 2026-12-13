@@ -45,6 +45,7 @@ Route::prefix('operator')->name('operator.')->group(function () {
         Route::post('/websites/{website}/disconnect', [WebsiteController::class, 'disconnect'])->middleware(['can:operator.websites.manage', 'throttle:operator-connector'])->name('websites.disconnect');
 
         Route::post('/websites/{website}/updates', [UpdateController::class, 'store'])->middleware(['can:operator.updates.run', 'throttle:operator-update'])->name('websites.updates.store');
+        Route::post('/websites/{website}/updates/{job}/verification', [UpdateController::class, 'verify'])->where('job', '[0-9a-fA-F-]{36}')->middleware(['can:operator.updates.run', 'throttle:operator-update'])->name('websites.updates.verification');
         Route::post('/websites/{website}/updates/{job}/close-unknown', [UpdateController::class, 'closeUnknown'])->where('job', '[0-9a-fA-F-]{36}')->middleware(['can:operator.updates.run', 'throttle:operator-update'])->name('websites.updates.close-unknown');
 
         Route::post('/websites/{website}/backups', [BackupController::class, 'store'])->middleware(['can:operator.backups.run', 'throttle:operator-backup'])->name('websites.backups.store');

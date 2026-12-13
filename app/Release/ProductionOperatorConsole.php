@@ -112,14 +112,15 @@ final class ProductionOperatorConsole
             'GET' => [],
             'POST' => ['~^/operator/websites/'.self::UUID.'/compatibility-check$~D'],
         ],
-        // One update for one website (RequestUpdate: pinned target version, pre-update backup first) and closing an
-        // unknown update outcome (audit only). Needs operator updates.run. UpdateController also refuses, in production,
+        // One update for one website (RequestUpdate: pinned target version, pre-update backup first) closing an
+        // unknown update outcome (audit only) and recording a manual functional check (no job, nothing on the site). Needs operator updates.run. UpdateController also refuses, in production,
         // a website whose backup policy does not require a pre-update backup (PRE_UPDATE_BACKUP_NOT_REQUIRED).
         'update_run' => [
             'GET' => [],
             'POST' => [
                 '~^/operator/websites/'.self::UUID.'/updates$~D',
                 '~^/operator/websites/'.self::UUID.'/updates/'.self::UUID.'/close-unknown$~D',
+                '~^/operator/websites/'.self::UUID.'/updates/'.self::UUID.'/verification$~D',
             ],
         ],
         // Group decision (false positive / ignored) of the low/low suspicious_file codes in FindingDecisions::GROUP_CODES;

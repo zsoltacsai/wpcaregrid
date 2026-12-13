@@ -1,3 +1,9 @@
+## Update — 2026-12-13 (#592 PR-6: manual functional check record)
+
+- New table `update_verifications` (migration `2026_12_13_000000`, reversible; append-only; `kind=functional_manual`, `result` passed/failed, `checks` JSON, internal `note`). Service `RecordUpdateVerification`; route `POST operator/websites/{website}/updates/{job}/verification` (`updates.run`, `operator-update` throttle), classified `update_run` (route census now 42).
+- Only for an installed update (`success`/`partial`) of that website; fixed check list; at least one check; the update result is never changed. Audit event `update.manual_check` (result and item names only); customer activity shows "Checked by hand by an operator" (en/hu), never the note.
+- Tests: `UpdateVerificationTest` (7), production path test in `ProductionOperatorUpdateRunTest`. Deployment: needs `php artisan migrate` with the next release; the surface stays closed.
+
 ## Update — 2026-12-13 (#592 PR-5: `update_run` production surface, closed)
 
 - New action surface `update_run` in `ProductionOperatorConsole` (exact paths `POST operator/websites/{uuid}/updates` and `.../updates/{uuid}/close-unknown`, only websites in `PRODUCTION_OPERATOR_WEBSITE_IDS`, controller re-check). **Closed by default**; this PR changes no production env. Needs `updates.run` (no new permission).

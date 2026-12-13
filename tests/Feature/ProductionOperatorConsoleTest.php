@@ -59,6 +59,7 @@ class ProductionOperatorConsoleTest extends TestCase
         'POST operator/websites/{website}/disconnect' => 'never',
         'POST operator/websites/{website}/updates' => 'update_run',
         'POST operator/websites/{website}/updates/{job}/close-unknown' => 'update_run',
+        'POST operator/websites/{website}/updates/{job}/verification' => 'update_run',
         'GET operator/websites/{website}/backups/{backup}/restore' => 'never',
         'POST operator/websites/{website}/backups/{backup}/restore' => 'never',
         'POST operator/websites/{website}/admin-access' => 'never',
@@ -195,7 +196,7 @@ class ProductionOperatorConsoleTest extends TestCase
         sort($actual);
         sort($expected);
         $this->assertSame($expected, $actual, 'Classify every new operator route in this test (open surface or never).');
-        $this->assertCount(41, $actual);
+        $this->assertCount(42, $actual);
     }
 
     public function test_the_registry_matches_the_classification_exactly(): void
