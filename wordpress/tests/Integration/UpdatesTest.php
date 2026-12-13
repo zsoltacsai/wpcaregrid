@@ -7,6 +7,7 @@ use WPCareGrid\Connector\Jobs\JobRegistry;
 use WPCareGrid\Connector\Jobs\JobRunner;
 use WPCareGrid\Connector\Tests\Support\TestCase;
 use WPCareGrid\Connector\Updates\UpdateGuard;
+use WPCareGrid\Connector\Updates\UpdateStage;
 
 /**
  * Plugin and theme updates run WordPress's real upgraders against local
@@ -214,6 +215,98 @@ final class UpdatesTest extends TestCase
         $this->assertSame('7.1', UpdateCoreHandler::branch('7.1.2'));
         $this->assertSame('7.1', UpdateCoreHandler::branch('7.1'));
         $this->assertSame('7.2', UpdateCoreHandler::branch('7.2.0'));
+    }
+
+    public function test_the_stage_marker_names_the_upgrade_stage_and_previous_version_and_is_cleared_after_the_job(): void
+    {
+        $seen = [];
+        $installed = '7.1.2';
+        $this->offer_core_update('7.1.3');
+        $this->use_core_handler(function (object $offer) use (&$seen, &$installed) {
+            $seen = get_option('wp_caregrid_update_stage');
+            $installed = $offer->current;
+
+            return $offer->current;
+        }, function () use (&$installed) {
+            return $installed;
+        });
+
+        $this->run_job('UPDATE_CORE', ['policy' => 'minor', 'target_version' => '7.1.3']);
+
+        $this->assertSame('upgrading', $seen['stage'] ?? null);
+        $this->assertSame('7.1.2', $seen['previous_version'] ?? null);
+        $this->assertFalse(get_option('wp_caregrid_update_stage', false), 'The marker does not outlive a finished job.');
+    }
+
+    public function test_an_interrupted_update_reports_stage_and_versions_and_is_never_run_again(): void
+    {
+        $file = $this->install_plugin('caregrid-sample', '1.0.0');
+        $this->offer_plugin_update($file, '1.1.0', $this->plugin_package('caregrid-sample', '1.1.0'));
+        $job = $this->job('UPDATE_PLUGIN', ['plugin' => $file, 'target_version' => '1.1.0']);
+        // The previous process recorded the start and the upgrading stage, then died.
+        $this->plugin()->jobs()->begin($job['uuid'], 'UPDATE_PLUGIN', ['plugin' => $file, 'target_version' => '1.1.0', 'backup_uuid' => null]);
+        UpdateStage::begin($job['uuid']);
+        UpdateStage::mark('upgrading', ['previous_version' => '1.0.0']);
+        $this->serve_jobs($job);
+
+        $this->plugin()->runner()->poll();
+
+        $result = $this->posted_result($job['uuid']);
+        $this->assertSame('failed', $result['status']);
+        $this->assertSame('JOB_INTERRUPTED', $result['result_code']);
+        $details = $result['error']['details'];
+        $this->assertSame('upgrading', $details['stage']);
+        $this->assertSame('1.0.0', $details['previous_version']);
+        $this->assertSame('1.1.0', $details['target_version']);
+        $this->assertSame('1.0.0', $details['version_on_disk']);
+        wp_clean_plugins_cache(false);
+        $this->assertSame('1.0.0', get_plugins()[$file]['Version'], 'The interrupted update is not run again.');
+        $this->assertFalse(get_option('wp_caregrid_update_stage', false));
+    }
+
+    public function test_an_interrupted_update_without_a_marker_says_the_stage_is_unknown(): void
+    {
+        UpdateStage::begin('11111111-1111-4111-8111-111111111111');
+
+        $details = UpdateStage::interrupted_details('22222222-2222-4222-8222-222222222222', 'UPDATE_THEME', ['stylesheet' => 'missing-theme', 'target_version' => '2.0']);
+
+        $this->assertSame('unknown', $details['stage']);
+        $this->assertNull($details['previous_version']);
+        $this->assertNull($details['version_on_disk']);
+        UpdateStage::clear_for('22222222-2222-4222-8222-222222222222');
+        $this->assertSame('11111111-1111-4111-8111-111111111111', get_option('wp_caregrid_update_stage')['job'], 'Another job\'s marker is left alone.');
+        UpdateStage::clear();
+    }
+
+    public function test_the_interrupted_details_report_a_maintenance_file_without_removing_it(): void
+    {
+        $path = ABSPATH.'.maintenance';
+        $existed = file_exists($path);
+        if (! $existed) {
+            file_put_contents($path, '<?php $upgrading = '.time().'; ?>');
+        }
+
+        try {
+            $details = UpdateStage::interrupted_details('33333333-3333-4333-8333-333333333333', 'UPDATE_CORE', ['target_version' => '7.1.3']);
+            $this->assertTrue($details['maintenance_file_present']);
+            $this->assertFileExists($path, 'The maintenance file is never removed automatically.');
+        } finally {
+            if (! $existed) {
+                @unlink($path);
+            }
+        }
+    }
+
+    public function test_stage_versions_are_plain_version_strings(): void
+    {
+        UpdateStage::begin('44444444-4444-4444-8444-444444444444');
+        UpdateStage::mark('upgrading', ['previous_version' => '<script>alert(1)</script>']);
+
+        $details = UpdateStage::interrupted_details('44444444-4444-4444-8444-444444444444', 'UPDATE_CORE', ['target_version' => str_repeat('9', 80)]);
+
+        $this->assertSame('upgrading', $details['stage']);
+        $this->assertNull($details['previous_version']);
+        $this->assertNull($details['target_version']);
     }
 
     /** Run one job through polling and return the posted result. */

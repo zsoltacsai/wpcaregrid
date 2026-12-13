@@ -2,10 +2,12 @@
 
 namespace WPCareGrid\Connector\Jobs\Handlers;
 
+use WPCareGrid\Connector\Core\Lock;
 use WPCareGrid\Connector\Jobs\InvalidPayload;
 use WPCareGrid\Connector\Jobs\JobHandler;
 use WPCareGrid\Connector\Jobs\JobResult;
 use WPCareGrid\Connector\Updates\UpdateGuard;
+use WPCareGrid\Connector\Updates\UpdateStage;
 use WPCareGrid\Connector\Updates\UpgraderLoader;
 
 /**
@@ -46,6 +48,8 @@ final class UpdateCoreHandler implements JobHandler
 
     public function handle(array $payload): JobResult
     {
+        @set_time_limit(0);
+        ignore_user_abort(true);
         UpgraderLoader::load();
 
         $previous = ($this->installed_version)();
@@ -69,11 +73,15 @@ final class UpdateCoreHandler implements JobHandler
 
         $backup = $this->guard->backup_state($payload['backup_uuid'] ?? null);
 
+        // A fresh 900 s lease right before the long step, then a durable marker of where the update is.
+        Lock::refreshOrFail();
+        UpdateStage::mark('upgrading', ['previous_version' => $previous]);
         try {
             $result = UpgraderLoader::quietly(fn () => ($this->runner)($offer));
         } catch (\Throwable $e) {
             $result = new \WP_Error('core_upgrade_exception', 'The core upgrade threw an exception.');
         }
+        UpdateStage::mark('verifying');
 
         $new_version = ($this->installed_version)();
         $details['new_version'] = $new_version;
