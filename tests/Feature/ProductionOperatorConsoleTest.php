@@ -195,7 +195,7 @@ class ProductionOperatorConsoleTest extends TestCase
         sort($actual);
         sort($expected);
         $this->assertSame($expected, $actual, 'Classify every new operator route in this test (open surface or never).');
-        $this->assertCount(40, $actual);
+        $this->assertCount(41, $actual);
     }
 
     public function test_the_registry_matches_the_classification_exactly(): void
