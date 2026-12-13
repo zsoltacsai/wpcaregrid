@@ -31,7 +31,7 @@ final class FunctionalCheckTest extends TestCase
     protected function tearDown(): void
     {
         if ($this->filter) {
-            remove_filter('pre_http_request', $this->filter, 1);
+            remove_filter('pre_http_request', $this->filter, 99);
         }
         parent::tearDown();
     }
@@ -62,7 +62,7 @@ final class FunctionalCheckTest extends TestCase
                 'filename' => null,
             ];
         };
-        add_filter('pre_http_request', $this->filter, 1, 3);
+        add_filter('pre_http_request', $this->filter, 99, 3);
     }
 
     private function key(string $url): string
@@ -109,7 +109,7 @@ final class FunctionalCheckTest extends TestCase
         $this->serve_pages($pages);
         $this->assertSame(['result' => 'fail', 'http_code' => 500, 'code' => 'SERVER_ERROR'], (new FunctionalChecker)->run(['front_page'])['front_page']);
 
-        remove_filter('pre_http_request', $this->filter, 1);
+        remove_filter('pre_http_request', $this->filter, 99);
         $pages[self::HOME] = ['status' => 200, 'body' => $this->html('There has been a critical error on this website.')];
         $this->serve_pages($pages);
         $this->assertSame('FATAL_ERROR_PAGE', (new FunctionalChecker)->run(['front_page'])['front_page']['code']);
