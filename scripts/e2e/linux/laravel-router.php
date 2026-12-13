@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 // Test-only Laravel gate exemption for this local Linux E2E runtime. The listener

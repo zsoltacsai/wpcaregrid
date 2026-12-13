@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 use App\Backups\BackupReason;
@@ -7,7 +8,6 @@ use App\Backups\BackupType;
 use App\Connector\JobStatus;
 use App\Connector\JobType;
 use App\Models\Website;
-use App\Models\WebsiteJob;
 use Illuminate\Contracts\Console\Kernel;
 
 $repo = dirname(__DIR__, 3);

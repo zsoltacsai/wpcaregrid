@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 $repo = dirname(__DIR__, 3);
@@ -62,7 +63,9 @@ $writeZip = static function (string $path, array $files): void {
     if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
         throw new RuntimeException('Could not create local fixture ZIP.');
     }
-    foreach ($files as $name => $contents) { $zip->addFromString($name, $contents); }
+    foreach ($files as $name => $contents) {
+        $zip->addFromString($name, $contents);
+    }
     $zip->close();
 };
 $pluginPhp = "<?php\n/**\n * Plugin Name: E2E Active Fixture\n * Version: 1.0.1\n */\n";
@@ -78,9 +81,13 @@ $writeZip($themeZip, [
 ]);
 $origin = 'http://localhost:8318/wp-content/e2e-update-artifacts/';
 $pluginsChecked = [];
-foreach (get_plugins() as $file => $data) { $pluginsChecked[$file] = (string) ($data['Version'] ?? ''); }
+foreach (get_plugins() as $file => $data) {
+    $pluginsChecked[$file] = (string) ($data['Version'] ?? '');
+}
 $themesChecked = [];
-foreach (wp_get_themes() as $slug => $theme) { $themesChecked[$slug] = (string) $theme->get('Version'); }
+foreach (wp_get_themes() as $slug => $theme) {
+    $themesChecked[$slug] = (string) $theme->get('Version');
+}
 set_site_transient('update_plugins', (object) [
     'last_checked' => time(),
     'checked' => $pluginsChecked,

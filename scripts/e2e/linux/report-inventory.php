@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 use WPCareGrid\Connector\Core\Plugin;
@@ -15,7 +16,7 @@ require $site.'/wp-load.php';
 $inventory = (new InventoryCollector(new LicenseDetector))->collect();
 $response = Plugin::instance()->api()->post('inventory', $inventory);
 if ($response->status !== 202 && $response->status !== 200) {
-    fwrite(STDERR, "Local Connector inventory report was refused (HTTP ".$response->status.").\n");
+    fwrite(STDERR, 'Local Connector inventory report was refused (HTTP '.$response->status.").\n");
     exit(1);
 }
 echo "Real Connector inventory accepted by local Laravel.\n";

@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 $repo = dirname(__DIR__, 3);
