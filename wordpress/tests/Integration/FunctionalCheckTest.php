@@ -45,6 +45,7 @@ final class FunctionalCheckTest extends TestCase
             }
             $this->urls[] = $url;
             $this->assertSame(0, $args['redirection'], 'a redirect is never followed');
+            $this->assertTrue($args['reject_unsafe_urls'], 'the safe request API refuses private and loopback destinations');
             $this->assertSame('GET', strtoupper($args['method'] ?? 'GET'));
             $path = strtok($url, '?');
             $spec = $pages[$path] ?? ['status' => 404, 'body' => 'not found'];

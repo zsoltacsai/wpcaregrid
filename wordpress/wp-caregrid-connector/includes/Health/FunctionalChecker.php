@@ -7,7 +7,7 @@ namespace WPCareGrid\Connector\Health;
  *
  * The server names check kinds only; every URL comes from this site's own WordPress settings and must stay on the
  * site's own host. Requests are GET only, never follow a redirect, are size- and time-limited, and send no cookie,
- * credential or form data. Nothing is added to a cart, submitted, logged in or ordered. The result holds only an
+ * credential or form data, and go through WordPress's safe request API (no private or loopback destination). Nothing is added to a cart, submitted, logged in or ordered. The result holds only an
  * outcome, the HTTP status and short fixed codes: no response body is stored or sent.
  *
  * Outcomes: pass | fail | attention | unknown (e.g. loopback blocked) | not_applicable (WooCommerce not active).
@@ -199,8 +199,11 @@ final class FunctionalChecker
             $url = add_query_arg('wpcg_check', '1', $url);
         }
         $timeout = (int) max(1, min(self::REQUEST_TIMEOUT, floor($this->deadline - microtime(true))));
-        $response = wp_remote_get($url, [
+        // The safe API refuses loopback, private and link-local destinations (also after name resolution) and unusual ports:
+        // a manipulated home URL cannot turn this check into a request to an internal service. Such a site reports unknown.
+        $response = wp_safe_remote_get($url, [
             'timeout' => $timeout,
+            'reject_unsafe_urls' => true,
             'redirection' => 0,
             'limit_response_size' => self::MAX_BYTES,
             'sslverify' => apply_filters('https_local_ssl_verify', false),
