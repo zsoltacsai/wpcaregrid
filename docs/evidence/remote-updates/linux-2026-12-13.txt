@@ -1,3 +1,5 @@
+SUPERSEDED for the §6.2 matrix by linux-2026-12-13-pass3.txt. This file records provisioning and the first pairing/loopback passes only; the 'NOT RUN' lines for cases 1-8 below were true at the time and are replaced by the pass-3 results (cases 1-10 PASS).
+
 WP CareGrid remote update Linux rehearsal — 2026-12-13
 Requested base HEAD: 986448395811905a72250bcf64214275d943d6aa (prior Linux rehearsal plus #592 PR-8)
 Observed starting HEAD: 986448395811905a72250bcf64214275d943d6aa
