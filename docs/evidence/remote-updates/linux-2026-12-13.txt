@@ -1,0 +1,36 @@
+WP CareGrid remote update Linux rehearsal — 2026-12-13
+Requested base HEAD: 47688154 (merge #631, connector functional-check work)
+Observed starting HEAD: 47688154
+Runtime: PHP 8.6.0 CLI; Composer 2.11.2; WordPress 7.1.5; Connector 0.4.14
+Isolation: Laravel SQLite and WordPress SQLite under ignored storage/e2e/; both listeners bound to 127.0.0.1; local backup root configured; mail sink installed; Stripe/provider secrets blank; WordPress external HTTP blocked.
+
+Provisioning and smoke checks
+PASS — `scripts/e2e/linux/setup.sh`: Composer dependencies prepared, Laravel migrations completed, WordPress installed, Connector active.
+PASS — `scripts/e2e/linux/start.sh`: Laravel and WordPress HTTP services started.
+PASS — Laravel `GET /up`: HTTP 200 on http://localhost:8317 (localhost resolved to 127.0.0.1).
+PASS — WordPress `GET /`: HTTP 200 on http://localhost:8318.
+PASS — WordPress local status: version 7.1.5, Connector active, home URL localhost:8318.
+NOT RUN — real pairing / Connector API: unauthenticated `GET /api/v1/connector/jobs` returned the global marketing release gate's HTTP 404. The committed test-router exception requires APP_ENV=testing and WPCG_TEST_RUNTIME; the requested runtime is APP_ENV=e2e. No gate was bypassed.
+
+§6.2 end-to-end matrix
+All are NOT RUN as end-to-end scenarios because the real Connector API cannot be reached in the requested APP_ENV=e2e runtime. The local update transient fixtures were consequently not installed or exercised.
+
+1. Plugin patch update; verified FULL backup → PLUGIN_UPDATED: NOT RUN.
+2. Theme update → THEME_UPDATED: NOT RUN.
+3. Minor core update → CORE_UPDATED and clean maintenance marker: NOT RUN; core update requires the same unavailable pairing/job path.
+4. Offer changes after request → TARGET_VERSION_UNAVAILABLE: NOT RUN.
+5. Stale operator offer → UPDATE_OFFER_CHANGED, no job/backup: NOT RUN.
+6. Backup failure → BACKUP_REQUIRED_FAILED and no update: NOT RUN.
+7. Fatal plugin 1.1.0 → UPDATED_HEALTH_CRITICAL or NOT_REPORTED, never completed: NOT RUN.
+8. Stop PHP during upgrade → JOB_INTERRUPTED with stage, no retry: NOT RUN; requires a live upgrader and reachable server API.
+9. Expired/unknown license display: NOT RUN.
+10. Production-profile route matrix: NOT RUN as E2E.
+11. FUNCTIONAL_CHECK pass/500/loopback blocked: NOT RUN as E2E; no real Connector job was dispatched.
+
+Focused existing Laravel regression checks (supplementary, not E2E)
+Command: `vendor/bin/phpunit tests/Feature/Connector/RequestUpdateTargetVersionTest.php tests/Feature/Backups/PreUpdateAndRestoreTest.php tests/Feature/Operator/ProductionOperatorUpdateRunTest.php tests/Feature/Operator/FunctionalCheckTest.php`
+PASS — 51 tests, 691 assertions, 0 failures (33.4 seconds).
+These verify feature behavior inside Laravel's test runtime; they do not prove that the local WordPress Connector paired or ran an update.
+
+Shutdown
+PASS — `scripts/e2e/linux/stop.sh`; both local listeners stopped. No external service or real customer site was contacted.

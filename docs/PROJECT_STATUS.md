@@ -1,3 +1,10 @@
+## Update — 2026-12-13 (#592 Linux rehearsal harness, provisioning only)
+
+- Added `scripts/e2e/linux/` to provision Laravel + SQLite and the vendored WordPress 7.1.5 + SQLite + Connector 0.4.14 fixture under ignored `storage/e2e/`. Both PHP servers bind to 127.0.0.1; local mail is sunk and WordPress external HTTP is blocked.
+- Provisioning and HTTP smoke checks passed. The full #592 remote-update E2E matrix is **not run**: under the requested `APP_ENV=e2e`, the MarketingOnlyReleaseGate returns 404 for Connector API routes. The existing committed test-router exemption is intentionally bound to `APP_ENV=testing` plus the test-runtime marker. No production gate or product code was changed to work around it.
+- Supplementary Laravel feature regression run: 51 tests / 691 assertions passed across `RequestUpdateTargetVersionTest`, `PreUpdateAndRestoreTest`, `ProductionOperatorUpdateRunTest`, and `FunctionalCheckTest`. This is not recorded as E2E evidence.
+- Evidence: [Linux rehearsal record](evidence/remote-updates/linux-2026-12-13.txt). Next decision: approve a supported `e2e` test-runtime identity in the gate/router, or authorize using the current `testing` test-router contract. Until then, do not treat any case as rehearsed or open the production `update_run` surface.
+
 ## Update — 2026-12-13 (#592 PR-8: automatic HTTP functional check, `FUNCTIONAL_CHECK`, Connector 0.4.14)
 
 - New fixed read-only job `FUNCTIONAL_CHECK` (capability `functional_check`). The server names check kinds from a closed list (`front_page`, `login_page`, `rest_root`, and with active WooCommerce `woo_shop`, `woo_product`, `woo_cart`, `woo_checkout`), never a URL. The Connector (`Health/FunctionalChecker`) requests the site's own pages: own host only, GET only, no redirect followed, 10 s per request / 60 s total, no cookie or form data; it reports an outcome (`pass`/`fail`/`attention`/`unknown`/`not_applicable`), the HTTP status and a fixed code, never page content.
