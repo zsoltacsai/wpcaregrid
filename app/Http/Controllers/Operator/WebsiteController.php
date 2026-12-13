@@ -119,6 +119,9 @@ class WebsiteController extends Controller
                 'compat_check' => $can(Permission::WebsitesView) && $actionOpen('compat_check'),
                 'backup_run' => $can(Permission::BackupsRun) && $actionOpen('backup_run'),
                 'security_scan' => $can(Permission::SecurityScan) && $actionOpen('security_scan'),
+                // The production console also needs a policy that requires the pre-update backup (the POST refuses otherwise).
+                'update_run' => $can(Permission::UpdatesRun) && $actionOpen('update_run')
+                    && (! $production || $backupPolicy->preUpdateRequired),
                 'security_page' => $can(Permission::SecurityView) && $reachable('operator.websites.security'),
                 'monitoring_page' => $reachable('operator.websites.monitoring'),
             ],

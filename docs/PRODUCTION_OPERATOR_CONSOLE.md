@@ -37,7 +37,7 @@ All are read from the shared `.env` and take effect only after the configuration
 | `PRODUCTION_OPERATOR_CONSOLE_ENABLED` | `false` | Strict boolean (`App\Support\StrictBool`): only `true`, `1`, `on`, `yes` enable it. The release helper 2.1.40 only recognises the exact value `true`; use that. |
 | `PRODUCTION_OPERATOR_SURFACES` | empty | Lowercase surface names joined by single commas, no blanks, no empty items, no repeats. Empty: sign-in pages only. |
 | `PRODUCTION_OPERATOR_EMAILS` | empty | The operators allowed to use the console, comma separated. Never committed; kept only in the host's `.env`. |
-| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run`, `compat_check`, `backup_download` and `security_triage` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
+| `PRODUCTION_OPERATOR_WEBSITE_IDS` | empty | Website UUIDs, comma separated: the only websites the action surfaces `security_scan`, `backup_run`, `compat_check`, `backup_download`, `security_triage` and `update_run` act on (the pilot site). Empty or malformed: those surfaces stay closed, the rest of the console is unaffected. |
 | `PRODUCTION_OPERATOR_SESSION_EPOCH` | `0` | A non-negative integer (`0`, `1`, `2`, …; no sign, blank or leading zero). Increase it to invalidate every operator session (see Sessions). |
 
 **`.env` syntax.** Write every value unquoted and without blanks, for example
@@ -72,7 +72,7 @@ answers 404 there.
 - requested but closed: WARNING with the codes above (and `production_owner_not_eligible` when the profile is not
   eligible);
 - open: OK, with the open surfaces, the **number** of pinned e-mails and the **number** of listed websites;
-- open, but an action surface (`security_scan`, `backup_run`, `compat_check`, `backup_download`, `security_triage`) named without a valid website list: WARNING with
+- open, but an action surface (`security_scan`, `backup_run`, `compat_check`, `backup_download`, `security_triage`, `update_run`) named without a valid website list: WARNING with
   `operator_website_ids_missing` or `operator_website_ids_invalid` (those surfaces stay closed).
 
 No e-mail or other value is ever shown.
@@ -99,6 +99,7 @@ in the never-open list.
 | `backup_download` | POST | `/operator/websites/{uuid}/backups/{uuid}/download/{files\|database\|manifest}` (internal support download of one stored backup object), `{uuid}` of the website in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `backups.download` |
 | `compat_check` | POST | `/operator/websites/{uuid}/compatibility-check` (read-only compatibility check), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `websites.view` |
 | `security_triage` | POST | `/operator/websites/{uuid}/security/triage` (group decision of low/low file findings), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `security.manage` |
+| `update_run` | POST | `/operator/websites/{uuid}/updates` (one plugin, theme or core update), `/operator/websites/{uuid}/updates/{uuid}/close-unknown` (close an unknown update outcome), `{uuid}` in `PRODUCTION_OPERATOR_WEBSITE_IDS` | `updates.run` |
 
 **`backup_download`** (Owner decision 2026-12-08: no customer restore promise at launch, staff help instead) is the internal
 support download of one stored backup object ([BACKUP_ENGINE.md](BACKUP_ENGINE.md#operator-support-download-internal-owner-decision-2026-12-08)).
@@ -160,11 +161,29 @@ count, reason, digest of the decided findings and their hashes).
   finding is reopened by a changed file hash, and outside production by a single decision (`false_positive`/`ignored`
   → `open`). Single decisions are not available on production.
 
+**`update_run`** (#592 PR-5, [REMOTE_UPDATES_PLAN.md](REMOTE_UPDATES_PLAN.md#25-pr-5--update_run-production-surface-zárt-alapból)) queues one
+update through `RequestUpdate` (target version pinned by the server, pre-update backup first, interrupted outcomes
+never re-run) and lets an operator close an unknown update outcome (audit only).
+
+- Needs the explicit operator permission `updates.run` (route middleware, no implicit grant). Website scope is checked
+  by the gate on the path and again in `Operator\UpdateController` (404, nothing queued).
+- **Extra production gate (D2): no update without the pre-update backup.** If the website's `BackupPolicy` does not
+  require a pre-update backup (PROBONO, or `BACKUP_PRE_UPDATE_REQUIRED=false`), the production console refuses with
+  `PRE_UPDATE_BACKUP_NOT_REQUIRED`; nothing is queued, no backup is started. The update buttons are not shown then.
+- The update buttons and the close form appear only while the surface is open for that website and the operator holds
+  `updates.run`.
+- **Closed by default**, not in the surface list production runs with; this PR changes no production env. Opening it is
+  a separate Owner decision after the end-to-end rehearsal: add `update_run` to `PRODUCTION_OPERATOR_SURFACES`, rebuild
+  the configuration cache (every operator session ends), grant `updates.run` and `updates.view` in the Owner UI.
+  The release helper reads only `websites_read` and the console switch, so no helper change is needed.
+- **Rollback:** remove `update_run` from `PRODUCTION_OPERATOR_SURFACES` and rebuild the cache: both paths are a 404 again.
+  An update already queued or delivered still finishes (or ends as an unknown outcome) on the website.
+
 Staff activation (`GET`/`POST /staff/activate`) is already part of the owner profile's sign-in paths and is shared.
 
 **Never opened by this gate** (404 for every method, whatever the configuration): restore form and restore,
 security remediation, quarantine undo, single finding decisions (the group decision is `security_triage` above), incident create/status/notes, incident backup, incident
-admin access, admin access (maintenance, full admin form and request, revoke), updates, pairing code, disconnect and
+admin access, admin access (maintenance, full admin form and request, revoke), pairing code, disconnect and
 scan cancel. Opening any of them needs a code change, a review and its own Owner decision.
 
 ## Console navigation on production
