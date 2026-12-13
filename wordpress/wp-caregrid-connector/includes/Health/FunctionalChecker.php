@@ -134,11 +134,14 @@ final class FunctionalChecker
             return $page['outcome'];
         }
         $code = $page['code'];
-        if ($code >= 200 && $code < 300 && ! $this->has_fatal_marker($page['body'])) {
+        if ($this->is_redirect($code)) {
+            return $this->outcome('attention', $code, 'UNEXPECTED_REDIRECT');
+        }
+        if ($code === 200 && ! $this->has_fatal_marker($page['body'])) {
             return stripos($page['body'], 'single-product') !== false ? $this->outcome('pass', $code, null) : $this->outcome('attention', $code, 'PRODUCT_MARKER_NOT_FOUND');
         }
 
-        return $this->outcome('fail', $code, $code >= 500 ? 'SERVER_ERROR' : ($code >= 200 && $code < 300 ? 'FATAL_ERROR_PAGE' : 'UNEXPECTED_STATUS'));
+        return $this->outcome('fail', $code, $code >= 500 ? 'SERVER_ERROR' : ($code === 200 ? 'FATAL_ERROR_PAGE' : 'UNEXPECTED_STATUS'));
     }
 
     private function check_woo_cart(): array
@@ -161,11 +164,11 @@ final class FunctionalChecker
         if ($this->is_redirect($code)) {
             return $this->redirects_to_cart($page) ? $this->outcome('pass', $code, 'REDIRECT_TO_CART') : $this->outcome('attention', $code, 'UNEXPECTED_REDIRECT');
         }
-        if ($code >= 200 && $code < 300 && ! $this->has_fatal_marker($page['body'])) {
+        if ($code === 200 && ! $this->has_fatal_marker($page['body'])) {
             return $this->outcome('pass', $code, null);
         }
 
-        return $this->outcome('fail', $code, $code >= 500 ? 'SERVER_ERROR' : ($code >= 200 && $code < 300 ? 'FATAL_ERROR_PAGE' : 'UNEXPECTED_STATUS'));
+        return $this->outcome('fail', $code, $code >= 500 ? 'SERVER_ERROR' : ($code === 200 ? 'FATAL_ERROR_PAGE' : 'UNEXPECTED_STATUS'));
     }
 
     private function plain_page(string $url, bool $bust_cache): array
@@ -179,11 +182,11 @@ final class FunctionalChecker
         if ($this->is_redirect($code)) {
             return $this->outcome('attention', $code, 'UNEXPECTED_REDIRECT');
         }
-        if ($code >= 200 && $code < 300 && ! $this->has_fatal_marker($page['body'])) {
+        if ($code === 200 && ! $this->has_fatal_marker($page['body'])) {
             return $this->outcome('pass', $code, null);
         }
 
-        return $this->outcome('fail', $code, $code >= 500 ? 'SERVER_ERROR' : ($code >= 200 && $code < 300 ? 'FATAL_ERROR_PAGE' : 'UNEXPECTED_STATUS'));
+        return $this->outcome('fail', $code, $code >= 500 ? 'SERVER_ERROR' : ($code === 200 ? 'FATAL_ERROR_PAGE' : 'UNEXPECTED_STATUS'));
     }
 
     /**
