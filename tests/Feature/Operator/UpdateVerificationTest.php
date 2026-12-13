@@ -59,10 +59,11 @@ class UpdateVerificationTest extends TestCase
         $row = UpdateVerification::sole();
         $this->assertSame('functional_manual', $row->kind);
         $this->assertSame('passed', $row->result);
-        $this->assertSame(['homepage' => 'passed', 'login' => 'passed'], $row->checks);
+        // MySQL JSON columns do not keep key order, so compare as sets.
+        $this->assertEquals(['homepage' => 'passed', 'login' => 'passed'], $row->checks);
         $this->assertSame($job->id, $row->website_job_id);
         $audit = WebsiteEvent::where('event', 'update.manual_check')->sole();
-        $this->assertSame(['job' => $job->uuid, 'check_result' => 'passed', 'checked' => 'homepage,login'], $audit->data);
+        $this->assertEquals(['job' => $job->uuid, 'check_result' => 'passed', 'checked' => 'homepage,login'], $audit->data);
         $this->assertStringNotContainsString('internal', json_encode($audit->data));
         // The job result itself is untouched.
         $this->assertSame('success', $job->refresh()->status->value);
