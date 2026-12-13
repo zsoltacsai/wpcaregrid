@@ -140,7 +140,7 @@ final class MarketingOnlyReleaseGate
     {
         $testingExemption = $this->testRuntime
             && config('marketing_release.enforcement_mode') === 'testing'
-            && config('marketing_release.test_app_environment') === 'testing'
+            && in_array(config('marketing_release.test_app_environment'), ['testing', 'e2e'], true)
             && config('marketing_release.test_deployment_environment') === 'testing';
 
         return ! $testingExemption;

@@ -57,6 +57,8 @@ define('AUTH_KEY', '$SALT'); define('SECURE_AUTH_KEY', '$SALT'); define('LOGGED_
 define('AUTH_SALT', '$SALT'); define('SECURE_AUTH_SALT', '$SALT'); define('LOGGED_IN_SALT', '$SALT'); define('NONCE_SALT', '$SALT');
 define('WP_DEBUG', false); define('WP_DEBUG_DISPLAY', false); define('WP_DEBUG_LOG', false);
 define('FS_METHOD', 'direct'); define('WP_HTTP_BLOCK_EXTERNAL', true); define('WP_ACCESSIBLE_HOSTS', '127.0.0.1:8317,127.0.0.1:8318,localhost:8317,localhost:8318');
+define('WP_CAREGRID_API_URL', 'http://localhost:8317/api/v1/connector');
+define('WP_CAREGRID_ALLOW_INSECURE_LOCALHOST', true);
 define('AUTOMATIC_UPDATER_DISABLED', true); define('DISABLE_WP_CRON', true);
 \$table_prefix = 'wp_';
 require_once ABSPATH . 'wp-settings.php';
@@ -69,10 +71,11 @@ if [[ ! -f "$E2E/laravel.env" ]]; then
 APP_NAME="WP CareGrid E2E"
 APP_ENV=e2e
 CAREGRID_DEPLOYMENT_ENV=testing
+MARKETING_RELEASE_ENFORCEMENT_MODE=testing
 APP_KEY=$APP_KEY
 APP_DEBUG=false
 APP_URL=http://localhost:8317
-LOG_CHANNEL=single
+LOG_CHANNEL=stderr
 LOG_LEVEL=error
 DB_CONNECTION=sqlite
 DB_DATABASE=$E2E/laravel.sqlite
@@ -82,6 +85,7 @@ CACHE_STORE=file
 QUEUE_CONNECTION=sync
 MAIL_MAILER=array
 FILESYSTEM_DISK=local
+BACKUP_STORAGE=local
 BACKUP_LOCAL_ROOT=$E2E/backups
 BACKUP_STAGING_PATH=$E2E/staging
 BACKUP_PRE_UPDATE_REQUIRED=true
@@ -99,11 +103,13 @@ ENV
 fi
 
 grep -q '^APP_ENV=e2e$' "$E2E/laravel.env" || fail 'Unexpected laravel.env; refusing to use it.'
+grep -q '^CAREGRID_DEPLOYMENT_ENV=testing$' "$E2E/laravel.env" || fail 'Deployment identity must be testing.'
+grep -q '^MARKETING_RELEASE_ENFORCEMENT_MODE=testing$' "$E2E/laravel.env" || fail 'Test-router enforcement mode must be testing.'
 grep -q "^DB_DATABASE=$E2E/laravel.sqlite$" "$E2E/laravel.env" || fail 'Database path does not point to the disposable SQLite file.'
 grep -q '^STRIPE_SECRET=$' "$E2E/laravel.env" || fail 'Stripe secret must remain empty.'
 grep -q '^APP_URL=http://localhost:8317$' "$E2E/laravel.env" || fail 'APP_URL must be localhost.'
 
-export APP_ENV=e2e CAREGRID_DEPLOYMENT_ENV=testing APP_KEY="$(sed -n 's/^APP_KEY=//p' "$E2E/laravel.env")" APP_DEBUG=false APP_URL=http://localhost:8317
+export APP_ENV=e2e CAREGRID_DEPLOYMENT_ENV=testing MARKETING_RELEASE_ENFORCEMENT_MODE=testing APP_KEY="$(sed -n 's/^APP_KEY=//p' "$E2E/laravel.env")" APP_DEBUG=false APP_URL=http://localhost:8317
 export DB_CONNECTION=sqlite DB_DATABASE="$E2E/laravel.sqlite" DB_URL= QUEUE_CONNECTION=sync CACHE_STORE=file MAIL_MAILER=array FILESYSTEM_DISK=local
 export STRIPE_SECRET= STRIPE_KEY= STRIPE_WEBHOOK_SECRET= STRIPE_ALLOW_LIVE_MODE=false
 (cd "$REPO" && php artisan migrate --force)

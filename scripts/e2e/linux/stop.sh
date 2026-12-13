@@ -6,7 +6,22 @@ for name in laravel wordpress; do
   pidfile="$E2E/$name.pid"
   if [[ -f "$pidfile" ]]; then
     pid="$(cat "$pidfile")"
-    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+      # start.sh puts each built-in server in its own session/process group.
+      if [[ "$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')" == "$pid" ]]; then
+        kill -- "-$pid" 2>/dev/null || true
+      else
+        kill "$pid" 2>/dev/null || true
+      fi
+      for _ in $(seq 1 25); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep .1
+      done
+      if kill -0 "$pid" 2>/dev/null; then
+        echo "Could not stop $name listener (pid $pid)." >&2
+        exit 1
+      fi
+    fi
     rm -f "$pidfile"
   fi
 done
