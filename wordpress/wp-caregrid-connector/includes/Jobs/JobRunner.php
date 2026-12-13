@@ -155,6 +155,9 @@ final class JobRunner
                     $details = UpdateStage::interrupted_details($uuid, (string) $known['type'], (array) ($known['payload'] ?? []));
                 }
                 $this->store->complete($uuid, JobResult::failed('JOB_INTERRUPTED', 'The job started but did not finish; it was not run again.', $details), $known['started_at'] ?? null);
+                if (UpdateStage::is_update_type((string) ($known['type'] ?? ''))) {
+                    UpdateStage::clear_for($uuid);
+                }
                 Logger::warning('job.interrupted', ['job' => $uuid, 'type' => $known['type']]);
                 if (($known['type'] ?? null) === 'RESTORE') {
                     Maintenance::cleanup_stale($this->store);

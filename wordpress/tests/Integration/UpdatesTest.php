@@ -273,6 +273,7 @@ final class UpdatesTest extends TestCase
         $this->assertSame('unknown', $details['stage']);
         $this->assertNull($details['previous_version']);
         $this->assertNull($details['version_on_disk']);
+        UpdateStage::clear_for('22222222-2222-4222-8222-222222222222');
         $this->assertSame('11111111-1111-4111-8111-111111111111', get_option('wp_caregrid_update_stage')['job'], 'Another job\'s marker is left alone.');
         UpdateStage::clear();
     }

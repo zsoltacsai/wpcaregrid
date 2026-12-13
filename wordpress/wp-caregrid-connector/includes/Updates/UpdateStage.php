@@ -42,6 +42,15 @@ final class UpdateStage
         update_option(self::OPTION, $marker, false);
     }
 
+    /** Clear the marker only when it belongs to this job (the interrupted result is stored by then). */
+    public static function clear_for(string $job_uuid): void
+    {
+        $marker = get_option(self::OPTION, null);
+        if (is_array($marker) && ($marker['job'] ?? null) === $job_uuid) {
+            self::clear();
+        }
+    }
+
     public static function clear(): void
     {
         delete_option(self::OPTION);
@@ -66,10 +75,7 @@ final class UpdateStage
             'maintenance_file_present' => @file_exists(ABSPATH.'.maintenance'),
         ];
 
-        if ($own) {
-            self::clear();
-        }
-
+        // The marker stays until the caller has stored the interrupted result (clear_for()).
         return $details;
     }
 
