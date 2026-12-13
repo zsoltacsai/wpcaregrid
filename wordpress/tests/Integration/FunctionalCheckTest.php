@@ -14,7 +14,8 @@ use WPCareGrid\Connector\Tests\Support\TestCase;
  */
 final class FunctionalCheckTest extends TestCase
 {
-    private const HOME = 'https://site.example/';
+    /** Pages are keyed by host and path: scheme and query string are not part of the key. */
+    private const HOME = 'site.example/';
 
     /** @var array<int, string> */
     private array $urls = [];
@@ -40,14 +41,14 @@ final class FunctionalCheckTest extends TestCase
     {
         $this->urls = [];
         $this->filter = function ($pre, array $args, string $url) use ($pages) {
-            if (! str_starts_with($url, 'https://site.example') && ! str_contains($url, 'evil.example')) {
+            if (! in_array(wp_parse_url($url, PHP_URL_HOST), ['site.example', 'evil.example'], true)) {
                 return $pre;
             }
             $this->urls[] = $url;
             $this->assertSame(0, $args['redirection'], 'a redirect is never followed');
             $this->assertTrue($args['reject_unsafe_urls'], 'the safe request API refuses private and loopback destinations');
             $this->assertSame('GET', strtoupper($args['method'] ?? 'GET'));
-            $path = strtok($url, '?');
+            $path = $this->key($url);
             $spec = $pages[$path] ?? ['status' => 404, 'body' => 'not found'];
             if ($spec instanceof \WP_Error) {
                 return $spec;
@@ -64,6 +65,11 @@ final class FunctionalCheckTest extends TestCase
         add_filter('pre_http_request', $this->filter, 1, 3);
     }
 
+    private function key(string $url): string
+    {
+        return preg_replace('#^https?://#', '', (string) strtok($url, '?'));
+    }
+
     private function html(string $inner = ''): string
     {
         return '<!doctype html><html><head><title>x</title></head><body class="home">'.$inner.'</body></html>';
@@ -73,8 +79,8 @@ final class FunctionalCheckTest extends TestCase
     {
         return [
             self::HOME => ['status' => 200, 'body' => $this->html()],
-            strtok(wp_login_url(), '?') => ['status' => 200, 'body' => $this->html('<input name="user_login">')],
-            strtok(rest_url(), '?') => ['status' => 200, 'body' => '{"name":"Site","routes":{}}'],
+            $this->key(wp_login_url()) => ['status' => 200, 'body' => $this->html('<input name="user_login">')],
+            $this->key(rest_url()) => ['status' => 200, 'body' => '{"name":"Site","routes":{}}'],
         ];
     }
 
@@ -112,7 +118,7 @@ final class FunctionalCheckTest extends TestCase
     public function test_a_blocked_loopback_is_unknown_never_a_pass(): void
     {
         $blocked = new \WP_Error('http_request_failed', 'blocked');
-        $this->serve_pages([self::HOME => $blocked, strtok(wp_login_url(), '?') => $blocked, strtok(rest_url(), '?') => $blocked]);
+        $this->serve_pages([self::HOME => $blocked, $this->key(wp_login_url()) => $blocked, $this->key(rest_url()) => $blocked]);
 
         $results = (new FunctionalChecker)->run(['front_page', 'login_page', 'rest_root']);
 
@@ -126,8 +132,8 @@ final class FunctionalCheckTest extends TestCase
     public function test_a_moved_login_page_and_a_restricted_rest_api_need_attention_not_failure(): void
     {
         $pages = $this->healthy_pages();
-        $pages[strtok(wp_login_url(), '?')] = ['status' => 302, 'body' => '', 'headers' => ['location' => 'https://site.example/secret-login/']];
-        $pages[strtok(rest_url(), '?')] = ['status' => 401, 'body' => '{"code":"rest_cannot_access"}'];
+        $pages[$this->key(wp_login_url())] = ['status' => 302, 'body' => '', 'headers' => ['location' => 'https://site.example/secret-login/']];
+        $pages[$this->key(rest_url())] = ['status' => 401, 'body' => '{"code":"rest_cannot_access"}'];
         $this->serve_pages($pages);
 
         $results = (new FunctionalChecker)->run(['login_page', 'rest_root']);
