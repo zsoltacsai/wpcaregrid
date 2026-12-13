@@ -157,6 +157,30 @@ final class FunctionalCheckTest extends TestCase
         $this->assertSame([], $requests, 'same-host localhost must be refused before HTTP');
     }
 
+    public function test_the_validated_addresses_are_pinned_for_the_request_only(): void
+    {
+        $during = null;
+        $filter = static function ($pre, array $args, string $url) use (&$during) {
+            $during = has_action('http_api_curl') !== false;
+            if ($during && function_exists('curl_init')) {
+                $handle = curl_init();
+                do_action_ref_array('http_api_curl', [&$handle, $args, $url]);
+            }
+
+            return ['headers' => [], 'body' => '<html></html>', 'response' => ['code' => 200, 'message' => ''], 'cookies' => [], 'filename' => null];
+        };
+        add_filter('pre_http_request', $filter, 99, 3);
+
+        try {
+            $this->checker()->run(['front_page']);
+        } finally {
+            remove_filter('pre_http_request', $filter, 99);
+        }
+
+        $this->assertTrue($during, 'the address pin is active while the request is made');
+        $this->assertFalse(has_action('http_api_curl'), 'the pin is removed after the request');
+    }
+
     public function test_a_moved_login_page_and_a_restricted_rest_api_need_attention_not_failure(): void
     {
         $pages = $this->healthy_pages();
