@@ -105,7 +105,7 @@ DB_DATABASE=$E2E/laravel.sqlite
 DB_URL=
 SESSION_DRIVER=file
 CACHE_STORE=file
-QUEUE_CONNECTION=sync
+QUEUE_CONNECTION=database
 MAIL_MAILER=array
 FILESYSTEM_DISK=local
 BACKUP_STORAGE=local
@@ -133,7 +133,7 @@ grep -q '^STRIPE_SECRET=$' "$E2E/laravel.env" || fail 'Stripe secret must remain
 grep -q '^APP_URL=http://localhost:8317$' "$E2E/laravel.env" || fail 'APP_URL must be localhost.'
 
 export APP_ENV=e2e CAREGRID_DEPLOYMENT_ENV=testing MARKETING_RELEASE_ENFORCEMENT_MODE=testing APP_KEY="$(sed -n 's/^APP_KEY=//p' "$E2E/laravel.env")" APP_DEBUG=false APP_URL=http://localhost:8317
-export DB_CONNECTION=sqlite DB_DATABASE="$E2E/laravel.sqlite" DB_URL= QUEUE_CONNECTION=sync CACHE_STORE=file MAIL_MAILER=array FILESYSTEM_DISK=local
+export DB_CONNECTION=sqlite DB_DATABASE="$E2E/laravel.sqlite" DB_URL= QUEUE_CONNECTION=database CACHE_STORE=file MAIL_MAILER=array FILESYSTEM_DISK=local
 export STRIPE_SECRET= STRIPE_KEY= STRIPE_WEBHOOK_SECRET= STRIPE_ALLOW_LIVE_MODE=false
 (cd "$REPO" && php artisan migrate --force)
 php "$REPO/scripts/e2e/linux/wp-cli.php" install

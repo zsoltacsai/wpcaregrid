@@ -27,7 +27,15 @@ php scripts/e2e/linux/wp-cli.php status
 scripts/e2e/linux/pair.sh
 php scripts/e2e/php/connector-e2e-wordpress.php create-fixtures
 php scripts/e2e/linux/update-fixtures.php prepare
+php scripts/e2e/linux/seed-operator.php
+php scripts/e2e/linux/set-update-offer.php plugin 1.0.1
 php scripts/e2e/linux/report-inventory.php
+php scripts/e2e/linux/request-update.php plugin e2e-active/e2e-active.php 1.0.1
+php scripts/e2e/php/connector-e2e-wordpress.php poll
+php artisan queue:work database --queue=default --stop-when-empty --tries=1
+php artisan queue:work backups --queue=backups --stop-when-empty --tries=1
+php scripts/e2e/php/connector-e2e-wordpress.php poll
+php scripts/e2e/php/connector-e2e-wordpress.php poll
 php scripts/e2e/linux/update-fixtures.php cleanup
 php scripts/e2e/php/connector-e2e-wordpress.php cleanup-fixtures
 bash scripts/e2e/linux/stop.sh
@@ -45,6 +53,37 @@ MariaDB container named in its private E2E state file. To remove the remaining
 disposable state after stopping the services, inspect and then remove
 `storage/e2e/` manually.
 
+## Driving operator updates
+
+For update rehearsal use PHP 8.5.x: the compatibility policy currently marks PHP 8.6
+untested and correctly refuses update/backup mutations there. `seed-operator.php`
+creates a synthetic, verified operator login with only `updates.run`, `updates.view`,
+`backups.view`, and `websites.view`; staff TOTP is enrolled through `StaffMfa::enrol`.
+The random password and TOTP secret are saved mode 0600 under ignored `storage/e2e/`.
+`request-update.php` then performs the actual operator password login, staff TOTP step,
+CSRF form request, and `POST /operator/websites/{website}/updates` over loopback HTTP.
+
+The e2e environment uses `QUEUE_CONNECTION=database`. Run one short-lived default
+worker and one backups worker with `--stop-when-empty`; the Connector poll executes
+the backup and later update job. FULL backups upload through the Connector API into
+the ignored local staging directory, then `TransferBackup` stores and verifies them
+under the local backup root before Laravel releases the update. To change the plugin
+or theme offer after the operator request, use `set-update-offer.php`; its ZIPs are
+served only by the disposable WordPress listener. `license-fixture.php` exercises
+expired and unknown license detector states. `prepare-interruption-fixture.php`
+adds a marker-tagged delay hook for the process-interruption rehearsal. All helpers
+refuse to overwrite or remove unmarked fixtures.
+
+For core case 3, run `php scripts/e2e/linux/set-core-offer.php`, refresh inventory,
+then submit `php scripts/e2e/linux/request-update.php core X.Y.Z` using the target
+version printed by the helper. For case 8, run `prepare-interruption-fixture.php
+prepare` before requesting the local plugin update, and `cleanup` after the lease
+recovery result is recorded. `license-fixture.php expired|unknown` switches the
+local detector fixture for case 9.
+
+Focused PHPUnit commands must run without sourcing `storage/e2e/laravel.env`; the
+normal `phpunit.xml` pins an in-memory SQLite testing database.
+
 ## Rehearsal status and boundary
 
 The Linux harness uses its source-controlled router (`laravel-router.php`) as the
@@ -57,22 +96,17 @@ to the local Laravel listener. Pairing is performed by the Connector's productio
 pairing and heartbeat code across HTTP. A generated one-time code and state remain
 in ignored `storage/e2e/` and are never printed.
 
-The real pair and heartbeat succeed, and the marker-tagged synthetic plugin/theme
-offers use ZIPs served from the disposable WordPress site. The plugin inventory is
-reported through the real Connector API and records `database.engine=mariadb`.
-The evidence record separates E2E cases from focused Laravel tests: cases 1–8 were
-not run as E2E because this harness does not yet provision an operator session and
-drive the backup/update workers through a complete operator-initiated update. The
-MariaDB correction removes the database-engine blocker; it does not imply that any
-update scenario ran. The focused feature tests cover offer-change refusal, stale
-offer refusal, backup failure, and `update_run` gates, but are supplementary. Case
-9's real inventory showed unknown/not-available license status without asserting
-expiry. For case 11, the blocked-loopback subcase passed end to end: the Connector
-returned `unknown` and Laravel stored `health_check`, with no `functional_http`.
-Page-pass and HTTP-500 were not run: this loopback-only fixture is correctly
-rejected by the same-host private-address guard, and the rehearsal did not add a
-test seam to production HTTP behavior. Focused WordPress integration results are
-separate and do not count as E2E.
+The real pair, MFA-protected operator login, CSRF-protected update route, Connector
+polling, pre-update FULL backup, upload, storage verification, and plugin/theme/core
+updaters have all run against the disposable fixture. Case 3's local synthetic
+core package is built by `set-core-offer.php` from the installed core and offered
+only through the fixture site's `update_core` transient. Case 8 was interrupted
+during the upgrader and verified as `JOB_INTERRUPTED` after the 900-second lock
+lease expired, with no replay. The inventory reports
+`database.engine=mariadb`. See the pass-3 record for per-case results and the PHP
+fatal response fix found during case 7. The blocked-loopback subcase in case 11
+passed end to end; page-pass and HTTP-500 remain NOT RUN because the same-host public-address guard
+correctly rejects the loopback-only fixture.
 
 The loopback test also reproduced a product bug before the fix: WordPress core
 skipped its private-address rejection when a request host exactly matched
@@ -82,6 +116,7 @@ or otherwise non-public answers before making the request. The regression test
 and before/after record are in
 [functional-check-loopback-2026-12-13.txt](evidence/remote-updates/functional-check-loopback-2026-12-13.txt).
 
-See [the secret-free evidence record](evidence/remote-updates/linux-2026-12-13.txt)
-for the exact checks and focused test result. No staging, production, Stripe,
+See [the original provisioning record](evidence/remote-updates/linux-2026-12-13.txt)
+and [the pass-3 update record](evidence/remote-updates/linux-2026-12-13-pass3.txt)
+for the full update path and current case matrix. No staging, production, Stripe,
 WordPress.org update provider, customer site or external backup storage was used.
