@@ -22,9 +22,10 @@ final class HomepageCheck implements Check
         $code = (int) wp_remote_retrieve_response_code($response);
         // Some PHP SAPIs leave the status at 200 when a fatal happens after
         // WordPress starts the response. Treat PHP's rendered fatal page as a
-        // critical failure even when the status line is misleading.
+        // critical failure even when the status line is misleading. PHP's own error markup also names the file and line
+        // ("... in <b>file</b> on line <b>N</b>"); a page that only quotes "<b>Fatal error</b>:" in its text is not an error.
         $body = substr((string) wp_remote_retrieve_body($response), 0, 8192);
-        if (preg_match('/<b>\s*(?:fatal|parse) error\s*<\/b>\s*:/i', $body) === 1) {
+        if (preg_match('/<b>\s*(?:fatal|parse) error\s*<\/b>\s*:[^\n]{0,1000}?\bon line\s*<b>\s*\d+\s*<\/b>/i', $body) === 1) {
             return new Finding('homepage', Finding::FAIL, 'Home page', 'PHP runtime error', true);
         }
 

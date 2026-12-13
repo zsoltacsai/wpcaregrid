@@ -258,7 +258,12 @@ final class FunctionalChecker
         ];
     }
 
-    /** WordPress's URL validator skips DNS classification when the request host matches the configured home host. */
+    /**
+     * WordPress's URL validator skips DNS classification when the request host matches the configured home host.
+     * Residual risk, accepted: the HTTP transport resolves the name again, so an attacker who controls this site's own
+     * DNS could change the answer between the check and the request. That attacker already controls the site; the
+     * request is a read-only GET whose body is never returned (only a status, a fixed code and booleans leave the site).
+     */
     private function host_resolves_only_to_public_addresses(string $host): bool
     {
         $host = rtrim($host, '.');
