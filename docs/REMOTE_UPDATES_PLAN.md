@@ -335,6 +335,8 @@ Kimenet ellenőrzésenként: `pass` | `fail` | `attention` | `unknown` (pl. a ho
 `not_applicable` (nincs WooCommerce). Összesítés: bármely `fail` → `fail`; ha minden `unknown` → `unknown`;
 `unknown` **soha** nem `pass` (CLAUDE.md §18).
 
+**Megvalósítás (PR-8, szándékos eltérések a fenti táblától):** a kérés a WordPress biztonságos HTTP API-ján megy (`wp_safe_remote_get`: privát/loopback cél elutasítva → `unknown`); az eredmény ellenőrzésenként csak a kimenetet, a HTTP státuszt és egy fix kódot tárolja (nincs válaszméret, nincs marker-lista, nincs tartalom: adatminimalizálás); az összesítést a szerver számolja, és `functional_http` csak akkor lesz, ha minden alkalmazható ellenőrzés `pass`; nincs külön eredménytábla, az eredmény a job `result`-jában és egy `update.functional_check` audit-sorban él (nincs migráció); a shop/kosár/termék oldal csak 200-zal `pass`, a pénztár a kosárra irányító átirányítással is; a Connector verziója 0.4.14.
+
 Nem csinál: kosárba tétel, űrlapküldés, bejelentkezés, rendelés, fizetés, e-mail. Nem tárol választörzset, csak
 státuszkódot, méretet, a talált jelölők listáját és a hiba kódját. Nincs benne ügyféladat.
 

@@ -157,8 +157,9 @@ final class FunctionalChecker
         }
         $code = $page['code'];
         // An empty cart normally sends the visitor to the cart page: that is WooCommerce working as designed.
+        // A redirect anywhere else is something to look at, not a pass.
         if ($this->is_redirect($code)) {
-            return $this->own_host_redirect($page) ? $this->outcome('pass', $code, 'REDIRECT_OWN_HOST') : $this->outcome('attention', $code, 'REDIRECT_OTHER_HOST');
+            return $this->redirects_to_cart($page) ? $this->outcome('pass', $code, 'REDIRECT_TO_CART') : $this->outcome('attention', $code, 'UNEXPECTED_REDIRECT');
         }
         if ($code >= 200 && $code < 300 && ! $this->has_fatal_marker($page['body'])) {
             return $this->outcome('pass', $code, null);
@@ -174,8 +175,9 @@ final class FunctionalChecker
             return $page['outcome'];
         }
         $code = $page['code'];
+        // Shop and cart pages answer 200 (docs/REMOTE_UPDATES_PLAN.md 3.1); any redirect is something to look at, not a pass.
         if ($this->is_redirect($code)) {
-            return $this->own_host_redirect($page) ? $this->outcome('pass', $code, 'REDIRECT_OWN_HOST') : $this->outcome('attention', $code, 'REDIRECT_OTHER_HOST');
+            return $this->outcome('attention', $code, 'UNEXPECTED_REDIRECT');
         }
         if ($code >= 200 && $code < 300 && ! $this->has_fatal_marker($page['body'])) {
             return $this->outcome('pass', $code, null);
@@ -235,6 +237,18 @@ final class FunctionalChecker
         $host = wp_parse_url($page['location'], PHP_URL_HOST);
 
         return $host === null || $host === false || strtolower((string) $host) === strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+    }
+
+    /** The redirect goes to the cart page of this site (same host and path; a relative Location counts). */
+    private function redirects_to_cart(array $page): bool
+    {
+        if (! $this->own_host_redirect($page)) {
+            return false;
+        }
+        $target = untrailingslashit((string) wp_parse_url($page['location'], PHP_URL_PATH));
+        $cart = untrailingslashit((string) wp_parse_url((string) wc_get_cart_url(), PHP_URL_PATH));
+
+        return $cart !== '' && $target === $cart;
     }
 
     private function has_fatal_marker(string $body): bool
