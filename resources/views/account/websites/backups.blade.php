@@ -207,6 +207,15 @@
                         <span class="text-primary">{{ __('backups.events.'.$event->event) }}
                             @if (! empty($event->data['code']))<span class="block text-xs text-muted">{{ BackupText::error($event->data['code']) }}</span>@endif
                             @if (str_starts_with($event->event, 'update.') && ! empty($event->data['result']) && __('backups.update_results.'.$event->data['result']) !== 'backups.update_results.'.$event->data['result'])<span class="block text-xs text-muted">{{ __('backups.update_results.'.$event->data['result']) }}</span>@endif
+                            @if ($event->event === 'update.functional_check' && in_array($event->data['check_result'] ?? null, ['pass', 'fail', 'attention', 'unknown'], true))
+                                <span class="block text-xs text-muted">{{ __('backups.functional_http.summary.'.$event->data['check_result']) }}</span>
+                                @foreach (explode(',', (string) ($event->data['checked'] ?? '')) as $pair)
+                                    @php [$kind, $outcome] = array_pad(explode(':', $pair, 2), 2, ''); @endphp
+                                    @if (in_array($kind, \App\Connector\FunctionalCheckKinds::ALL, true) && in_array($outcome, \App\Connector\FunctionalCheckKinds::RESULTS, true))
+                                        <span class="block text-xs text-muted">{{ __('backups.functional_http.kinds.'.$kind) }}: {{ __('backups.functional_http.results.'.$outcome) }}</span>
+                                    @endif
+                                @endforeach
+                            @endif
                             @if (($event->data['license'] ?? null) === 'expired')<span class="block text-xs text-muted">{{ __('backups.license_expired_update', ['source' => $event->data['license_source'] ?? '—']) }}</span>@endif
                             @if ($event->event === 'license.expired' && ! empty($event->data['plugin']))<span class="block text-xs text-muted">{{ __('backups.license_expired_plugin', ['plugin' => $event->data['plugin']]) }}</span>@endif
                             @if ($event->event === 'update.manual_check' && in_array($event->data['check_result'] ?? null, ['passed', 'failed'], true))<span class="block text-xs text-muted">{{ __('backups.manual_check_results.'.$event->data['check_result']) }}</span>@endif

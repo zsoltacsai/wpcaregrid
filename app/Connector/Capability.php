@@ -23,6 +23,8 @@ enum Capability: string
     case SecurityScan = 'security_scan';
     case SecurityQuarantine = 'security_quarantine';
     case SecurityRemediate = 'security_remediate';
+    // Fixed read-only HTTP checks after an update (FUNCTIONAL_CHECK, connector 0.4.13).
+    case FunctionalCheck = 'functional_check';
 
     /** @param  array<mixed>  $values  Unknown values are dropped. */
     public static function listFrom(array $values): array

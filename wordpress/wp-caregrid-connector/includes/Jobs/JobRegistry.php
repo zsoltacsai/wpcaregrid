@@ -23,6 +23,7 @@ final class JobRegistry
         'RESTORE',
         'CREATE_ADMIN_SESSION',
         'SECURITY_SCAN', 'SECURITY_QUARANTINE', 'SECURITY_RESTORE_QUARANTINE', 'SECURITY_REPAIR_FILE', 'SECURITY_DISABLE_PLUGIN',
+        'FUNCTIONAL_CHECK',
     ];
 
     /**
@@ -31,7 +32,7 @@ final class JobRegistry
      */
     public static function capabilities(): array
     {
-        $capabilities = ['inventory', 'health', 'updates', 'license_check', 'backup_files', 'restore_files', 'admin_access', 'security_scan', 'security_quarantine', 'security_remediate'];
+        $capabilities = ['inventory', 'health', 'updates', 'license_check', 'backup_files', 'restore_files', 'admin_access', 'security_scan', 'security_quarantine', 'security_remediate', 'functional_check'];
 
         if (DatabaseDumper::supported()) {
             array_push($capabilities, 'backup_database', 'backup_full', 'restore_database', 'restore_full');

@@ -274,6 +274,7 @@ return [
             'outcome_unknown' => 'Update outcome unknown: no result was reported',
             'outcome_closed' => 'Unknown update outcome closed',
             'manual_check' => 'Checked by hand by an operator',
+            'functional_check' => 'Page check after the update',
         ],
     ],
 
@@ -295,6 +296,24 @@ return [
 
     'license_expired_update' => 'No update was installed. The plugin reports its license as expired (source: :source). Renewing the license is the customer\'s responsibility.',
     'license_expired_plugin' => 'Plugin: :plugin. Updates that need a license may not be offered until it is renewed.',
+    'functional_http' => [
+        'summary' => [
+            'pass' => 'The checked pages answered as expected. This is a page-load check only: no login, purchase or e-mail was tested.',
+            'fail' => 'At least one checked page did not answer as expected. Please contact support.',
+            'attention' => 'Some checked pages need attention (for example, a security plugin changed a page).',
+            'unknown' => 'The pages could not be checked (for example, the host blocks requests to itself). This is not a pass.',
+        ],
+        'results' => ['pass' => 'OK', 'fail' => 'Problem', 'attention' => 'Attention', 'unknown' => 'Not checked', 'not_applicable' => 'Not applicable'],
+        'kinds' => [
+            'front_page' => 'Front page',
+            'login_page' => 'Login page',
+            'rest_root' => 'REST API',
+            'woo_shop' => 'Shop page',
+            'woo_product' => 'Product page',
+            'woo_cart' => 'Cart page',
+            'woo_checkout' => 'Checkout page loads',
+        ],
+    ],
     'manual_check_results' => [
         'passed' => 'Result of the manual check: passed',
         'failed' => 'Result of the manual check: a problem was found',

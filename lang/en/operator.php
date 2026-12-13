@@ -654,6 +654,7 @@ return [
             'outcome_unknown' => 'Update outcome unknown: no result was reported',
             'outcome_closed' => 'Unknown update outcome closed by an operator',
             'manual_check' => 'Manual check recorded by an operator',
+            'functional_check' => 'Automatic HTTP page check after the update',
         ],
         'admin_access' => [
             'requested' => 'Admin access requested',

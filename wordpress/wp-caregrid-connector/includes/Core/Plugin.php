@@ -10,6 +10,7 @@ use WPCareGrid\Connector\Api\Client;
 use WPCareGrid\Connector\Auth\CredentialStore;
 use WPCareGrid\Connector\Backups\Downloader;
 use WPCareGrid\Connector\Backups\Uploader;
+use WPCareGrid\Connector\Health\FunctionalChecker;
 use WPCareGrid\Connector\Health\HealthChecker;
 use WPCareGrid\Connector\Heartbeat\HeartbeatService;
 use WPCareGrid\Connector\Inventory\InventoryCollector;
@@ -150,6 +151,7 @@ final class Plugin
                     'SECURITY_RESTORE_QUARANTINE' => new Handlers\SecurityRestoreQuarantineHandler,
                     'SECURITY_REPAIR_FILE' => new Handlers\SecurityRepairFileHandler,
                     'SECURITY_DISABLE_PLUGIN' => new Handlers\SecurityDisablePluginHandler,
+                    'FUNCTIONAL_CHECK' => new Handlers\FunctionalCheckHandler(new FunctionalChecker),
                 ]
             );
         }

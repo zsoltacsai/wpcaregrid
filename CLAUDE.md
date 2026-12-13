@@ -387,7 +387,7 @@ Unknown future Stripe statuses are logged and not guessed.
 
 ## 14. WordPress Connector
 
-Current Connector version: **0.4.13** (canonical metadata: `wordpress/wp-caregrid-connector/release.json`)
+Current Connector version: **0.4.14** (canonical metadata: `wordpress/wp-caregrid-connector/release.json`)
 
 Communication:
 - outbound HTTPS only
@@ -444,6 +444,7 @@ Important job types currently include:
 - `BACKUP_FULL`
 - `RESTORE`
 - `CREATE_ADMIN_SESSION`
+- `FUNCTIONAL_CHECK` (fixed read-only HTTP checks of the site's own pages after an update; kinds only, never a URL)
 
 Rules:
 - server authorizes
