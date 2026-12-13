@@ -181,6 +181,29 @@ final class FunctionalCheckTest extends TestCase
         $this->assertFalse(has_action('http_api_curl'), 'the pin is removed after the request');
     }
 
+    public function test_without_the_curl_transport_the_request_is_refused_not_made_unpinned(): void
+    {
+        $requests = 0;
+        $transports = static fn (array $t): array => ['streams'];
+        $filter = static function ($pre) use (&$requests) {
+            $requests++;
+
+            return $pre;
+        };
+        add_filter('http_api_transports', $transports);
+        add_filter('pre_http_request', $filter, 99, 3);
+
+        try {
+            $result = $this->checker()->run(['front_page'])['front_page'];
+        } finally {
+            remove_filter('pre_http_request', $filter, 99);
+            remove_filter('http_api_transports', $transports);
+        }
+
+        $this->assertSame(['result' => 'unknown', 'http_code' => null, 'code' => 'REQUEST_FAILED'], $result);
+        $this->assertSame(0, $requests, 'no request is made when the addresses cannot be pinned');
+    }
+
     public function test_a_moved_login_page_and_a_restricted_rest_api_need_attention_not_failure(): void
     {
         $pages = $this->healthy_pages();
