@@ -24,6 +24,7 @@ use App\Models\Backup;
 use App\Models\Connector;
 use App\Models\UpdateVerification;
 use App\Models\Website;
+use App\Models\WebsiteEvent;
 use App\Operator\BackupState;
 use App\Operator\ConnectorState;
 use App\Operator\Permission;
@@ -128,6 +129,12 @@ class WebsiteController extends Controller
             ],
             'updateJobs' => $can(Permission::UpdatesView)
                 ? $website->jobs()->with('backup')->whereIn('type', [JobType::UpdatePlugin, JobType::UpdateTheme, JobType::UpdateCore])->latest('id')->limit(15)->get()
+                : collect(),
+            // Event-time facts: the license note of a skipped update is the one recorded when it finished.
+            'licenseNotes' => $can(Permission::UpdatesView)
+                ? WebsiteEvent::where('website_id', $website->id)->where('event', 'update.not_run')->latest('id')->limit(100)->get()
+                    ->filter(fn (WebsiteEvent $event) => ($event->data['license'] ?? null) === 'expired' && is_string($event->data['job'] ?? null))
+                    ->mapWithKeys(fn (WebsiteEvent $event) => [$event->data['job'] => $event->data['license_source'] ?? null])
                 : collect(),
             'verifications' => $can(Permission::UpdatesView)
                 ? UpdateVerification::where('website_id', $website->id)->latest('id')->get()->unique('website_job_id')->keyBy('website_job_id')

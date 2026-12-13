@@ -260,6 +260,9 @@ return [
             'recovery_failed' => 'Automatikus helyreállítás sikertelen',
             'manual_recovery_required' => 'Kézi helyreállítás szükséges',
         ],
+        'license' => [
+            'expired' => 'Lejárt licenc',
+        ],
         'update' => [
             'requested' => 'Frissítés kérve',
             'started' => 'Frissítés elindult',
@@ -290,6 +293,8 @@ return [
         'NOT_REPORTED' => 'A weboldal nem jelentett eredményt: az eredmény ismeretlen.',
     ],
 
+    'license_expired_update' => 'Nem települt frissítés. A bővítmény lejártnak jelzi a licencét (forrás: :source). A licenc megújítása az ügyfél feladata.',
+    'license_expired_plugin' => 'Bővítmény: :plugin. A licenchez kötött frissítések a megújításig nem biztos, hogy elérhetők.',
     'manual_check_results' => [
         'passed' => 'A kézi ellenőrzés eredménye: rendben',
         'failed' => 'A kézi ellenőrzés eredménye: hibát találtunk',

@@ -66,7 +66,7 @@ class BackupController extends Controller
             'downloadableObjects' => $downloadableObjects,
             'restores' => $website->restores()->with('backup')->latest('id')->limit(5)->get(),
             // Backup activity only; admin access and connector events have their own places.
-            'events' => $website->events()->where(fn ($q) => $q->where('event', 'like', 'backup.%')->orWhere('event', 'like', 'restore.%')->orWhere('event', 'like', 'update.%'))
+            'events' => $website->events()->where(fn ($q) => $q->where('event', 'like', 'backup.%')->orWhere('event', 'like', 'restore.%')->orWhere('event', 'like', 'update.%')->orWhere('event', 'license.expired'))
                 ->latest('id')->limit(15)->get(),
             'policy' => $policy->for($website),
             'restoreIsolationSupported' => $readiness->restoreIsolationSupported($website),

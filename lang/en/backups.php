@@ -260,6 +260,9 @@ return [
             'recovery_failed' => 'Automatic recovery failed',
             'manual_recovery_required' => 'Manual recovery required',
         ],
+        'license' => [
+            'expired' => 'License expired',
+        ],
         'update' => [
             'requested' => 'Update requested',
             'started' => 'Update started',
@@ -290,6 +293,8 @@ return [
         'NOT_REPORTED' => 'The site did not report a result: the outcome is unknown.',
     ],
 
+    'license_expired_update' => 'No update was installed. The plugin reports its license as expired (source: :source). Renewing the license is the customer\'s responsibility.',
+    'license_expired_plugin' => 'Plugin: :plugin. Updates that need a license may not be offered until it is renewed.',
     'manual_check_results' => [
         'passed' => 'Result of the manual check: passed',
         'failed' => 'Result of the manual check: a problem was found',

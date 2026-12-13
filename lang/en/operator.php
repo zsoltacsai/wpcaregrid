@@ -371,6 +371,7 @@ return [
         ],
         'unknown_maintenance' => 'A maintenance file is present in the site root; it was not removed.',
         'unknown_close' => 'Close unknown outcome',
+        'license_expired' => 'Nothing to install: the plugin reports its license as expired (source: :source). Renewing it is the customer\'s responsibility; WP CareGrid never renews licenses.',
         'verify_title' => 'Manual check',
         'verify_open' => 'Record manual check',
         'verify_intro' => 'Record what you checked by hand on the site. This is not an automatic test and does not change the update result.',

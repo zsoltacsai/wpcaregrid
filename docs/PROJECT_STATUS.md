@@ -1,3 +1,9 @@
+## Update — 2026-12-13 (#592 PR-7: expired license shown when a plugin update finds nothing, D5)
+
+- A plugin update that ends `skipped` / `NO_UPDATE_AVAILABLE` now says "the plugin reports its license as expired (source: …); renewing it is the customer's responsibility" **only** when the stored inventory proves `expired` for that plugin (`ExpiredLicenseNote`, read-only). `unknown` / `not_available` never claim expiry; the source is shown only if it is a plain label. Nothing renews or changes a license.
+- The `update.not_run` audit row carries `license=expired` (+ `license_source`) in that case. The customer's activity (Account > Backups) also lists `license.expired` events (portal and activity only, no e-mail, D5) with en/hu text; the operator update history shows the same note, taken from the event recorded when the update finished (a later inventory never rewrites it).
+- Tests: `ExpiredLicenseUpdateTest` (3), `AccountBackupsTest` +1 (own website only, never another customer's plugin). No migration, no config, surface unchanged.
+
 ## Update — 2026-12-13 (#592 PR-6: manual functional check record)
 
 - New table `update_verifications` (migration `2026_12_13_000000`, reversible; append-only; `kind=functional_manual`, `result` passed/failed, `checks` JSON, internal `note`). Service `RecordUpdateVerification`; route `POST operator/websites/{website}/updates/{job}/verification` (`updates.run`, `operator-update` throttle), classified `update_run` (route census now 42).
