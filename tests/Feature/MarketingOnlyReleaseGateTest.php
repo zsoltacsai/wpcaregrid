@@ -369,6 +369,7 @@ class MarketingOnlyReleaseGateTest extends TestCase
     {
         $cases = [
             ['testing', 'testing', 'testing', true],
+            ['e2e', 'testing', 'testing', true],
             ['testing', 'production', 'testing', false],
             ['production', 'testing', 'testing', false],
             ['testing', 'testing', 'enforced', false],
@@ -402,6 +403,22 @@ class MarketingOnlyReleaseGateTest extends TestCase
             'app.deployment_environment' => 'testing',
             'marketing_release.enforcement_mode' => 'testing',
             'marketing_release.test_app_environment' => 'testing',
+            'marketing_release.test_deployment_environment' => 'testing',
+        ]);
+
+        [$response, $dispatched] = $this->runGate('/checkout', testRuntime: false);
+
+        $this->assertFalse($dispatched);
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+    }
+
+    public function test_e2e_configuration_alone_does_not_disable_the_gate_outside_test_runtime(): void
+    {
+        config([
+            'app.env' => 'e2e',
+            'app.deployment_environment' => 'testing',
+            'marketing_release.enforcement_mode' => 'testing',
+            'marketing_release.test_app_environment' => 'e2e',
             'marketing_release.test_deployment_environment' => 'testing',
         ]);
 

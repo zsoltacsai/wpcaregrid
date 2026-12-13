@@ -36,6 +36,7 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /storage/playwright
+/storage/e2e/
 /playwright-report
 
 __pycache__/

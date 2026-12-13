@@ -385,6 +385,15 @@ $logClear = ! str_contains($entries, $credential) && ! str_contains($entries, $s
 $serverLog = dirname(__DIR__, 3).'/storage/logs/laravel.log';
 $serverLogClear = ! is_file($serverLog) || (! str_contains((string) file_get_contents($serverLog), $credential)
     && ! str_contains((string) file_get_contents($serverLog), $state['pairing_code']));
+$localLogs = dirname(__DIR__, 3).'/storage/e2e/logs';
+if (is_dir($localLogs)) {
+    foreach (glob($localLogs.'/*.log') ?: [] as $localLog) {
+        $contents = (string) file_get_contents($localLog);
+        $serverLogClear = $serverLogClear
+            && ! str_contains($contents, $credential)
+            && ! str_contains($contents, $state['pairing_code']);
+    }
+}
 if (! $heartbeat || ! $logClear || ! $serverLogClear) {
     fwrite(STDERR, "Authenticated heartbeat or log-redaction check failed.\n");
     exit(1);

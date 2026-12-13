@@ -1,0 +1,18 @@
+FUNCTIONAL_CHECK same-host loopback defect — 2026-12-13
+
+Reproduction
+- Disposable WordPress 7.1.5, Connector 0.4.14, `WP_HOME=http://localhost:8318`, and the local Laravel API on `localhost:8317`.
+- A real `FUNCTIONAL_CHECK` job was queued and delivered through the paired Connector. The site homepage, login page and REST root each answered HTTP 200 on the loopback listener.
+- Before the fix, the Connector reported all three as `pass`; Laravel recorded `check_result=pass`, `level=functional_http`, and `front_page:pass,login_page:pass,rest_root:pass`.
+- WordPress's `wp_http_validate_url()` skips DNS/private-address validation when the target host exactly matches the configured `home` host. `wp_safe_remote_get()` therefore did not block this same-host loopback destination, despite the code comment and plan expectation.
+
+Fix
+- `FunctionalChecker` resolves the same-host URL's A and AAAA addresses before using the WordPress HTTP API. It maps localhost, private, reserved, link-local, multicast, missing-resolution and mixed-public/private answers to `unknown` / `REQUEST_FAILED`.
+- The WordPress safe HTTP request remains in place as a second check. The production resolver is the system DNS resolver; an injectable resolver is used only by the isolated integration tests.
+- The same real local job after the fix reports `unknown` at `health_check`; it does not claim `functional_http`.
+
+Verification
+- From `wordpress/`, `vendor/bin/phpunit tests/Integration/FunctionalCheckTest.php`: 8 passed, 87 assertions, PHP 8.5.13.
+- Local loopback E2E: passed blocked-loopback subcase; the initial real reproduction was retained above. The page-pass and HTTP-500 subcases require a public-origin test host and were not claimed in this Linux run.
+
+No external or customer website was contacted.
