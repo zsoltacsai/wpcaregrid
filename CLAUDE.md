@@ -387,7 +387,7 @@ Unknown future Stripe statuses are logged and not guessed.
 
 ## 14. WordPress Connector
 
-Current Connector version: **0.4.15** (canonical metadata: `wordpress/wp-caregrid-connector/release.json`)
+Current Connector version: **0.4.16** (canonical metadata: `wordpress/wp-caregrid-connector/release.json`)
 
 Communication:
 - outbound HTTPS only

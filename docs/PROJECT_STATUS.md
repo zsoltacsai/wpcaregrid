@@ -1,6 +1,6 @@
 ## Update — 2026-12-13 (#592 Linux rehearsal, MariaDB rerun)
 
-- Connector version is now **0.4.15** (the rehearsal fixes changed distributable source; 0.4.14 was never signed or published). Evidence runs below were made on 0.4.14 sources; the two fixes are covered by integration tests.
+- Connector version is now **0.4.16** (release-level AppSec review: the functional check pins its validated addresses on the cURL transport and refuses the request without it; verification rows are append-only through the model, and deleting a website or job removes them by foreign-key cascade, which is the one accepted exception). Earlier: 0.4.15 (the rehearsal fixes changed distributable source; 0.4.14 was never signed or published). Evidence runs below were made on 0.4.14 sources; the two fixes are covered by integration tests.
 
 - The disposable WordPress site uses stock `wpdb` on MariaDB 11.4, Laravel uses SQLite, and local backups use the isolated local storage driver. A synthetic operator with exactly `updates.run`, `updates.view`, `backups.view`, and `websites.view` completed the real password + TOTP + CSRF HTTP update route.
 - Cases 1–3 passed end to end: plugin 1.0.0→1.0.1 returned `PLUGIN_UPDATED` with a health check and automatic `FUNCTIONAL_CHECK`; theme 3.0.0→3.0.1 returned `THEME_UPDATED`; and the synthetic local core package updated 7.1.5→7.1.6 with `CORE_UPDATED` and healthy checks. Each update waited for a verified FULL backup. Cases 4–7 also passed the real route/Connector lifecycle: `TARGET_VERSION_UNAVAILABLE` with no install, `UPDATE_OFFER_CHANGED` with no job/backup, `BACKUP_REQUIRED_FAILED` after local storage was made unreachable, and a load-time PHP fatal recorded as `UPDATED_HEALTH_CRITICAL` rather than completed. The Connector remained live, so a FULL safety backup was taken and verified. Restore stayed disabled.
@@ -9,6 +9,8 @@
 - Evidence: [MariaDB provisioning record](evidence/remote-updates/linux-2026-12-13.txt) and [pass-3 update record](evidence/remote-updates/linux-2026-12-13-pass3.txt). Safety switches remain false. No staging, production, Stripe, WordPress.org update provider, customer site or external backup storage was contacted.
 
 ## Update — 2026-12-13 (#592 Linux rehearsal harness and local pairing)
+
+> **Superseded.** This entry describes the first (SQLite) pass. The MariaDB pass-3 rehearsal above replaced it: cases 1–10 passed (case 10 via focused tests), case 11 only the blocked-loopback subcase. The statements below that cases 1–8 were not started, and the closing instruction not to treat an update case as rehearsed, are historical.
 
 - Added `scripts/e2e/linux/` to provision Laravel + SQLite and the vendored WordPress 7.1.5 + SQLite + Connector 0.4.14 fixture under ignored `storage/e2e/`. Both PHP servers bind to 127.0.0.1; local mail is sunk, backup storage is configured to the local driver, and WordPress external HTTP is blocked.
 - Added a Linux E2E router limited to the exact `APP_ENV=e2e` + testing deployment/enforcement settings and loopback clients. The release gate still requires its in-process source marker, so environment variables alone do not open it. Feature tests cover the e2e config with and without that marker.

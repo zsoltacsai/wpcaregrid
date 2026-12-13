@@ -226,7 +226,8 @@ final class FunctionalChecker
         if ($url === '' || $home_host === '' || $host !== $home_host) {
             return ['outcome' => $this->outcome('unknown', null, 'URL_NOT_ON_OWN_HOST')];
         }
-        if (! $this->host_resolves_only_to_public_addresses($host)) {
+        $addresses = $this->public_addresses($host);
+        if ($addresses === []) {
             return ['outcome' => $this->outcome('unknown', null, 'REQUEST_FAILED')];
         }
         if ($bust_cache) {
@@ -235,16 +236,21 @@ final class FunctionalChecker
         $timeout = (int) max(1, min(self::REQUEST_TIMEOUT, floor($this->deadline - microtime(true))));
         // WordPress deliberately exempts the exact home host from its private-address check. Resolve it explicitly first:
         // a manipulated home URL must not turn this check into a request to a loopback/private service.
-        $response = wp_safe_remote_get($url, [
-            'timeout' => $timeout,
-            'reject_unsafe_urls' => true,
-            'redirection' => 0,
-            'limit_response_size' => self::MAX_BYTES,
-            'sslverify' => apply_filters('https_local_ssl_verify', false),
-            'cookies' => [],
-            'headers' => ['Cache-Control' => 'no-cache'],
-        ]);
-        if (is_wp_error($response)) {
+        // The validated addresses are pinned for this one request (CURLOPT_RESOLVE), so the transport cannot resolve the
+        // name again to a different, private answer (DNS rebinding between check and request).
+        // Pinning only works on the cURL transport. Without it the request would resolve the name again, so refuse it.
+        if (! $this->can_pin_addresses()) {
+            return ['outcome' => $this->outcome('unknown', null, 'REQUEST_FAILED')];
+        }
+        $pinFailed = false;
+        $pin = $this->pin_addresses($host, (string) $url, $addresses, $pinFailed);
+        add_action('http_api_curl', $pin, 10, 1);
+        try {
+            $response = $this->safe_get($url, $timeout);
+        } finally {
+            remove_action('http_api_curl', $pin, 10);
+        }
+        if ($pinFailed || is_wp_error($response)) {
             // Many hosts block loopback requests; that is not a site failure, and not a pass either.
             return ['outcome' => $this->outcome('unknown', null, 'REQUEST_FAILED')];
         }
@@ -258,31 +264,71 @@ final class FunctionalChecker
         ];
     }
 
+    /** @param list<string> $addresses validated public addresses of $host */
+    private function pin_addresses(string $host, string $url, array $addresses, bool &$failed): Closure
+    {
+        $scheme = strtolower((string) wp_parse_url($url, PHP_URL_SCHEME));
+        $port = (int) (wp_parse_url($url, PHP_URL_PORT) ?: ($scheme === 'http' ? 80 : 443));
+        $entry = $host.':'.$port.':'.implode(',', array_map(static fn (string $a): string => str_contains($a, ':') ? '['.$a.']' : $a, $addresses));
+
+        return static function ($handle) use ($entry, &$failed): void {
+            if (! defined('CURLOPT_RESOLVE') || ! ($handle instanceof \CurlHandle || is_resource($handle)) || ! curl_setopt($handle, CURLOPT_RESOLVE, [$entry])) {
+                $failed = true;
+            }
+        };
+    }
+
+    /** True when WordPress will use the cURL transport, the only one that can pin the validated addresses. */
+    private function can_pin_addresses(): bool
+    {
+        if (! function_exists('curl_init') || ! defined('CURLOPT_RESOLVE')) {
+            return false;
+        }
+        if (! class_exists('WP_Http_Curl')) {
+            require_once ABSPATH.WPINC.'/class-wp-http-curl.php';
+        }
+
+        return \WP_Http_Curl::test(['ssl' => true]) && ! has_filter('http_api_transports');
+    }
+
+    /** @return array|\WP_Error */
+    private function safe_get(string $url, int $timeout)
+    {
+        return wp_safe_remote_get($url, [
+            'timeout' => $timeout,
+            'reject_unsafe_urls' => true,
+            'redirection' => 0,
+            'limit_response_size' => self::MAX_BYTES,
+            'sslverify' => apply_filters('https_local_ssl_verify', false),
+            'cookies' => [],
+            'headers' => ['Cache-Control' => 'no-cache'],
+        ]);
+    }
+
     /**
-     * WordPress's URL validator skips DNS classification when the request host matches the configured home host.
-     * Residual risk, accepted: the HTTP transport resolves the name again, so an attacker who controls this site's own
-     * DNS could change the answer between the check and the request. That attacker already controls the site; the
-     * request is a read-only GET whose body is never returned (only a status, a fixed code and booleans leave the site).
+     * WordPress's URL validator skips DNS classification when the request host matches the configured home host, so the
+     * checker classifies the addresses itself and pins them for the request (see fetch()).
+     *
+     * @return list<string> the host's addresses when every one is public; an empty list otherwise
      */
-    private function host_resolves_only_to_public_addresses(string $host): bool
+    private function public_addresses(string $host): array
     {
         $host = rtrim($host, '.');
         if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost')) {
-            return false;
+            return [];
         }
         $addresses = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : $this->resolveHostAddresses($host);
         if ($addresses === []) {
-            return false;
+            return [];
         }
-
         foreach ($addresses as $address) {
             if (! is_string($address)
                 || filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                return false;
+                return [];
             }
         }
 
-        return true;
+        return array_values($addresses);
     }
 
     private function is_redirect(int $code): bool

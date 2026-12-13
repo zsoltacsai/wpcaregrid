@@ -20,7 +20,10 @@ class UpdateVerification extends Model
         return ['uuid'];
     }
 
-    /** Append-only: a later check is a new row, a recorded one is never edited or removed through the model. */
+    /**
+     * Append-only: a later check is a new row, a recorded one is never edited or removed through the model. The one
+     * deliberate exception is the foreign-key cascade: deleting a website (or its job) removes its verifications with it.
+     */
     protected static function booted(): void
     {
         static::updating(fn () => throw new \LogicException('An update verification is append-only.'));
