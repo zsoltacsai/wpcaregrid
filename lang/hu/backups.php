@@ -307,7 +307,7 @@ return [
         'kinds' => [
             'front_page' => 'Kezdőoldal',
             'login_page' => 'Bejelentkezési oldal',
-            'rest_root' => 'REST API',
+            'rest_root' => 'REST API-végpont',
             'woo_shop' => 'Bolt oldal',
             'woo_product' => 'Termékoldal',
             'woo_cart' => 'Kosár oldal',
