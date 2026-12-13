@@ -88,6 +88,22 @@ class UpdateVerificationTest extends TestCase
         $this->assertSame(['failed', 'passed'], UpdateVerification::orderBy('id')->pluck('result')->all());
     }
 
+    public function test_a_recorded_check_cannot_be_edited_or_deleted_through_the_model(): void
+    {
+        [$site, $job] = $this->updateJob();
+        $this->post($this->url($site, $job), ['checks' => ['homepage' => 'failed']]);
+        $row = UpdateVerification::sole();
+
+        foreach ([fn () => $row->update(['result' => 'passed']), fn () => $row->delete()] as $change) {
+            try {
+                $change();
+                $this->fail('the model allowed a change');
+            } catch (\LogicException) {
+            }
+        }
+        $this->assertSame('failed', UpdateVerification::sole()->result);
+    }
+
     public function test_nothing_chosen_or_unknown_items_record_nothing(): void
     {
         [$site, $job] = $this->updateJob();

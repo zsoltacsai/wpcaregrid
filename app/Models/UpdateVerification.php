@@ -20,6 +20,13 @@ class UpdateVerification extends Model
         return ['uuid'];
     }
 
+    /** Append-only: a later check is a new row, a recorded one is never edited or removed through the model. */
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('An update verification is append-only.'));
+        static::deleting(fn () => throw new \LogicException('An update verification is append-only.'));
+    }
+
     protected function casts(): array
     {
         return ['checks' => 'array', 'created_at' => 'datetime'];
