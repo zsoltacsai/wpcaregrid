@@ -58,6 +58,7 @@ class ProductionOperatorConsoleTest extends TestCase
         'POST operator/websites/{website}/pairing-code' => 'never',
         'POST operator/websites/{website}/disconnect' => 'never',
         'POST operator/websites/{website}/updates' => 'never',
+        'POST operator/websites/{website}/updates/{job}/close-unknown' => 'never',
         'GET operator/websites/{website}/backups/{backup}/restore' => 'never',
         'POST operator/websites/{website}/backups/{backup}/restore' => 'never',
         'POST operator/websites/{website}/admin-access' => 'never',
