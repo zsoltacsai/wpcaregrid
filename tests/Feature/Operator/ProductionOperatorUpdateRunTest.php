@@ -129,7 +129,9 @@ class ProductionOperatorUpdateRunTest extends TestCase
         $this->listed->subscription->forceFill(['internal_plan' => 'probono'])->save();
         $this->signedInOperator();
 
-        $this->throughGate('POST', $this->updatePath($this->listed), self::PLUGIN)->assertRedirect()->assertSessionHas('operator_error');
+        $this->throughGate('POST', $this->updatePath($this->listed), self::PLUGIN)
+            ->assertRedirect()
+            ->assertSessionHas('operator_error', Refusal::flash('PRE_UPDATE_BACKUP_NOT_REQUIRED'));
         $this->assertSame(0, WebsiteJob::count());
         $this->assertSame(0, $this->listed->backups()->count());
     }
