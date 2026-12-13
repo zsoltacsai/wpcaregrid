@@ -25,4 +25,13 @@ for name in laravel wordpress; do
     rm -f "$pidfile"
   fi
 done
+db_env="$E2E/mariadb.env"
+if [[ -f "$db_env" ]]; then
+  # This file contains random local credentials; never print or source it into logs.
+  set -a; source "$db_env"; set +a
+  if podman container exists "$CONTAINER"; then
+    podman rm -f "$CONTAINER" >/dev/null
+  fi
+  rm -f "$db_env"
+fi
 echo 'Stopped local E2E listeners.'
