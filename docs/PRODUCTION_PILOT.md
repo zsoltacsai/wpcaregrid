@@ -25,7 +25,7 @@ GET `/login`, `/checkout?product=…` (the bare `/checkout` stays 404), `/checko
 `/account/billing`, `/account/profile`, `/account/legal-documents`, `/account/privacy` (read-only). POST: `/login`, `/logout`, `/checkout`,
 `/checkout/promotion-preview`, `/account/activate`, `/stripe/webhook`, `/account/websites` and
 `/account/websites/{id}/{compatibility-check|pairing-code|disconnect|backups|admin-access}` (+ admin-access revoke),
-`/account/legal-documents/{id}/accept`; PUT `/account/profile`; the Connector API with its exact methods.
+`/account/legal-documents/{id}/accept`; PUT `/account/profile`; the Connector API with its exact methods, including the signed self-update pair `GET /api/v1/connector/release` (the offer, behind connector authentication) and `GET /api/v1/connector/release/{connector-uuid}/{website-uuid}` (the five-minute signed package download). Without these two a production site answered 404 to the offer and could never update itself automatically (found 2026-12-14 on the pilot, which had been waiting for 0.4.16).
 
 Deliberately closed: recovery offers, VAT verification (it calls the live EU VIES service), privacy mutations and export downloads, website
 purchase/assign, subscription changes and the payment-method portal, restore, full-admin access, backup download

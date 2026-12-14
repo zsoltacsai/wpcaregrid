@@ -114,6 +114,7 @@ class ProductionPilotTest extends TestCase
             ['/checkout/promotion-preview', 'POST'], ['/account', 'GET'], ['/account/privacy', 'GET'], ['/account/privacy', 'HEAD'], ['/account/legal-documents', 'GET'], ['/account/websites', 'POST'], ['/account/websites/assign', 'POST'], ['/account/websites/abc-1/admin-access/full-admin', 'GET'], ['/account/websites/abc-1/admin-access/full-admin', 'POST'], ['/account/profile', 'PUT'], ['/account/websites/abc-1/pairing-code', 'POST'], ['/account/subscription', 'GET'],
             ['/stripe/webhook', 'POST'], ['/api/v1/connector/pair', 'POST'], ['/api/v1/connector/heartbeat', 'POST'],
             ['/api/v1/connector/jobs', 'GET'], ['/api/v1/connector/jobs/'.'0a1b2c3d-0000-4000-8000-000000000001'.'/result', 'POST'],
+            ['/api/v1/connector/release', 'GET'], ['/api/v1/connector/release/0a1b2c3d-0000-4000-8000-000000000001/0a1b2c3d-0000-4000-8000-000000000002?expires=9999999999&signature=synthetic', 'GET'],
             ['/api/v1/connector/backups/abc/objects/files.tar.gz', 'PUT'], ['/api/v1/connector/backups/abc/finalize', 'POST'],
         ] as [$path, $method]) {
             $this->assertSame(204, $this->gate($path, $method)->getStatusCode(), $method.' '.$path);
@@ -132,6 +133,7 @@ class ProductionPilotTest extends TestCase
     {
         $this->probe();
         foreach ([['/login', 'DELETE'], ['/stripe/webhook', 'PUT'], ['/api/v1/connector/heartbeat', 'GET'], ['/api/v1/connector/pair', 'PUT'],
+            ['/api/v1/connector/release', 'POST'], ['/api/v1/connector/release/', 'GET'], ['/api/v1/connector/release/abc/def', 'GET'], ['/api/v1/connector/release/0a1b2c3d-0000-4000-8000-000000000001/0a1b2c3d-0000-4000-8000-000000000002/extra', 'GET'], ['/api/v1/connector/release/0a1b2c3d-0000-4000-8000-000000000001/0a1b2c3d-0000-4000-8000-000000000002', 'DELETE'],
             ['/api', 'POST'], ['/register', 'POST'], ['/operator/login', 'GET'], ['/owner/websites/x/pairing-code', 'POST'],
             ['/account/../owner', 'GET'], ['/account/profile/vat-verification', 'POST'], ['/account/offers', 'GET'], ['/account/offers/x/pay', 'POST'], ['/account/privacy/export', 'POST'], ['/account/privacy/rectification', 'POST'],
             ['/account/privacy', 'POST'], ['/account/privacy', 'PUT'], ['/account/privacy', 'PATCH'], ['/account/privacy', 'DELETE'],
