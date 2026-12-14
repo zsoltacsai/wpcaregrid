@@ -38,6 +38,9 @@ final class ProductionPilot
         '~^/account/websites/[A-Za-z0-9-]{1,64}/admin-access/full-admin$~D',
         '~^/account/subscriptions/[A-Za-z0-9-]{1,64}$~D',
         '~^/api/v1/connector/jobs$~D',
+        // Signed Connector self-update (docs/CONNECTOR_UPDATES.md): the release offer and its signed package download.
+        '~^/api/v1/connector/release$~D',
+        '~^/api/v1/connector/release/'.self::UUID.'/'.self::UUID.'$~D',
         '~^/api/v1/connector/backups/[A-Za-z0-9-]{1,64}/objects/[A-Za-z0-9._-]{1,200}(?:/content)?$~D',
     ];
 
