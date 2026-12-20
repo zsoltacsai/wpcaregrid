@@ -19,7 +19,7 @@ final class CompatibilityMatrixTest extends TestCase
         $expectedDatabaseBranch = (string) getenv('WP_CAREGRID_EXPECTED_DATABASE_BRANCH');
 
         $this->assertMatchesRegularExpression('/^8\.[2-5]$/D', $expectedPhp);
-        $this->assertMatchesRegularExpression('/^(6\.8|7\.1)$/D', $expectedWordPress);
+        $this->assertMatchesRegularExpression('/^(6\.8|7\.1|7\.2)$/D', $expectedWordPress);
         $this->assertContains($expectedDatabase, ['sqlite', 'mysql', 'mariadb']);
         $expectedBranches = [
             'sqlite' => ['sqlite'],
