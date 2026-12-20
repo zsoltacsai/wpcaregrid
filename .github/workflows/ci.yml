@@ -2942,6 +2942,10 @@ jobs:
           - { php: '8.4', wordpress: '7.1', database: sqlite, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, sqlite)' }
           - { php: '8.4', wordpress: '7.1', database: mysql, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, mysql)' }
           - { php: '8.4', wordpress: '7.1', database: mariadb, legacy_check_name: 'Connector tests in WordPress (PHP 8.4, mariadb)' }
+          # WordPress 7.2 is covered on the PHP 8.4 lanes; the full PHP x database grid stays on 6.8 and 7.1.
+          - { php: '8.4', wordpress: '7.2', database: sqlite }
+          - { php: '8.4', wordpress: '7.2', database: mysql }
+          - { php: '8.4', wordpress: '7.2', database: mariadb }
     services:
       mysql:
         image: ${{ matrix.database == 'mariadb114' && 'mariadb:11.4' || matrix.database == 'mariadb' && 'mariadb:10.11' || matrix.database == 'mysql57' && 'mysql:5.7' || matrix.database == 'mysql80' && 'mysql:8.0' || 'mysql:8.4' }}
