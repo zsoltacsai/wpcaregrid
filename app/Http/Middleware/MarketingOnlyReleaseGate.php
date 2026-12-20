@@ -6,6 +6,7 @@ use App\Release\ProductionOwnerProfile;
 use App\Release\StagingActiveProfile;
 use Closure;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -83,6 +84,15 @@ final class MarketingOnlyReleaseGate
 
         if (! $this->mustEnforce()) {
             return $next($request);
+        }
+
+        // Symfony 8.1.15 rejects an empty or non-alphabetic method override with an
+        // exception instead of ignoring it. The gate fails closed on it, like on any
+        // other method it does not recognise, rather than letting it surface as an error.
+        try {
+            $request->method();
+        } catch (SuspiciousOperationException) {
+            return $this->notFound();
         }
 
         if ($profile === 'production_owner') {
