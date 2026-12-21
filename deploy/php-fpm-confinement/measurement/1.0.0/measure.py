@@ -587,7 +587,7 @@ def main():
         require(os.geteuid() == 0, 'root required')
         return 3 if restore() else 0
     if args.command == 'status':
-        print(STATE.read_text() if STATE.exists() else 'no measurement in progress')
+        print(json.dumps(load_state(), indent=1) if os.path.lexists(STATE) else 'no measurement in progress')
         return 0
     require(args.kernel, '--kernel required')
     if args.command == 'check':

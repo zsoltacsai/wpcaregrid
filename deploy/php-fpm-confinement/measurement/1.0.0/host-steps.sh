@@ -12,6 +12,8 @@ OLD=7.0.0-44-generic NEW=7.0.0-48-generic
 MENU='Advanced options for Ubuntu>Ubuntu, with Linux'
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=/root/wpcg-measurement-48
+COPY=/home/deploy/.private/wpcg-measurement-48.tgz
+PACKED=0
 JOBS=/usr/local/sbin/wpcaregrid-production-jobs
 FENCED=0
 die() {
@@ -21,9 +23,9 @@ die() {
 }
 site() { curl -sk -o /dev/null -w '%{http_code}' --max-time 15 --resolve wpcaregrid.com:443:127.0.0.1 "https://wpcaregrid.com$1"; }
 site_ok() {
-    local page try
+    local page
     for page in /up /login /hu /en; do
-        for try in 1 2 3 4 5 6 7 8 9 10 11 12; do [ "$(site "$page")" = 200 ] && break; sleep 5; done
+        for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do [ "$(site "$page")" = 200 ] && break; sleep 5; done
         [ "$(site "$page")" = 200 ] || { echo "$page $(site "$page")"; return 1; }
     done
 }
@@ -38,20 +40,26 @@ close_fence() {
     return 1
 }
 quiet_apt() { systemctl stop apt-daily.timer apt-daily-upgrade.timer; ! fuser -s /var/lib/dpkg/lock-frontend; }
-fresh_platform_backup() {
-    local dir rc
-    dir=$(mktemp -d /dev/shm/wpcg.XXXXXX) || return 1
-    python3 -I - "$dir/client.cnf" <<'PY'
-import json, os, sys
+client_options() {  # read by mysql through a pipe, so the password never reaches a file or an argument
+    python3 -I - <<'PY'
+import json
 c = json.load(open('/etc/wpcaregrid-deploy/credentials/production-database-2.0.0.json'))['target']
-fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-os.write(fd, ('[client]\nuser="%s"\npassword="%s"\nsocket=/run/mysqld/wpcaregrid-production.sock\n' % (c['username'], c['password'])).encode())
+print('[client]\nuser="%s"\npassword="%s"\nsocket=/run/mysqld/wpcaregrid-production.sock' % (c['username'], c['password']))
 PY
-    db=$(sed -n 's/^DB_DATABASE=//p' /var/lib/wpcaregrid-deploy/production/shared/.env | tr -d '"' )
-    mysql --defaults-extra-file="$dir/client.cnf" -N -e "SELECT CONCAT('platform backup verified ', MAX(verified_at)) FROM platform_database_backups WHERE status='verified' HAVING MAX(verified_at) > UTC_TIMESTAMP() - INTERVAL 26 HOUR" "$db" | grep 'platform backup verified'
-    rc=$?
-    rm -rf "$dir"
-    return $rc
+}
+fresh_platform_backup() {
+    local db
+    db=$(sed -n 's/^DB_DATABASE=//p' /var/lib/wpcaregrid-deploy/production/shared/.env | tr -d '"')
+    mysql --defaults-extra-file=<(client_options) -N -e "SELECT CONCAT('platform backup verified ', MAX(verified_at)) FROM platform_database_backups WHERE status='verified' HAVING MAX(verified_at) > UTC_TIMESTAMP() - INTERVAL 26 HOUR" "$db" | grep 'platform backup verified'
+}
+pack_evidence() {  # root keeps the original; the copy is written by deploy itself, so no link of theirs is followed as root
+    local sum
+    rm -f "$OUT.tgz"
+    (umask 077 && tar -C /root -czf "$OUT.tgz" "$(basename "$OUT")") && gzip -t "$OUT.tgz" || return 1
+    # shellcheck disable=SC2016
+    runuser -u deploy -- bash -c 'umask 077; rm -f -- "$1" && cat > "$1"' _ "$COPY" < "$OUT.tgz" || return 1
+    sum=$(sha256sum < "$OUT.tgz")
+    [ "$sum" = "$(runuser -u deploy -- cat "$COPY" | sha256sum)" ] && echo "evidence archive ${sum%% *}"
 }
 
 date -u +%FT%TZ
@@ -87,14 +95,12 @@ measure)
     echo "measure rc=$rc"
     if [ -d "$OUT" ]; then
         cat "$OUT/summary.json" "$OUT/host-identity.json"
-        tar -C /root -czf /home/deploy/.private/wpcg-measurement-48.tgz "$(basename "$OUT")" \
-            && chown deploy:deploy /home/deploy/.private/wpcg-measurement-48.tgz && chmod 0600 /home/deploy/.private/wpcg-measurement-48.tgz
-        sha256sum /home/deploy/.private/wpcg-measurement-48.tgz
+        pack_evidence && PACKED=1
     fi
     [ $rc = 3 ] && { echo 'RESTORE INCOMPLETE: not rebooting'; python3 -I -B "$HERE/measure.py" status; exit 3; }
     site_ok || die 'site is not healthy after the measurement'
     [ $rc = 0 ] || die 'no PASS; the host stays on the new kernel for diagnosis'
-    [ -s /home/deploy/.private/wpcg-measurement-48.tgz ] || die 'evidence was not packed; not rebooting'
+    [ "$PACKED" = 1 ] || die 'evidence was not packed; not rebooting'
     echo 'MEASURED: rebooting'; sync
     systemctl reboot ;;
 finish)
