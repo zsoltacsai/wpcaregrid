@@ -49,6 +49,12 @@ def production_like():
             os.chmod(entry['path'], int(entry['mode'], 8))
     shutil.rmtree(APP / 'releases/wpcg-fixture')
     os.unlink('/run/mysqld/wpcg-fixture-canary')
+    os.rmdir('/run/mysqld/wpcaregrid-acceptance')  # not there after a production boot
+    site = Path('/etc/nginx/sites-enabled/wpcaregrid-production')
+    text = site.read_text()
+    require(text.count('$realpath_root') == 1, 'nginx fixture changed')
+    site.write_text(text.replace('$realpath_root', '$document_root'))  # as on production: PHP sees the `current` path
+    subprocess.run(['systemctl', 'reload', 'nginx.service'], check=True)
     for directory in (LIVE, LIVE / 'public', LIVE / 'bootstrap', LIVE / 'bootstrap/cache'):
         directory.mkdir(mode=0o755)
     (LIVE / 'public/index.php').write_text('<?php echo "LIVE RELEASE";\n')

@@ -38,6 +38,8 @@ CURRENT, RELEASES = APP / 'current', APP / 'releases'
 FIXTURE, FIXTURE_LINK = RELEASES / 'wpcg-fixture', 'releases/wpcg-fixture'
 LIVE_LINK = re.compile(re.escape(str(RELEASES)) + r'/[0-9a-f]{40}')
 RUN_CANARY = Path('/run/mysqld/wpcg-fixture-canary')
+SIBLING_PARENT = Path('/run/mysqld/wpcaregrid-acceptance')  # gone after every boot; the canary script does not create it
+PHP_UNIT = 'wpcaregrid-production-php8.5-fpm.service'
 HOST_STATE = Path('/var/lib/wpcaregrid-deploy/production/state')
 STATE = Path('/root/wpcg-measurement-state.json')
 LOCK = Path('/run/wpcg-measurement.lock')
@@ -163,6 +165,12 @@ def set_current(text, uid, gid):
     os.replace(temporary, CURRENT)
     sync_directory(APP)
     require(os.readlink(CURRENT) == text, 'current link was not written')
+
+
+def reload_php():
+    """nginx passes the unresolved `current` path, so PHP keeps running the old target until it is reloaded."""
+    done = run('systemctl', 'reload', PHP_UNIT, timeout=30)
+    require(done.returncode == 0 and prop(PHP_UNIT, 'ActiveState') == 'active', 'PHP reload failed')
 
 
 def http(context, page=None):
@@ -390,11 +398,20 @@ def revert_probes(state):
     save(state)
 
 
+def revert_sibling(state):
+    if 'sibling' in state['steps']:
+        helper([package_script(state, 'production-canary.py'), '--revert'])
+    if 'sibling-parent' in state['steps'] and os.path.lexists(SIBLING_PARENT):
+        SIBLING_PARENT.rmdir()
+
+
 def restore_link(state):
     link = os.readlink(CURRENT)
     if link != state['link']:
         require(link == FIXTURE_LINK, 'current is neither the fixture nor the saved release: ' + link)
         set_current(state['link'], state['link_uid'], state['link_gid'])
+    if 'link' in state['steps']:  # also when an earlier attempt already restored the link
+        reload_php()
 
 
 def remove_fixture(state):
@@ -419,7 +436,7 @@ def restore():
             return []
         state, problems = load_state(), []
         for name, step in (('stop collector', lambda: stop_collector(state)), ('thaw', thaw),
-                           ('canary', lambda: helper([package_script(state, 'production-canary.py'), '--revert'])),
+                           ('canary', lambda: revert_sibling(state)),
                            ('probes', lambda: revert_probes(state)), ('current link', lambda: restore_link(state)),
                            ('fixture release', lambda: remove_fixture(state)),
                            ('leftovers', lambda: remove_leftovers(state))):
@@ -493,7 +510,7 @@ def differences(state):
     problems = []
     if os.readlink(CURRENT) != state['link']:
         problems.append('current link differs')
-    problems += ['left behind: %s' % path for path in (FIXTURE, RUN_CANARY, STATE) if os.path.lexists(path)]
+    problems += ['left behind: %s' % path for path in (FIXTURE, RUN_CANARY, STATE, *([SIBLING_PARENT] if 'sibling-parent' in state['steps'] else [])) if os.path.lexists(path)]
     problems += ['%s is frozen' % cgroup.name for cgroup in CGROUPS if frozen(cgroup) != '0']
     problems += [unit + ' changed' for unit in SERVICES
                  if prop(unit, 'ActiveState') != 'active' or prop(unit, 'MainPID') != state['pids'][unit]]
@@ -528,7 +545,10 @@ def measure(args):
             save(state)
             build_fixture(plan)
             write_new(RUN_CANARY, plan['canary'], 0o644)
+            state['steps'].append('link')
+            save(state)
             set_current(FIXTURE_LINK, 0, 0)
+            reload_php()
             require(http_until(state, '503', 20) == '503', 'site does not answer with the maintenance page')
             require(http(state, '/storage/logs/laravel.log') != '200', 'storage is readable over HTTP')
             present = companion(state, 'check', (0, 2))['present']
@@ -537,6 +557,12 @@ def measure(args):
             state['steps'].append('probes')
             save(state)
             companion(state, 'prepare')
+            if not os.path.lexists(SIBLING_PARENT):
+                state['steps'].append('sibling-parent')
+                save(state)
+                SIBLING_PARENT.mkdir(mode=0o755)
+            state['steps'].append('sibling')
+            save(state)
             helper([package_script(state, 'production-canary.py'), '--prepare'])
             audit = helper([package_script(state, 'production-canary.py'), '--audit'], (0, 1))
             require(audit.get('ready') is True, 'missing prerequisites: %s' % audit.get('mandatory_missing'))
@@ -587,7 +613,7 @@ def main():
         require(os.geteuid() == 0, 'root required')
         return 3 if restore() else 0
     if args.command == 'status':
-        print(STATE.read_text() if STATE.exists() else 'no measurement in progress')
+        print(json.dumps(load_state(), indent=1) if os.path.lexists(STATE) else 'no measurement in progress')
         return 0
     require(args.kernel, '--kernel required')
     if args.command == 'check':
