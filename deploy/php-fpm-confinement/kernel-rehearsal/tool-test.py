@@ -44,6 +44,9 @@ def production_like():
         if 'credentials' not in entry['path']:
             Path(entry['path']).unlink(missing_ok=True)
     shutil.rmtree('/etc/letsencrypt/archive/other.example')
+    for entry in inventory['directories']:  # the package's provisioner uses other modes than its production inventory
+        if Path(entry['path']).is_dir():
+            os.chmod(entry['path'], int(entry['mode'], 8))
     shutil.rmtree(APP / 'releases/wpcg-fixture')
     os.unlink('/run/mysqld/wpcg-fixture-canary')
     for directory in (LIVE, LIVE / 'public', LIVE / 'bootstrap', LIVE / 'bootstrap/cache'):
