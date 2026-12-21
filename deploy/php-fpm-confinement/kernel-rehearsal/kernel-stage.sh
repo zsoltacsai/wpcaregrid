@@ -6,14 +6,15 @@ WORK=${1:?work directory}
 D=$WORK/kernel-stage; mkdir -p "$D" "$WORK/out"
 cat > "$D/install.sh" <<GUEST
 #!/bin/bash
-exec > /dev/ttyS0 2>&1
+# Not directly to the serial port: the login prompt hangs it up while apt is running.
+exec > /var/tmp/wpcg-kernel-stage.log 2>&1
 set -eux
-trap 'sync; systemctl poweroff --no-block' EXIT
+trap 'set +e; sleep 5; { echo; cat /var/tmp/wpcg-kernel-stage.log; } > /dev/ttyS0; rm -f /var/tmp/wpcg-kernel-stage.log; sync; systemctl poweroff --no-block' EXIT
 O="-o Dir::Etc::sourcelist=/run/wpcg-kernel.sources -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 -o DPkg::Lock::Timeout=300"
 S=https://snapshot.ubuntu.com/ubuntu/$WPCG_KERNEL_SNAPSHOT
 printf 'Types: deb\nURIs: %s\nSuites: resolute resolute-updates resolute-security\nComponents: main\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "\$S" > /run/wpcg-kernel.sources
-apt-get \$O -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 -o APT::Update::Error-Mode=any update
-DEBIAN_FRONTEND=noninteractive apt-get \$O -o Acquire::Retries=5 install -y --no-install-recommends \
+apt-get -q \$O -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 -o APT::Update::Error-Mode=any update
+DEBIAN_FRONTEND=noninteractive apt-get -q \$O -o Acquire::Retries=5 install -y --no-install-recommends \
   linux-image-$WPCG_KERNEL=$WPCG_KERNEL_VERSION linux-modules-$WPCG_KERNEL=$WPCG_KERNEL_VERSION
 test -s /boot/vmlinuz-$WPCG_KERNEL
 test -s /boot/initrd.img-$WPCG_KERNEL
@@ -54,5 +55,5 @@ rc=$?
 set -e
 cp "$D/console.log" "$WORK/out/kernel-stage-console.log" || true
 [ "$rc" -eq 0 ] || { echo "::error::kernel stage VM exited $rc"; tail -40 "$D/console.log"; exit 1; }
-grep -q '^WPCG_KERNEL_STAGE_OK' "$D/console.log" || { echo '::error::kernel stage failed'; tail -60 "$D/console.log"; exit 1; }
+tr -d '\r' < "$D/console.log" | grep '^WPCG_KERNEL_STAGE_OK' > /dev/null || { echo '::error::kernel stage failed'; tail -60 "$D/console.log"; exit 1; }
 echo "kernel stage ok: $WPCG_KERNEL"
