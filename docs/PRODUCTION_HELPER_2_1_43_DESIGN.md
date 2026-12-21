@@ -1,6 +1,6 @@
 # Production helper 2.1.43: admit kernel 7.0.0-48 (design)
 
-Status 2026-12-21: **phase 1 done, phases 2 to 5 open.** Nothing here is installed, measured or authorised. Every host step below needs
+Status 2026-12-21: **phase 1 done, kernel part of phase 2 passed, the rest open.** Nothing here is installed, measured or authorised. Every host step below needs
 its own Owner GO and root card. This document does not change helper 2.1.42 or admission 1.0.2.
 
 ## 1. Why
@@ -104,6 +104,18 @@ Run the existing 1.0.31 VM harness with `7.0.0-48-generic` in the guest. This fi
 the site is taken down. The harness pins its cloud image and apt snapshot, so a -48 guest needs a reviewed change of
 those pins or a separate rehearsal variant. **Gate:** the full A, B and C collection passes in the VM.
 
+#### Result, kernel part (2026-12-21)
+
+Passed on `7.0.0-48-generic #48-Ubuntu`: the unchanged 1.0.31 harness in a disposable VM, `primitives` and `full` (complete
+A, B and C collection, 137 seconds), run 50912451171 on branch `claude/vm-rehearsal-kernel-48`, commit in that run. A
+first boot installs the kernel from its own pinned snapshot (`20261215T000000Z`), the second boot is the original
+harness; its image, snapshot and package pins are unchanged. Result token `COMPOSITE_DISPOSABLE_VM_TEST_ONLY_RESULT`: a
+rehearsal, not admission evidence. The first run (50912006800) failed before the measurement, in the rehearsal's own
+kernel install script.
+
+Still open in phase 2: the preparation tool (temporary fixture release, exact way back, independent guard), rehearsed on
+a guest that also holds a release with an absolute `current` link.
+
 ### Phase 3: measurement on the production host (downtime, separate GO including reboots)
 
 Low-traffic window, announced by the Owner. The saved GRUB default stays on -44 all the time; -48 is selected with a
@@ -178,5 +190,4 @@ same new admission and helper versions, so it saves only the reboots.
 
 - Does a collection pass with the temporary fixture release on a host that also holds real releases? The gap check found
   no obstacle, but only phase 2 and the run itself prove it.
-- Is a -48 guest possible within the VM harness without weakening its pins?
 - Is -48 still the current kernel when phase 3 starts? If a newer one is out, measure that one instead.
