@@ -1,3 +1,12 @@
+## Update — 2026-12-21 (production: WordPress 7.2 tested, phpseclib/jmespath advisories, vendor G5, first plugin update)
+
+- **Live release is `a8b79ad3`** (PR #643, merge of #644 below it), released 2026-12-21 12:43 UTC with helper 2.1.42 (receipt `deploy-dd88d8a07a5d67f44ec7-d913c7d0c0d2`, `database_changed=False`, journal COMPLETE). Previous live release `e30e3002`.
+- **PR #643:** `compatibility.tested_wordpress_branches` is `6.8`, `7.1`, `7.2`. The pilot site runs WordPress 7.2, so `UPDATE_READY` stayed UNKNOWN (`RUNTIME_VERSION_UNTESTED`) and the operator console refused updates (`COMPATIBILITY_UPDATE_READY_UNKNOWN`). The 7.2 CI lanes (PHP 8.4, SQLite/MySQL/MariaDB, #641) had passed; 7.3 stays untested.
+- **PR #644:** `composer audit` reported 15 new advisories on 2026-12-21 (phpseclib <= 3.0.59 incl. one critical, jmespath.php < 2.9.4), which failed the Quality check of every PR. The lock moves phpseclib 3.0.60, jmespath.php 2.9.4, constant_time_encoding v3.1.5 and polyfill-mbstring v1.44.1; nothing else. Vendor generation **G5** `12ec09c1…` (97 packages, tree `3929255c…`) installed with the B4 installer before the release.
+- **Release process notes:** new advisories can appear any day and block the base branch until the lock is bumped. The release helper verifies the one PR merged at the release head, and its V3 review records need `head_sha` equal to that PR's final head, so a review done before a base-branch merge into the PR must be repeated on the final head.
+- **First controlled plugin update on the pilot site done** (Classic Widgets 0.2 to 0.3, started from the operator console, installed, 0.3 reported); the console first requested a fresh compatibility check (`COMPATIBILITY_CHECK_PENDING`) because the evidence was stale.
+- **Docs:** root `DESIGN.md` added (summary of the existing design system, linked from `CLAUDE.md`); no UI or code change.
+
 ## Update — 2026-12-20 (production: Laravel 13.47.0, security advisories fixed, vendor G3 and G4)
 
 - **Live release is `e30e3002`** (PR #640), released 2026-12-20 06:29 UTC with helper 2.1.42 (receipt `deploy-7dc4101e3979dac62b41-8ea419eacff2`, `database_changed=False`, journal COMPLETE). Previous live releases in this window: `d2593966` (PR #636, Laravel 13.47.0, 2026-12-16 10:11 UTC) and `cb727e63` (PR #634 opened the ProductionPilot allowlist for the Connector release and download routes; PR #635).
