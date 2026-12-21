@@ -4,7 +4,7 @@
 #   measure   on -48: measurement; REBOOT back to the saved default (-44) only after a restored PASS
 #   finish    on -44: open the fence, check the site and the jobs
 # Every stop before a reboot is safe for the site. `prepare` opens the fence again when it stops; `measure` leaves the
-# host on -48 with the site up and the fence closed; exit 3 of the tool means the site is NOT proven restored.
+# host on -48 with the site up and the fence closed (also if it is killed; the operator watches, heartbeats alert); exit 3 of the tool means the site is NOT proven restored.
 set -uo pipefail
 export SYSTEMD_PAGER='' PAGER=cat LC_ALL=C.UTF-8
 STEP=${1:?prepare|measure|finish}
@@ -15,12 +15,16 @@ OUT=/root/wpcg-measurement-48
 COPY=/home/deploy/.private/wpcg-measurement-48.tgz
 PACKED=0
 JOBS=/usr/local/sbin/wpcaregrid-production-jobs
-FENCED=0
-die() {
-    echo "STOP: $*"
-    [ "$FENCED" = 1 ] && { "$JOBS" open 2>&1 | tail -5; }
-    exit 1
+UNDO=0
+die() { echo "STOP: $*"; exit 1; }
+undo_prepare() {  # every end of `prepare` except the reboot itself, also a lost connection
+    [ "$UNDO" = 1 ] || return 0
+    UNDO=0
+    grub-editenv - unset next_entry
+    "$JOBS" open 2>&1 | tail -5
 }
+trap undo_prepare EXIT
+if [ "$STEP" = measure ]; then trap : HUP INT TERM; else trap 'exit 1' HUP INT TERM; fi  # a measurement is always seen through
 site() { curl -sk -o /dev/null -w '%{http_code}' --max-time 15 --resolve wpcaregrid.com:443:127.0.0.1 "https://wpcaregrid.com$1"; }
 site_ok() {
     local page
@@ -59,7 +63,8 @@ pack_evidence() {  # root keeps the original; the copy is written by deploy itse
     # shellcheck disable=SC2016
     runuser -u deploy -- bash -c 'umask 077; rm -f -- "$1" && cat > "$1"' _ "$COPY" < "$OUT.tgz" || return 1
     sum=$(sha256sum < "$OUT.tgz")
-    [ "$sum" = "$(runuser -u deploy -- cat "$COPY" | sha256sum)" ] && echo "evidence archive ${sum%% *}"
+    [ "$sum" = "$(runuser -u deploy -- cat "$COPY" | sha256sum)" ] || return 1
+    echo "evidence archive ${sum%% *}" || true
 }
 
 date -u +%FT%TZ
@@ -75,14 +80,14 @@ prepare)
     fresh_platform_backup || die 'no verified platform backup from the last 26 hours'
     site_ok || die 'site is not healthy before the start'
     quiet_apt || die 'a package manager is running'
-    FENCED=1
+    UNDO=1
     close_fence || die 'jobs fence did not close'
     "$JOBS" status
     python3 -I -B "$HERE/measure.py" check --kernel $OLD || die 'preconditions not met'
-    grub-reboot "$MENU $NEW" && grub-editenv list | grep -qx "next_entry=$MENU $NEW" || { grub-editenv - unset next_entry; die 'one-shot boot entry not set'; }
-    default_is_old || { grub-editenv - unset next_entry; die 'saved default changed'; }
+    grub-reboot "$MENU $NEW" && grub-editenv list | grep -qx "next_entry=$MENU $NEW" || die 'one-shot boot entry not set'
+    default_is_old || die 'saved default changed'
     echo 'PREPARED: rebooting'; sync
-    systemctl reboot ;;
+    systemctl reboot && UNDO=0 ;;
 measure)
     kernel $NEW
     default_is_old || die 'saved GRUB default is not the old kernel'
