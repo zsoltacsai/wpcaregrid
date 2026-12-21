@@ -329,6 +329,45 @@ def stop_collector(state):
     require(start_ticks(process['pid']) != process['start_ticks'], 'collector did not stop')
 
 
+def session_members(session):
+    members = []
+    for entry in os.listdir('/proc'):
+        try:
+            if entry.isdigit() and os.getsid(int(entry)) == session and start_ticks(int(entry)) is not None:
+                members.append(int(entry))
+        except ProcessLookupError:
+            pass
+    return members
+
+
+def remove_leftovers(state):
+    """What a killed collector could not clean: children in its own session and its two run-named directories."""
+    process = state.get('collector')
+    if not process:
+        return
+    if state['boot_id'] == Path('/proc/sys/kernel/random/boot_id').read_text().strip():
+        deadline = time.monotonic() + 10
+        # The session id stays reserved while a member lives, so it cannot name anybody else's processes.
+        while members := session_members(process['pid']):
+            require(time.monotonic() < deadline, 'a collector child did not stop')
+            for pid in members:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            time.sleep(0.2)
+    plan = Path(state['output']) / 'evidence/plan.json'
+    if plan.exists():
+        run_id = json.loads(plan.read_text())['run_id']
+        require(re.fullmatch(r'[0-9a-f]{64}', run_id) is not None, 'run id')
+        for parent in ('/run', '/home'):
+            path = Path(parent, 'wpcg-composite-' + run_id)
+            if os.path.lexists(path):
+                info = path.lstat()
+                require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0, 'collector directory was replaced')
+                shutil.rmtree(path)
+
+
 def thaw():
     for cgroup in CGROUPS:
         (cgroup / 'cgroup.freeze').write_text('0')
@@ -382,7 +421,8 @@ def restore():
         for name, step in (('stop collector', lambda: stop_collector(state)), ('thaw', thaw),
                            ('canary', lambda: helper([package_script(state, 'production-canary.py'), '--revert'])),
                            ('probes', lambda: revert_probes(state)), ('current link', lambda: restore_link(state)),
-                           ('fixture release', lambda: remove_fixture(state))):
+                           ('fixture release', lambda: remove_fixture(state)),
+                           ('leftovers', lambda: remove_leftovers(state))):
             try:
                 step()
             except Exception as exc:  # every remaining step still has to run
@@ -457,6 +497,7 @@ def differences(state):
     problems += ['%s is frozen' % cgroup.name for cgroup in CGROUPS if frozen(cgroup) != '0']
     problems += [unit + ' changed' for unit in SERVICES
                  if prop(unit, 'ActiveState') != 'active' or prop(unit, 'MainPID') != state['pids'][unit]]
+    problems += ['process left behind: ' + name for name in foreign_group33()]
     status = http_until(state, state['http_before'])
     if status != state['http_before']:
         problems.append('site answers %s, before %s' % (status, state['http_before']))
@@ -464,8 +505,10 @@ def differences(state):
 
 
 def measure(args):
-    for number in (signal.SIGHUP, signal.SIGTERM):  # a lost connection must not end the way back
-        signal.signal(number, signal.SIG_IGN)
+    # A lost connection must not end the way back. Handlers, not SIG_IGN: the collector would inherit an ignored
+    # SIGTERM and could then not stop its own children.
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, lambda *_: None)
     os.umask(0o022)
     output = args.output
     require(output.is_absolute() and not os.path.lexists(output), 'output must be a new absolute path')
@@ -474,6 +517,7 @@ def measure(args):
     with open(HOST_STATE / 'deploy.lock', 'rb') as release_lock:
         fcntl.flock(release_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # no release may start meanwhile
         plan, state = check(args)
+        state['output'] = str(output)
         output.mkdir(mode=0o700)
         say('checked', kernel=args.kernel, current=state['link'], http=state['http_before'])
         failure = None

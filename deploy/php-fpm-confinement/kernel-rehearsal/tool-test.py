@@ -80,6 +80,10 @@ def snapshot():
                 elif stat.S_ISREG(info.st_mode) and '/logs/' not in str(path):
                     content = hashlib.sha256(path.read_bytes()).hexdigest()
                 result[str(path)] = [stat.S_IFMT(info.st_mode), stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid, content]
+    for parent in ('/run', '/home'):  # the collector's own run-named directories
+        for path in Path(parent).glob('wpcg-composite-' + '[0-9a-f]' * 64):
+            result[str(path)] = 'collector directory'
+    result['group 33 python'] = subprocess.run(['pgrep', '-c', '-U', '33', 'python'], capture_output=True, text=True).stdout
     return result
 
 
@@ -139,13 +143,15 @@ def main():
     same(before, 'refusal')
 
     # 1. Tool and collector are gone while both services are frozen. Only the guard is left.
-    tool = subprocess.Popen(command('run', '--output', '/run/wpcg-composite-e2e-killed', '--guard-seconds', '90'))
-    until(lambda: all(frozen()), 85, 'services were not frozen')
+    tool = subprocess.Popen(command('run', '--output', '/run/wpcg-composite-e2e-killed', '--guard-seconds', '120'))
+    # The collector's uid 33 child and its temporary directories exist from here on.
+    until(lambda: all(frozen()) and any(Path('/run').glob('wpcg-composite-*/scm.sock')), 110, 'collector did not get far enough')
     collector = json.loads(STATE.read_text())['collector']['pid']
     tool.kill()
     os.kill(collector, signal.SIGKILL)
     tool.wait()
     require(os.readlink(APP / 'current') == 'releases/wpcg-fixture' and all(frozen()), 'kill came too late to prove anything')
+    require(snapshot()['group 33 python'].strip() == '1', 'no orphan to clean up')
     until(lambda: not STATE.exists(), 150, 'guard did not restore the host')
     time.sleep(3)
     same(before, 'guard after kill')
