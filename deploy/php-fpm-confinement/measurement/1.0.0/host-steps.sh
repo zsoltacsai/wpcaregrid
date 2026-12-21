@@ -5,8 +5,8 @@
 #   finish    on -44: open the fence, check the site and the jobs; `measure` installs it as a unit that runs once after
 #             the reboot and removes itself, output in /run/wpcg-measurement-finish.log
 # `prepare` and `measure` open the fence again when they stop without a reboot; after a failed `measure` the host stays on
-# -48 with the site and the jobs running, and `measure` can be repeated. Only exit 3 of the tool, the site is NOT proven
-# restored, and a SIGKILL leave the fence closed; the operator watches and the heartbeats alert.
+# -48 with the site and the jobs running, and `measure` can be repeated. Only a restore that failed twice
+# and a SIGKILL leave the fence closed; the operator watches and the heartbeats alert.
 set -uo pipefail
 export SYSTEMD_PAGER='' PAGER=cat LC_ALL=C.UTF-8
 STEP=${1:?prepare|measure|finish}
@@ -132,7 +132,16 @@ measure)
         cat "$OUT/summary.json" "$OUT/host-identity.json"
         pack_evidence && PACKED=1
     fi
-    [ $rc = 3 ] && { UNDO=0; echo 'RESTORE INCOMPLETE: not rebooting'; python3 -I -B "$HERE/measure.py" status; exit 3; }
+    if [ $rc = 3 ]; then  # the restore was incomplete: once more, then either a normal failure or a clear stop
+        sleep 10
+        if python3 -I -B "$HERE/measure.py" restore && site_ok; then
+            systemctl stop wpcg-measurement-guard.timer
+            die 'no result; the second restore succeeded, the jobs are opened again'
+        fi
+        UNDO=0
+        python3 -I -B "$HERE/measure.py" status
+        die 'RESTORE INCOMPLETE: guard armed, jobs fence closed, not rebooting; repair, then measure.py restore and jobs open'
+    fi
     site_ok || die 'site is not healthy after the measurement'
     [ $rc = 0 ] || die 'no PASS; the host stays on the new kernel for diagnosis'
     [ "$PACKED" = 1 ] || die 'evidence was not packed; not rebooting'
