@@ -1,6 +1,6 @@
 # Production helper 2.1.43: admit kernel 7.0.0-48 (design)
 
-Status 2026-12-21: **design only.** Nothing here is installed, measured or authorised. Every host step below needs
+Status 2026-12-21: **phase 1 done, phases 2 to 5 open.** Nothing here is installed, measured or authorised. Every host step below needs
 its own Owner GO and root card. This document does not change helper 2.1.42 or admission 1.0.2.
 
 ## 1. Why
@@ -76,6 +76,27 @@ temporary directory, freezes nothing and stops nothing:
 
 **Gate:** no unexplained difference. If the collector must change, it becomes package 1.0.32 with its own source
 review, and the helper pins move with it. The confinement policy itself does not change in this milestone.
+
+#### Result (2026-12-21 21:54 UTC, kernel -44, about 2 seconds, nothing changed)
+
+Unchanged since 2026-12-03 and ready: both packages, the five loaded AppArmor profiles, both database instances, the
+audit daemon (`lost 0`), the tools, the service identities and the root runner. The only other group 33 processes are the
+two queue workers. The unchanged 1.0.31 collector can stay. Four things differ, all in the preparation:
+
+| # | Difference | Why |
+|---|---|---|
+| 1 | `current` is an absolute link; the fixture tool accepts only `releases/<name>` | The release helper writes absolute links |
+| 2 | `/run/mysqld/wpcg-fixture-canary` is gone (5 required rows) | `/run` is emptied by a reboot |
+| 3 | `releases/wpcg-fixture/public/wpcg-probe-escape` is gone (required) | The fixture release no longer exists |
+| 4 | `current/public/storage` does not exist (1 required row) | Real releases do not carry this link |
+
+**Proposed solution:** during the measurement `current` points to a temporary fixture release `releases/wpcg-fixture`,
+built exactly like the one of 2026-12-03, and afterwards back to the live release. This settles 1, 3 and 4 without a probe
+file or a storage link in the live release. Number 2 is recreated after the boot into -48. Consequences for phase 3:
+
+- The site must answer with a maintenance response, not with the fixture release, from the switch until the way back.
+- The way back restores the exact previous link text. The independent guard must restore it too, not only thaw.
+- A new, reviewed preparation tool does the switch; `production-fixtures.py` and the collector stay byte-identical.
 
 ### Phase 2: rehearsal in the disposable VM with kernel -48 (no production access)
 
@@ -155,7 +176,7 @@ same new admission and helper versions, so it saves only the reboots.
 
 ## 8. Open questions
 
-- Can the unchanged collector pass on a host with a real release? Phase 1 answers this; until then phases 3 to 5 are
-  a plan, not a forecast.
+- Does a collection pass with the temporary fixture release on a host that also holds real releases? The gap check found
+  no obstacle, but only phase 2 and the run itself prove it.
 - Is a -48 guest possible within the VM harness without weakening its pins?
 - Is -48 still the current kernel when phase 3 starts? If a newer one is out, measure that one instead.
