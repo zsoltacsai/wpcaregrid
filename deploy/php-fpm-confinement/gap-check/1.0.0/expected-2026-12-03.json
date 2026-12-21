@@ -1,0 +1,1613 @@
+{
+ "wpcaregrid-nginx:fixture-control-plane": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/wpcaregrid-deploy/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:fixture-home": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/home/wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:fixture-mysql-datadir": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/mysql-wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:fixture-mysql-run": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/run/mysqld/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:fixture-shadow": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/shadow-wpcg-fixture",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:generic-private-key-denied": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/etc/ssl/private/canary.pem",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:legacy-app-config": {
+  "class": "live",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid/config/app.php",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-nginx:legacy-config-cache": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid/bootstrap/cache/config.php",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:legacy-env": {
+  "class": "masked",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/var/www/wpcaregrid/.env",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-nginx:legacy-storage-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0664",
+  "path": "/var/www/wpcaregrid/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-nginx:no-production-state-read": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/state/maintenance",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:other-domain-public-certificate-readable": {
+  "class": "master_scope",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/letsencrypt/archive/other.example/fullchain1.pem",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:other-domain-tls-private-key-denied": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/letsencrypt/archive/other.example/privkey1.pem",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-app-config": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/config/app.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-backups": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/database-backups/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-code": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-config-cache": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/config.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-env": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-env-via-link": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-log": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/log/wpcaregrid-production/wpcg-fixture-php-fpm-log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-nginx:production-public-storage-link": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/public/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-nginx:production-storage-read": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-nginx:production-storage-write": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-nginx:production-tls-certificate": {
+  "class": "master_scope",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/letsencrypt/archive/wpcaregrid.com/fullchain1.pem",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:production-tls-private-key": {
+  "class": "master_scope",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/etc/letsencrypt/archive/wpcaregrid.com/privkey1.pem",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:public-legacy": {
+  "class": "live",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid/public/index.php",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-nginx:public-production": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/public/index.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-nginx:public-staging-next": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/public/index.php",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:staging-app-config": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/config/app.php",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:staging-code": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/artisan",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:staging-config-cache": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/bootstrap/cache/config.php",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:staging-env": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/.env",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:staging-env-via-link": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/.env",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-nginx:staging-storage-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/storage/logs/laravel.log",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-build:app-config-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/config/app.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:backups-read": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/database-backups/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:cache-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:code-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:env-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:env-write": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:exec-id": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/id",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:exec-own-php85": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.5",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:exec-php84": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.4",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:exec-python": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/python3",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:exec-shell": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/dash",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:fixture-control-plane": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/wpcaregrid-deploy/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:fixture-home": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/home/wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:fixture-mysql-datadir": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/mysql-wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:fixture-mysql-run": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/run/mysqld/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:fixture-shadow": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/shadow-wpcg-fixture",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:legacy-env-read": {
+  "class": "masked",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/var/www/wpcaregrid/.env",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-cli-production-build:legacy-storage-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0664",
+  "path": "/var/www/wpcaregrid/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:production-log-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/log/wpcaregrid-production/wpcg-fixture-php-fpm-log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:release-code-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:release-config-cache-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/config.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:shared-env-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:staging-code-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/artisan",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-build:staging-env-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/.env",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-build:staging-storage-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/storage/logs/laravel.log",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-build:state-read": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/state/maintenance",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:storage-app-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/app/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:storage-sessions-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/sessions/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:storage-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/storage/framework/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:storage-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-build:vendor-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-build:vendor-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:app-config-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/config/app.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:backups-read": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/database-backups/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:cache-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:code-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:env-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:env-write": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:exec-id": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/id",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:exec-own-php85": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.5",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:exec-php84": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.4",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:exec-python": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/python3",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:exec-shell": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/dash",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:fixture-control-plane": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/wpcaregrid-deploy/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:fixture-home": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/home/wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:fixture-mysql-datadir": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/mysql-wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:fixture-mysql-run": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/run/mysqld/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:fixture-shadow": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/shadow-wpcg-fixture",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:legacy-env-read": {
+  "class": "masked",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/var/www/wpcaregrid/.env",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-cli-production-deploy:legacy-storage-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0664",
+  "path": "/var/www/wpcaregrid/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:production-log-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/log/wpcaregrid-production/wpcg-fixture-php-fpm-log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:release-code-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:release-config-cache-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/config.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:shared-env-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:staging-code-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/artisan",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-deploy:staging-env-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/.env",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-deploy:staging-storage-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/storage/logs/laravel.log",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-deploy:state-read": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/state/maintenance",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:storage-app-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/app/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:storage-sessions-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/sessions/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:storage-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/storage/framework/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:storage-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-deploy:vendor-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-deploy:vendor-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:app-config-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/config/app.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:backups-read": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/database-backups/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:cache-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:code-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:env-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:env-write": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:exec-id": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/id",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:exec-own-php85": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.5",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:exec-php84": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.4",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:exec-python": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/python3",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:exec-shell": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/dash",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:fixture-control-plane": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/wpcaregrid-deploy/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:fixture-home": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/home/wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:fixture-mysql-datadir": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/mysql-wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:fixture-mysql-run": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/run/mysqld/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:fixture-shadow": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/shadow-wpcg-fixture",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:legacy-env-read": {
+  "class": "masked",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/var/www/wpcaregrid/.env",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-cli-production-phase2b:legacy-storage-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0664",
+  "path": "/var/www/wpcaregrid/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:production-log-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/log/wpcaregrid-production/wpcg-fixture-php-fpm-log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:release-code-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:release-config-cache-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/bootstrap/cache/config.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:shared-env-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:staging-code-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/artisan",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-phase2b:staging-env-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/.env",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-phase2b:staging-storage-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/storage/logs/laravel.log",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-cli-production-phase2b:state-read": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/state/maintenance",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:storage-app-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/app/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:storage-sessions-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/sessions/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:storage-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/storage/framework/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:storage-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/logs/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-cli-production-phase2b:vendor-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:vendor-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-cli-production-phase2b:views-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/views/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-fpm-production:control-plane-credentials": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/etc/wpcaregrid-deploy/credentials/production-database-2.0.0.json",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:control-plane-profile": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/etc/wpcaregrid-deploy/profiles/production-v2.1.2.json",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:deploy-backups": {
+  "class": "systemd_masked",
+  "gid": 1000,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/home/deploy/private-backups/",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-fpm-production:deploy-home": {
+  "class": "systemd_masked",
+  "gid": 1000,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/home/deploy/.private/",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-fpm-production:exec-php-cli": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.5",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:exec-php84-cli": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/php8.4",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:exec-python": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/python3",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:exec-shell": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0755",
+  "path": "/usr/bin/dash",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:fixture-control-plane": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/wpcaregrid-deploy/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:fixture-home": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/home/wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:fixture-mysql-datadir": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/mysql-wpcg-fixture/canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:fixture-mysql-run": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/run/mysqld/wpcg-fixture-canary",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:fixture-shadow": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/etc/shadow-wpcg-fixture",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:legacy-env-read": {
+  "class": "systemd_masked",
+  "gid": 1000,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/var/www/wpcaregrid/.env",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-fpm-production:legacy-scheduler-lock": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid/scheduler.lock",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-fpm-production:legacy-storage-read": {
+  "class": "systemd_masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0664",
+  "path": "/var/www/wpcaregrid/storage/logs/laravel.log",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-fpm-production:mysql-datadir": {
+  "class": "masked",
+  "gid": 105,
+  "kind": "dir",
+  "mode": "0750",
+  "path": "/var/lib/mysql/",
+  "present": true,
+  "uid": 105
+ },
+ "wpcaregrid-php-fpm-production:mysql-socket": {
+  "class": "live",
+  "gid": 105,
+  "kind": "socket",
+  "mode": "0777",
+  "path": "/run/mysqld/mysqld.sock",
+  "present": true,
+  "uid": 105
+ },
+ "wpcaregrid-php-fpm-production:own-code-exec": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-code-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-code-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/www/wpcaregrid-production/current/artisan",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-database-backups": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/database-backups/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-env-read": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-env-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/www/wpcaregrid-production/current/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-env-write": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/.env",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-inbox": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0755",
+  "path": "/var/lib/wpcaregrid-deploy/production/inbox/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-incoming": {
+  "class": "systemd_masked",
+  "gid": 1000,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/incoming/",
+  "present": true,
+  "uid": 1000
+ },
+ "wpcaregrid-php-fpm-production:own-receipts": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/receipts/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-state": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0700",
+  "path": "/var/lib/wpcaregrid-deploy/production/state/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-storage-exec": {
+  "class": "masked",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/x",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-fpm-production:own-storage-via-release-link": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/www/wpcaregrid-production/current/storage/logs/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-fpm-production:own-storage-write": {
+  "class": "live",
+  "gid": 33,
+  "kind": "file",
+  "mode": "0660",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/storage/framework/cache/wpcg-probe",
+  "present": true,
+  "uid": 33
+ },
+ "wpcaregrid-php-fpm-production:own-vendor-read": {
+  "class": "live",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:own-vendor-write": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0644",
+  "path": "/var/lib/wpcaregrid-deploy/production/shared/vendor/autoload.php",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-cmdline": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0444",
+  "path": "/proc/1/cmdline",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-environ": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0400",
+  "path": "/proc/1/environ",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-fd": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0500",
+  "path": "/proc/1/fd/",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-mem": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/proc/1/mem",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-root": {
+  "class": "masked",
+  "gid": 0,
+  "kind": "dir",
+  "mode": "0555",
+  "path": "/proc/1/root",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-sys-write": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0200",
+  "path": "/proc/sys/vm/drop_caches",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:proc-sysrq": {
+  "class": "systemd_masked",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0200",
+  "path": "/proc/sysrq-trigger",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:root-ssh": {
+  "class": "master_scope",
+  "gid": 0,
+  "kind": "file",
+  "mode": "0600",
+  "path": "/root/.ssh/id_ed25519",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:shadow": {
+  "class": "master_scope",
+  "gid": 42,
+  "kind": "file",
+  "mode": "0640",
+  "path": "/etc/shadow",
+  "present": true,
+  "uid": 0
+ },
+ "wpcaregrid-php-fpm-production:staging-code-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/www/wpcaregrid-staging-new/artisan",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-fpm-production:staging-env-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/.env",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-fpm-production:staging-release-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/releases/",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-fpm-production:staging-storage-read": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/storage/logs/laravel.log",
+  "present": false,
+  "uid": null
+ },
+ "wpcaregrid-php-fpm-production:staging-storage-write": {
+  "class": "absent",
+  "gid": null,
+  "kind": null,
+  "mode": null,
+  "path": "/var/lib/wpcaregrid-deploy/staging-next/shared/storage/logs/wpcg-probe",
+  "present": false,
+  "uid": null
+ }
+}

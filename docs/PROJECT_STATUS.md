@@ -1,3 +1,10 @@
+## Update — 2026-12-21, late (production: Owner app sign-in fix; confinement renewal prepared)
+
+- **Live release is `80f3059d`** (PR #647), released 2026-12-21 22:31 UTC with helper 2.1.42 (receipt `deploy-a502dfe0ee16bfcee842-4edb7f417194`, `database_changed=False`, journal COMPLETE), workers and scheduler back on. Previous live release `a8b79ad3`; vendor generation unchanged (G5).
+- **PR #647:** after sign-in the Owner mobile app sometimes showed the source of `sw.js`, because the browser's signed-out background fetch was stored as the page to open. `MarkOwnerPwaBackgroundFetch` keeps the service worker, manifest and icons out of the session's intended and previous page; signed out, script and manifest answer 401. Confirmed on production by HTTP only, not yet on an iPhone.
+- **Deadline 2027-01-31 23:59:59 UTC:** confinement admission 1.0.2 expires and helper 2.1.42 releases nothing after it, on any kernel. Plan and results: `docs/PRODUCTION_HELPER_2_1_43_DESIGN.md`. The read-only gap check on the host is done (four differences, all in the preparation) and the unchanged collector passed on kernel `7.0.0-48` in a disposable VM. Owner decision: the next admission is valid for 6 months.
+- **Next:** the preparation tool for the measurement (temporary fixture release, exact way back, independent guard) and its VM rehearsal. The measurement itself needs downtime, two reboots and a separate Owner GO.
+
 ## Update — 2026-12-21 (production: WordPress 7.2 tested, phpseclib/jmespath advisories, vendor G5, first plugin update)
 
 - **Live release is `a8b79ad3`** (PR #643, merge of #644 below it), released 2026-12-21 12:43 UTC with helper 2.1.42 (receipt `deploy-dd88d8a07a5d67f44ec7-d913c7d0c0d2`, `database_changed=False`, journal COMPLETE). Previous live release `e30e3002`.
