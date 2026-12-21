@@ -51,11 +51,20 @@ def run(*argv, timeout=60):
     return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
 
 
+def reason(exc):
+    """The packages' own refusals and a failed path are named; any other message could quote data, so only its type is."""
+    if type(exc) is ValueError:
+        return 'ValueError: %s' % exc
+    if isinstance(exc, OSError):
+        return '%s: %s: %s' % (type(exc).__name__, exc.strerror, exc.filename)
+    return type(exc).__name__
+
+
 def section(name, function):
     try:
         value, problems = function()
     except Exception as exc:  # one failed section must not hide the others
-        value, problems = None, ['check failed: %s: %s' % (type(exc).__name__, exc)]
+        value, problems = None, ['check failed: ' + reason(exc)]
     gaps.extend('%s: %s' % (name, problem) for problem in problems)
     print(json.dumps({'section': name, 'ok': not problems, 'problems': problems, 'value': value}, sort_keys=True))
 
@@ -178,8 +187,10 @@ def processes(bridge, composite):
         events = Path('/sys/fs/cgroup/system.slice/%s/cgroup.events' % unit).read_text()
         if 'frozen 0' not in events:
             problems.append(unit + ' is already frozen')
-    # Job churn is normal while the fence is open, so an unstable scan is reported, not counted as a gap.
-    return {'groups': [json.loads(k) + [n] for k, n in sorted(groups.items())], 'stable_scan': raw['complete']}, problems
+    # Job churn is normal while the fence is open, so churn alone is reported, not counted. Any other reason is a gap.
+    problems.extend('process scan: ' + r for r in raw['reasons'] if 'churn: ' not in r)
+    return {'groups': [json.loads(k) + [n] for k, n in sorted(groups.items())], 'stable_scan': raw['complete'],
+            'scan_reasons': raw['reasons']}, problems
 
 
 def fixtures(companion):
@@ -224,7 +235,7 @@ def matrix_paths(composite, hostproof, companion, expected):
                     alias = str(exc)
                 seen[path] = (now, names, alias)
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
-                seen[path] = (None, 1, '%s: %s' % (type(exc).__name__, exc))
+                seen[path] = (None, 1, reason(exc))
         now, names, alias = seen[path]
         if now is not None and not now['present'] and was['present'] and path in prepared:
             pending.add(path)
