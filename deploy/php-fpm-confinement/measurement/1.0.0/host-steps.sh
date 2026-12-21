@@ -54,6 +54,7 @@ PY
 fresh_platform_backup() {
     local db
     db=$(sed -n 's/^DB_DATABASE=//p' /var/lib/wpcaregrid-deploy/production/shared/.env | tr -d '"')
+    [[ $db =~ ^[A-Za-z0-9_]+$ ]] || return 1
     mysql --defaults-extra-file=<(client_options) -N -e "SELECT CONCAT('platform backup verified ', MAX(verified_at)) FROM platform_database_backups WHERE status='verified' HAVING MAX(verified_at) > UTC_TIMESTAMP() - INTERVAL 26 HOUR" "$db" | grep 'platform backup verified'
 }
 pack_evidence() {  # root keeps the original; the copy is written by deploy itself, so no link of theirs is followed as root
