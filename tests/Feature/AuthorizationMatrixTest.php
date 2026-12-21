@@ -27,6 +27,9 @@ class AuthorizationMatrixTest extends TestCase
     /** Routes reachable without signing in (sign-in, activation, logout). */
     private const PUBLIC = ['login', 'operator.login', 'operator.login.store', 'owner.login', 'owner.login.store', 'account.activate', 'account.activate.store', 'logout', 'operator.logout', 'owner.logout', 'owner.mfa.challenge', 'owner.mfa.verify', 'owner.mfa.setup', 'owner.mfa.setup.store', 'operator.mfa.challenge', 'operator.mfa.verify', 'operator.mfa.setup', 'operator.mfa.setup.store'];
 
+    /** Fetched by the browser itself, not opened as a page: refused with a 401, not a redirect (MarkOwnerPwaBackgroundFetch). */
+    private const BACKGROUND_FETCH = ['owner.notifications.manifest', 'owner.notifications.service-worker'];
+
     /** @return array<string, array{prefix: string, login: string}> */
     private static function areas(): array
     {
@@ -123,6 +126,13 @@ class AuthorizationMatrixTest extends TestCase
 
                     $method = in_array('GET', $route->methods(), true) ? 'GET' : $route->methods()[0];
                     $response = $this->call($method, $this->url($route));
+
+                    if (in_array($route->getName(), self::BACKGROUND_FETCH, true)) {
+                        $this->assertSame(401, $response->getStatusCode(), "{$who} → {$method} /{$route->uri()} must be refused");
+                        $checked++;
+
+                        continue;
+                    }
 
                     $this->assertTrue($response->isRedirect($login), "{$who} → {$method} /{$route->uri()} must redirect to {$login}, got {$response->getStatusCode()} ".($response->headers->get('Location') ?? ''));
                     $checked++;

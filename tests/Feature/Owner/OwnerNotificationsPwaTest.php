@@ -63,11 +63,45 @@ final class OwnerNotificationsPwaTest extends TestCase
 
     public function test_pages_manifest_and_service_worker_are_owner_only(): void
     {
-        foreach (['owner.notifications.alerts', 'owner.notifications.preferences', 'owner.notifications.manifest', 'owner.notifications.service-worker'] as $name) {
+        foreach (['owner.notifications.alerts', 'owner.notifications.preferences'] as $name) {
             $this->get(route($name))->assertRedirect(route('owner.login'));
+        }
+        foreach (['owner.notifications.manifest', 'owner.notifications.service-worker'] as $name) {
+            $this->get(route($name))->assertUnauthorized();
         }
         $this->actingAs(User::factory()->create(['role' => User::ROLE_OPERATOR, 'email_verified_at' => now()]), 'owner');
         $this->get(route('owner.notifications.alerts'))->assertRedirect(route('owner.login'));
+    }
+
+    public function test_a_signed_out_background_fetch_never_becomes_the_page_after_sign_in(): void
+    {
+        $alerts = route('owner.notifications.alerts');
+        $this->get($alerts)->assertRedirect(route('owner.login'));
+        $this->get(route('owner.login'))->assertOk();
+
+        foreach (['owner.notifications.service-worker', 'owner.notifications.manifest'] as $name) {
+            $this->get(route($name), ['Accept' => '*/*'])->assertUnauthorized();
+            $this->assertSame($alerts, session('url.intended'), $name);
+            $this->assertSame(route('owner.login'), session()->previousUrl(), $name);
+        }
+
+        // Without a Referer the framework returns to the session's previous page: still the login form.
+        $this->post(route('owner.login'), ['email' => 'nobody@example.test', 'password' => 'wrong-password'])
+            ->assertRedirect(route('owner.login'));
+    }
+
+    public function test_a_signed_in_background_fetch_is_not_the_previous_page(): void
+    {
+        $this->asOwner();
+        $preferences = route('owner.notifications.preferences');
+        $this->get($preferences)->assertOk();
+
+        foreach (['owner.notifications.service-worker', 'owner.notifications.manifest'] as $name) {
+            $this->get(route($name), ['Accept' => '*/*'])->assertOk();
+            $this->assertSame($preferences, session()->previousUrl(), $name);
+        }
+        $this->get('/owner/notifications/icons/icon-192.png')->assertOk();
+        $this->assertSame($preferences, session()->previousUrl(), 'icon');
     }
 
     public function test_manifest_stays_under_owner_and_uses_the_brand(): void
