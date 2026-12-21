@@ -2,28 +2,56 @@
 # Phase 3 of docs/PRODUCTION_HELPER_2_1_43_DESIGN.md on the production host. Run as root, one step per boot:
 #   prepare   on -44: backups fresh, jobs fence closed, tool preconditions met, one-shot boot into -48, REBOOT
 #   measure   on -48: measurement; REBOOT back to the saved default (-44) only after a restored PASS
-#   finish    on -44: open the fence, check the site and the jobs
-# Every stop before a reboot is safe for the site. `prepare` opens the fence again when it stops; `measure` leaves the
-# host on -48 with the site up and the fence closed (also if it is killed; the operator watches, heartbeats alert); exit 3 of the tool means the site is NOT proven restored.
+#   finish    on -44: open the fence, check the site and the jobs; `measure` installs it as a unit that runs once after
+#             the reboot and removes itself, output in /run/wpcg-measurement-finish.log
+# `prepare` and `measure` open the fence again when they stop without a reboot; after a failed `measure` the host stays on
+# -48 with the site and the jobs running, and `measure` can be repeated. Only exit 3 of the tool, the site is NOT proven
+# restored, and a SIGKILL leave the fence closed; the operator watches and the heartbeats alert.
 set -uo pipefail
 export SYSTEMD_PAGER='' PAGER=cat LC_ALL=C.UTF-8
 STEP=${1:?prepare|measure|finish}
 OLD=7.0.0-44-generic NEW=7.0.0-48-generic
 MENU='Advanced options for Ubuntu>Ubuntu, with Linux'
 HERE=$(cd "$(dirname "$0")" && pwd)
-OUT=/root/wpcg-measurement-48
+OUT=/root/wpcg-measurement-$(date -u +%Y%m%dT%H%M%SZ)
 COPY=/home/deploy/.private/wpcg-measurement-48.tgz
 PACKED=0
 JOBS=/usr/local/sbin/wpcaregrid-production-jobs
 UNDO=0
+FINISH=/etc/systemd/system/wpcg-measurement-finish.service
 die() { echo "STOP: $*"; exit 1; }
-undo_prepare() {  # every end of `prepare` except the reboot itself, also a lost connection
+remove_finish() {
+    [ -e "$FINISH" ] || return 0
+    systemctl disable wpcg-measurement-finish.service 2>/dev/null
+    rm -f "$FINISH"
+    systemctl daemon-reload
+}
+install_finish() {
+    cat > "$FINISH" <<UNIT || return 1
+[Unit]
+Description=WP CareGrid: open the jobs fence after the confinement measurement (once)
+Wants=network-online.target
+After=network-online.target nginx.service wpcaregrid-production-php8.5-fpm.service mysql@wpcaregrid-production.service supervisor.service wpcaregrid-production-workers.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $HERE/host-steps.sh finish
+StandardOutput=file:/run/wpcg-measurement-finish.log
+StandardError=inherit
+TimeoutStartSec=900
+[Install]
+WantedBy=multi-user.target
+UNIT
+    chmod 0644 "$FINISH" && systemctl daemon-reload && systemctl enable wpcg-measurement-finish.service \
+        && [ "$(systemctl is-enabled wpcg-measurement-finish.service)" = enabled ]
+}
+undo() {  # every end of a step except the reboot itself, also a lost connection
     [ "$UNDO" = 1 ] || return 0
     UNDO=0
     grub-editenv - unset next_entry
+    remove_finish
     "$JOBS" open 2>&1 | tail -5
 }
-trap undo_prepare EXIT
+trap undo EXIT
 if [ "$STEP" = measure ]; then trap : HUP INT TERM; else trap 'exit 1' HUP INT TERM; fi  # a measurement is always seen through
 site() { curl -sk -o /dev/null -w '%{http_code}' --max-time 15 --resolve wpcaregrid.com:443:127.0.0.1 "https://wpcaregrid.com$1"; }
 site_ok() {
@@ -77,7 +105,6 @@ prepare)
     default_is_old || die 'saved GRUB default is not the old kernel'
     grep -q "menuentry 'Ubuntu, with Linux $NEW'" /boot/grub/grub.cfg || die 'no menu entry for the new kernel'
     [ -s "/boot/vmlinuz-$NEW" ] && [ -s "/boot/initrd.img-$NEW" ] || die 'new kernel files missing'
-    [ -e "$OUT" ] && die "$OUT exists"
     fresh_platform_backup || die 'no verified platform backup from the last 26 hours'
     site_ok || die 'site is not healthy before the start'
     quiet_apt || die 'a package manager is running'
@@ -95,7 +122,9 @@ measure)
     grub-editenv list | grep '^next_entry=.' && die 'one-shot entry was not consumed'
     site_ok || die 'site is not healthy on the new kernel'
     quiet_apt || die 'a package manager is running'
-    close_fence || die 'jobs fence is not closed'
+    fresh_platform_backup || die 'no verified platform backup from the last 26 hours'
+    UNDO=1
+    close_fence || die 'jobs fence did not close'
     python3 -I -B "$HERE/measure.py" run --kernel $NEW --output "$OUT"
     rc=$?
     echo "measure rc=$rc"
@@ -103,13 +132,15 @@ measure)
         cat "$OUT/summary.json" "$OUT/host-identity.json"
         pack_evidence && PACKED=1
     fi
-    [ $rc = 3 ] && { echo 'RESTORE INCOMPLETE: not rebooting'; python3 -I -B "$HERE/measure.py" status; exit 3; }
+    [ $rc = 3 ] && { UNDO=0; echo 'RESTORE INCOMPLETE: not rebooting'; python3 -I -B "$HERE/measure.py" status; exit 3; }
     site_ok || die 'site is not healthy after the measurement'
     [ $rc = 0 ] || die 'no PASS; the host stays on the new kernel for diagnosis'
     [ "$PACKED" = 1 ] || die 'evidence was not packed; not rebooting'
+    install_finish || die 'the finish unit could not be installed; not rebooting'
     echo 'MEASURED: rebooting'; sync
-    systemctl reboot ;;
+    systemctl reboot && UNDO=0 ;;
 finish)
+    remove_finish  # first, so that no later boot can run it again
     kernel $OLD
     python3 -I -B "$HERE/measure.py" status
     site_ok || die 'site is not healthy; the fence stays closed'
