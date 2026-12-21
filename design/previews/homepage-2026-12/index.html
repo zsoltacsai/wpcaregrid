@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="hu" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WP CareGrid – kezdőlap minta (2026-12)</title>
+<meta name="description" content="WordPress- és WooCommerce-frissítések, mentések, biztonsági ellenőrzések és webhelyállapot egyetlen üzemeltetési platformon.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#17212B">
+<link rel="icon" href="../../../public/favicon.svg" type="image/svg+xml">
+<script>
+/* Téma: a mentett választás, különben a rendszer beállítása. Külső szkript nincs. */
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem('wpcg-preview-theme'); } catch (e) {}
+  var theme = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
+  document.documentElement.setAttribute('data-theme', theme);
+})();
+</script>
+<style>
+/* ---------- Tokenek: nappali (alap) és éjszakai ---------- */
+:root {
+  --bg: #F6F6F2;
+  --surface: #FFFFFF;
+  --ink: #27313A;
+  --muted: #5A6670;
+  --line: #D9DDD8;
+  --line-strong: #C3C9C3;
+  --heading: #17212B;
+  --navy: #17212B;
+  --navy-deep: #0F1821;
+  --on-navy: #F6F6F2;
+  --on-navy-muted: #B4BDC6;
+  --action: #3E6F57;
+  --action-hover: #2F5C47;
+  --on-action: #FFFFFF;
+  --teal: #1B6A73;
+  --teal-soft: #E0F0F0;
+  --green: #4E8C6F;
+  --green-soft: #E4F0E9;
+  --amber: #B97A22;
+  --amber-soft: #FBF0DC;
+  --amber-ink: #7E5214;
+  --blue: #2F4F9A;
+  --blue-soft: #E5EBF8;
+  --rose: #A9432F;
+  --rose-soft: #F9E6E1;
+  --glow-1: rgba(78, 140, 111, .35);
+  --glow-2: rgba(27, 106, 115, .45);
+  --shadow: 0 1px 2px rgba(23, 33, 43, .06), 0 8px 24px rgba(23, 33, 43, .06);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+html[data-theme="night"] {
+  --bg: #0F1821;
+  --surface: #17212B;
+  --ink: #E3E8EC;
+  --muted: #A9B2BA;
+  --line: #2C3A47;
+  --line-strong: #3B4B5A;
+  --heading: #F6F6F2;
+  --navy: #0A1119;
+  --navy-deep: #070D13;
+  --action: #7DBB9B;
+  --action-hover: #95CAAE;
+  --on-action: #0F1821;
+  --teal: #5DBBC4;
+  --teal-soft: #17323A;
+  --green: #7DBB9B;
+  --green-soft: #1A3129;
+  --amber: #E0A853;
+  --amber-soft: #33270F;
+  --amber-ink: #F0C27A;
+  --blue: #9DB6F0;
+  --blue-soft: #1B2740;
+  --rose: #F09A86;
+  --rose-soft: #3A1E19;
+  --glow-1: rgba(125, 187, 155, .22);
+  --glow-2: rgba(93, 187, 196, .22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35);
+  color-scheme: dark;
+}
+
+/* ---------- Alap ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color .3s ease, color .3s ease;
+}
+img { max-width: 100%; display: block; }
+h1, h2, h3, h4 { color: var(--heading); margin: 0; font-weight: 600; text-wrap: balance; }
+p { margin: 0; }
+a { color: inherit; }
+.mono { font-family: var(--mono); font-size: .86em; }
+.wrap { width: min(1200px, 100% - 48px); margin-inline: auto; }
+.section { padding: 80px 0; position: relative; }
+@media (max-width: 640px) { .wrap { width: calc(100% - 32px); } .section { padding: 56px 0; } }
+
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 4px; }
+html[data-theme="night"] :focus-visible { outline-color: #8FD3DA; }
+.on-navy :focus-visible, .hero :focus-visible, .cta-band :focus-visible { outline-color: #8FD3DA; }
+
+.skip { position: absolute; left: -9999px; top: 8px; background: var(--action); color: var(--on-action); padding: 8px 14px; border-radius: var(--radius-sm); z-index: 99; }
+.skip:focus { left: 12px; }
+
+.preview-bar {
+  background: var(--amber-soft); color: var(--amber-ink); font-size: 14px; font-weight: 500;
+  text-align: center; padding: 8px 16px;
+}
+
+/* ---------- Gombok ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 20px; border-radius: var(--radius-sm);
+  font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer;
+  border: 1px solid transparent; white-space: nowrap;
+  transition: transform .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn-primary { background: var(--action); color: var(--on-action); box-shadow: 0 6px 18px -8px var(--action); }
+.btn-primary:hover { background: var(--action-hover); }
+.btn-ghost { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.btn-ghost:hover { border-color: var(--teal); color: var(--teal); }
+.btn-on-navy { background: transparent; color: var(--on-navy); border-color: rgba(246,246,242,.35); }
+.btn-on-navy:hover { border-color: #8FD3DA; color: #8FD3DA; }
+.btn-lg { min-height: 52px; padding: 12px 24px; font-size: 16px; }
+.btn svg { width: 18px; height: 18px; }
+
+/* ---------- Fejléc ---------- */
+.site-header {
+  position: sticky; top: 0; z-index: 50;
+  background: color-mix(in srgb, var(--navy) 92%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: var(--on-navy); border-bottom: 1px solid rgba(246,246,242,.08);
+}
+.header-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 72px; }
+.brand { display: inline-flex; align-items: center; text-decoration: none; }
+.brand img { height: 30px; width: auto; }
+.nav { display: flex; align-items: center; gap: 22px; font-size: 15px; }
+.nav a { text-decoration: none; color: var(--on-navy-muted); transition: color .15s ease; }
+.nav a:hover { color: var(--on-navy); }
+.header-actions { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: var(--radius-sm);
+  background: transparent; border: 1px solid rgba(246,246,242,.22); color: var(--on-navy); cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.icon-btn:hover { border-color: #8FD3DA; background: rgba(143,211,218,.08); }
+.icon-btn svg { width: 20px; height: 20px; }
+.theme-toggle .i-moon { display: none; }
+html[data-theme="night"] .theme-toggle .i-sun { display: none; }
+html[data-theme="night"] .theme-toggle .i-moon { display: block; }
+.header-btn { min-height: 44px; padding: 8px 16px; font-size: 14px; }
+.menu-details { display: none; }
+@media (max-width: 960px) {
+  .nav, .header-login { display: none; }
+  .menu-details { display: block; position: relative; }
+  .menu-details summary { list-style: none; }
+  .menu-details summary::-webkit-details-marker { display: none; }
+  .menu-panel {
+    position: absolute; right: 0; top: 52px; width: min(280px, calc(100vw - 32px));
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md);
+    box-shadow: var(--shadow); padding: 8px; display: grid; gap: 2px;
+  }
+  .menu-panel a { padding: 12px 14px; border-radius: var(--radius-sm); text-decoration: none; min-height: 44px; display: flex; align-items: center; }
+  .menu-panel a:hover { background: var(--teal-soft); }
+}
+@media (min-width: 961px) { .menu-details { display: none; } }
+
+/* ---------- Hero ---------- */
+.hero {
+  background: var(--navy); color: var(--on-navy); overflow: hidden; isolation: isolate;
+  padding: 72px 0 96px;
+}
+.hero::before, .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.hero::before {
+  background-image:
+    linear-gradient(to right, rgba(246,246,242,.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(246,246,242,.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(70% 80% at 75% 30%, #000, transparent 78%);
+          mask-image: radial-gradient(70% 80% at 75% 30%, #000, transparent 78%);
+}
+.hero::after {
+  background:
+    radial-gradient(640px 420px at 88% 8%, var(--glow-1), transparent 70%),
+    radial-gradient(560px 460px at 6% 100%, var(--glow-2), transparent 70%);
+}
+.hero-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FD3DA; margin-bottom: 16px; }
+html[data-theme="day"] .eyebrow { color: var(--teal); }
+.hero h1 { color: var(--on-navy); font-size: clamp(34px, 4.6vw, 54px); line-height: 1.08; letter-spacing: -.02em; }
+.hero-text { margin-top: 22px; font-size: 18px; color: var(--on-navy-muted); max-width: 540px; }
+.hero-ctas { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+.trust { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 10px 24px; list-style: none; padding: 0; font-size: 14px; color: var(--on-navy-muted); }
+.trust li { display: inline-flex; align-items: center; gap: 8px; }
+.trust .dot { width: 8px; height: 8px; border-radius: 50%; background: #8FD3DA; box-shadow: 0 0 0 4px rgba(143,211,218,.15); }
+
+.hero-visual { position: relative; }
+.photo-frame {
+  position: relative; border-radius: var(--radius-lg); overflow: hidden;
+  border: 1px solid rgba(246,246,242,.14); box-shadow: 0 30px 60px -28px rgba(0,0,0,.6);
+  aspect-ratio: 4 / 3.2;
+}
+.photo-frame img { width: 100%; height: 100%; object-fit: cover; object-position: 40% 50%; transform: scale(1.02); transition: transform 1.2s ease; }
+.hero-visual:hover .photo-frame img { transform: scale(1.06); }
+.photo-frame::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, transparent 55%, rgba(10,17,25,.55));
+}
+.chip {
+  position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 10px;
+  background: rgba(15, 24, 33, .88); color: #F6F6F2; border: 1px solid rgba(246,246,242,.16);
+  border-radius: 999px; padding: 8px 14px 8px 10px; font-size: 13px; font-weight: 500;
+  box-shadow: 0 12px 30px -12px rgba(0,0,0,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  animation: bob 7s ease-in-out infinite;
+}
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; background: #7DBB9B; box-shadow: 0 0 0 0 rgba(125,187,155,.6); animation: ping 2.4s ease-out infinite; }
+.chip .dot.amber { background: #E0A853; box-shadow: 0 0 0 0 rgba(224,168,83,.6); }
+.chip .dot.blue { background: #8FB2F0; box-shadow: 0 0 0 0 rgba(143,178,240,.6); }
+.chip small { display: block; font-family: var(--mono); font-size: 11px; color: #A9B2BA; font-weight: 400; }
+.chip-a { top: 18%; right: -14px; }
+.chip-b { bottom: 22%; left: -18px; animation-delay: -2.5s; }
+.chip-c { bottom: 6%; right: 12%; animation-delay: -4.5s; }
+.caption { margin-top: 12px; font-size: 12px; color: var(--on-navy-muted); font-family: var(--mono); }
+@keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 currentColor; } 70%,100% { box-shadow: 0 0 0 8px transparent; } }
+
+/* ---------- Szekciófejléc ---------- */
+.sec-head { max-width: 680px; margin-bottom: 44px; }
+.sec-head .eyebrow { margin-bottom: 12px; }
+.sec-head h2 { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.15; letter-spacing: -.015em; }
+.sec-head p { margin-top: 16px; color: var(--muted); font-size: 17px; }
+.on-dark-head h2 { color: var(--on-navy); }
+.on-dark-head p { color: var(--on-navy-muted); }
+
+/* ---------- Kártyák ---------- */
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+@media (max-width: 960px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-3 { grid-template-columns: 1fr; } .grid-2 { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .grid-4 { grid-template-columns: 1fr; } }
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: 26px; box-shadow: var(--shadow); position: relative; overflow: hidden;
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+.card::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 4px; background: var(--c, var(--teal)); }
+.card:hover { transform: translateY(-4px); box-shadow: 0 18px 36px -18px rgba(23,33,43,.28); border-color: var(--c, var(--teal)); }
+.card h3 { font-size: 18px; margin-top: 16px; }
+.card p { margin-top: 8px; color: var(--muted); font-size: 15px; }
+.tile {
+  width: 44px; height: 44px; border-radius: var(--radius-md); display: grid; place-items: center;
+  background: var(--c-soft, var(--teal-soft)); color: var(--c, var(--teal));
+}
+.tile svg { width: 22px; height: 22px; }
+
+/* Színes szekciók */
+.s-services { background: var(--bg); }
+.s-how { background: var(--surface); border-block: 1px solid var(--line); }
+.s-why { background: var(--amber-soft); }
+.s-verify { background: var(--teal); color: #F6F6F2; overflow: hidden; }
+.s-verify::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(600px 300px at 100% 0%, rgba(255,255,255,.14), transparent 70%),
+              radial-gradient(500px 300px at 0% 100%, rgba(125,187,155,.28), transparent 70%);
+}
+html[data-theme="night"] .s-verify { background: #0F3A41; }
+.s-pricing { background: var(--bg); }
+.s-dashboard { background: var(--navy); color: var(--on-navy); }
+.s-licenses { background: var(--bg); }
+.s-woo { background: var(--blue-soft); }
+.s-dev { background: var(--bg); }
+.s-activity { background: var(--surface); border-block: 1px solid var(--line); }
+.s-faq { background: var(--bg); }
+.s-cta { background: var(--bg); padding-top: 0; }
+
+/* Hogyan működik */
+.steps { counter-reset: st; }
+.step { position: relative; }
+.step-no {
+  width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--mono); font-weight: 600; font-size: 16px; color: #fff; background: var(--c);
+  box-shadow: 0 0 0 6px var(--c-soft);
+}
+.step h3 { margin-top: 18px; font-size: 18px; }
+.step p { margin-top: 8px; color: var(--muted); font-size: 15px; }
+.connector { position: absolute; top: 24px; left: 62px; right: -10px; height: 2px; background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 12px); }
+@media (max-width: 960px) { .connector { display: none; } }
+
+/* Ellenőrzési folyamat */
+.flow {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin-top: 8px; list-style: none; padding: 0;
+  counter-reset: fl;
+}
+.flow li { position: relative; padding: 22px 16px 0 0; }
+.flow li::before {
+  content: ""; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: rgba(246,246,242,.35);
+  transform-origin: left; animation: fill 6s ease-in-out infinite;
+}
+.flow li:last-child::before { display: none; }
+.flow .node { position: absolute; top: 0; left: 0; width: 20px; height: 20px; border-radius: 50%; background: #F6F6F2; box-shadow: 0 0 0 5px rgba(246,246,242,.18); animation: pulse-node 6s ease-in-out infinite; }
+.flow li:nth-child(2) .node, .flow li:nth-child(2)::before { animation-delay: .6s; }
+.flow li:nth-child(3) .node { animation-delay: 1.2s; }
+.flow li:nth-child(4) .node { animation-delay: 1.8s; }
+.flow li:nth-child(5) .node { animation-delay: 2.4s; }
+.flow h3 { color: #F6F6F2; font-size: 17px; }
+.flow .res { margin-top: 6px; font-family: var(--mono); font-size: 13px; color: #CDEBDD; }
+.flow p { margin-top: 8px; font-size: 14px; color: rgba(246,246,242,.86); }
+@keyframes fill { 0% { transform: scaleX(0); } 40%, 100% { transform: scaleX(1); } }
+@keyframes pulse-node { 0%, 100% { transform: scale(1); } 8% { transform: scale(1.25); } 16% { transform: scale(1); } }
+@media (max-width: 960px) {
+  .flow { grid-template-columns: 1fr; gap: 22px; }
+  .flow li { padding: 0 0 0 40px; }
+  .flow li::before { top: 20px; left: 9px; right: auto; width: 2px; height: calc(100% - 10px); transform-origin: top; animation-name: fill-v; }
+  .flow li:last-child::before { display: none; }
+  .flow .node { top: 0; }
+  .flow li { padding-top: 0; }
+  .flow .node { top: 2px; }
+}
+@keyframes fill-v { 0% { transform: scaleY(0); } 40%, 100% { transform: scaleY(1); } }
+
+/* Árak */
+.price-group + .price-group { margin-top: 56px; }
+.price-group h3 { font-size: 18px; display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.price-group h3 .tag { font-family: var(--mono); font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
+.plan { display: flex; flex-direction: column; }
+.plan .plan-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan .name { font-size: 20px; font-weight: 600; color: var(--heading); }
+.plan .desc { color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 44px; }
+.plan .price { margin-top: 20px; font-size: 34px; font-weight: 600; color: var(--heading); letter-spacing: -.02em; line-height: 1; }
+.plan .price small { font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.plan .annual { margin-top: 10px; font-size: 14px; color: var(--muted); }
+.plan .annual b { color: var(--green); font-weight: 600; }
+.plan .backup { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; display: flex; gap: 8px; align-items: center; color: var(--ink); }
+.plan.featured { border-color: var(--green); box-shadow: 0 18px 40px -22px rgba(78,140,111,.6); }
+.plan.featured .badge { font-size: 12px; font-weight: 600; color: var(--on-action); background: var(--green); padding: 4px 10px; border-radius: 999px; }
+html[data-theme="night"] .plan.featured .badge { color: var(--navy-deep); }
+.plan-tag { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.price-note { margin-top: 28px; font-size: 14px; color: var(--muted); }
+.price-note strong { color: var(--ink); font-weight: 600; }
+
+/* Irányítópult (demó) */
+.dash { background: var(--surface); color: var(--ink); border-radius: var(--radius-lg); border: 1px solid rgba(246,246,242,.1); overflow: hidden; box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); }
+.dash-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: var(--navy-deep); color: var(--on-navy); font-size: 14px; flex-wrap: wrap; }
+.dash-bar .dots { display: inline-flex; gap: 6px; }
+.dash-bar .dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(246,246,242,.25); }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.metric { padding: 18px 20px; border-right: 1px solid var(--line); }
+.metric:last-child { border-right: 0; }
+.metric .lbl { font-size: 13px; color: var(--muted); }
+.metric .val { margin-top: 4px; font-size: 24px; font-weight: 600; color: var(--heading); }
+.metric .sub { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 620px; }
+th, td { text-align: left; padding: 14px 20px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { background: var(--bg); font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+tr:last-child td { border-bottom: 0; }
+td .site { font-weight: 600; color: var(--heading); }
+.status { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 14px; }
+.status .d { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.status.ok { --c: var(--green); }
+.status.warn { --c: var(--amber); color: var(--amber-ink); }
+.status.neutral { --c: var(--muted); color: var(--muted); }
+.status.bad { --c: var(--rose); color: var(--rose); }
+.dash-foot { padding: 12px 20px; font-size: 12px; color: var(--muted); font-family: var(--mono); background: var(--bg); }
+
+/* Licencek */
+.license-list { display: grid; gap: 14px; }
+.lic { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.lic .n { font-weight: 600; color: var(--heading); }
+.lic .m { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
+.lic .pill { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.pill.ok { background: var(--green-soft); color: var(--green); }
+.pill.bad { background: var(--rose-soft); color: var(--rose); }
+.pill.neutral { background: var(--line); color: var(--ink); }
+.note-list { margin-top: 22px; display: grid; gap: 10px; font-size: 15px; color: var(--ink); }
+.note-list p { padding-left: 16px; border-left: 3px solid var(--amber); }
+
+/* WooCommerce */
+.woo-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; list-style: none; padding: 0; }
+.woo-flow li {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px;
+  font-size: 14px; font-weight: 500; color: var(--heading); display: inline-flex; align-items: center; gap: 8px;
+  transition: transform .2s ease, border-color .2s ease;
+}
+.woo-flow li:hover { transform: translateY(-2px); border-color: var(--blue); }
+.woo-flow li::after { content: "→"; color: var(--blue); margin-left: 4px; }
+.woo-flow li:last-child::after { content: ""; }
+.woo-flow .n { font-family: var(--mono); font-size: 12px; color: var(--blue); }
+.woo-cta { margin-top: 28px; }
+.woo-visual { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 26px; box-shadow: var(--shadow); }
+.woo-visual .row { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px dashed var(--line); font-size: 15px; }
+.woo-visual .row:last-child { border-bottom: 0; }
+.woo-visual .row span:last-child { font-family: var(--mono); font-size: 13px; color: var(--green); }
+.woo-visual .row.pending span:last-child { color: var(--amber-ink); }
+.woo-visual h3 { font-size: 16px; }
+.woo-visual .sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+/* Egyedi fejlesztés */
+.dev-note { margin-top: 28px; font-size: 14px; color: var(--muted); max-width: 720px; }
+.dev-cta { margin-top: 22px; }
+
+/* Tevékenységnapló */
+.log { border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); box-shadow: var(--shadow); }
+.log-head { padding: 14px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; color: var(--heading); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.log .mono { color: var(--muted); }
+.log-caption { margin-top: 12px; font-size: 13px; color: var(--muted); }
+
+/* FAQ */
+.faq { max-width: 860px; display: grid; gap: 12px; }
+.faq details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 0 20px; transition: border-color .2s ease; }
+.faq details[open] { border-color: var(--teal); }
+.faq summary { list-style: none; cursor: pointer; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 600; color: var(--heading); font-size: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font-size: 22px; font-weight: 400; color: var(--teal); transition: transform .2s ease; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details p { padding: 0 0 18px; color: var(--muted); font-size: 15px; }
+.faq-more { margin-top: 22px; font-size: 15px; color: var(--muted); }
+.faq-more a { color: var(--teal); font-weight: 600; }
+
+/* Záró CTA */
+.cta-band {
+  background: var(--teal); color: var(--on-navy); border-radius: var(--radius-lg); padding: 56px 48px;
+  position: relative; overflow: hidden; display: grid; grid-template-columns: 1fr auto; gap: 28px; align-items: center;
+}
+.cta-band::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(500px 260px at 100% 0%, rgba(255,255,255,.18), transparent 70%),
+              radial-gradient(420px 260px at 0% 100%, rgba(125,187,155,.35), transparent 70%);
+}
+.cta-band h2 { color: #F6F6F2; font-size: clamp(26px, 3vw, 36px); position: relative; }
+.cta-band p { color: rgba(246,246,242,.88); margin-top: 10px; position: relative; font-size: 17px; }
+.cta-band .btn { position: relative; background: #F6F6F2; color: var(--navy); box-shadow: none; }
+.cta-band .btn:hover { background: #FFFFFF; }
+html[data-theme="night"] .cta-band { background: #0F3A41; }
+html[data-theme="night"] .cta-band .btn { background: #7DBB9B; color: #0F1821; }
+@media (max-width: 760px) { .cta-band { grid-template-columns: 1fr; padding: 36px 24px; } }
+
+/* Lábléc */
+.site-footer { background: var(--navy-deep); color: var(--on-navy-muted); padding: 40px 0; font-size: 14px; }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; align-items: center; }
+.footer-inner a { color: var(--on-navy-muted); text-decoration: none; }
+.footer-inner a:hover { color: var(--on-navy); text-decoration: underline; text-underline-offset: 4px; }
+.footer-links { display: flex; gap: 22px; flex-wrap: wrap; }
+.footer-small { font-size: 12px; margin-top: 14px; color: #7E8A94; }
+
+/* Mobil */
+@media (max-width: 960px) {
+  .hero { padding: 48px 0 64px; }
+  .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+  .chip-a { right: 8px; }
+  .chip-b { left: 8px; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .metric:nth-child(2) { border-right: 0; }
+  .metric:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 560px) {
+  .hero h1 { font-size: 34px; }
+  .hero-text { font-size: 16px; }
+  .hero-ctas .btn { width: 100%; }
+  .btn { white-space: normal; text-align: center; max-width: 100%; }
+  .chip { font-size: 12px; padding: 6px 12px 6px 8px; }
+  .chip-c { display: none; }
+  .card { padding: 22px; }
+  .plan .price { font-size: 30px; }
+  .header-actions .header-btn { display: none; }
+}
+
+/* ---------- Mozgás: csökkentett mozgás esetén kikapcsolva ---------- */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+  .btn:hover, .card:hover, .woo-flow li:hover { transform: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Ugrás a tartalomhoz</a>
+
+<div class="preview-bar">Minta – nem éles oldal. A szövegek a lang/hu/home.php fájlból származnak; a szemléltető adatok fiktívek.</div>
+
+<header class="site-header on-navy">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="WP CareGrid kezdőoldal">
+      <img src="../../brand/logo/wpcaregrid-horizontal-dark.svg" alt="WP CareGrid" height="30">
+    </a>
+    <nav class="nav" aria-label="Főmenü">
+      <a href="#szolgaltatasok">Szolgáltatások</a>
+      <a href="#arak">Árak</a>
+      <a href="#hogyan">Hogyan működik</a>
+      <a href="#fejlesztes">Egyedi fejlesztés</a>
+      <a href="#gyik">GYIK</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-btn theme-toggle" type="button" id="themeToggle" aria-label="Éjszakai mód váltása" title="Nappali / éjszakai mód">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      </button>
+      <a class="btn btn-on-navy header-btn header-login" href="#">Belépés</a>
+      <a class="btn btn-primary header-btn" href="#arak">Kezdés</a>
+      <details class="menu-details">
+        <summary class="icon-btn" aria-label="Menü megnyitása">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </summary>
+        <div class="menu-panel">
+          <a href="#szolgaltatasok">Szolgáltatások</a>
+          <a href="#arak">Árak</a>
+          <a href="#hogyan">Hogyan működik</a>
+          <a href="#fejlesztes">Egyedi fejlesztés</a>
+          <a href="#gyik">GYIK</a>
+          <a href="#">Belépés</a>
+        </div>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+<!-- HERO -->
+<section class="hero on-navy" id="top" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">WordPress-karbantartás</p>
+      <h1 id="hero-title">A háttérben dolgozunk. Ön tisztán lát.</h1>
+      <p class="hero-text">WordPress- és WooCommerce-karbantartás, mentések, biztonsági ellenőrzések és frissítések – a fontos frissítések utáni ellenőrzéssel.</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary btn-lg" href="#arak">Csomagok megtekintése
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+        <a class="btn btn-on-navy btn-lg" href="#hogyan">Hogyan működik</a>
+      </div>
+      <ul class="trust">
+        <li><span class="dot" aria-hidden="true"></span>Nincs hűségidő</li>
+        <li><span class="dot" aria-hidden="true"></span>Biztonságos kapcsolat</li>
+        <li><span class="dot" aria-hidden="true"></span>Vállalkozásoknak</li>
+      </ul>
+    </div>
+
+    <div class="hero-visual">
+      <div class="photo-frame">
+        <img src="images/server-racks-1600.jpg" width="1600" height="1154" alt="Szerverrackek kék és zöld fényben, egy adatközpontban" fetchpriority="high">
+      </div>
+      <span class="chip chip-a"><span class="dot" aria-hidden="true"></span><span>Biztonsági mentés ellenőrizve<small>példa · mentés-azonosító: 7f3a…c21</small></span></span>
+      <span class="chip chip-b"><span class="dot amber" aria-hidden="true"></span><span>Frissítés: 3 bővítmény<small>WordPress 6.x · szemléltető adat</small></span></span>
+      <span class="chip chip-c"><span class="dot blue" aria-hidden="true"></span><span>Funkcionális ellenőrzés kész</span></span>
+      <p class="caption">Fotó: NOIRLab, CC BY 4.0 · a chipek szemléltető adatok</p>
+    </div>
+  </div>
+</section>
+
+<!-- SZOLGÁLTATÁSOK -->
+<section class="section s-services" id="szolgaltatasok" aria-labelledby="services-title">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow" style="color:var(--teal)">Szolgáltatások</p>
+      <h2 id="services-title">Mit tartalmaz a karbantartás</h2>
+    </div>
+    <div class="grid-4">
+      <article class="card reveal" style="--c:var(--teal);--c-soft:var(--teal-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span>
+        <h3>Frissítések</h3>
+        <p>WordPress, bővítmények és témák</p>
+      </article>
+      <article class="card reveal" style="--c:var(--green);--c-soft:var(--green-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span>
+        <h3>Biztonsági mentések</h3>
+        <p>Biztonsági mentések támogatott beállításokhoz; elkülönített tárhely, ahol be van állítva</p>
+      </article>
+      <article class="card reveal" style="--c:var(--blue);--c-soft:var(--blue-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+        <h3>Biztonság</h3>
+        <p>A csomag szerinti, ütemezett biztonsági ellenőrzések</p>
+      </article>
+      <article class="card reveal" style="--c:var(--amber);--c-soft:var(--amber-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
+        <h3>Ellenőrzés frissítés után</h3>
+        <p>A frissítések után ellenőrizzük az oldalt; a Business és a Secure a fontos oldalak kézi ellenőrzését is tartalmazza</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- HOGYAN MŰKÖDIK -->
+<section class="section s-how" id="hogyan" aria-labelledby="how-title">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow" style="color:var(--green)">Hogyan működik</p>
+      <h2 id="how-title">Három lépésben indul a karbantartás.</h2>
+    </div>
+    <div class="grid-3 steps">
+      <div class="step reveal" style="--c:var(--teal);--c-soft:var(--teal-soft)">
+        <span class="step-no">1</span>
+        <span class="connector" aria-hidden="true"></span>
+        <h3>Csomagok megismerése</h3>
+        <p>Tekintse át a lehetőségeket, és érdeklődjön e-mailben a webhelye szolgáltatásának elérhetőségéről.</p>
+      </div>
+      <div class="step reveal" style="--c:var(--green);--c-soft:var(--green-soft)">
+        <span class="step-no">2</span>
+        <span class="connector" aria-hidden="true"></span>
+        <h3>Egyeztetés</h3>
+        <p>Megbeszéljük a webhely igényeit, felmérjük a beállításokat, és egyeztetjük, hogyan tudunk segíteni. A mentés a csomagtól és a webhely támogatásától függ.</p>
+      </div>
+      <div class="step reveal" style="--c:var(--blue);--c-soft:var(--blue-soft)">
+        <span class="step-no">3</span>
+        <h3>Folyamatos karbantartás</h3>
+        <p>Ahol a szolgáltatás elérhető a webhelyéhez, a karbantartás a frissítéseket, mentéseket, ellenőrzéseket és felügyeletet a csomag és a beállítás szerint fedi le.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MIÉRT KELL KARBANTARTÁS -->
+<section class="section s-why" aria-labelledby="why-title">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow" style="color:var(--amber-ink)">Miért kell karbantartás</p>
+      <h2 id="why-title">A WordPress nem tartja karban magát.</h2>
+      <p>A bővítmények, a témák és maga a WordPress is folyamatosan változik. Rendszeres gondozás nélkül a kisebb problémák felhalmozódnak.</p>
+    </div>
+    <div class="grid-3">
+      <article class="card reveal" style="--c:var(--amber);--c-soft:var(--amber-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2.5 17.5A2 2 0 0 0 4.2 20.5h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+        <h3>Elavult szoftverek</h3>
+        <p>A régi bővítmények és témák biztonsági és kompatibilitási problémákat okozhatnak.</p>
+      </article>
+      <article class="card reveal" style="--c:var(--amber);--c-soft:var(--amber-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>
+        <h3>Nincs friss biztonsági mentés</h3>
+        <p>Friss biztonsági mentés nélkül egy hiba utáni helyreállítás sokkal nehezebb lehet.</p>
+      </article>
+      <article class="card reveal" style="--c:var(--amber);--c-soft:var(--amber-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        <h3>A frissítés elronthat valamit</h3>
+        <p>A sikeres frissítés nem mindig jelenti azt, hogy minden fontos funkció továbbra is működik.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- FRISSÍTÉSI FOLYAMAT -->
+<section class="section s-verify on-navy" aria-labelledby="verification-title">
+  <div class="wrap" style="position:relative">
+    <div class="sec-head on-dark-head reveal">
+      <p class="eyebrow" style="color:#CDEBDD">Frissítési folyamat</p>
+      <h2 id="verification-title">Nemcsak frissítünk. Ellenőrzünk is.</h2>
+      <p>A csomag és a webhely beállításainak támogatása esetén a karbantartás mentést, frissítéseket és technikai ellenőrzéseket tartalmaz. A Business és a Secure csomag a fontos oldalak kézi ellenőrzésével egészül ki.</p>
+    </div>
+    <ol class="flow" aria-label="Frissítési folyamat lépései">
+      <li class="reveal">
+        <span class="node" aria-hidden="true"></span>
+        <h3>1. Biztonsági mentés</h3>
+        <p>Frissítés előtti biztonsági mentés ott készül, ahol ezt a csomag és a webhely beállítása támogatja.</p>
+        <div class="res">Ellenőrizve</div>
+      </li>
+      <li class="reveal">
+        <span class="node" aria-hidden="true"></span>
+        <h3>2. Frissítés</h3>
+        <p>A WordPress-mag, a bővítmények és a témák ellenőrzött sorrendben frissülnek.</p>
+        <div class="res">Frissítve</div>
+      </li>
+      <li class="reveal">
+        <span class="node" aria-hidden="true"></span>
+        <h3>3. Ellenőrzés</h3>
+        <p>Meggyőződünk arról, hogy az oldal hibák nélkül betöltődik.</p>
+        <div class="res">Nincs hiba</div>
+      </li>
+      <li class="reveal">
+        <span class="node" aria-hidden="true"></span>
+        <h3>4. Kézi ellenőrzés</h3>
+        <p>Business és Secure csomagnál a fontos oldalakat kézzel ellenőrizzük a fontos frissítések után.</p>
+        <div class="res">Ellenőrizve</div>
+      </li>
+      <li class="reveal">
+        <span class="node" aria-hidden="true"></span>
+        <h3>5. Kész</h3>
+        <p>Az eredményt rögzítjük a tevékenységnaplóban.</p>
+        <div class="res">Naplózva</div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ÁRAK -->
+<section class="section s-pricing" id="arak" aria-labelledby="pricing-title">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow" style="color:var(--teal)">Árak</p>
+      <h2 id="pricing-title">Csomagok és árak</h2>
+      <p>Weboldalanként fix ár. Fizethet havonta, vagy évente – ekkor két hónap ingyenes. Nincs hűségidő.</p>
+    </div>
+
+    <div class="price-group">
+      <h3>WordPress <span class="tag">Basic · Business · Secure</span></h3>
+      <div class="grid-3">
+        <article class="card plan reveal" style="--c:var(--teal)">
+          <div class="plan-top"><span class="name">Basic</span></div>
+          <p class="desc">Automatizált alapkarbantartás</p>
+          <p class="price">8 990 Ft <small>/ hó</small></p>
+          <p class="annual">Évente <b>89 900 Ft</b> · 2 hónap ingyen</p>
+          <p class="backup"><span class="plan-tag">MENTÉS</span> havonta</p>
+        </article>
+        <article class="card plan featured reveal" style="--c:var(--green)">
+          <div class="plan-top"><span class="name">Business</span><span class="badge">Legnépszerűbb</span></div>
+          <p class="desc">Aktív karbantartás, biztonsági ellenőrzés és funkcionális ellenőrzés</p>
+          <p class="price">18 990 Ft <small>/ hó</small></p>
+          <p class="annual">Évente <b>189 900 Ft</b> · 2 hónap ingyen</p>
+          <p class="backup"><span class="plan-tag">MENTÉS</span> hetente</p>
+        </article>
+        <article class="card plan reveal" style="--c:var(--blue)">
+          <div class="plan-top"><span class="name">Secure</span></div>
+          <p class="desc">Erősebb biztonsági felügyelet, malware-kezelés és elsőbbségi támogatás</p>
+          <p class="price">28 990 Ft <small>/ hó</small></p>
+          <p class="annual">Évente <b>289 900 Ft</b> · 2 hónap ingyen</p>
+          <p class="backup"><span class="plan-tag">MENTÉS</span> naponta</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="price-group">
+      <h3>WooCommerce <span class="tag">webáruházak</span></h3>
+      <div class="grid-3">
+        <article class="card plan reveal" style="--c:var(--teal)">
+          <div class="plan-top"><span class="name">Basic</span></div>
+          <p class="desc">Automatizált alapkarbantartás webáruházhoz</p>
+          <p class="price">14 900 Ft <small>/ hó</small></p>
+          <p class="annual">Évente <b>149 000 Ft</b> · 2 hónap ingyen</p>
+          <p class="backup"><span class="plan-tag">MENTÉS</span> hetente</p>
+        </article>
+        <article class="card plan featured reveal" style="--c:var(--green)">
+          <div class="plan-top"><span class="name">Business</span><span class="badge">Legnépszerűbb</span></div>
+          <p class="desc">Aktív karbantartás és ellenőrzés a fontos oldalakon</p>
+          <p class="price">24 900 Ft <small>/ hó</small></p>
+          <p class="annual">Évente <b>249 000 Ft</b> · 2 hónap ingyen</p>
+          <p class="backup"><span class="plan-tag">MENTÉS</span> naponta</p>
+        </article>
+        <article class="card plan reveal" style="--c:var(--blue)">
+          <div class="plan-top"><span class="name">Secure</span></div>
+          <p class="desc">Erősebb biztonsági felügyelet és elsőbbségi támogatás</p>
+          <p class="price">39 900 Ft <small>/ hó</small></p>
+          <p class="annual">Évente <b>399 000 Ft</b> · 2 hónap ingyen</p>
+          <p class="backup"><span class="plan-tag">MENTÉS</span> naponta</p>
+        </article>
+      </div>
+    </div>
+    <p class="price-note"><strong>Évente</strong> tíz havi díjat fizet, a két hónap ingyenes. A magyar árak véglegesek.</p>
+  </div>
+</section>
+
+<!-- IRÁNYÍTÓPULT (DEMÓ) -->
+<section class="section s-dashboard on-navy" aria-labelledby="dashboard-title">
+  <div class="wrap">
+    <div class="sec-head on-dark-head reveal">
+      <p class="eyebrow" style="color:#8FD3DA">Irányítópult</p>
+      <h2 id="dashboard-title">Minden weboldala egy helyen.</h2>
+      <p>A fiókjához csatlakoztatott webhelyek elérhető állapot-, mentési, frissítési, biztonsági és licencadatai.</p>
+    </div>
+    <div class="dash reveal" role="region" aria-label="Példa irányítópult-mutatók (demóadatok)">
+      <div class="dash-bar">
+        <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>Példa irányítópult</span>
+        <span class="mono">szemléltető adat</span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="lbl">Webhelyek</div><div class="val">3</div><div class="sub">demo</div></div>
+        <div class="metric"><div class="lbl">Függő frissítés</div><div class="val">5</div><div class="sub">demo</div></div>
+        <div class="metric"><div class="lbl">Utolsó mentés</div><div class="val">ellenőrizve</div><div class="sub">demo · 02:14</div></div>
+        <div class="metric"><div class="lbl">Lejárt licenc</div><div class="val">1</div><div class="sub">demo</div></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Webhely</th><th>Csomag</th><th>Mentés</th><th>Frissítés</th><th>Licenc</th><th>Biztonság</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="site">pelda-webaruhaz.example</span><br><span class="mono" style="color:var(--muted)">WooCommerce</span></td>
+              <td>Business</td>
+              <td><span class="status ok"><span class="d"></span>Ellenőrizve</span></td>
+              <td><span class="status warn"><span class="d"></span>2 függő</span></td>
+              <td><span class="status neutral"><span class="d"></span>Nem ellenőrizhető</span></td>
+              <td><span class="status ok"><span class="d"></span>Nincs találat</span></td>
+            </tr>
+            <tr>
+              <td><span class="site">pelda-blog.example</span><br><span class="mono" style="color:var(--muted)">WordPress</span></td>
+              <td>Basic</td>
+              <td><span class="status ok"><span class="d"></span>Ellenőrizve</span></td>
+              <td><span class="status ok"><span class="d"></span>Naprakész</span></td>
+              <td><span class="status neutral"><span class="d"></span>Nem elérhető</span></td>
+              <td><span class="status neutral"><span class="d"></span>Havi ellenőrzés</span></td>
+            </tr>
+            <tr>
+              <td><span class="site">pelda-szolgaltato.example</span><br><span class="mono" style="color:var(--muted)">WordPress</span></td>
+              <td>Secure</td>
+              <td><span class="status ok"><span class="d"></span>Ellenőrizve</span></td>
+              <td><span class="status warn"><span class="d"></span>1 függő</span></td>
+              <td><span class="status bad"><span class="d"></span>Lejárt – ügyfél teendő</span></td>
+              <td><span class="status warn"><span class="d"></span>Figyelmet igényel</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="dash-foot">Szemléltető adatok, nem valódi ügyféladatok.</div>
+    </div>
+  </div>
+</section>
+
+<!-- LICENCEK -->
+<section class="section s-licenses" aria-labelledby="licenses-title">
+  <div class="wrap grid-2" style="align-items:start">
+    <div class="reveal">
+      <p class="eyebrow" style="color:var(--amber-ink)">Licenckezelés</p>
+      <h2 id="licenses-title" style="font-size:clamp(28px,3.2vw,40px);line-height:1.15;letter-spacing:-.015em">A lejárt licencek nem maradnak észrevétlenek.</h2>
+      <p style="margin-top:16px;color:var(--muted);font-size:17px">A prémium bővítmények és témák a licenc lejártakor nem kapnak több frissítést. Ha egy licenc lejártnak vagy érvénytelennek tűnik, a WP CareGrid rögzíti, és megjeleníti az irányítópulton.</p>
+      <div class="note-list">
+        <p>Nem minden bővítmény licence ellenőrizhető automatikusan; egyes gyártók nem teszik elérhetővé a licenc állapotát.</p>
+        <p>A harmadik féltől származó bővítmények és témák licencei továbbra is az ügyfél felelősségi körébe tartoznak.</p>
+      </div>
+    </div>
+    <div class="license-list reveal" aria-label="Példa licencállapotok (demóadatok)">
+      <div class="lic"><div><div class="n">Példa prémium bővítmény A</div><div class="m">státusz: valid · szemléltető</div></div><span class="pill ok">Érvényes</span></div>
+      <div class="lic"><div><div class="n">Példa prémium téma B</div><div class="m">státusz: expired · szemléltető</div></div><span class="pill bad">Lejárt</span></div>
+      <div class="lic"><div><div class="n">Példa bővítmény C</div><div class="m">státusz: not_available · szemléltető</div></div><span class="pill neutral">Nem ellenőrizhető</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- WOOCOMMERCE -->
+<section class="section s-woo" aria-labelledby="woo-title">
+  <div class="wrap grid-2" style="align-items:center">
+    <div class="reveal">
+      <p class="eyebrow" style="color:var(--blue)">WooCommerce</p>
+      <h2 id="woo-title" style="font-size:clamp(28px,3.2vw,40px);line-height:1.15;letter-spacing:-.015em">Webáruházaknál többet ellenőrzünk.</h2>
+      <p style="margin-top:16px;color:var(--muted);font-size:17px">A WooCommerce-oldalak több mozgó alkatrészből állnak, ezért a WooCommerce-csomagjaink a vásárlási folyamat körül további ellenőrzéseket is tartalmaznak.</p>
+      <p style="margin-top:24px;font-size:14px;color:var(--muted);font-weight:600">A frissítések után ellenőrzött vásárlási folyamat</p>
+      <ol class="woo-flow" aria-label="A frissítések után ellenőrzött vásárlási folyamat">
+        <li><span class="n">01</span>Termék</li>
+        <li><span class="n">02</span>Kosár</li>
+        <li><span class="n">03</span>Pénztár</li>
+        <li><span class="n">04</span>Fizetés</li>
+        <li><span class="n">05</span>Rendelés</li>
+        <li><span class="n">06</span>E-mail</li>
+      </ol>
+      <div class="woo-cta"><a class="btn btn-ghost btn-lg" href="#arak">WooCommerce-csomagok megtekintése</a></div>
+    </div>
+    <div class="woo-visual reveal" aria-label="Példa WooCommerce-ellenőrzés (demóadatok)">
+      <h3>Példa: frissítés utáni ellenőrzés</h3>
+      <p class="sub">szemléltető adat · pelda-webaruhaz.example</p>
+      <div class="row"><span>Termék oldal</span><span>Betöltve</span></div>
+      <div class="row"><span>Kosár</span><span>Betöltve</span></div>
+      <div class="row pending"><span>Pénztár</span><span>Tervezett</span></div>
+      <div class="row pending"><span>Rendelési e-mail</span><span>Tervezett</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- EGYEDI FEJLESZTÉS -->
+<section class="section s-dev" id="fejlesztes" aria-labelledby="dev-title">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow" style="color:var(--blue)">Egyedi fejlesztés</p>
+      <h2 id="dev-title">Többre van szüksége a karbantartásnál?</h2>
+      <p>Egyedi WordPress- és WooCommerce-megoldásokat is fejlesztünk.</p>
+    </div>
+    <div class="grid-4">
+      <article class="card reveal" style="--c:var(--teal);--c-soft:var(--teal-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v4h3v4h-4v3H9v-3H5V7h4z"/><path d="M9 17v4h6v-4"/></svg></span>
+        <h3>Egyedi bővítmények</h3>
+        <p>Egyedi funkciók a weboldalához.</p>
+      </article>
+      <article class="card reveal" style="--c:var(--green);--c-soft:var(--green-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.2 7.2l7.6 9.6M15.5 6h-7"/></svg></span>
+        <h3>API-integrációk</h3>
+        <p>A WordPress vagy a WooCommerce összekötése külső rendszerekkel.</p>
+      </article>
+      <article class="card reveal" style="--c:var(--blue);--c-soft:var(--blue-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v11H3z"/><path d="M8 20h8M12 16v4"/></svg></span>
+        <h3>WooCommerce-fejlesztés</h3>
+        <p>Egyedi termék-, rendelés- és pénztárfunkciók.</p>
+      </article>
+      <article class="card reveal" style="--c:var(--amber);--c-soft:var(--amber-soft)">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg></span>
+        <h3>Automatizálás</h3>
+        <p>Kevesebb ismétlődő technikai munka.</p>
+      </article>
+    </div>
+    <p class="dev-note">Az egyedi fejlesztés külön szolgáltatás: árajánlata és számlázása független a karbantartási csomagtól.</p>
+    <div class="dev-cta"><a class="btn btn-primary btn-lg" href="#kapcsolat">Beszéljünk a projektről</a></div>
+  </div>
+</section>
+
+<!-- TEVÉKENYSÉGNAPLÓ -->
+<section class="section s-activity" aria-labelledby="activity-title">
+  <div class="wrap grid-2" style="align-items:start">
+    <div class="reveal">
+      <p class="eyebrow" style="color:var(--teal)">Tevékenységnapló</p>
+      <h2 id="activity-title" style="font-size:clamp(28px,3.2vw,40px);line-height:1.15;letter-spacing:-.015em">A rögzített webhelytevékenységek áttekinthetők.</h2>
+      <p style="margin-top:16px;color:var(--muted);font-size:17px">A támogatott mentések, frissítések és ellenőrzések elérhető dátummal és eredménnyel jelennek meg, így áttekintheti a webhelyén végzett műveleteket.</p>
+    </div>
+    <figure class="reveal" style="margin:0">
+      <div class="log">
+        <div class="log-head"><span>Tevékenységnapló</span><span class="mono">pelda-webaruhaz.example</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Időpont</th><th>Művelet</th><th>Eredmény</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">12-20 02:14</td><td>Biztonsági mentés</td><td><span class="status ok"><span class="d"></span>Ellenőrizve</span></td></tr>
+              <tr><td class="mono">12-20 02:31</td><td>Frissítés: 3 bővítmény</td><td><span class="status ok"><span class="d"></span>Frissítve</span></td></tr>
+              <tr><td class="mono">12-20 02:33</td><td>Egészségi ellenőrzés</td><td><span class="status ok"><span class="d"></span>Nincs hiba</span></td></tr>
+              <tr><td class="mono">12-20 02:40</td><td>Kézi ellenőrzés: pénztár</td><td><span class="status warn"><span class="d"></span>Ellenőrzésre vár</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <figcaption class="log-caption">Példa tevékenységnapló-bejegyzések (demóadatok).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- GYIK -->
+<section class="section s-faq" id="gyik" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow" style="color:var(--teal)">GYIK</p>
+      <h2 id="faq-title">Gyakran ismételt kérdések</h2>
+    </div>
+    <div class="faq reveal">
+      <details open>
+        <summary>Mit tartalmaz a WordPress karbantartás?</summary>
+        <p>A csomagtól függően: WordPress-, bővítmény- és témafrissítések, biztonsági mentések, biztonsági ellenőrzések, elérhetőség-figyelés támogatott weboldalakon és tevékenységnapló. A Business és a Secure csomag a fontos frissítések utáni kézi oldalellenőrzést és licencellenőrzést is tartalmaz; a Secure ezen felül elsőbbségi támogatást, havi jelentést és jogosult, támogatott esetekben malware-eltávolítást. Harmadik féltől származó licencek és egyedi fejlesztés nem tartoznak bele.</p>
+      </details>
+      <details>
+        <summary>Miért fontos a rendszeres WordPress karbantartás?</summary>
+        <p>A WordPress, a bővítmények és a témák folyamatosan változnak. Az elavult szoftver biztonsági és kompatibilitási problémákat okozhat, friss biztonsági mentés nélkül a hibák utáni helyreállítás sokkal nehezebb, és egy sikeres frissítés sem jelenti automatikusan, hogy minden fontos funkció tovább működik. A rendszeres karbantartás csökkenti ezeket a kockázatokat, de nem szünteti meg őket.</p>
+      </details>
+      <details>
+        <summary>Hogyan indul az együttműködés?</summary>
+        <p>Jelenleg kapcsolatfelvétellel indul: írd meg a weboldalad címét és az igényeidet. Megbeszéljük, hogy tudunk-e segíteni, melyik csomag illik hozzá, és mit támogat a weboldalad beállítása. A WordPress-, a tárhely- és az adatbázisjelszavadat soha nem kérjük el. Az online rendelés és az önkiszolgáló csatlakoztatás jelenleg nem érhető el.</p>
+      </details>
+      <details>
+        <summary>Elérhetetlenné válhat a weboldalam karbantartás közben?</summary>
+        <p>Frissítés közben a WordPress rövid időre karbantartási üzemmódba kapcsolhat, ilyenkor az oldal átmenetileg nem vagy lassabban érhető el. Ezt nem lehet teljesen kizárni, és garantált elérhetőséget nem vállalunk. Frissítés előtt – ahol a csomag és a weboldal beállítása ezt támogatja – biztonsági mentés készül, utána pedig ellenőrizzük, hogy az oldal hiba nélkül betöltődik.</p>
+      </details>
+    </div>
+    <p class="faq-more">Nem találod, amit keresel? <a href="#kapcsolat">Kapcsolatfelvétel</a></p>
+  </div>
+</section>
+
+<!-- ZÁRÓ CTA -->
+<section class="section s-cta" id="kapcsolat" aria-labelledby="cta-title">
+  <div class="wrap">
+    <div class="cta-band reveal">
+      <div>
+        <h2 id="cta-title">Kérdésed van? Beszéljük meg!</h2>
+        <p>Írd meg a weboldalad címét és az igényeidet. Megbeszéljük, melyik csomag illik hozzá.</p>
+      </div>
+      <a class="btn btn-lg" href="#kapcsolat">Kapcsolatfelvétel</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <img src="../../brand/logo/wpcaregrid-horizontal-dark.svg" alt="WP CareGrid" height="26" style="height:26px;width:auto;opacity:.92">
+      <p class="footer-small">Fotó: NOIRLab/NSF/AURA/T. Slovinský, CC BY 4.0 (lásd CREDITS.md).</p>
+    </div>
+    <nav class="footer-links" aria-label="Lábléc">
+      <a href="#arak">Árak</a>
+      <a href="#gyik">GYIK</a>
+      <a href="#kapcsolat">Kapcsolat</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function () {
+  /* Nappali / éjszakai váltó: a választás a böngészőben marad (localStorage). */
+  var root = document.documentElement;
+  var btn = document.getElementById('themeToggle');
+  function setTheme(t) {
+    root.setAttribute('data-theme', t);
+    try { localStorage.setItem('wpcg-preview-theme', t); } catch (e) {}
+    if (btn) btn.setAttribute('aria-pressed', t === 'night' ? 'true' : 'false');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'night' ? '#0F1821' : '#17212B');
+  }
+  if (btn) {
+    btn.setAttribute('aria-pressed', root.getAttribute('data-theme') === 'night' ? 'true' : 'false');
+    btn.addEventListener('click', function () {
+      setTheme(root.getAttribute('data-theme') === 'night' ? 'day' : 'night');
+    });
+  }
+
+  /* Görgetéses megjelenés: csak akkor, ha a mozgás nincs csökkentve. */
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var items = document.querySelectorAll('.reveal');
+  if (reduce || !('IntersectionObserver' in window)) {
+    items.forEach(function (el) { el.classList.add('in'); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    items.forEach(function (el) { io.observe(el); });
+  }
+})();
+</script>
+</body>
+</html>
