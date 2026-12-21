@@ -356,6 +356,20 @@ final class CapabilityReadinessTest extends TestCase
         $this->assertContains('DB_VERSION_UNKNOWN', $databaseBackup['reasons']);
     }
 
+    public function test_wordpress_7_2_is_tested_and_the_next_branch_is_not(): void
+    {
+        $site = $this->pairedWebsite();
+        $facts = $this->inventoryPayload()['compatibility'];
+        $site['website']->update(['php_version' => '8.3.38', 'wordpress_version' => '7.2']);
+        $this->refreshCapabilityEvidence($site['website'], $facts);
+        $results = app(CapabilityEvaluator::class)->evaluate($site['website']->fresh(), $site['website']->activeConnector, $facts);
+        $this->assertNotContains('RUNTIME_VERSION_UNTESTED', $results[Capability::UpdateReady->value]['reasons']);
+
+        $site['website']->update(['wordpress_version' => '7.3']);
+        $results = app(CapabilityEvaluator::class)->evaluate($site['website']->fresh(), $site['website']->activeConnector, $facts);
+        $this->assertContains('RUNTIME_VERSION_UNTESTED', $results[Capability::UpdateReady->value]['reasons']);
+    }
+
     public function test_mysql_below_the_wordpress_floor_is_blocked_from_database_backup(): void
     {
         $site = $this->pairedWebsite();
