@@ -113,8 +113,28 @@ harness; its image, snapshot and package pins are unchanged. Result token `COMPO
 rehearsal, not admission evidence. The first run (50912006800) failed before the measurement, in the rehearsal's own
 kernel install script.
 
-Still open in phase 2: the preparation tool (temporary fixture release, exact way back, independent guard), rehearsed on
-a guest that also holds a release with an absolute `current` link.
+#### Result, measurement tool (2026-12-21)
+
+`deploy/php-fpm-confinement/measurement/1.0.0/measure.py` passed on the same kernel, on a guest that looks like the
+production host (real-style release, absolute `current` link, no fixture release or probes); run 50919909280, commit
+`f4e5b1c3` of the rehearsal branch, `kernel-rehearsal/tool-test.py`. Checked there, each time with an exact comparison of
+the host tree before and after: refusal with an open jobs fence; tool and collector killed while both services are frozen
+(the guard alone thaws, stops the orphan, cleans up and restores the link); the guard firing while the tool waits; one
+full measurement. Two earlier runs found real defects, now fixed: the collector inherited an ignored SIGTERM and could
+not stop its own child, and a killed collector left that child and two directories behind.
+
+`host-steps.sh prepare|measure|finish` holds the production sequence of phase 3, one step per boot; `measure` installs
+`finish` as a unit that runs once after the reboot, so the second reboot needs no root login. It is not covered by
+the VM rehearsal. `fixtures.py` there is the unchanged companion of commit `a54589b3`.
+
+First attempt on the host, 2026-12-21 23:20 UTC: `prepare` and the boot into -48 worked; `measure` stopped before the freeze
+and put the live link back. Two host differences were missing in the guest: nginx passes the unresolved `current` path, so
+PHP needs a reload after each switch (the release helper does the same), and `/run/mysqld/wpcaregrid-acceptance` does not
+survive a boot. Both are fixed in the tool and present in the guest now. The host stayed on -48 with site and jobs running;
+no release is possible until it is back on -44.
+
+The guard does not survive a reboot. After a power loss during the measurement the site answers 503 until
+`measure.py restore` is run as root; the state file for that is persistent.
 
 ### Phase 3: measurement on the production host (downtime, separate GO including reboots)
 
