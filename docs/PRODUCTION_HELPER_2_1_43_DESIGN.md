@@ -1,0 +1,158 @@
+# Production helper 2.1.43: admit kernel 7.0.0-48 (design)
+
+Status 2026-12-21: **design only.** Nothing here is installed, measured or authorised. Every host step below needs
+its own Owner GO and root card. This document does not change helper 2.1.42 or admission 1.0.2.
+
+## 1. Why
+
+Helper 2.1.42 accepts exactly one confinement admission record, 1.0.2. Two of its bindings force a successor:
+
+| Binding (admission 1.0.2) | Consequence |
+|---|---|
+| Host kernel `7.0.0-44-generic`, compared with the running kernel on every preflight | On `7.0.0-48` every release stops with `confinement_admission_refused:host_kernel_mismatch` (seen 2026-12-13) |
+| Window `2026-12-03T16:17:18Z` to `2027-01-31T23:59:59Z` | After it, every release stops with `admission_window_closed`, **on -44 as well** |
+
+The second one is the real deadline. The GRUB pin on -44 is a bridge for the kernel, not for the window: without a
+new admission there are no production releases, security fixes included, from 2027-02-01. The running site is not
+affected; the admission is checked by the helper, not by the services.
+
+Until then the host stays on -44 and does not receive the fixes in -48.
+
+What 1.0.2 does *not* check when the helper consumes it: the boot id (it binds the evidence only, so later reboots
+are fine) and the PHP package version. The 2026-12-21 PHP update (`8.5.4-0ubuntu1.9`) does not change the admission.
+
+## 2. What must not be done
+
+- Change the kernel constant, or extend the window, on the old evidence. The pin binds the measured AppArmor and
+  seccomp behaviour to the kernel it was measured on. `load_pins()` also rejects such a pins file, by design.
+- Accept a list or a pattern of kernels in the helper.
+- Reuse the 1.0.2 run id, evidence digest or authorization digest.
+- Claim a PASS from the disposable VM. A VM run returns a different token and can never be a production admission.
+
+## 3. The measurement, and why it cannot simply be repeated
+
+Measurement source: commit `a54589b3fb11396fe997d7b3a7ff1dda66ca6030` (branch
+`t3/composite-1-0-31-disposable-vm-ci`, not on the primary branch), package 1.0.31 with service source 1.0.30.
+Entry point: `acceptance/runner.py --collect CONFIG NEW_OUTPUT --credentials-fd FD`, with an empty config.
+The exact command transcript of 2026-12-03 was not kept, only the evidence bundle.
+
+On 2026-12-03 `current` pointed to `releases/wpcg-fixture`: no real release, no queue workers, no customers. Today the
+host serves the live site. From the collector source:
+
+| Collector behaviour | Effect on today's host |
+|---|---|
+| Freezes the cgroups of `nginx.service` and `wpcaregrid-production-php8.5-fpm.service` for the A, B and C stages | **The public site does not answer during the run.** The 2026-12-03 run took about 3 minutes (16:17:18 to 16:20:21 UTC); the plan allows up to 16 minutes |
+| Every process with uid or gid 33 must belong to nginx or the production FPM unit | Queue workers and the scheduler must be stopped first (jobs fence closed) |
+| Process and descriptor inventory must be identical before and after | No deploy, restart, certbot or apt run in the window |
+| Loaded AppArmor profiles must equal the compiled 1.0.31 sources, and an unexplained denial rejects the run | Must be proven on the current host before the window |
+| Creates probe leaves in shared storage and in `current/bootstrap/cache`, then removes them | Touches the live release directory; removal must be proven before the fence opens |
+| Requires the pinned database policy, server UUIDs and `mysqld` SHA-256 | A MySQL package change since 2026-12-03 would reject the run |
+| Matrix names `releases/wpcg-fixture` and legacy staging paths | Some may be gone; a required row that became `absent` rejects the run |
+
+The collector thaws the services in `finally`. A `SIGKILL` of the collector or a lost supervisor would skip that and
+leave the site frozen, so the new wrapper needs an independent thaw (section 5).
+
+## 4. Plan
+
+Each phase stops at its gate. A failed gate means a design change, not a workaround.
+
+### Phase 1: read-only gap check on -44 (1 card, no downtime)
+
+Answers whether the unchanged 1.0.31 collector can pass on today's host. It writes nothing outside a root-owned
+temporary directory, freezes nothing and stops nothing:
+
+1. Installed 1.0.30 and 1.0.31 packages against their pinned `SHA256SUMS`.
+2. `production-fixtures.py --check` (through the coexistence companion, which never reads the credential) and
+   `production-canary.py --audit`.
+3. Loaded AppArmor policy against the compiled package sources.
+4. Presence and type of every path in the matrix, as metadata only, compared with the classes measured on 2026-12-03.
+5. `mysqld` SHA-256 and server units against the pinned database policy.
+6. List of uid and gid 33 processes, to confirm the jobs fence is enough.
+7. Tools the collector needs: `cc`, `readelf`, `apparmor_parser`, auditd state.
+8. Whether the root runner (a transient systemd service) satisfies the collector, or a root console session is needed.
+
+**Gate:** no unexplained difference. If the collector must change, it becomes package 1.0.32 with its own source
+review, and the helper pins move with it. The confinement policy itself does not change in this milestone.
+
+### Phase 2: rehearsal in the disposable VM with kernel -48 (no production access)
+
+Run the existing 1.0.31 VM harness with `7.0.0-48-generic` in the guest. This finds a kernel-dependent failure before
+the site is taken down. The harness pins its cloud image and apt snapshot, so a -48 guest needs a reviewed change of
+those pins or a separate rehearsal variant. **Gate:** the full A, B and C collection passes in the VM.
+
+### Phase 3: measurement on the production host (downtime, separate GO including reboots)
+
+Low-traffic window, announced by the Owner. The saved GRUB default stays on -44 all the time; -48 is selected with a
+one-shot `grub-reboot`, so any further reboot or power cycle returns to -44.
+
+1. Preconditions: verified platform and customer backups, no running job, no release in progress, apt timers paused.
+2. Close the jobs fence. One-shot boot into -48. Check services, site and `uname -r`.
+3. Arm the independent thaw. Prepare fixtures and canary. Run the collector. Revert canary and fixtures.
+4. Prove: zero frozen cgroups, no probe leaf left, services active, site 200, audit `lost 0`.
+5. Record the host identity supplement (hostname, machine id hash, kernel, boot id) in the same boot.
+6. Copy the evidence off the host. Reboot; the host returns to -44. Open the fence, check workers and scheduler.
+
+Returning to -44 keeps helper 2.1.42 able to release while 2.1.43 is built and reviewed. Expected impact: two reboots
+plus the freeze. The host already ran on -48 from 2026-12-12 to 2026-12-13 with the site and workers in service.
+
+**Abort** and return to -44 when: a service fails on -48, the collector does not return the exact
+`COMPOSITE_SECURITY_ACCEPTANCE_PASS` with production scope, or any revert check fails. A failed run is kept as
+evidence of the failure and is never edited into a pass.
+
+### Phase 4: admission 1.0.3 and helper 2.1.43 (source only)
+
+- `deploy/php-fpm-confinement/production-admission/1.0.3/`: new `PINS.json`, `ADMISSION.json`, and `admission.py`
+  with the new run id, kernel, evidence digests and a clean wrapper record (1.0.2 hardcodes the exit 2 wrapper).
+- Owner authorization for 1.0.3 naming the exact evidence and record digests. 1.0.2 records a general authority and
+  `exact_digest_approval: false`; 1.0.3 should record a real exact-digest approval.
+- Helper 2.1.43 as a full versioned chain beside 2.1.42. Only version strings, install paths and the admission
+  constants change. Vendor generations, review policy, database gates and operations stay as they are.
+- Tests: 2.1.43 refuses the 1.0.2 record and kernel -44; 2.1.42 is byte-identical; full 2.1.42 suite ported.
+
+**Gate:** offline evidence verification, AppSec and integration QA PASS on the exact head, green CI.
+
+### Phase 5: install and switch (separate GOs)
+
+1. Install admission 1.0.3 and helper 2.1.43 **disabled**, on -44. 2.1.42 stays enabled.
+2. Boot -48 (GO for the reboot). Enable 2.1.43. Read-only preflight must PASS.
+3. Only then set the saved GRUB default to -48.
+4. First release with 2.1.43. Keep 2.1.42 and the -44 kernel until it has completed.
+
+**Rollback** before the window closes: boot -44 and enable 2.1.42 again. After 2027-01-31 that path no longer releases.
+
+## 5. New tooling (reviewed before phase 1 and phase 3)
+
+| Tool | Purpose |
+|---|---|
+| Gap check | Phase 1, read-only, prints names, types, digests and counts; no file contents or credentials |
+| Measurement wrapper | Fixed order: preconditions, thaw guard, prepare, collect, revert, checks, evidence manifest. Truthful exit code; repairs the 2026-12-03 `errexit` mistake that ended a good run with exit 2 |
+| Thaw guard | Independent transient systemd timer that thaws exactly the two service cgroups after a fixed limit, even if the wrapper is killed. Disarmed only after the thaw is proven |
+
+Database credentials reach the collector only through an open descriptor, never through arguments, files in the
+bundle or logs.
+
+## 6. Dates
+
+| Date | What |
+|---|---|
+| 2027-01-15 | Proposed latest date for phase 3, so that a failed run can be repeated |
+| 2027-01-24 | Proposed latest date for phase 5 |
+| 2027-01-31 23:59:59 UTC | Admission 1.0.2 closes (fixed) |
+
+If the plan slips, the fallback is a fresh measurement on -44 by the same procedure. It needs the same freeze and the
+same new admission and helper versions, so it saves only the reboots.
+
+## 7. Owner decisions
+
+1. **Length of the 1.0.3 window.** Proposal: 6 months. A kernel change needs a new measurement anyway, so a short
+   window mostly adds forced work; an unlimited one removes the regular re-check.
+2. **Downtime window for phase 3**, and whether customers are told in advance.
+3. **Kernel policy.** Every new kernel needs this whole procedure, while security fixes for the kernel keep coming.
+   Proposal: decide after phase 3, when the real cost of one run is known, how often a kernel is adopted.
+
+## 8. Open questions
+
+- Can the unchanged collector pass on a host with a real release? Phase 1 answers this; until then phases 3 to 5 are
+  a plan, not a forecast.
+- Is a -48 guest possible within the VM harness without weakening its pins?
+- Is -48 still the current kernel when phase 3 starts? If a newer one is out, measure that one instead.
