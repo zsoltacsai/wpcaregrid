@@ -100,7 +100,7 @@ Prefer:
 - simple line icons
 - restrained cards/borders
 
-Brand assets are under `design/`. Inspect `design/BRAND.md`, `design/DESIGN_TOKENS.css`, `design/brand-board.png` and logo assets before visual changes.
+Brand assets are under `design/`. Inspect `design/brand/BRAND.md`, `design/brand/DESIGN_TOKENS.css`, `design/brand-board.png` and logo assets before visual changes. `DESIGN.md` (repo root) summarises the design system for new UI work; the sources above win if they disagree.
 
 ## 4. Public Homepage
 
