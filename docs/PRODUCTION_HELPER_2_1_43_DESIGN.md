@@ -58,15 +58,18 @@ Each phase stops at its gate. A failed gate means a design change, not a workaro
 
 ### Phase 1: read-only gap check on -44 (1 card, no downtime)
 
+Tool: `deploy/php-fpm-confinement/gap-check/1.0.0/` (`gap_check.py` and the row metadata of the 2026-12-03 run). The Owner
+approved this phase on 2026-12-21; the root card is requested when the tool is reviewed.
+
 Answers whether the unchanged 1.0.31 collector can pass on today's host. It writes nothing outside a root-owned
 temporary directory, freezes nothing and stops nothing:
 
 1. Installed 1.0.30 and 1.0.31 packages against their pinned `SHA256SUMS`.
-2. `production-fixtures.py --check` (through the coexistence companion, which never reads the credential) and
-   `production-canary.py --audit`.
+2. The fixture check (through the coexistence companion, which never reads the credential) and the canary audit, both
+   read-only.
 3. Loaded AppArmor policy against the compiled package sources.
 4. Presence and type of every path in the matrix, as metadata only, compared with the classes measured on 2026-12-03.
-5. `mysqld` SHA-256 and server units against the pinned database policy.
+5. `mysqld` SHA-256, server units and server UUIDs (from `auto.cnf`) against the pinned database policy. No database login.
 6. List of uid and gid 33 processes, to confirm the jobs fence is enough.
 7. Tools the collector needs: `cc`, `readelf`, `apparmor_parser`, auditd state.
 8. Whether the root runner (a transient systemd service) satisfies the collector, or a root console session is needed.
@@ -144,8 +147,8 @@ same new admission and helper versions, so it saves only the reboots.
 
 ## 7. Owner decisions
 
-1. **Length of the 1.0.3 window.** Proposal: 6 months. A kernel change needs a new measurement anyway, so a short
-   window mostly adds forced work; an unlimited one removes the regular re-check.
+1. **Length of the 1.0.3 window: 6 months** (decided 2026-12-21). A kernel change needs a new measurement anyway, so a
+   shorter window mostly adds forced work; an unlimited one would remove the regular re-check.
 2. **Downtime window for phase 3**, and whether customers are told in advance.
 3. **Kernel policy.** Every new kernel needs this whole procedure, while security fixes for the kernel keep coming.
    Proposal: decide after phase 3, when the real cost of one run is known, how often a kernel is adopted.
