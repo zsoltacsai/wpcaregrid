@@ -46,7 +46,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
     /** The surfaces and GET routes that existed before this change. */
     private const OLD_READS = [
         'dashboard' => ['owner'],
-        'customers_read' => ['owner/customers', 'owner/customers/{customer}'],
+        'customers_read' => ['owner/customers', 'owner/customers/{customer}', 'owner/withdrawals'],
         'websites_read' => ['owner/websites', 'owner/websites/{website}'],
         'operators_read' => ['owner/operators', 'owner/operators/{operatorUser}'],
     ];
@@ -596,7 +596,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
     {
         $profile = app(ProductionOwnerProfile::class);
         $links = [
-            'owner.dashboard' => 'dashboard', 'owner.customers.index' => 'customers_read', 'owner.websites.index' => 'websites_read', 'owner.operators.index' => 'operators_read',
+            'owner.dashboard' => 'dashboard', 'owner.customers.index' => 'customers_read', 'owner.withdrawals.index' => 'customers_read', 'owner.websites.index' => 'websites_read', 'owner.operators.index' => 'operators_read',
             'owner.pricing.index' => 'pricing_read', 'owner.coupons.index' => 'coupons_read', 'owner.offers.index' => 'offers_read', 'owner.billing.invoice-intents.index' => 'billing_read',
             'owner.billing.markers.index' => 'billing_read', 'owner.content.index' => 'content_read', 'owner.seo.index' => 'seo_read', 'owner.system' => 'system_read',
             'owner.platform-updates.index' => 'platform_updates_read', 'owner.privacy-requests.index' => 'privacy_read', 'owner.privacy-retention.index' => 'privacy_read',

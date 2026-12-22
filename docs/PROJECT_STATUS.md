@@ -6,6 +6,7 @@
 - Backup deletion after a subscription ends is built, **off by default** (`BACKUP_SERVICE_END_DELETION_ENABLED`, docs/BACKUP_ENGINE.md); no migration. The sale cannot open without it.
 - Owner decision 2026-12-22: the monthly report, priority support and malware removal of the Secure plan are delivered **by hand**; they stay on the price list.
 - A returning customer who buys again for the same address gets the same website back, with its backups and history (`ReattachWebsite`).
+- Before the sale opens, also built: a lookalike e-mail address (accents count as equal in the production database) can no longer put a purchase on someone else's account; Owner Admin → Withdrawals lists every statement; waiting withdrawal mails have their own allowance.
 - Next: counsel's review, first real purchase, release, then the GO for the switches.
 
 ## Update — 2026-12-22 (production: kernel -48, helper 2.1.43, new homepage live, search indexing on)

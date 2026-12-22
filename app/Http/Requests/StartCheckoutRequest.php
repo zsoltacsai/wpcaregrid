@@ -51,7 +51,8 @@ class StartCheckoutRequest extends FormRequest
         }
 
         return $rules + [
-            'email' => ['required', 'string', 'email:rfc', 'max:254'],
+            // Plain letters only: the database would take "exámple.com" and "example.com" for the same customer.
+            'email' => ['bail', 'required', 'string', 'ascii', 'email:rfc', 'max:254'],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'customer_type' => ['required', Rule::in(['individual', 'company'])],
@@ -63,6 +64,12 @@ class StartCheckoutRequest extends FormRequest
             'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:100'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['email.ascii' => __('checkout.errors.email_ascii')];
     }
 
     /** @return array<string, string> */

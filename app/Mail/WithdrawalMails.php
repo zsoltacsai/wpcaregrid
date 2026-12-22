@@ -13,7 +13,8 @@ use LogicException;
 /**
  * Queues the receipt and the Owner notice of every withdrawal statement, each once. The public form must not flood an address
  * or the Owner, so there are limits. A statement over the limit waits, and `withdrawals:send-pending` later puts all waiting
- * ones together: one mail per address and one for the Owner. So a flood can neither hide a statement nor go on for days.
+ * ones together: one mail per address and one for the Owner. The waiting ones have their own allowance, so new statements cannot
+ * keep them waiting; every statement is on the Owner's list from the start.
  */
 final class WithdrawalMails
 {
@@ -33,23 +34,23 @@ final class WithdrawalMails
     public function sendPending(): void
     {
         DB::transaction(fn () => $this->ownerNotice(WithdrawalStatement::query()->whereNull('owner_notice_queued_at')
-            ->orderBy('id')->limit(self::STATEMENTS_PER_MAIL)->lockForUpdate()->get()));
+            ->orderBy('id')->limit(self::STATEMENTS_PER_MAIL)->lockForUpdate()->get(), 'waiting-owner'));
 
         // Grouped here, not in SQL: the database collation takes "exámple.com" and "example.com" for the same address, and a
         // combined receipt would then carry one person's statement to another.
         $groups = WithdrawalStatement::query()->whereNull('receipt_queued_at')->orderBy('id')->toBase()->get(['id', 'email'])
             ->groupBy(fn (object $row) => strtolower($row->email));
         foreach ($groups as $rows) {
-            if (RateLimiter::remaining($this->key('receipts'), self::PER_HOUR) < 1) {
+            if (RateLimiter::remaining($this->key('waiting-receipts'), self::PER_HOUR) < 1) {
                 break;
             }
             DB::transaction(fn () => $this->receipt(WithdrawalStatement::query()->whereKey($rows->take(self::STATEMENTS_PER_MAIL)->pluck('id'))
-                ->whereNull('receipt_queued_at')->orderBy('id')->lockForUpdate()->get()));
+                ->whereNull('receipt_queued_at')->orderBy('id')->lockForUpdate()->get(), 'waiting-receipts'));
         }
     }
 
     /** @param Collection<int, WithdrawalStatement> $statements of one address */
-    private function receipt(Collection $statements): void
+    private function receipt(Collection $statements, string $allowance = 'receipts'): void
     {
         if ($statements->isEmpty()) {
             return;
@@ -60,7 +61,7 @@ final class WithdrawalMails
         }
         $address = 'receipt:'.hash('sha256', mb_strtolower($email));
         if (RateLimiter::remaining($this->key($address), self::RECEIPTS_PER_ADDRESS_PER_DAY) < 1
-            || ! $this->take('receipts', self::PER_HOUR, 3600) || ! $this->take($address, self::RECEIPTS_PER_ADDRESS_PER_DAY, 86400)) {
+            || ! $this->take($allowance, self::PER_HOUR, 3600) || ! $this->take($address, self::RECEIPTS_PER_ADDRESS_PER_DAY, 86400)) {
             return;
         }
         Mail::to($email)->queue((new WithdrawalReceipt($statements))->afterCommit());
@@ -68,11 +69,11 @@ final class WithdrawalMails
     }
 
     /** @param Collection<int, WithdrawalStatement> $statements */
-    private function ownerNotice(Collection $statements): void
+    private function ownerNotice(Collection $statements, string $allowance = 'owner'): void
     {
         $owners = User::query()->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')
             ->whereDoesntHave('customer')->pluck('email')->all();
-        if ($statements->isEmpty() || $owners === [] || ! $this->take('owner', self::PER_HOUR, 3600)) {
+        if ($statements->isEmpty() || $owners === [] || ! $this->take($allowance, self::PER_HOUR, 3600)) {
             return;
         }
         Mail::to($owners)->queue((new WithdrawalReceivedOwner($statements))->afterCommit());

@@ -338,6 +338,60 @@ class PublicPurchaseTest extends TestCase
             WithdrawalStatement::query()->whereIn('email', [$emails[0], $emails[1]])->get());
     }
 
+    public function test_new_statements_cannot_keep_waiting_mails_waiting(): void
+    {
+        Mail::fake();
+        User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        // The whole hourly allowance is used up by new statements, and one more waits.
+        foreach (range(1, 31) as $i) {
+            app(WithdrawalMails::class)->send(WithdrawalStatement::create(['name' => 'Teszt', 'email' => "b{$i}@example.com",
+                'contract_reference' => 'x', 'locale' => 'hu', 'received_at' => now()]));
+        }
+        $this->assertSame(1, WithdrawalStatement::query()->mailPending()->count());
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        $this->assertSame(0, WithdrawalStatement::query()->mailPending()->count());
+        Mail::assertQueued(WithdrawalReceipt::class, 31);
+        Mail::assertQueued(WithdrawalReceivedOwner::class, 31);
+    }
+
+    public function test_a_lookalike_address_is_never_taken_for_an_existing_customer(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $this->order(['email' => "buyer@ex\u{e1}mple.com", 'early_start' => '1'])->assertSessionHasErrors(['email' => __('checkout.errors.email_ascii')]);
+        $this->assertSame(0, CheckoutIntent::count());
+
+        $accented = Customer::factory()->create(['email' => "buyer@ex\u{e1}mple.com"]);
+        $plain = Customer::factory()->create(['email' => 'other@example.com']);
+        foreach (['buyer@example.com' => null, "\u{f3}ther@example.com" => null, 'Other@Example.com' => $plain->id] as $email => $customerId) {
+            $this->post('/withdrawal', ['name' => 'Teszt', 'email' => $email, 'contract_reference' => 'x'])->assertSessionHas('withdrawal_received');
+            $this->assertSame($customerId, WithdrawalStatement::query()->latest('id')->first()->customer_id);
+        }
+
+        // MySQL finds the accented customer for the plain address, so the order is refused before payment; SQLite tells them apart.
+        $response = $this->order(['early_start' => '1']);
+        if (Customer::findByEmail('buyer@example.com')?->is($accented)) {
+            $response->assertSessionHasErrors(['email' => __('checkout.errors.existing_customer_login_required')]);
+            $this->assertSame(0, CheckoutIntent::count());
+        } else {
+            $response->assertStatus(303);
+        }
+    }
+
+    public function test_the_owner_sees_every_withdrawal_statement_with_its_deadline(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $this->get('/owner/withdrawals')->assertRedirect();
+        $this->actingAs($owner, 'owner')->get('/owner/withdrawals')->assertOk()->assertSee(__('owner.withdrawals.empty'));
+        $customer = Customer::factory()->create(['email' => 'buyer@example.com']);
+        // 23:30 UTC is already the next day in Budapest; the deadline counts from that day.
+        WithdrawalStatement::create(['name' => '<b>Teszt</b>', 'email' => 'buyer@example.com', 'contract_reference' => 'WordPress Basic', 'locale' => 'hu',
+            'customer_id' => $customer->id, 'received_at' => '2027-01-05 23:30:00']);
+        $this->get('/owner/withdrawals')->assertOk()->assertSee('<b>Teszt</b>')->assertDontSee('<b>Teszt</b>', false)
+            ->assertSee('2027-01-06 00:30')->assertSee('2027-01-20')->assertSee(route('owner.customers.show', $customer), false)
+            ->assertSee(__('owner.withdrawals.receipt_waiting'));
+    }
+
     public function test_a_payment_is_recorded_when_the_address_became_a_staff_login_after_the_order(): void
     {
         $this->ready();

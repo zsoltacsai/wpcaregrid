@@ -26,7 +26,7 @@ class ProductionConsoleNavigationTest extends TestCase
 
     /** Every owner sidebar link, in order, as a non-production profile shows them. */
     private const OWNER_LINKS = [
-        '/owner', '/owner/customers', '/owner/websites', '/owner/operators', '/owner/pricing', '/owner/coupons', '/owner/offers',
+        '/owner', '/owner/customers', '/owner/withdrawals', '/owner/websites', '/owner/operators', '/owner/pricing', '/owner/coupons', '/owner/offers',
         '/owner/billing/invoice-intents', '/owner/content', '/owner/seo', '/owner/system', '/owner/system/platform-updates',
         '/owner/privacy-requests', '/owner/settings/privacy-retention', '/owner/legal-documents', '/owner/monitoring',
         '/owner/infrastructure/platform-backups', '/owner/settings', '/owner/integrations', '/owner/dns/cloudflare',
@@ -57,12 +57,12 @@ class ProductionConsoleNavigationTest extends TestCase
         foreach ([
             'default' => [['dashboard'], ['/owner']],
             'operators' => [['dashboard', 'operators_read'], ['/owner', '/owner/operators']],
-            'every owner surface' => [['dashboard', 'customers_read', 'websites_read', 'operators_read'], ['/owner', '/owner/customers', '/owner/websites', '/owner/operators']],
+            'every owner surface' => [['dashboard', 'customers_read', 'websites_read', 'operators_read'], ['/owner', '/owner/customers', '/owner/withdrawals', '/owner/websites', '/owner/operators']],
             'without the dashboard' => [['operators_read'], ['/owner/operators']],
             'unknown names open nothing' => [['dashboard', 'pricing', 'platform_backups_read', 'dns_read', 'system'], ['/owner']],
             'named sections follow the menu order' => [['coupons_read', 'dashboard', 'pricing_read', 'privacy_read'], ['/owner', '/owner/pricing', '/owner/coupons', '/owner/privacy-requests', '/owner/settings/privacy-retention']],
             'every section that can be named' => [array_keys(ProductionOwnerSurfaces::SURFACES), [
-                '/owner', '/owner/customers', '/owner/websites', '/owner/operators', '/owner/pricing', '/owner/coupons', '/owner/offers',
+                '/owner', '/owner/customers', '/owner/withdrawals', '/owner/websites', '/owner/operators', '/owner/pricing', '/owner/coupons', '/owner/offers',
                 '/owner/billing/invoice-intents', '/owner/content', '/owner/seo', '/owner/system', '/owner/system/platform-updates',
                 '/owner/privacy-requests', '/owner/settings/privacy-retention', '/owner/legal-documents', '/owner/monitoring', '/owner/settings', '/owner/integrations',
             ]],

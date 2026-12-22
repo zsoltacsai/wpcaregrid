@@ -37,10 +37,15 @@ final class WithdrawalController extends Controller
             'name' => __('withdrawal.name'), 'email' => __('withdrawal.email'), 'contract_reference' => __('withdrawal.contract'),
         ]);
 
-        $statement = DB::transaction(function () use ($data, $mails): WithdrawalStatement {
+        // The database also finds a lookalike address (accents are equal in its collation); only the exact one is this customer's.
+        $email = Customer::normalizeEmail($data['email']);
+        $customer = Customer::findByEmail($email);
+        $customerId = $customer?->email === $email ? $customer->id : null;
+
+        $statement = DB::transaction(function () use ($data, $mails, $customerId): WithdrawalStatement {
             $statement = WithdrawalStatement::create($data + [
                 'locale' => app()->getLocale(),
-                'customer_id' => Customer::findByEmail(Customer::normalizeEmail($data['email']))?->id,
+                'customer_id' => $customerId,
                 'received_at' => now(),
             ]);
             $mails->send($statement);
