@@ -40,19 +40,19 @@ by 2.1.43 only 2.1.43 can reconcile the live release.
 
 | Item | SHA-256 |
 |---|---|
-| entrypoint | `4d7270b5a298392467dc3123a79bd95765e8b1498b8406564aadf27bb0ff5c47` |
+| entrypoint | `8647edd5902a4fa4e3e27d3d09768aba714cc92d2043c1b991ab4074ea646dc3` |
 | backend | `a40a0e9aa46351f09fd323d415b5ad0afc6625c1b4cd699f3077527211532db2` |
 | transaction module | `7e28d76c71ccc998e4fa1cf74eba489b666a682137d6b2d52b1bba43f23b14c9` |
-| environment contract | `93a3c5ecad217bc194b2f3889746482320206eb62035057a1d06ed43a119dde0` |
+| environment contract | `33f55267a3265d0a317a79d8ef114457de94057a87e7eea88f4d6a143ef02f48` |
 | release review policy | `59ec5f10f4bc22005f45dc81cb34d2572e5504aab04db2296506df90d16de2b9` |
-| helper artifact | `f394f317b08868000dfbd40deeb78c6e163497ba2e16f1823eab67415f2760b0` |
-| controller | `04b2fc9ee6b2f0250b972145d49c4f18f52d28a403eaec9762877c9a32420cdb` |
-| root installer | `4707f2a9ef783a50da01522f78ff6ed6acfd6212314211812040ff012701e512` |
+| helper artifact | `374a8348cee61f5bcd18ff97c5e42dffe094d76db7c1013bf868974e2584e08e` |
+| controller | `6a5114ec01791b18b3b648f0c44d8666694277db7205b6faaac4430266a268ed` |
+| root installer | `3f110bcbb66e256da84cce9c1222133dd45806f951edbfc8f4834448adca48de` |
 | admission module | `d9ca25640f601277a67ba5cf3a7be95c4082c0907bdf8a6e6272bf33f23f969c` |
-| admission pins | `4e80d7b8af6d245ce51da00edcc45d81c104cdad75284afc1375dc736fc8f230` |
-| admission record file | `b34d110db76a25fb0134d098d8148624b6119ef02af8a472ce31448d49b85da6` |
-| admission record | `b69e7d40b67b33dd49d118529e723e6a47d87e2a5c689bac2f72ca159bd19a85` |
-| authorization | `0e25852de556949de38f7bf218d15b9a5a6b18c8b70c087c6c1e549a52bf0e29` |
+| admission pins | `d4d2205af8ba39afa016168fe0ab1959753bde01256177f75e2e982d36eceb71` |
+| admission record file | `0301d78c5405c7c03803f06ee2566dc0458ee41cbce0516a9a5588dabe74297d` |
+| admission record | `c112ee4815ff3c2037a0d1e3bfadefa979434faea6580240741719a6526bb1d6` |
+| authorization | `a172cac214ec3b9c447631ee43af8f4bcbdf58d6803767404111c10447f7854a` |
 
 ## Local checks
 
