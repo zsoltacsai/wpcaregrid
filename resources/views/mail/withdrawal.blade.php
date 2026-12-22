@@ -1,4 +1,4 @@
-{{-- The typed values stand in one-line HTML blocks: Markdown is not interpreted there, and an invisible joiner after . and : keeps mail
+{{-- The typed values stand in one-line HTML blocks: Markdown is not interpreted there, and a zero-width joiner after . and : keeps mail
     programs from turning a typed address into a link in a mail that carries our name. --}}
 @php($plain = fn (string $value) => preg_replace('/[.:]/u', "$0\u{2060}", $value))
 <x-mail::message>
