@@ -1,6 +1,6 @@
 # Production helper 2.1.43: admit kernel 7.0.0-48 (design)
 
-Status 2026-12-21: **phase 1 done, kernel part of phase 2 passed, the rest open.** Nothing here is installed, measured or authorised. Every host step below needs
+Status 2026-12-22: **phases 1 to 3 done, phase 4 in review, phase 5 open.** Nothing here is installed or enabled. Every host step below needs
 its own Owner GO and root card. This document does not change helper 2.1.42 or admission 1.0.2.
 
 ## 1. Why
@@ -155,6 +155,14 @@ plus the freeze. The host already ran on -48 from 2026-12-12 to 2026-12-13 with 
 `COMPOSITE_SECURITY_ACCEPTANCE_PASS` with production scope, or any revert check fails. A failed run is kept as
 evidence of the failure and is never edited into a pass.
 
+#### Result (2026-12-21, 23:48:13 to 23:51:41 UTC)
+
+`COMPOSITE_SECURITY_ACCEPTANCE_PASS`, scope `PRODUCTION`, kernel `7.0.0-48-generic`, run
+`751058c36e2965e70b6c010db40022261a0f8e2f0ed7ed470091d4c0a697e455`, evidence digest
+`1a924e1ac861cd38c66315a3fed137a3279b68a97dfbcb0fbbf4b60f48ae4428`. No lost audit record, no restore problem, service
+PIDs unchanged. The site was down for about 3.5 minutes plus the reboots. The host is back on -44, and the finish unit
+ran and removed itself.
+
 ### Phase 4: admission 1.0.3 and helper 2.1.43 (source only)
 
 - `deploy/php-fpm-confinement/production-admission/1.0.3/`: new `PINS.json`, `ADMISSION.json`, and `admission.py`
@@ -162,7 +170,8 @@ evidence of the failure and is never edited into a pass.
 - Owner authorization for 1.0.3 naming the exact evidence and record digests. 1.0.2 records a general authority and
   `exact_digest_approval: false`; 1.0.3 should record a real exact-digest approval.
 - Helper 2.1.43 as a full versioned chain beside 2.1.42. Only version strings, install paths and the admission
-  constants change. Vendor generations, review policy, database gates and operations stay as they are.
+  constants change, plus one exact predecessor pin for the live release built by 2.1.42 (missing in the first version of
+  this plan: without it 2.1.43 refuses the live release). Vendor generations, review policy, database gates and operations stay as they are.
 - Tests: 2.1.43 refuses the 1.0.2 record and kernel -44; 2.1.42 is byte-identical; full 2.1.42 suite ported.
 
 **Gate:** offline evidence verification, AppSec and integration QA PASS on the exact head, green CI.
@@ -174,7 +183,9 @@ evidence of the failure and is never edited into a pass.
 3. Only then set the saved GRUB default to -48.
 4. First release with 2.1.43. Keep 2.1.42 and the -44 kernel until it has completed.
 
-**Rollback** before the window closes: boot -44 and enable 2.1.42 again. After 2027-01-31 that path no longer releases.
+**Rollback** only before the first 2.1.43 release: disable 2.1.43 and boot -44, where 2.1.42 is still enabled. After
+2027-01-31 that path no longer releases. Exact steps, also for a failed preflight:
+[install document](PRODUCTION_HELPER_INSTALL_2_1_43.md).
 
 ## 5. New tooling (reviewed before phase 1 and phase 3)
 
