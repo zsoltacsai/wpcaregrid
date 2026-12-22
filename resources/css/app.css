@@ -1,25 +1,12 @@
-/* IBM Plex, self-hosted (latin + latin-ext for Hungarian characters). */
-@import '@fontsource/ibm-plex-sans/latin-400.css';
-@import '@fontsource/ibm-plex-sans/latin-ext-400.css';
-@import '@fontsource/ibm-plex-sans/latin-500.css';
-@import '@fontsource/ibm-plex-sans/latin-ext-500.css';
-@import '@fontsource/ibm-plex-sans/latin-600.css';
-@import '@fontsource/ibm-plex-sans/latin-ext-600.css';
-/* 700 is only used by the "WP" in the logo wordmark. */
-@import '@fontsource/ibm-plex-sans/latin-700.css';
-@import '@fontsource/ibm-plex-mono/latin-400.css';
-@import '@fontsource/ibm-plex-mono/latin-ext-400.css';
-@import '@fontsource/ibm-plex-mono/latin-500.css';
-@import '@fontsource/ibm-plex-mono/latin-ext-500.css';
-@import './m16-direction-041.css';
-@import './m16-dashboard-041.css';
-
+/*
+ * Shared core: Tailwind, the @theme tokens and base rules. It names no
+ * template sources; each entry stylesheet imports this file and lists the
+ * views it serves, so a public page never carries the consoles' classes:
+ *   console.css    customer portal, Owner Admin, Operator Console, staff sign-in
+ *   marketing.css  pricing, sign-in, checkout and legal pages
+ *   home.css       the homepage
+ */
 @import 'tailwindcss' source(none);
-@source '../views';
-@source '../js';
-
-/* Scan committed Blade sources; generated view caches must not affect builds. */
-
 
 /*
  * WP CareGrid design tokens — source of truth: design/brand/DESIGN_TOKENS.css.
@@ -61,6 +48,35 @@
     --color-on-dark-muted: #a9b2ba;
     --color-dark-line: #2c3a47;
 
+    /*
+     * Homepage only (CLAUDE.md §3). Each hue marks a section or a state, never
+     * decoration. The bare name is for fills, icons and rules; "-ink" is the
+     * text shade (WCAG AA), "-soft" the tinted surface.
+     */
+    --color-navy: #17212b;
+    --color-navy-deep: #0f1821;
+    --color-on-navy-muted: #b4bdc6;
+    --color-on-action: #ffffff;
+    --color-on-light: #17212b;
+    --color-teal: #1b6a73;
+    --color-teal-soft: #e0f0f0;
+    --color-teal-band: #1b6a73;
+    --color-teal-bright: #8fd3da;
+    --color-mint: #cdebdd;
+    --color-green: #4e8c6f;
+    --color-green-ink: #3a6b53;
+    --color-green-soft: #e4f0e9;
+    --color-green-bright: #7dbb9b;
+    --color-amber: #b97a22;
+    --color-amber-ink: #7e5214;
+    --color-amber-soft: #fbf0dc;
+    --color-amber-bright: #e0a853;
+    --color-blue: #2f4f9a;
+    --color-blue-soft: #e5ebf8;
+    --color-blue-bright: #8fb2f0;
+    --color-rose: #a9432f;
+    --color-rose-soft: #f9e6e1;
+
     --radius-sm: 8px;
     --radius-md: 12px;
     --radius-lg: 16px;
@@ -68,6 +84,59 @@
     --shadow-card: 0 1px 2px rgb(23 33 43 / 0.04);
     --shadow-raised: 0 1px 2px rgb(23 33 43 / 0.05), 0 8px 24px rgb(23 33 43 / 0.06);
     --shadow-header: 0 1px 0 rgb(23 33 43 / 0.04), 0 4px 16px rgb(23 33 43 / 0.05);
+}
+
+/*
+ * Homepage day and night values. Only the homepage sets data-theme on <html>
+ * (layouts/marketing), so no other page changes. Overriding the tokens, not
+ * the components, is what lets the shared x-ui.* parts work in both modes.
+ */
+@layer theme {
+    html[data-theme] {
+        --color-muted: #5a6670;
+        --color-action: #3e6f57;
+        --color-action-hover: #2f5c47;
+    }
+
+    html[data-theme='night'] {
+        color-scheme: dark;
+
+        --color-primary: #f6f6f2;
+        --color-canvas: #0f1821;
+        --color-surface: #17212b;
+        --color-subtle: #1f2c38;
+        --color-ink: #e3e8ec;
+        --color-muted: #a9b2ba;
+        --color-line: #2c3a47;
+        --color-line-strong: #4a5b6b;
+        --color-accent: #7dbb9b;
+        --color-accent-ink: #95caae;
+        --color-accent-soft: #1a3129;
+        --color-action: #7dbb9b;
+        --color-action-hover: #95caae;
+        --color-on-action: #0f1821;
+        --color-warning: #e0a853;
+        --color-warning-ink: #f0c27a;
+        --color-warning-soft: #33270f;
+        --color-danger: #f09a86;
+        --color-danger-ink: #f09a86;
+        --color-danger-soft: #3a1e19;
+        --color-navy: #0a1119;
+        --color-navy-deep: #070d13;
+        --color-teal: #5dbbc4;
+        --color-teal-soft: #17323a;
+        --color-teal-band: #0f3a41;
+        --color-green: #7dbb9b;
+        --color-green-ink: #95caae;
+        --color-green-soft: #1a3129;
+        --color-amber: #e0a853;
+        --color-amber-ink: #f0c27a;
+        --color-amber-soft: #33270f;
+        --color-blue: #9db6f0;
+        --color-blue-soft: #1b2740;
+        --color-rose: #f09a86;
+        --color-rose-soft: #3a1e19;
+    }
 }
 
 @layer base {

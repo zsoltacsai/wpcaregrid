@@ -1,15 +1,13 @@
 @props(['content', 'services'])
 
-<x-ui.section id="services" tone="surface" spacing="compact" labelledby="services-title" :lang="$content->fallbackLang()">
-    <h2 id="services-title" class="sr-only">{{ $content['title'] }}</h2>
+@php $tones = ['updates' => 'teal', 'backups' => 'green', 'security' => 'blue', 'functional' => 'amber']; @endphp
 
-    <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+<x-ui.section id="services" labelledby="services-title" :lang="$content->fallbackLang()">
+    <x-sections.heading id="services-title" :eyebrow="__('home.nav.services')" :title="$content['title']" />
+
+    <ul class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($services as $service)
-            <li>
-                <x-ui.service-card :icon="$service['icon']" :title="$service['title']" background="canvas">
-                    {{ $service['text'] }}
-                </x-ui.service-card>
-            </li>
+            <li><x-sections.card :icon="$service['icon']" :title="$service['title']" :tone="$tones[$service['key']]">{{ $service['text'] }}</x-sections.card></li>
         @endforeach
     </ul>
 </x-ui.section>

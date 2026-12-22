@@ -116,7 +116,7 @@ return [
         'details' => [
             'backup_stored' => 'Fájlok és adatbázis távoli helyen tárolva',
             'plugin_updated' => ':name frissítve',
-            'checkout_tested' => 'Kosár, pénztár és rendelési e-mail tesztelve',
+            'pages_checked' => 'Fontos oldalak kézzel ellenőrizve',
             'license_expired' => ':name – a licenc lejárt',
         ],
     ],

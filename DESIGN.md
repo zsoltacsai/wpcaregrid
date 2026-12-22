@@ -6,7 +6,7 @@ rules. Sources of truth, in order: `design/brand/BRAND.md`, `design/brand/DESIGN
 and one of those disagree, the source wins and this file is wrong: fix it.
 
 The public homepage is implemented. Do not redesign it casually. This file is for new pages, the customer portal,
-the operator console, the owner admin and emails.
+the operator console, the owner admin and emails. The homepage has its own, wider rules: §10.
 
 ## 1. Visual theme
 
@@ -18,7 +18,7 @@ An experienced technical service, not an AI start-up. Calm, direct, factual, pra
 - No fake testimonials, fake customer statistics or real customer domains in public demo UI.
 
 Avoid: gradients, glassmorphism, neon, decorative blobs, 3D illustrations, stock photography, large radii, heavy or
-decorative animation, emoji-style colourful icons.
+decorative animation, emoji-style colourful icons. (Homepage only: some of these are allowed, see §10.)
 
 ## 2. Colour
 
@@ -46,6 +46,8 @@ Rules:
 - `-ink` shades exist only for contrast of small text (WCAG AA). They are not new brand colours.
 - White text on the raw accent `#5B8C72` is only 3.9:1. Buttons use `action`.
 - Unknown or unavailable is neutral, never green (see CLAUDE.md §18, §19, §32).
+- Text on an `action` fill uses `on-action`, not `white`: it turns dark on the homepage at night.
+- `teal`, `green`, `amber`, `blue`, `rose`, `navy` and their shades are homepage tokens (§10). Do not use them elsewhere.
 
 ## 3. Typography
 
@@ -63,8 +65,9 @@ Use the existing Blade components; do not recreate them with ad-hoc classes.
 | `x-brand.logo`, `x-brand.icon` | Logo and mark. Never recreate, recolour, distort or add effects. |
 | `x-ui.button` | `variant`: primary (green action), secondary, ghost, danger (restore), inverse-outline (on dark). `size`: sm, md, lg. |
 | `x-ui.status-badge`, `x-ui.status-dot` | Status pill from an `App\Enums\Status` or a `tone` (positive, warning, danger, neutral). `variant="code"` for logs. |
-| `x-ui.section`, `x-ui.container`, `x-ui.section-heading` | Page rhythm. `section` tone: canvas, surface, dark. |
-| `x-ui.service-card`, `x-ui.icon-tile`, `x-ui.icon` | Cards and simple line icons. |
+| `x-ui.section`, `x-ui.container`, `x-ui.section-heading` | Page rhythm. `section` tone: canvas, surface; homepage only: navy, band, amber, blue. |
+| `x-ui.icon-tile`, `x-ui.icon` | Simple line icons. |
+| `x-sections.heading`, `x-sections.card`, `x-sections.photo` | Homepage only (§10). |
 | `x-ui.demo-label` | Marks public demo data as demo. |
 
 Logo files: `design/brand/logo/` (horizontal and stacked, light and dark), icons in `design/brand/icons/`. The
@@ -77,7 +80,7 @@ Cards and panels: white surface, 1px `line` border, `shadow-card`, radius 8 to 1
 
 - Centred 1200 px content column (`container-site`), gutter 16 / 24 / 32 px by breakpoint.
 - Vertical rhythm through `x-ui.section` (`py-16 sm:py-20 lg:py-24`, or compact `py-12 lg:py-16`).
-- Alternate canvas and surface sections; dark (`primary`) sections for the final CTA and dashboard chrome.
+- Alternate canvas and surface sections; dark (`primary`) for the footer and console chrome. Homepage section colours: §10.
 - Homepage order is fixed (CLAUDE.md §4). Update flow wording: `Backup → Update → Check → Functional test → Done`.
 
 ## 6. Depth and shape
@@ -107,7 +110,7 @@ Don't:
 - Tables get a horizontal scroll container or a stacked layout on small screens; no hidden critical data.
 - Visible focus: 2 px outline in `accent-ink` (white on dark), 2 px offset. Never remove it.
 - Contrast: WCAG AA for text; use `-ink` shades for small coloured text.
-- Respect `prefers-reduced-motion`; smooth scrolling is the only global motion.
+- Respect `prefers-reduced-motion`; smooth scrolling is the only global motion (homepage motion: §10).
 - Touch targets at least 40 px (button `md` is 40 px high).
 
 ## 9. Prompt guide for agents
@@ -124,3 +127,27 @@ When you build or change UI in this repository:
 Short brief you can paste into a task: "Match the existing WP CareGrid look: off-white canvas, navy text, white
 cards with thin borders, muted-green action buttons, IBM Plex Sans (Mono only for technical metadata), status shown
 with text plus a coloured dot, no gradients or decoration. Use `x-ui.*` components and theme tokens."
+
+## 10. Homepage-only rules
+
+Owner decision of 2026-12-21, approved design: `design/previews/homepage-2026-12/`. **Everything in this section applies
+to the public homepage only.** All other pages keep §1 to §9.
+
+- **Colour by role:** teal = brand and process, green = action and verified, amber = attention and "why", blue =
+  WooCommerce and development, rose = expired licence only. Values are tokens in `resources/css/app.css`; the
+  `html[data-theme]` blocks there hold the day and night values. No raw hex in Blade (tested).
+- **Day/night:** the layout sets `data-theme` on `<html>` (system preference first, then the visitor's choice, kept in the
+  browser under `wp-caregrid.theme`). Night overrides the tokens, not the components.
+- **Type:** Inter (`resources/fonts/inter-latin-hu-var.woff2`, one variable file with only the English and Hungarian
+  characters, preloaded). New languages need a new subset. The logo keeps IBM Plex Sans.
+- **Allowed here:** hero and band gradients, a faint grid, card hover lift, the three photos. No blur, no glass effect.
+- **Motion:** hero letters 16 ms apart, 550/700 ms, `cubic-bezier(0.2, 0.75, 0.25, 1)`; headings word by word on scroll.
+  All motion sits inside `prefers-reduced-motion: no-preference`; without JavaScript every text is visible
+  (a `<noscript>` rule opens the FAQ answers and annual prices and hides controls marked `data-needs-js`).
+- **Photos:** `x-sections.photo`, WebP in three widths with a JPEG fallback and fixed dimensions; only the hero photo loads
+  eagerly. Sources and licences: `resources/images/home/CREDITS.md`. The footer credit must stay (CC BY 4.0).
+- **Load order:** sections below the fold are not laid out until the first interaction (`html.hp-defer`,
+  `resources/js/components/deferred-sections.js`). Links inside the page end this first, so they land exactly.
+- **CSS and JS entries:** `home.css` (homepage), `marketing.css` (other public pages), `console.css` (portal, consoles,
+  staff pages), all on top of `app.css`. Public CSS is inlined and public pages load `marketing.js`, not `app.js`. The
+  `@source` lists in `home.css` and `marketing.css` name the views they scan: add a new public view there.

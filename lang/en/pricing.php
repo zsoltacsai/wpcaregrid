@@ -35,6 +35,7 @@ return [
     'annual_offer' => 'Annual: :offer',
     'billed_monthly' => 'Billed monthly. No long-term contract.',
     'billed_annually' => 'Billed annually.',
+    'annual_note' => 'Billed annually: ten monthly payments, two months free.',
     'save' => 'Save :amount',
     'choose' => 'Choose :plan',
     'contact_for_plan' => 'Contact us about this plan',

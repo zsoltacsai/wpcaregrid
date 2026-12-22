@@ -38,6 +38,7 @@ return [
     'annual_offer' => 'Éves: :offer',
     'billed_monthly' => 'Havi számlázás. Nincs hűségidő.',
     'billed_annually' => 'Éves számlázás.',
+    'annual_note' => 'Éves fizetés: tíz havi díj, két hónap ingyen.',
     'save' => 'Megtakarítás: :amount',
     'choose' => ':plan választása',
     'contact_for_plan' => 'Érdeklődj a csomagról',

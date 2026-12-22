@@ -43,7 +43,7 @@ class LocalizedMarketingRoutesTest extends TestCase
         foreach ($cases as [$path, $locale, $copy, $canonical]) {
             $response = $this->withCookie('caregrid_locale', $locale === 'en' ? 'hu' : 'en')->get($path)->assertOk();
             $response->assertHeader('Content-Language', $locale)
-                ->assertSee('<html lang="'.$locale.'">', false)
+                ->assertSee('<html lang="'.$locale.'"'.(str_ends_with($path, '/pricing') ? '' : ' data-theme="day"').'>', false)
                 ->assertSee($copy)
                 ->assertSee('<link rel="canonical" href="'.$canonical.'">', false)
                 ->assertSee('<link rel="alternate" hreflang="en"', false)
@@ -61,7 +61,7 @@ class LocalizedMarketingRoutesTest extends TestCase
             ->get('/en/')
             ->assertOk()
             ->assertHeader('Content-Language', 'en')
-            ->assertSee('<html lang="en">', false);
+            ->assertSee('<html lang="en" data-theme="day">', false);
 
         $this->assertSame('hu', $user->fresh()->locale);
 

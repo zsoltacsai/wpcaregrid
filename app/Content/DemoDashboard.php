@@ -89,10 +89,37 @@ final class DemoDashboard
         ];
     }
 
-    /** The license shown in the license management example. */
-    public static function expiredLicense(): array
+    /**
+     * The three states of the license management example; `state` is a key of
+     * lang connector.licenses. Not available is never shown as expired.
+     *
+     * @return list<array{name: string, site: string, state: string}>
+     */
+    public static function licenseStates(): array
     {
-        return ['product' => 'WP Rocket', 'site' => 'company.example', 'detected' => '2026-09-24'];
+        return [
+            ['name' => 'ACF Pro', 'site' => 'store.example.com', 'state' => 'valid'],
+            ['name' => 'WP Rocket', 'site' => 'company.example', 'state' => 'expired'],
+            ['name' => 'Yoast SEO', 'site' => 'example.com', 'state' => 'not_available'],
+        ];
+    }
+
+    /**
+     * Status chips over the hero photo, worded like the dashboard itself.
+     *
+     * @return list<array{label: string, detail: string, tone: string}>
+     */
+    public static function heroChips(): array
+    {
+        $run = self::latestUpdateRun();
+        $steps = array_column($run['steps'], null, 'key');
+        $site = self::sites()[1];
+
+        return [
+            ['label' => __('dashboard.run_steps.backup').': '.$steps['backup']['status']->label(), 'detail' => $run['site'].' · '.$steps['backup']['time'], 'tone' => 'green'],
+            ['label' => __('dashboard.columns.updates').': '.__('dashboard.states.updates.pending', ['count' => $site['updates']]), 'detail' => $site['domain'], 'tone' => 'amber'],
+            ['label' => __('dashboard.run_steps.functional').': '.$steps['functional']['status']->label(), 'detail' => $run['site'].' · '.$steps['functional']['time'], 'tone' => 'blue'],
+        ];
     }
 
     /**
@@ -103,7 +130,7 @@ final class DemoDashboard
         return [
             ['date' => '2026-09-25', 'time' => '03:10', 'event' => 'backup', 'detail' => 'backup_stored', 'detail_params' => [], 'site' => 'store.example.com', 'status' => Status::Verified],
             ['date' => '2026-09-25', 'time' => '03:24', 'event' => 'plugin_update', 'detail' => 'plugin_updated', 'detail_params' => ['name' => 'WooCommerce'], 'site' => 'store.example.com', 'status' => Status::Success],
-            ['date' => '2026-09-25', 'time' => '03:31', 'event' => 'functional_check', 'detail' => 'checkout_tested', 'detail_params' => [], 'site' => 'store.example.com', 'status' => Status::Success],
+            ['date' => '2026-09-25', 'time' => '03:31', 'event' => 'functional_check', 'detail' => 'pages_checked', 'detail_params' => [], 'site' => 'store.example.com', 'status' => Status::Success],
             ['date' => '2026-09-24', 'time' => '09:00', 'event' => 'license_check', 'detail' => 'license_expired', 'detail_params' => ['name' => 'WP Rocket'], 'site' => 'company.example', 'status' => Status::Warning],
         ];
     }

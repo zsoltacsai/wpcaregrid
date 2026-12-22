@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 const baseUrl = process.env.E2E_BASE_URL;
 const localBaseUrl = baseUrl ? new URL(baseUrl) : null;
@@ -9,6 +9,27 @@ test.skip(
     !localBaseUrl || localBaseUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(localBaseUrl.hostname),
     'Set E2E_BASE_URL to a running synthetic application on localhost or 127.0.0.1.',
 );
+
+/** WCAG contrast of an element's text on its own background, read back as painted pixels so any colour syntax works. */
+const contrast = (element: Locator) => element.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const luminance = (color: string) => {
+        paint.clearRect(0, 0, 1, 1);
+        paint.fillStyle = color;
+        paint.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
+            const c = value / 255;
+
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [dark, light] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => a - b);
+
+    return (light + 0.05) / (dark + 0.05);
+});
 
 for (const locale of ['en', 'hu'] as const) {
     for (const viewport of [
@@ -49,6 +70,8 @@ for (const locale of ['en', 'hu'] as const) {
                     '.js': 'application/javascript',
                     '.woff': 'font/woff',
                     '.woff2': 'font/woff2',
+                    '.webp': 'image/webp',
+                    '.jpg': 'image/jpeg',
                 };
                 const contentType = contentTypes[path.extname(assetPath).toLowerCase()];
                 if (!contentType) {
@@ -74,9 +97,8 @@ for (const locale of ['en', 'hu'] as const) {
             await page.goto(`/${locale}/`);
 
             await expect(page.locator('html')).toHaveAttribute('lang', locale);
-            await expect(page.locator('h1')).toHaveText(
-                locale === 'en' ? 'We work in the background. You see it all clearly.' : 'A háttérben dolgozunk. Ön tisztán lát.',
-            );
+            // The letters are split for the animation; the full sentence is the accessible name.
+            await expect(page.getByRole('heading', { level: 1, name: locale === 'en' ? 'We work in the background. You see it all clearly.' : 'A háttérben dolgozunk. Ön tisztán lát.' })).toBeVisible();
 
             const hero = page.locator('section[aria-labelledby="hero-title"]');
             const heroLinks = hero.getByRole('link');
@@ -86,10 +108,9 @@ for (const locale of ['en', 'hu'] as const) {
             await expect(heroLinks.nth(1)).toContainText(locale === 'en' ? 'How it works' : 'Hogyan működik');
             await expect(heroLinks.nth(1)).toHaveAttribute('href', /#how-it-works$/);
             await expect(hero.locator('figure')).toHaveCount(0);
-            await expect(hero.locator('[data-graphite-wave]')).toHaveAttribute('aria-hidden', 'true');
             await expect(page.locator('body')).toHaveClass(/marketing-home/);
             await expect(page.locator('header a[aria-label]').first().locator('svg').first()).toBeVisible();
-            await expect(page.locator('body')).toHaveCSS('font-family', /IBM Plex Sans/);
+            await expect(page.locator('body')).toHaveCSS('font-family', /Inter/);
 
             const dashboard = page.locator('section[aria-labelledby="dashboard-title"]');
             await expect(dashboard.locator('figure')).toHaveCount(1);
@@ -152,17 +173,16 @@ for (const locale of ['en', 'hu'] as const) {
 
             if (viewport.width === 1440) {
                 const pricing = page.locator('#pricing');
-                const productTabs = pricing.locator('[role="tablist"] [role="tab"]');
-                await expect(productTabs).toHaveCount(2);
-                await productTabs.nth(1).click();
-                await expect(productTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+                await expect(pricing.locator('[role="tablist"]')).toHaveCount(0);
+                await expect(pricing.locator('article:visible')).toHaveCount(6);
+                for (const link of await pricing.locator('a[data-marketing-plan]').all()) await expect(link).toHaveAttribute('href', '#contact');
 
                 const billingOptions = pricing.locator('[role="group"] button[aria-pressed]');
                 await expect(billingOptions).toHaveCount(2);
                 await billingOptions.nth(1).click();
                 await expect(billingOptions.nth(1)).toHaveAttribute('aria-pressed', 'true');
                 await expect(pricing).toContainText(locale === 'en' ? '2 months free' : '2 hónap ingyenes');
-                await expect(pricing.locator('[data-price="annual"]:visible')).toHaveCount(3);
+                await expect(pricing.locator('[data-price="annual"]:visible')).toHaveCount(6);
                 await expect(pricing.locator('[data-price="monthly"]:visible')).toHaveCount(0);
 
                 const currencySelect = pricing.locator('#display-currency');
@@ -208,49 +228,209 @@ for (const locale of ['en', 'hu'] as const) {
     }
 }
 
-// Decorative hero canvas: motion preference, pause behaviour and layout stability.
-// The layout-shift value is a synthetic, single-run headless measurement on the
-// local test application; it is not a field Core Web Vitals result.
-async function heroCanvasSignature(page: import('@playwright/test').Page) {
-    return page.evaluate(() => {
-        const canvas = document.querySelector<HTMLCanvasElement>('[data-graphite-wave]');
-        if (!canvas) return null;
-        const context = canvas.getContext('2d');
-        if (!context) return null;
-        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        let hash = 0;
-        for (let index = 0; index < data.length; index += 97) hash = (hash * 31 + data[index]) | 0;
-        return hash;
-    });
-}
-
+// Motion preference, day/night switch and layout stability. The layout-shift value is a synthetic,
+// single-run headless measurement on the local test application; it is not a field Core Web Vitals result.
 for (const locale of ['en', 'hu'] as const) {
-    test(`${locale} hero canvas honours reduced motion and animates otherwise`, async ({ browser }) => {
+    test(`${locale} motion: none with reduced motion, and every heading ends up visible otherwise`, async ({ browser }) => {
         const reduced = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
         const reducedPage = await reduced.newPage();
         await reducedPage.goto(`/${locale}/`);
-        await expect(reducedPage.locator('[data-graphite-wave]')).toHaveAttribute('aria-hidden', 'true');
-        const staticFirst = await heroCanvasSignature(reducedPage);
-        await reducedPage.waitForTimeout(700);
-        const staticSecond = await heroCanvasSignature(reducedPage);
-        expect(staticFirst).not.toBeNull();
-        expect(staticSecond).toBe(staticFirst);
+        expect(await reducedPage.evaluate(() => document.getAnimations().length)).toBe(0);
+        const hidden = () => [...document.querySelectorAll('main h1 *, main h2, main h2 *, main h3, main h3 *, main [data-reveal]')]
+            .filter((element) => Number(getComputedStyle(element).opacity) < 1).length;
+        expect(await reducedPage.evaluate(hidden)).toBe(0);
         await reduced.close();
 
         const motion = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
         const motionPage = await motion.newPage();
         await motionPage.goto(`/${locale}/`);
-        const animatedFirst = await heroCanvasSignature(motionPage);
-        await motionPage.waitForTimeout(900);
-        const animatedSecond = await heroCanvasSignature(motionPage);
-        expect(animatedSecond).not.toBe(animatedFirst);
-
-        await motionPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await motionPage.waitForTimeout(300);
-        const pausedFirst = await heroCanvasSignature(motionPage);
-        await motionPage.waitForTimeout(500);
-        expect(await heroCanvasSignature(motionPage)).toBe(pausedFirst);
+        expect(await motionPage.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
+        const height = await motionPage.evaluate(() => document.documentElement.scrollHeight);
+        for (let y = 0; y < height; y += 600) {
+            await motionPage.mouse.wheel(0, 600);
+            await motionPage.waitForTimeout(60);
+        }
+        await expect.poll(() => motionPage.evaluate(hidden)).toBe(0);
         await motion.close();
+    });
+
+    test(`${locale} day/night switch follows the system, remembers the choice and is keyboard operable`, async ({ browser }) => {
+        const context = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
+        const page = await context.newPage();
+        await page.goto(`/${locale}/`);
+        const root = page.locator('html');
+        const button = page.locator('[data-theme-toggle]:visible');
+        await expect(root).toHaveAttribute('data-theme', 'night');
+        await expect(button).toHaveAccessibleName(locale === 'en' ? 'Night mode' : 'Éjszakai mód');
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect(root).toHaveAttribute('data-theme', 'day');
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await page.reload();
+        await expect(root).toHaveAttribute('data-theme', 'day');
+        await page.goto(`/${locale}/pricing`);
+        await expect(root).not.toHaveAttribute('data-theme');
+        await context.close();
+    });
+
+    test(`${locale} links inside the page land on their section although later sections are laid out lazily`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        for (const id of ['contact', 'faq']) {
+            // Once from a click on a page that has just loaded, once from the address.
+            for (const direct of [false, true]) {
+                await page.goto('about:blank');
+                await page.goto(`/${locale}/${direct ? `#${id}` : ''}`);
+                if (!direct) {
+                    await page.evaluate((hash) => {
+                        const link = document.querySelector<HTMLAnchorElement>('header a')!;
+                        link.href = `#${hash}`;
+                        link.click();
+                    }, id);
+                }
+                await expect.poll(() => page.evaluate((target) => {
+                    const top = document.getElementById(target)!.getBoundingClientRect().top;
+                    return top > 0 && top < 130;
+                }, id), { message: `${id} direct=${direct}`, timeout: 15_000 }).toBe(true);
+            }
+        }
+    });
+
+    test(`${locale} price switch and FAQ answer the first click even before they are near the screen`, async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 700 });
+        await page.goto(`/${locale}/`);
+        // The header has started; dispatched clicks do not scroll, so the widgets below have not.
+        const started = (selector: string) => page.locator(selector).first()
+            .evaluate((element) => '_x_dataStack' in element);
+        await expect.poll(() => started('header[x-data]')).toBe(true);
+        expect(await started('#faq [x-data]')).toBe(false);
+
+        const annual = page.locator('#pricing button[aria-pressed]').nth(1);
+        await annual.dispatchEvent('click');
+        await expect(annual).toHaveAttribute('aria-pressed', 'true');
+
+        const question = page.locator('#faq button[aria-expanded]').first();
+        await question.dispatchEvent('click');
+        await expect(question).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test(`${locale} skip link and selected annual badge are readable by day and night`, async ({ browser }) => {
+        for (const colorScheme of ['light', 'dark'] as const) {
+            const context = await browser.newContext({ colorScheme, reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
+            const page = await context.newPage();
+            await page.goto(`/${locale}/`);
+            await page.keyboard.press('Tab');
+            const skip = page.locator('a[href="#main"]');
+            await expect(skip).toBeFocused();
+            expect.soft(await contrast(skip), `skip link ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+
+            await page.locator('#pricing button[aria-pressed]').nth(1).click();
+            const badge = page.locator('#pricing p[data-active]');
+            await expect(badge).toBeVisible();
+            await expect.poll(() => badge.evaluate((element) => element.getAnimations().length)).toBe(0);
+            expect.soft(await contrast(badge), `annual badge ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+            await context.close();
+        }
+    });
+
+    test(`${locale} a long hero title never widens or clips the hero on phones`, async ({ page }) => {
+        for (const width of [320, 360, 390]) {
+            await page.setViewportSize({ width, height: 800 });
+            await page.goto(`/${locale}/`);
+            // The markup of sections/letters.blade.php; HomepageTest covers where it splits.
+            for (const parts of [['WordPress-', 'karbantartás', ' ', 'vállalkozásoknak'], ['Megszentségteleníthetetlenségeskedéseitekért']]) {
+                const box = await page.locator('#hero-title').evaluate((title, words) => {
+                    title.innerHTML = words.map((word) => word === ' ' ? word : `<span class="hp-word">${[...word]
+                        .map((letter) => `<span class="hp-letter" style="animation:none">${letter}</span>`).join('')}</span>`).join('');
+                    const letters = [...title.querySelectorAll('.hp-letter')].map((letter) => letter.getBoundingClientRect());
+                    const photo = document.querySelector('.hp-photo')!.getBoundingClientRect();
+
+                    return { left: Math.min(...letters.map((r) => r.left)), right: Math.max(...letters.map((r) => r.right), photo.right) };
+                }, parts);
+                expect(box.left).toBeGreaterThanOrEqual(15);
+                expect(box.right, `${parts.join('')} at ${width}px`).toBeLessThanOrEqual(width - 15);
+            }
+        }
+    });
+
+    test(`${locale} plan badges and the FAQ button stay inside their column, also with wider text`, async ({ page }) => {
+        await page.goto(`/${locale}/`);
+        // Fonts render a little wider on some systems, so the layout may not depend on an exact text width.
+        for (const letterSpacing of ['normal', '0.04em', '0.12em']) {
+            for (const width of [320, 390, 768, 800, 1024, 1440]) {
+                await page.setViewportSize({ width, height: 900 });
+                for (const [inner, outer] of [['#pricing article header span', 'header'], ['#faq > div > a', 'div']] as const) {
+                    const over = await page.locator(inner).evaluateAll((elements, [selector, spacing]) => elements.map((element) => {
+                        const parent = element.parentElement!.closest<HTMLElement>(selector)!;
+                        parent.querySelectorAll<HTMLElement>('*').forEach((child) => { child.style.letterSpacing = spacing; });
+                        const inside = parent.getBoundingClientRect().right - parseFloat(getComputedStyle(parent).paddingRight);
+
+                        return Math.max(element.getBoundingClientRect().right - inside, element.scrollWidth - element.clientWidth);
+                    }), [outer, letterSpacing] as const);
+                    expect(over.length).toBeGreaterThan(0);
+                    for (const value of over) expect(value, `${inner} at ${width}px, letter-spacing ${letterSpacing}`).toBeLessThanOrEqual(0.5);
+                }
+            }
+        }
+    });
+
+    test(`${locale} a mobile menu link lands with the section just below the header`, async ({ browser }) => {
+        for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+            const context = await browser.newContext({ reducedMotion, viewport: { width: 390, height: 844 }, baseURL: localBaseUrl?.origin });
+            const page = await context.newPage();
+            for (const id of ['pricing', 'faq']) {
+                await page.goto('about:blank');
+                await page.goto(`/${locale}/`);
+                await page.locator('header button[x-ref="menuButton"]').click();
+                await page.locator(`#mobile-menu nav a[href$="#${id}"]`).click();
+                // Wait until the scroll has come to rest, then compare with the header's lower edge.
+                await page.evaluate(() => new Promise<void>((resolve) => {
+                    let last = -1;
+                    let still = 0;
+                    const timer = setInterval(() => {
+                        still = scrollY === last && scrollY > 0 ? still + 1 : 0;
+                        last = scrollY;
+                        if (still > 5) { clearInterval(timer); resolve(); }
+                    }, 100);
+                }));
+                const gap = await page.evaluate((target) => document.getElementById(target)!.getBoundingClientRect().top
+                    - document.querySelector('header')!.getBoundingClientRect().bottom, id);
+                expect(gap, `${id} ${reducedMotion}`).toBeGreaterThanOrEqual(0);
+                expect(gap, `${id} ${reducedMotion}`).toBeLessThan(40);
+            }
+            await context.close();
+        }
+    });
+
+    test(`${locale} a closed mobile menu stays closed when timers run late`, async ({ page }) => {
+        // On a busy phone timers fire after the animation frame; the menu must not come back then.
+        await page.addInitScript(() => {
+            const original = window.setTimeout;
+            window.setTimeout = ((run: TimerHandler, delay = 0, ...rest: unknown[]) => original(run, delay + 150, ...rest)) as typeof window.setTimeout;
+        });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`/${locale}/`);
+        const menuButton = page.locator('header button[x-ref="menuButton"]');
+        const menu = page.locator('#mobile-menu');
+        await expect.poll(() => page.locator('header[x-data]').evaluate((element) => '_x_dataStack' in element)).toBe(true);
+        for (let round = 0; round < 3; round += 1) {
+            await menuButton.press('Enter');
+            await expect(menu).toBeVisible();
+            await page.keyboard.press('Escape');
+            await page.waitForTimeout(400);
+            await expect(menu).toBeHidden();
+        }
+    });
+
+    test(`${locale} without JavaScript the FAQ answers and annual prices are readable`, async ({ browser }) => {
+        const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 }, baseURL: localBaseUrl?.origin });
+        const page = await context.newPage();
+        await page.goto(`/${locale}/`);
+        await expect(page.locator('#faq [role="region"]:visible')).toHaveCount(8);
+        await expect(page.locator('#pricing [data-price="annual"]:visible')).toHaveCount(6);
+        await expect(page.locator('#pricing [data-price="monthly"]:visible')).toHaveCount(6);
+        await expect(page.locator('[data-needs-js]:visible')).toHaveCount(0);
+        await context.close();
     });
 
     test(`${locale} hero introduces no layout shift (synthetic, single headless run)`, async ({ page }, testInfo) => {

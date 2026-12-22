@@ -10,7 +10,7 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>{{ __('admin_access.opening.title') }}</title>
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/console.css'])
 </head>
 <body class="flex min-h-screen items-center justify-center bg-canvas px-4 font-sans text-ink antialiased">
     <main class="w-full max-w-md rounded-lg border border-line bg-surface p-8 text-center">

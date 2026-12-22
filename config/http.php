@@ -32,7 +32,7 @@ return [
     | Content-Security-Policy: "off", "report-only" (sent as
     | Content-Security-Policy-Report-Only, nothing is blocked) or "enforce".
     | Roll out as report-only on staging first and check the browser console.
-    | Alpine.js needs 'unsafe-eval'; the one inline script carries a nonce;
+    | Alpine.js needs 'unsafe-eval'; every inline script carries a nonce;
     | admin access posts a form to the customer's own site, hence form-action https:.
     */
     'csp' => [

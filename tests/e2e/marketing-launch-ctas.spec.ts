@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 const cases = [
-    { locale: 'en', label: /contact us|contact/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
-    { locale: 'hu', label: /kapcsolatfelvétel|kapcsolat/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
-    { locale: 'en', label: /contact us|contact/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
-    { locale: 'hu', label: /kapcsolatfelvétel|kapcsolat/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
+    { locale: 'en', label: /^(contact us|contact)$/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
+    { locale: 'hu', label: /^(kapcsolatfelvétel|kapcsolat)$/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
+    { locale: 'en', label: /^(contact us|contact)$/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
+    { locale: 'hu', label: /^(kapcsolatfelvétel|kapcsolat)$/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
 ];
 
 for (const { locale, label, viewportName, viewport } of cases) {

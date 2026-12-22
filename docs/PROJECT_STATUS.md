@@ -1,3 +1,17 @@
+## Update — 2026-12-22 (public homepage redesign, branch only, not released)
+
+- Branch `claude/homepage-live-redesign` (from `a34d166b`): the approved mock `design/previews/homepage-2026-12/` is now real Blade components. No migration, no new environment variable. **Not deployed**; it goes live only after the switch to helper 2.1.43 (no 2.1.42 release before it). `public/build` is rebuilt and committed.
+- Homepage-only design exception (gradients, photos, role colours, Inter, day/night, motion) is written into `CLAUDE.md` §3, `DESIGN.md` §10 and `design/brand/BRAND.md`. Other pages keep the old rules.
+- Homepage plan buttons always lead to `#contact`; `/pricing` and checkout behave as before.
+- CSS is split into `console.css`, `marketing.css` and `home.css`; public pages load `marketing.js`.
+- PR #649 is open. Main-thread work reduced without a visible change (staged Alpine start on the homepage, one hero background). Local performance medians over 7 runs: mobile 100, desktop 99.
+- Portal, Operator Console and Owner Admin compared with the PR base in the browser (54 pages, two widths): no difference caused by the change. Existing bug, not part of this PR: `/account/profile` logs three Alpine expression errors.
+- Review findings fixed (AppSec PASS, QA changes): night contrast of the annual badge and skip link, hero title breaks after a hyphen and never clips, mobile menu links land below the header, `<noscript>` view, tablet and 320 px overflows. The default look is pixel-identical to the reviewed commit on `/hu/` (1440 and 390 px, day and night).
+- Analytics: the homepage billing switch now sends one `billing_cycle_selected` without `product_type` (it covers both product lines); the pricing page still names its line.
+- PageSpeed 100 is **not proven**: it needs a deployed URL, and SEO is capped while the site is `noindex`. Owner decision 2026-12-22: turn `SEO_INDEXING_ENABLED` on together with the release of this homepage. The WooCommerce intro text stays as it is (Owner decision). Numbers and blockers: `docs/HOMEPAGE_REDESIGN_2026_12.md`.
+- Tests: all homepage, language, SEO, pricing and checkout tests pass. On the development laptop 72 tests (Wordfence index permissions, one mail theme test) fail identically on the untouched base commit; CI is authoritative for them.
+- Needs approval: the new English strings (`home.theme`, `home.photos`, `home.woocommerce.planned`, `pricing.annual_note`, `dashboard.activity.details.pages_checked`).
+
 ## Update — 2026-12-21, late (production: Owner app sign-in fix; confinement renewal prepared)
 
 - **Live release is `80f3059d`** (PR #647), released 2026-12-21 22:31 UTC with helper 2.1.42 (receipt `deploy-a502dfe0ee16bfcee842-4edb7f417194`, `database_changed=False`, journal COMPLETE), workers and scheduler back on. Previous live release `a8b79ad3`; vendor generation unchanged (G5).

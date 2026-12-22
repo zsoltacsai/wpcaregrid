@@ -1,0 +1,414 @@
+/*
+ * Homepage only (body.marketing-home). Inlined in the page by layouts/marketing,
+ * so the first paint waits for no stylesheet request.
+ *
+ * The approved December 2026 design: section colours, soft light effects, photos
+ * and motion are allowed here and nowhere else (CLAUDE.md §3, DESIGN.md §1).
+ * Colours come from the tokens in app.css; every animation sits inside a
+ * prefers-reduced-motion: no-preference block, so content is visible without it.
+ */
+@import './app.css';
+
+@source '../views/pages/home.blade.php';
+@source '../views/components/layouts/marketing.blade.php';
+@source '../views/components/activity';
+@source '../views/components/brand';
+@source '../views/components/dashboard';
+@source '../views/components/faq';
+@source '../views/components/marketing';
+@source '../views/components/pricing';
+@source '../views/components/sections';
+@source '../views/components/site';
+@source '../views/components/ui';
+
+/* Inter, one variable file (400 to 700) with the English and Hungarian characters. */
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url('../fonts/inter-latin-hu-var.woff2') format('woff2');
+}
+
+/* Arial with Inter's metrics, so the font swap moves nothing. */
+@font-face {
+    font-family: 'Inter Fallback';
+    src: local('Arial'), local('Liberation Sans');
+    size-adjust: 107.12%;
+    ascent-override: 90.44%;
+    descent-override: 22.52%;
+    line-gap-override: 0%;
+}
+
+/* The logo wordmark stays in IBM Plex Sans: only its own letters, small enough to inline. */
+@font-face {
+    font-family: 'IBM Plex Sans';
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/ibm-plex-sans-logo-400.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'IBM Plex Sans';
+    font-weight: 500;
+    font-display: swap;
+    src: url('../fonts/ibm-plex-sans-logo-500.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'IBM Plex Sans';
+    font-weight: 700;
+    font-display: swap;
+    src: url('../fonts/ibm-plex-sans-logo-700.woff2') format('woff2');
+}
+
+@layer theme {
+    html[data-theme] {
+        --font-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --hp-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+    }
+}
+
+@layer base {
+    :focus-visible {
+        outline-color: var(--color-teal);
+    }
+
+    .on-dark :focus-visible {
+        outline-color: var(--color-teal-bright);
+    }
+}
+
+@layer components {
+    /* A tone gives a card, icon or step its section colour. */
+    .hp-teal { --tone: var(--color-teal); --tone-ink: var(--color-teal); --tone-soft: var(--color-teal-soft); }
+    .hp-green { --tone: var(--color-green); --tone-ink: var(--color-green-ink); --tone-soft: var(--color-green-soft); }
+    .hp-amber { --tone: var(--color-amber); --tone-ink: var(--color-amber-ink); --tone-soft: var(--color-amber-soft); }
+    .hp-blue { --tone: var(--color-blue); --tone-ink: var(--color-blue); --tone-soft: var(--color-blue-soft); }
+
+    .hp-eyebrow {
+        color: var(--tone-ink, var(--color-teal));
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+    }
+
+    .on-dark .hp-eyebrow { color: var(--color-teal-bright); }
+
+    .hp-title {
+        font-size: clamp(1.625rem, 1.2rem + 2.2vw, 2.5rem);
+        font-weight: 600;
+        line-height: 1.15;
+        letter-spacing: -0.015em;
+        overflow-wrap: break-word;
+    }
+
+    .on-dark .hp-title { color: var(--color-on-dark); }
+
+    .hp-card {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface);
+        box-shadow: var(--shadow-raised);
+    }
+
+    .hp-card::before {
+        position: absolute;
+        inset: 0 0 auto;
+        height: 4px;
+        background: var(--tone, var(--color-teal));
+        content: '';
+    }
+
+    .hp-tile {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        place-items: center;
+        border-radius: var(--radius-md);
+        background: var(--tone-soft);
+        color: var(--tone-ink);
+    }
+
+    /* Filled buttons keep readable text when the night action colour is light. */
+
+    /* Header */
+    .hp-header {
+        border-bottom: 1px solid rgb(246 246 242 / 0.08);
+        background: color-mix(in srgb, var(--color-navy) 97%, transparent);
+    }
+
+    /* The dark logo carries its own #17212B panel; the header and footer already are the panel. */
+    .marketing-home :is(.hp-header, footer) svg > rect:first-child { fill: none; }
+
+    html[data-theme='night'] .hp-sun,
+    html[data-theme='day'] .hp-moon { display: none; }
+
+    /* During load, sections below the fold wait for the first interaction (components/deferred-sections.js). */
+    html.hp-defer main > section:nth-of-type(n + 2):not(.hp-ready) {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 900px;
+    }
+
+    /* Hero */
+
+    /*
+     * Light and grid in one background: the same picture as separate masked layers, but cheaper to paint.
+     * From the top: green light (centre 88% 8%), teal light (centre 6% 100%), navy that fades the grid
+     * out, then the grid. Each light's box ends where it turns transparent (70% of the radius), and the
+     * pixel offsets put the box centre on that point.
+     */
+    .hp-hero {
+        --glow: 1;
+
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        background:
+            radial-gradient(640px 420px, color-mix(in srgb, var(--color-green) calc(33% * var(--glow)), transparent), transparent 70%)
+                calc(88% + 340.48px) calc(8% - 246.96px) / 896px 588px no-repeat,
+            radial-gradient(560px 460px, color-mix(in srgb, var(--color-teal) calc(42% * var(--glow)), transparent), transparent 70%)
+                calc(6% - 344.96px) calc(100% + 322px) / 784px 644px no-repeat,
+            radial-gradient(70% 80% at 75% 30%, transparent, var(--color-navy) 78%),
+            linear-gradient(to right, rgb(246 246 242 / 0.06) 1px, transparent 1px) 0 0 / 48px 48px,
+            linear-gradient(to bottom, rgb(246 246 242 / 0.06) 1px, transparent 1px) 0 0 / 48px 48px,
+            var(--color-navy);
+        color: var(--color-on-dark);
+    }
+
+    html[data-theme='night'] .hp-hero { --glow: 0.6; }
+
+    .hp-hero h1 {
+        color: var(--color-on-dark);
+        font-size: clamp(2.125rem, 4.6vw, 3.375rem);
+        font-weight: 600;
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+    }
+
+    /* A word breaks inside only when it is wider than the whole line. */
+    .hp-word { display: inline-block; max-width: 100%; }
+    .hp-letter { display: inline-block; }
+
+    .hp-photo {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid rgb(246 246 242 / 0.14);
+        border-radius: var(--radius-lg);
+        aspect-ratio: 5 / 4;
+    }
+
+    .hp-photo::after {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, transparent 55%, rgb(10 17 25 / 0.55));
+        content: '';
+    }
+
+    .hp-photo img { width: 100%; height: 100%; object-fit: cover; }
+
+    .hp-chip {
+        position: absolute;
+        z-index: 2;
+        display: inline-flex;
+        max-width: calc(100% - 16px);
+        align-items: center;
+        gap: 10px;
+        border: 1px solid rgb(246 246 242 / 0.16);
+        border-radius: 999px;
+        background: rgb(15 24 33 / 0.92);
+        padding: 6px 14px 6px 12px;
+        color: var(--color-on-dark);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        line-height: 1.35;
+    }
+
+    .hp-chip small {
+        display: block;
+        color: var(--color-on-dark-muted);
+        font-family: var(--font-mono);
+        font-size: 0.6875rem;
+        font-weight: 400;
+    }
+
+    .hp-chip[data-tone='green'] { --dot: var(--color-green-bright); }
+    .hp-chip[data-tone='amber'] { --dot: var(--color-amber-bright); }
+    .hp-chip[data-tone='blue'] { --dot: var(--color-blue-bright); }
+
+    .hp-dot {
+        position: relative;
+        width: 9px;
+        height: 9px;
+        flex: none;
+        border-radius: 50%;
+        background: var(--dot, var(--color-teal-bright));
+    }
+
+    .hp-chip .hp-dot::after {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: inherit;
+        content: '';
+        opacity: 0;
+    }
+
+    /* Steps */
+    .hp-step-number {
+        display: grid;
+        width: 48px;
+        height: 48px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--tone-ink);
+        box-shadow: 0 0 0 6px var(--tone-soft);
+        color: var(--color-surface);
+        font-family: var(--font-mono);
+        font-weight: 600;
+    }
+
+    .hp-step-line {
+        position: absolute;
+        top: 23px;
+        right: -10px;
+        left: 66px;
+        height: 2px;
+        background: repeating-linear-gradient(90deg, var(--color-line-strong) 0 6px, transparent 6px 12px);
+    }
+
+    /* Teal bands: update process and contact */
+    .hp-band {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        background: var(--color-teal-band);
+        color: var(--color-on-dark);
+    }
+
+    .hp-band::before {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        background:
+            radial-gradient(600px 300px at 100% 0%, rgb(255 255 255 / 0.1), transparent 70%),
+            radial-gradient(500px 300px at 0% 100%, color-mix(in srgb, var(--color-green-bright) 16%, transparent), transparent 70%);
+        content: '';
+        pointer-events: none;
+    }
+
+    .hp-band .hp-eyebrow { color: var(--color-mint); }
+
+    /* Update flow: a line of nodes on wide screens, a vertical list below. */
+    .hp-flow > li { position: relative; padding-left: 40px; }
+
+    .hp-flow > li:not(:last-child)::before {
+        position: absolute;
+        top: 12px;
+        bottom: -28px;
+        left: 9px;
+        width: 2px;
+        background: rgb(246 246 242 / 0.35);
+        content: '';
+        transform-origin: top left;
+    }
+
+    .hp-node {
+        position: absolute;
+        top: 3px;
+        left: 0;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--color-on-dark);
+        box-shadow: 0 0 0 5px rgb(246 246 242 / 0.18);
+    }
+
+    @media (width >= 64rem) {
+        .hp-flow > li { padding: 36px 16px 0 0; }
+        .hp-flow > li:not(:last-child)::before { top: 9px; right: 0; bottom: auto; left: 0; width: auto; height: 2px; }
+        .hp-node { top: 0; }
+    }
+
+    /* WooCommerce check example */
+    .hp-check-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px dashed var(--color-line);
+        padding-block: 12px;
+        font-size: 0.9375rem;
+    }
+
+    .hp-check-row:last-child { border-bottom: 0; }
+
+    .hp-photo-band {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-lg);
+        aspect-ratio: 16 / 10;
+    }
+
+    .hp-photo-band img { width: 100%; height: 100%; object-fit: cover; }
+
+    @media (width >= 40rem) {
+        .hp-photo-band { aspect-ratio: 21 / 8; }
+    }
+}
+
+/* Motion. Added by JavaScript only to parts still below the fold (components/home-motion.js). */
+@media (prefers-reduced-motion: no-preference) {
+    .hp-letter {
+        animation:
+            hp-fade 550ms ease-out both,
+            hp-letter-rise 700ms var(--hp-ease) both;
+        animation-delay: calc(120ms + var(--i) * 16ms);
+    }
+
+    /* Moves without fading: this text is the first thing people read (and the largest contentful paint). */
+    .hp-rise { animation: hp-rise 800ms var(--hp-ease) both; }
+    .hp-photo img { animation: hp-photo 1200ms var(--hp-ease) both; }
+
+    .hp-chip {
+        animation:
+            hp-chip-in 700ms var(--delay) var(--hp-ease) both,
+            hp-bob 7s calc(var(--delay) + 700ms) ease-in-out infinite;
+    }
+
+    .hp-chip .hp-dot::after { animation: hp-ping 2.4s ease-out infinite; }
+    .hp-node { animation: hp-node 6s calc(var(--i) * 600ms) ease-in-out infinite; }
+    .hp-flow.is-visible > li::before { animation: hp-line-y 1.2s calc(var(--i) * 300ms) ease-out both; }
+
+    @media (width >= 64rem) {
+        .hp-flow.is-visible > li::before { animation-name: hp-line-x; }
+    }
+
+    .hp-card { transition: transform 250ms ease, border-color 250ms ease; }
+    .hp-card:hover { border-color: var(--tone, var(--color-teal)); transform: translateY(-4px); }
+
+    .hp-hidden { opacity: 0; transform: translateY(16px); }
+    .hp-shown { transition: opacity 600ms ease, transform 600ms ease; }
+
+    .hp-heading-word { display: inline-block; opacity: 0; translate: 0 0.45em; }
+    .is-visible > .hp-heading-word {
+        opacity: 1;
+        translate: 0 0;
+        transition: opacity 600ms ease-out, translate 750ms var(--hp-ease);
+        transition-delay: calc(var(--i) * 70ms);
+    }
+}
+
+@keyframes hp-fade { from { opacity: 0; } }
+@keyframes hp-letter-rise { from { translate: 0 0.4em; } }
+@keyframes hp-rise { from { transform: translateY(18px); } }
+@keyframes hp-photo { from { transform: scale(1.08); } }
+@keyframes hp-chip-in { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+@keyframes hp-bob { 50% { translate: 0 -6px; } }
+@keyframes hp-ping { from { opacity: 0.6; transform: scale(1); } 70%, to { opacity: 0; transform: scale(2.6); } }
+@keyframes hp-node { 0%, 16%, to { transform: scale(1); } 8% { transform: scale(1.25); } }
+@keyframes hp-line-x { from { transform: scaleX(0); } }
+@keyframes hp-line-y { from { transform: scaleY(0); } }

@@ -1,0 +1,21 @@
+/*
+ * Public pages other than the homepage: pricing, sign-in, checkout, legal.
+ * Inlined in the page by layouts/marketing, so it lists only the views it serves.
+ */
+@import './fonts-plex.css';
+@import './app.css';
+
+@source '../views/auth';
+@source '../views/legal';
+@source '../views/pages';
+@source not '../views/pages/home.blade.php';
+@source '../views/components/account/notice.blade.php';
+@source '../views/components/auth';
+@source '../views/components/brand';
+@source '../views/components/form';
+@source '../views/components/layouts/marketing.blade.php';
+@source '../views/components/marketing';
+@source '../views/components/pricing';
+@source '../views/components/sections/pricing.blade.php';
+@source '../views/components/site';
+@source '../views/components/ui';

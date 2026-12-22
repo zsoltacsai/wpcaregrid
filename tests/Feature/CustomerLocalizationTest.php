@@ -80,11 +80,11 @@ class CustomerLocalizationTest extends TestCase
     {
         $this->get('/')->assertStatus(301)->assertRedirect(rtrim(route('home', ['locale' => 'en']), '/').'/');
         $en = $this->get('/en/')->assertOk();
-        $this->assertStringContainsString('<html lang="en">', $en->getContent());
+        $this->assertStringContainsString('<html lang="en" data-theme="day">', $en->getContent());
         $en->assertHeader('Content-Language', 'en');
 
         $hu = $this->in('en')->get('/hu/')->assertOk();
-        $this->assertStringContainsString('<html lang="hu">', $hu->getContent());
+        $this->assertStringContainsString('<html lang="hu" data-theme="day">', $hu->getContent());
         $hu->assertHeader('Content-Language', 'hu');
         $this->assertStringContainsString('A háttérben dolgozunk. Ön tisztán lát.', $hu->getContent());
         $this->assertStringContainsString('<title>WordPress-üzemeltetés és karbantartás | WP CareGrid</title>', $hu->getContent());
@@ -92,14 +92,17 @@ class CustomerLocalizationTest extends TestCase
 
     public function test_the_language_selector_is_on_the_page_and_marks_the_active_language(): void
     {
-        foreach (['en' => ['Language', 'English'], 'hu' => ['Nyelv', 'Magyar']] as $locale => [$label, $active]) {
-            $html = $this->get($locale === 'hu' ? '/hu/' : '/en/')->getContent();
+        // The homepage shows the short codes; the full name stays in the link for screen readers.
+        foreach (['/%s/' => ['EN<span class="sr-only"> English</span>', 'HU<span class="sr-only"> Magyar</span>'], '/%s/pricing' => ['English', 'Magyar']] as $path => [$english, $hungarian]) {
+            foreach (['en' => ['Language', $english], 'hu' => ['Nyelv', $hungarian]] as $locale => [$label, $active]) {
+                $html = $this->get(sprintf($path, $locale))->getContent();
 
-            $this->assertStringContainsString('role="group"', $html);
-            $this->assertStringContainsString('aria-label="'.$label.'"', $html);
-            $this->assertMatchesRegularExpression('/<a[^>]*lang="en"[^>]*>\s*English\s*<\/a>/', $html);
-            $this->assertMatchesRegularExpression('/<a[^>]*lang="hu"[^>]*>\s*Magyar\s*<\/a>/', $html);
-            $this->assertMatchesRegularExpression('/<a[^>]*aria-current="page"[^>]*>\s*'.$active.'\s*<\/a>/', $html);
+                $this->assertStringContainsString('role="group"', $html);
+                $this->assertStringContainsString('aria-label="'.$label.'"', $html);
+                $this->assertMatchesRegularExpression('/<a[^>]*lang="en"[^>]*>\s*'.preg_quote($english, '/').'\s*<\/a>/', $html);
+                $this->assertMatchesRegularExpression('/<a[^>]*lang="hu"[^>]*>\s*'.preg_quote($hungarian, '/').'\s*<\/a>/', $html);
+                $this->assertMatchesRegularExpression('/<a[^>]*aria-current="page"[^>]*>\s*'.preg_quote($active, '/').'\s*<\/a>/', $html);
+            }
         }
     }
 

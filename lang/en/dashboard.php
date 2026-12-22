@@ -116,7 +116,7 @@ return [
         'details' => [
             'backup_stored' => 'Files and database stored remotely',
             'plugin_updated' => ':name updated',
-            'checkout_tested' => 'Cart, checkout and order email tested',
+            'pages_checked' => 'Key pages checked manually',
             'license_expired' => ':name license expired',
         ],
     ],

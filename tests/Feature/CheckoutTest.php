@@ -1099,11 +1099,11 @@ class CheckoutTest extends TestCase
         $this->submit(['email' => 'c11@company.example'])->assertStatus(429);
     }
 
-    public function test_homepage_plan_buttons_select_the_correct_checkout_for_every_plan_in_invitation_beta(): void
+    public function test_pricing_page_plan_buttons_select_the_correct_checkout_for_every_plan_in_invitation_beta(): void
     {
         config(['marketing_release.profile' => 'invitation_beta']);
 
-        $html = $this->get('/en/')->assertOk()->getContent();
+        $html = $this->get('/en/pricing')->assertOk()->getContent();
         $document = new \DOMDocument;
         $previous = libxml_use_internal_errors(true);
         $this->assertTrue($document->loadHTML('<?xml encoding="UTF-8">'.$html));
@@ -1174,14 +1174,14 @@ class CheckoutTest extends TestCase
         $this->assertSame($expectedPlans, $seenPlans);
     }
 
-    public function test_homepage_plan_buttons_use_contact_only_actions_in_marketing_only_mode(): void
+    public function test_pricing_page_plan_buttons_use_contact_only_actions_in_marketing_only_mode(): void
     {
         config([
             'marketing.links.contact' => 'mailto:contact@zsoltacsai.com',
             'marketing_release.profile' => 'marketing_only',
         ]);
 
-        $html = $this->get('/en/')->assertOk()->getContent();
+        $html = $this->get('/en/pricing')->assertOk()->getContent();
         $document = new \DOMDocument;
         $previous = libxml_use_internal_errors(true);
         $this->assertTrue($document->loadHTML('<?xml encoding="UTF-8">'.$html));

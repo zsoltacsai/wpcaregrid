@@ -8,7 +8,7 @@
     <title>{{ __('owner.meta_title', ['page' => __('owner.auth.title')]) }}</title>
     <meta name="theme-color" content="#17212B">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/console.css'])
 </head>
 <body class="flex min-h-screen flex-col bg-primary px-4 py-10 font-sans text-ink antialiased">
     <main class="m-auto w-full max-w-[420px]">

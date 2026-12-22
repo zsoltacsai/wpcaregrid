@@ -1,41 +1,50 @@
 @props(['content', 'flow'])
 
-<x-ui.section tone="surface" labelledby="woocommerce-title" :lang="$content->fallbackLang()">
-    <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-        <x-ui.section-heading
-            id="woocommerce-title"
-            :eyebrow="$content['eyebrow']"
-            :title="$content['title']"
-            :lead="$content['description']"
-        />
+@php
+    // Only these pages are checked today; the rest of the purchase flow is planned (lang home.faq.items.woocommerce).
+    $checked = ['product', 'cart'];
+@endphp
 
-        <x-ui.button
-            href="#pricing"
-            variant="secondary"
-            size="lg"
-            icon="arrow-right"
-            class="self-start lg:self-auto"
-            x-data
-            x-on:click="$dispatch('pricing:select', 'woocommerce')"
-        >
-            {{ $content['cta_label'] }}
-        </x-ui.button>
+<x-ui.section tone="blue" labelledby="woocommerce-title" :lang="$content->fallbackLang()">
+    <div class="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+        <div class="min-w-0">
+            <x-sections.heading id="woocommerce-title" :eyebrow="$content['eyebrow']" :title="$content['title']" :lead="$content['description']" tone="blue" />
+
+            <ol class="mt-6 flex flex-wrap gap-2.5" aria-labelledby="woocommerce-title">
+                @foreach ($flow as $step)
+                    <li @class(['inline-flex items-center gap-2 rounded-full border bg-surface px-3.5 py-2 text-sm font-medium text-primary', 'border-line' => in_array($step['key'], $checked, true), 'border-dashed border-line-strong' => ! in_array($step['key'], $checked, true)])>
+                        <span class="font-mono text-xs text-blue" aria-hidden="true">{{ sprintf('%02d', $loop->iteration) }}</span>
+                        {{ $step['title'] }}
+                        @unless ($loop->last)<x-ui.icon name="arrow-right" class="size-3.5 text-blue" />@endunless
+                    </li>
+                @endforeach
+            </ol>
+
+            <x-ui.button href="#pricing-woocommerce" variant="secondary" size="lg" icon="arrow-right" class="mt-7 max-w-full max-sm:h-auto max-sm:min-h-12 max-sm:w-full max-sm:px-4 max-sm:py-2 max-sm:whitespace-normal">{{ $content['cta_label'] }}</x-ui.button>
+        </div>
+
+        <div class="hp-card hp-blue min-w-0" data-reveal>
+            <div class="aspect-video overflow-hidden">
+                <x-sections.photo name="webshop-cart" :widths="[480, 720, 1000]" :width="1000" :height="563" :alt="__('home.photos.webshop_cart')" sizes="(min-width: 1264px) 568px, (min-width: 1024px) 45vw, calc(100vw - 32px)" />
+            </div>
+            <div class="p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h3 class="text-base font-semibold">{{ __('home.services.items.functional.title') }}</h3>
+                    <x-ui.demo-label />
+                </div>
+                <dl class="mt-3">
+                    @foreach ($flow as $step)
+                        <div class="hp-check-row">
+                            <dt>{{ $step['title'] }}</dt>
+                            @if (in_array($step['key'], $checked, true))
+                                <dd class="font-mono text-[13px] text-green-ink">{{ __('home.verification.steps.check.result') }}</dd>
+                            @else
+                                <dd class="font-mono text-[13px] text-amber-ink">{{ __('home.woocommerce.planned') }}</dd>
+                            @endif
+                        </div>
+                    @endforeach
+                </dl>
+            </div>
+        </div>
     </div>
-
-    <ol class="mt-12 grid gap-2 md:grid-cols-6 md:gap-4" aria-label="{{ __('home.woocommerce.flow_label') }}">
-        @foreach ($flow as $step)
-            <li class="relative flex items-center gap-4 rounded-md border border-line bg-canvas px-4 py-3 md:flex-col md:gap-3 md:px-2 md:py-6 md:text-center">
-                <x-ui.icon-tile :name="$step['icon']" tone="plain" />
-                <span class="flex-1">
-                    <span class="block text-xs text-muted tabular-nums">{{ sprintf('%02d', $loop->iteration) }}</span>
-                    <span class="block text-sm font-semibold text-primary">{{ $step['title'] }}</span>
-                </span>
-
-                @unless ($loop->last)
-                    <x-ui.icon name="arrow-down" class="size-4 text-muted md:hidden" />
-                    <x-ui.icon name="arrow-right" class="absolute top-1/2 -right-4 hidden size-4 -translate-y-1/2 text-muted md:block" />
-                @endunless
-            </li>
-        @endforeach
-    </ol>
 </x-ui.section>

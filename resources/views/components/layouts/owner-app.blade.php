@@ -20,7 +20,7 @@
         <link rel="manifest" href="{{ route('owner.notifications.manifest', [], false) }}" crossorigin="use-credentials">
         <link rel="apple-touch-icon" href="{{ route('owner.notifications.icon', ['file' => 'icon-180.png'], false) }}">
         <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @vite(['resources/css/console.css', 'resources/js/app.js'])
     </head>
     <body class="min-h-screen bg-canvas pb-[calc(4rem+env(safe-area-inset-bottom))]">
         <header class="on-dark sticky top-0 z-40 bg-primary pt-[env(safe-area-inset-top)] text-on-dark">
