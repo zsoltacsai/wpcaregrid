@@ -52,7 +52,14 @@ return [
 
     'submit' => 'Order with obligation to pay',
     'redirect_note' => 'You will be redirected to Stripe to enter your payment details.',
-    'legal' => ['accept_terms' => 'I have read and accept the current Terms of Service.', 'privacy' => 'How we handle your data:',
+    'legal' => ['accept_terms' => 'I have read and accept the terms, including the points above:',
+        'points' => [
+            'renewal' => 'The subscription renews automatically and the fee is charged at the start of every period until you cancel. You can cancel at any time.',
+            'invoice' => 'We send the invoice electronically, by email.',
+            'transfer' => 'If we continue our business in another legal form or company, the contract passes to it on unchanged terms. We tell you at least 30 days in advance, and you can terminate free of charge.',
+            'liability' => 'Towards businesses, our liability for damages is limited to the fees paid in the previous 12 months, and we are not liable for loss of profit.',
+        ], 'privacy' => 'How we handle your data:',
+        'changed' => 'The contract texts have changed since you opened this page. Please read the current version and accept it.',
         'early_start' => 'I ask for the service to begin before the 14-day withdrawal period ends. I understand that if I then terminate the contract within the 14 days, I pay a fee in proportion to the service already provided, and that I lose the right of withdrawal once the whole service has been performed.'],
     'secure_note' => 'Card details are handled by Stripe and never reach our servers.',
 

@@ -18,7 +18,7 @@
             <form method="POST" action="{{ route('owner.legal-documents.update', $document) }}" class="grid gap-4">
                 @csrf @method('PUT')
                 <label class="text-sm">Title<input name="title" maxlength="180" value="{{ old('title', $document->title) }}" required class="mt-1 block w-full rounded-sm border border-line-strong px-3 py-2"></label>
-                <label class="text-sm">Body (safe HTML subset; scripts and unsafe links are removed)<textarea name="body" rows="18" required class="mt-1 block w-full rounded-sm border border-line-strong px-3 py-2 font-mono text-sm">{{ old('body', $document->body) }}</textarea></label>
+                <label class="text-sm">Body (safe HTML subset: paragraphs, h2–h4, lists, tables, links; everything else is removed)<textarea name="body" rows="18" required class="mt-1 block w-full rounded-sm border border-line-strong px-3 py-2 font-mono text-sm">{{ old('body', $document->body) }}</textarea></label>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <label class="text-sm">Acceptance mode<select name="acceptance_mode" required class="mt-1 block w-full rounded-sm border border-line-strong px-3 py-2">@foreach ($modes as $mode)<option value="{{ $mode }}" @selected(old('acceptance_mode', $document->acceptance_mode) === $mode)>{{ str_replace('_', ' ', $mode) }}</option>@endforeach</select></label>
                     <label class="text-sm">Effective time (UTC)<input type="datetime-local" name="effective_at" value="{{ old('effective_at', $document->effective_at?->utc()->format('Y-m-d\TH:i')) }}" required class="mt-1 block w-full rounded-sm border border-line-strong px-3 py-2"></label>
@@ -35,10 +35,10 @@
         @elseif ($document->status === 'approved')
             <h2 class="font-semibold">Review recorded</h2><p class="mt-2 text-sm">Reference: {{ $document->approval_reference }} · recorded {{ $document->approved_at?->utc()->format('Y-m-d H:i').' UTC' }} · approver #{{ $document->approved_by_user_id }}</p>
             <div class="mt-4 rounded-sm border border-line p-4 text-sm"><strong>Publication confirmation</strong><p class="mt-1">This version becomes visible only after publication and its effective time. Acceptance mode: {{ $document->acceptance_mode }}. Current affected-customer count is not computed.</p><form method="POST" action="{{ route('owner.legal-documents.publish', $document) }}" class="mt-3">@csrf<label class="text-sm"><input type="checkbox" name="confirm_publish" value="1" required> I confirm this exact version is approved for publication.</label><div><button class="mt-3 rounded-sm bg-primary px-4 py-2 text-sm font-semibold text-white">Publish version</button></div></form></div>
-            <div class="mt-4 rounded-sm border border-line p-4 text-sm"><h2 class="font-semibold">Private preview</h2><div class="prose mt-2 max-w-none">{!! \App\Content\HtmlSanitizer::clean($document->body) !!}</div></div>
+            <div class="mt-4 rounded-sm border border-line p-4 text-sm"><h2 class="font-semibold">Private preview</h2><div class="legal-text mt-2">{!! \App\Content\HtmlSanitizer::cleanDocument($document->body) !!}</div></div>
         @else
             <h2 class="font-semibold">{{ strtoupper($document->status) }} version</h2><p class="mt-2 text-sm">Published {{ $document->published_at?->utc()->format('Y-m-d H:i').' UTC' ?? '—' }} · checksum {{ $document->content_sha256 }}.</p>
-            <div class="mt-4 rounded-sm border border-line p-4 text-sm"><div class="prose max-w-none">{!! \App\Content\HtmlSanitizer::clean($document->body) !!}</div></div>
+            <div class="mt-4 rounded-sm border border-line p-4 text-sm"><div class="legal-text">{!! \App\Content\HtmlSanitizer::cleanDocument($document->body) !!}</div></div>
             @if ($document->status === 'published')<form method="POST" action="{{ route('owner.legal-documents.retire', $document) }}" class="mt-5">@csrf<label class="text-sm"><input type="checkbox" name="confirm_retire" value="1" required> Confirm retirement from current-version resolution.</label><div><button class="mt-3 rounded-sm border border-line-strong px-3 py-2 text-sm">Retire version</button></div></form>@endif
         @endif
     </section>

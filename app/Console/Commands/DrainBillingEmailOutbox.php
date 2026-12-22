@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 
 class DrainBillingEmailOutbox extends Command
 {
-    protected $signature = 'billing:emails:drain {--limit=100}';
+    protected $signature = 'billing:emails:drain {--limit=100} {--retry-order-confirmations : Send the failed or uncertain order confirmations again}';
 
     protected $description = 'Dispatch pending idempotent billing lifecycle emails';
 
@@ -25,6 +25,13 @@ class DrainBillingEmailOutbox extends Command
                 'lease_expires_at' => null,
                 'updated_at' => now(),
             ]);
+
+        // Asked for by hand only. A second copy of a contract confirmation does no harm; a missing one does.
+        if ($this->option('retry-order-confirmations')) {
+            $reset = BillingEmailOutbox::query()->where('notification', 'order_confirmation')->whereIn('status', ['failed', 'delivery_unknown'])
+                ->update(['status' => 'pending', 'attempts' => 0, 'next_attempt_at' => null, 'updated_at' => now()->subMinutes(2)]);
+            $this->info('Order confirmations to send again: '.$reset.'.');
+        }
 
         $limit = max(1, min(500, (int) $this->option('limit')));
         $ids = BillingEmailOutbox::query()

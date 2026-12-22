@@ -88,8 +88,8 @@ final class LegalDocumentWorkflow
             }
 
             $locked->forceFill([
-                'body' => HtmlSanitizer::clean($locked->body),
-                'content_sha256' => hash('sha256', HtmlSanitizer::clean($locked->body)),
+                'body' => HtmlSanitizer::cleanDocument($locked->body),
+                'content_sha256' => hash('sha256', HtmlSanitizer::cleanDocument($locked->body)),
                 'approval_reference' => trim($reference),
                 'approved_by_user_id' => $actor->id,
                 'approved_at' => Carbon::now('UTC'),

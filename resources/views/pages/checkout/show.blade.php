@@ -255,11 +255,23 @@
                     </fieldset>
 
                     <div class="flex flex-col gap-3 border-t border-line bg-canvas p-6 sm:p-8">
-                        @if ($termsDocument?->acceptance_mode === 'acceptance_required_before_checkout' && filled($termsDocument->approval_reference) && filled($termsDocument->content_sha256))
-                            <input type="hidden" name="terms_document_uuid" value="{{ $termsDocument->uuid }}">
-                            <input type="hidden" name="terms_content_sha256" value="{{ $termsDocument->content_sha256 }}">
-                            <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="terms_accepted" value="1" required @checked(old('terms_accepted'))><span>{{ __('checkout.legal.accept_terms') }} <a class="text-link underline" href="{{ route('legal.terms') }}" target="_blank" rel="noopener noreferrer">{{ $termsDocument->title }} · v{{ $termsDocument->version }}</a></span></label>
+                        @if ($agreements !== [])
+                            @php
+                                // A tick belongs to the texts it was given for: not kept after a language switch or a new version.
+                                $sameTexts = collect($agreements)->every(fn ($agreement, $prefix) => old($prefix.'_document_uuid') === $agreement->uuid);
+                            @endphp
+                            <ul class="grid gap-1 text-sm text-muted">
+                                @foreach (['renewal', 'invoice', 'transfer'] as $point)<li>{{ __('checkout.legal.points.'.$point) }}</li>@endforeach
+                                <li x-show="customerType === 'company'">{{ __('checkout.legal.points.liability') }}</li>
+                            </ul>
+                            @foreach ($agreements as $prefix => $agreement)
+                                <input type="hidden" name="{{ $prefix }}_document_uuid" value="{{ $agreement->uuid }}">
+                                <input type="hidden" name="{{ $prefix }}_content_sha256" value="{{ $agreement->content_sha256 }}">
+                            @endforeach
+                            <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="terms_accepted" value="1" required @checked($sameTexts && old('terms_accepted'))><span>{{ __('checkout.legal.accept_terms') }}
+                                @foreach ($agreements as $prefix => $agreement)<a class="text-link underline" href="{{ route('legal.'.$prefix) }}" target="_blank" rel="noopener noreferrer">{{ $agreement->title }} · v{{ $agreement->version }}</a>@if (! $loop->last), @endif @endforeach</span></label>
                             @error('terms_accepted')<p role="alert" class="text-sm text-danger-ink">{{ $message }}</p>@enderror
+                            @if ($errors->hasAny(['terms_document_uuid', 'terms_content_sha256', 'dpa_document_uuid', 'dpa_content_sha256']))<p role="alert" class="text-sm text-danger-ink">{{ __('checkout.legal.changed') }}</p>@endif
                         @endif
                         @if ($earlyStartRequired)
                             <div x-show="customerType !== 'company'">

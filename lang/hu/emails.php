@@ -73,6 +73,20 @@ return [
         'next' => 'A küldő kiléte nem igazolt: visszatérítés előtt vesse össze az adatokat a rendeléssel. Automatikus lemondás vagy visszatérítés nem történt.',
     ],
 
+    'order_confirmation' => [
+        'subject' => 'A megrendelés visszaigazolása',
+        'intro' => 'Megkaptuk a megrendelését, a szerződés létrejött. Kérjük, őrizze meg ezt az e-mailt.',
+        'order' => 'Megrendelés azonosítója', 'ordered_at' => 'Megrendelés ideje', 'concluded_at' => 'Szerződéskötés ideje', 'buyer' => 'Megrendelő',
+        'plan' => 'Csomag', 'website' => 'Weboldal', 'price' => 'Díj', 'coupon' => 'Kupon',
+        'coupon_once' => 'az első fizetési időszakra', 'coupon_forever' => 'minden fizetési időszakra', 'coupon_repeating' => ':count hónapig',
+        'renewal' => 'Az előfizetés automatikusan megújul, amíg le nem mondja. A fiókjában bármikor lemondhatja.',
+        'early_start' => 'Az Ön kérése a korai kezdésre',
+        'withdrawal' => 'Elállás és felmondás',
+        'withdrawal_text' => 'Ha magánszemélyként rendelt, a szerződéskötéstől számított 14 napon belül indokolás nélkül elállhat a szerződéstől, illetve felmondhatja. A részletek a lenti szerződésben vannak.',
+        'withdrawal_online' => 'Online itt teheti meg:',
+        'withdrawal_reply' => 'Ehhez elég erre az e-mailre válaszolnia.',
+        'documents' => 'Alább megtalálja az elfogadott dokumentumok teljes szövegét.',
+    ],
     'subscription_activated' => [
         'subject' => 'Az előfizetése aktív',
         'intro' => 'A(z) :plan előfizetése aktív.',

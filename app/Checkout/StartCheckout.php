@@ -48,7 +48,7 @@ final class StartCheckout
      * @throws PromotionRejected when the code is unknown or not valid for the price
      * @throws CheckoutUnavailable when Stripe cannot be used
      */
-    public function handle(PriceSelection $selection, CustomerDetails $customer, ?string $promotionCode, string $browserSessionId, ?Customer $account = null, ?string $currency = null, ?LegalDocumentVersion $legalDocument = null, bool $legalAccepted = false, ?WebsitePurchaseTarget $websiteTarget = null, bool $earlyStart = false): CheckoutIntent
+    public function handle(PriceSelection $selection, CustomerDetails $customer, ?string $promotionCode, string $browserSessionId, ?Customer $account = null, ?string $currency = null, ?LegalDocumentVersion $legalDocument = null, bool $legalAccepted = false, ?WebsitePurchaseTarget $websiteTarget = null, bool $earlyStart = false, ?LegalDocumentVersion $dpaDocument = null): CheckoutIntent
     {
         if ($websiteTarget && (! $account || $websiteTarget->type !== $selection->productType
             || ($this->normalizeWebsiteUrl)($websiteTarget->url) !== $websiteTarget->url
@@ -58,14 +58,16 @@ final class StartCheckout
         if ($websiteTarget && $account->websites()->where('url', $websiteTarget->url)->where(ReattachWebsite::whereOccupied(...))->exists()) {
             throw ValidationException::withMessages(['website' => __('account.websites.duplicate')]);
         }
-        $currentTerms = app(LegalDocumentCatalog::class)->current('terms_of_service', app()->getLocale());
-        $checkoutAcceptanceRequired = $currentTerms?->acceptance_mode === 'acceptance_required_before_checkout';
-        if ($checkoutAcceptanceRequired && (! $legalAccepted || $legalDocument?->id !== $currentTerms?->id
-            || ! hash_equals((string) $currentTerms?->content_sha256, (string) $legalDocument?->content_sha256))) {
-            throw ValidationException::withMessages(['terms_accepted' => 'The current Terms version must be explicitly accepted before checkout.']);
-        }
-        if (! $checkoutAcceptanceRequired && $legalDocument !== null) {
-            throw ValidationException::withMessages(['terms_document_uuid' => 'This Terms version is not currently required for checkout.']);
+        $required = app(LegalDocumentCatalog::class)->requiredAtCheckout(app()->getLocale());
+        foreach (['terms' => $legalDocument, 'dpa' => $dpaDocument] as $prefix => $submitted) {
+            $current = $required[$prefix] ?? null;
+            if ($current && (! $legalAccepted || $submitted?->id !== $current->id
+                || ! hash_equals((string) $current->content_sha256, (string) $submitted->content_sha256))) {
+                throw ValidationException::withMessages(['terms_accepted' => __('checkout.legal.changed')]);
+            }
+            if (! $current && $submitted !== null) {
+                throw ValidationException::withMessages([$prefix.'_document_uuid' => __('checkout.legal.changed')]);
+            }
         }
         // A logged-in customer buys for their own account and email.
         if ($account) {
@@ -133,12 +135,12 @@ final class StartCheckout
             : [
                 $sessionHash, $account?->id, $customer->email, strtoupper($customer->country),
                 $price->money->currency->code, $price->stripePriceId, $selection->productType->value,
-                $selection->tier->value, $selection->interval->value, $promotion?->id, $legalDocument?->id,
+                $selection->tier->value, $selection->interval->value, $promotion?->id, $legalDocument?->id, ...($dpaDocument ? [$dpaDocument->id] : []),
             ], JSON_THROW_ON_ERROR));
 
         $inFlight = CheckoutIntent::query()->where('request_fingerprint', $fingerprint)->first();
         if ($inFlight) {
-            if ($this->sameCheckoutRequest($inFlight, $customer, $price->stripePriceId, $selection, $promotion, $legalDocument, $websiteTarget, $sessionHash)) {
+            if ($this->sameCheckoutRequest($inFlight, $customer, $price->stripePriceId, $selection, $promotion, $legalDocument, $dpaDocument, $websiteTarget, $sessionHash)) {
                 return $inFlight;
             }
             // A completed purchase stands in the way only until its own subscription has ended: before that (also while the paid
@@ -164,6 +166,7 @@ final class StartCheckout
             ->where('interval', $selection->interval->value)
             ->where('promotion_id', $promotion?->id)
             ->where('legal_document_version_id', $legalDocument?->id)
+            ->where('dpa_document_version_id', $dpaDocument?->id)
             ->where('intended_website_url', $websiteTarget?->url)
             ->where('intended_website_type', $websiteTarget?->type->value)
             ->where('created_at', '>=', now()->subMinutes(self::REUSE_WINDOW_MINUTES))
@@ -175,7 +178,7 @@ final class StartCheckout
         }
 
         try {
-            $intent = DB::transaction(function () use ($account, $customer, $price, $market, $promotion, $sessionHash, $legalDocument, $legalAccepted, $websiteTarget, $fingerprint, $locale, $earlyStart) {
+            $intent = DB::transaction(function () use ($account, $customer, $price, $market, $promotion, $sessionHash, $legalDocument, $dpaDocument, $legalAccepted, $websiteTarget, $fingerprint, $locale, $earlyStart) {
                 $intent = CheckoutIntent::create([
                     'status' => CheckoutStatus::Pending,
                     'customer_id' => $account?->id,
@@ -204,6 +207,8 @@ final class StartCheckout
                     'promotion_code' => $promotion?->code,
                     'legal_document_version_id' => $legalAccepted ? $legalDocument?->id : null,
                     'legal_document_sha256' => $legalAccepted ? $legalDocument?->content_sha256 : null,
+                    'dpa_document_version_id' => $legalAccepted ? $dpaDocument?->id : null,
+                    'dpa_document_sha256' => $legalAccepted ? $dpaDocument?->content_sha256 : null,
                     'legal_accepted_at' => $legalAccepted ? now('UTC') : null,
                     'early_start_requested_at' => $earlyStart ? now('UTC') : null,
                     'browser_session_hash' => $sessionHash,
@@ -218,7 +223,7 @@ final class StartCheckout
             }, attempts: 3);
         } catch (UniqueConstraintViolationException $exception) {
             $winner = CheckoutIntent::query()->where('request_fingerprint', $fingerprint)->first();
-            if ($winner && $this->sameCheckoutRequest($winner, $customer, $price->stripePriceId, $selection, $promotion, $legalDocument, $websiteTarget, $sessionHash)) {
+            if ($winner && $this->sameCheckoutRequest($winner, $customer, $price->stripePriceId, $selection, $promotion, $legalDocument, $dpaDocument, $websiteTarget, $sessionHash)) {
                 return $winner;
             }
             if ($winner) {
@@ -280,6 +285,7 @@ final class StartCheckout
         PriceSelection $selection,
         ?Promotion $promotion,
         ?LegalDocumentVersion $legalDocument,
+        ?LegalDocumentVersion $dpaDocument,
         ?WebsitePurchaseTarget $websiteTarget,
         string $sessionHash,
     ): bool {
@@ -292,6 +298,7 @@ final class StartCheckout
             && $intent->interval === $selection->interval
             && $intent->promotion_id === $promotion?->id
             && $intent->legal_document_version_id === $legalDocument?->id
+            && $intent->dpa_document_version_id === $dpaDocument?->id
             && $intent->intended_website_url === $websiteTarget?->url
             && $intent->intended_website_type === $websiteTarget?->type;
     }

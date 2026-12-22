@@ -145,7 +145,7 @@ class CheckoutController extends Controller
                     ? in_array('HUF', $display->available(), true)
                     : $pricing->defaultInternationalCurrency() !== null && app(PublicPurchase::class)->allowsCountry($country))
                 ->values(),
-            'termsDocument' => $legalDocuments->current('terms_of_service', app()->getLocale()),
+            'agreements' => $legalDocuments->requiredAtCheckout(app()->getLocale()),
             'earlyStartRequired' => app(PublicPurchase::class)->requested(),
             'privacyDocument' => $legalDocuments->current('privacy_notice', app()->getLocale()),
         ]);
@@ -180,6 +180,7 @@ class CheckoutController extends Controller
                 $request->validated('terms_accepted') === true || $request->validated('terms_accepted') === '1',
                 $websiteTarget,
                 (bool) $request->validated('early_start'),
+                $request->validated('dpa_document_uuid') ? LegalDocumentVersion::query()->where('uuid', $request->validated('dpa_document_uuid'))->firstOrFail() : null,
             );
         } catch (BillingIdentityIncomplete $e) {
             if ($customer = $request->user()?->customer) {

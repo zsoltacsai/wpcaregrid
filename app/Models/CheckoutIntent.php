@@ -52,6 +52,7 @@ class CheckoutIntent extends Model
             'cancelled_at' => 'datetime',
             'intended_website_type' => ProductType::class,
             'legal_accepted_at' => 'datetime',
+            'early_start_requested_at' => 'datetime',
         ];
     }
 
@@ -78,6 +79,11 @@ class CheckoutIntent extends Model
     public function legalDocumentVersion(): BelongsTo
     {
         return $this->belongsTo(LegalDocumentVersion::class, 'legal_document_version_id');
+    }
+
+    public function dpaDocumentVersion(): BelongsTo
+    {
+        return $this->belongsTo(LegalDocumentVersion::class, 'dpa_document_version_id');
     }
 
     /** New writes use encryption; legacy intent snapshots remain readable without backfill. */

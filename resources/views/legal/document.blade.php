@@ -12,7 +12,7 @@
                 @if (isset($historical) && $historical)<p class="mt-2 text-xs text-warning-ink">{{ __('legal.historical_version') }}</p>@endif
                 <h1 class="mt-3 text-2xl font-semibold">{{ $document->title }}</h1>
                 <p class="mt-2 text-xs text-muted">{{ __('legal.effective_at') }}: {{ $document->effective_at?->utc()->format('Y-m-d H:i').' UTC' }}</p>
-                <div class="prose mt-8 max-w-none">{!! \App\Content\HtmlSanitizer::clean($document->body) !!}</div>
+                <div class="legal-text mt-8">{!! \App\Content\HtmlSanitizer::cleanDocument($document->body) !!}</div>
             </article>
         @endif
     </x-ui.container>

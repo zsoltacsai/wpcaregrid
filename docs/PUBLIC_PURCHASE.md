@@ -26,7 +26,7 @@ One missing item keeps the sale closed. Owner Admin → System shows the codes.
 - `backup_scheduler_*`: scheduled backups must run, and for every website (the plans promise them)
 - `backup_deletion_after_service_end_off`: the terms promise the deletion of backups after the contract ends
 - `owner_payment_notice_off`
-- `terms_missing_*`, `terms_acceptance_not_required_*`, `privacy_missing_*`, `cookies_missing_*`: published in both languages; terms with "acceptance required before checkout"
+- `terms_missing_*`, `terms_acceptance_not_required_*`, `privacy_missing_*`, `cookies_missing_*`, `dpa_missing_*`, `dpa_acceptance_not_required_*`: published in both languages; the terms and the data processing agreement with "acceptance required before checkout" (the agreement also with audience "all")
 
 If a legal text is withdrawn or a switch is turned off, the sale closes by itself at the next request; the portal does not.
 
@@ -38,11 +38,21 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 ## Before opening
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
-2. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages.
+2. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages. Publish the terms before the data processing agreement: the checkout asks for whatever is published, also from invited buyers.
 3. The Owner's first real purchase and refund, followed end to end (docs/STRIPE_LIVE_SWITCH.md).
 4. Stripe card-change page configured in live mode (`STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`); without it that button answers "unavailable".
 5. Homepage texts that say the service starts with getting in touch (FAQ, "How it works", final CTA) updated.
 6. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
+
+## Acceptance and order confirmation
+
+- One tick accepts the terms and the data processing agreement. The exact version and SHA-256 of both are stored on the order (`checkout_intents`) and, after payment, in `legal_document_acceptances`.
+  Above it the page lists what must be pointed out separately: automatic renewal, electronic invoice, transfer to a later company, and for companies the liability limit.
+  These sentences (`checkout.legal.points`) repeat the terms in `docs/legal-drafts/`: change them together.
+- Once the paid subscription is active, the customer gets **one e-mail with the whole contract**: order, fee, coupon, early-start request, withdrawal, and the full text of the accepted versions
+  (`App\Mail\OrderConfirmation`, in the language of the order). It is sent only for orders with accepted terms, so invited purchases before publication are unchanged.
+- If it does not go out, Owner Admin → System asks for attention. After fixing the cause: `php artisan billing:emails:drain --retry-order-confirmations`.
+- Legal documents may contain h2–h4 headings and tables (`HtmlSanitizer::cleanDocument()`); other owner content may not.
 
 ## Private buyers (45/2014. (II. 26.) Korm. rendelet)
 

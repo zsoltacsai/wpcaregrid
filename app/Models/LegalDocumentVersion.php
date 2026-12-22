@@ -26,7 +26,7 @@ class LegalDocumentVersion extends Model
     {
         static::creating(function (self $document): void {
             $document->uuid ??= (string) Str::uuid();
-            $document->body = HtmlSanitizer::clean($document->body);
+            $document->body = HtmlSanitizer::cleanDocument($document->body);
         });
 
         static::updating(function (self $document): void {
@@ -43,7 +43,7 @@ class LegalDocumentVersion extends Model
                 throw new LogicException('Illegal legal document lifecycle transition.');
             }
             if ($document->isDirty('body')) {
-                $document->body = HtmlSanitizer::clean($document->body);
+                $document->body = HtmlSanitizer::cleanDocument($document->body);
             }
         });
 

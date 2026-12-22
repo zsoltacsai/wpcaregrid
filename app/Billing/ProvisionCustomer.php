@@ -165,7 +165,11 @@ final class ProvisionCustomer
 
     private function recordCheckoutLegalAcceptance(CheckoutIntent $intent, Customer $customer): void
     {
-        if (! $intent->legal_document_version_id || ! $intent->legal_document_sha256 || ! $intent->legal_accepted_at) {
+        $accepted = $intent->legal_accepted_at ? array_filter([
+            'terms_of_service' => [$intent->legal_document_version_id, $intent->legal_document_sha256],
+            'dpa' => [$intent->dpa_document_version_id, $intent->dpa_document_sha256],
+        ], fn (array $evidence) => $evidence[0] && $evidence[1]) : [];
+        if ($accepted === []) {
             return;
         }
 
@@ -178,10 +182,17 @@ final class ProvisionCustomer
 
             return;
         }
-        $document = LegalDocumentVersion::query()->find($intent->legal_document_version_id);
-        if (! $document || $document->document_type !== 'terms_of_service'
+        foreach ($accepted as $type => [$versionId, $sha256]) {
+            $this->recordAcceptance($intent, $customer, $user, $type, (int) $versionId, (string) $sha256);
+        }
+    }
+
+    private function recordAcceptance(CheckoutIntent $intent, Customer $customer, User $user, string $type, int $versionId, string $sha256): void
+    {
+        $document = LegalDocumentVersion::query()->find($versionId);
+        if (! $document || $document->document_type !== $type
             || $document->acceptance_mode !== 'acceptance_required_before_checkout'
-            || ! hash_equals((string) $document->content_sha256, (string) $intent->legal_document_sha256)) {
+            || ! hash_equals((string) $document->content_sha256, $sha256)) {
             throw new UnexpectedValueException('Checkout legal acceptance evidence does not match its immutable document version.');
         }
 
@@ -191,7 +202,7 @@ final class ProvisionCustomer
                 'customer_id' => $customer->id,
                 'document_type' => $document->document_type,
                 'locale' => $document->locale,
-                'content_sha256' => $intent->legal_document_sha256,
+                'content_sha256' => $sha256,
                 'source' => 'checkout',
                 'accepted_at' => $intent->legal_accepted_at,
             ],

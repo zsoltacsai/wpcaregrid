@@ -543,6 +543,10 @@ final class SubscriptionSync
                 $customer,
                 $subscription,
             );
+            // The contract on a durable medium: the order and the full text of everything accepted with it (45/2014. Korm. r. 18. §).
+            if ($subscription->checkoutIntent?->legal_accepted_at) {
+                $this->billingEmails->enqueue('subscription:'.$subscription->uuid.':order-confirmation', 'order_confirmation', $customer, $subscription);
+            }
         }
     }
 

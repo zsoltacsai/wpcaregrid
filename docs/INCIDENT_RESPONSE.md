@@ -261,6 +261,27 @@ not have it (another customer, an attacker, a leaked backup), treat it as a poss
   exposed. Say "unknown" where it is unknown.
 - Customer-facing text must not claim more than the evidence supports (template 9.3).
 
+### 8.1 Vulnerability or serious incident in the Connector: EU reporting deadlines
+
+Regulation (EU) 2024/2847 (Cyber Resilience Act), Article 14, applies since 2026-09-11. The Connector is very likely a "product with digital elements", also because
+it belongs to a paid service. Counsel is asked to confirm; until then act as if it applies. The clock starts when we **become aware**, not when the fix is ready.
+
+| What | Early warning | Notification | Final report |
+|---|---|---|---|
+| Vulnerability in the Connector that is **actively exploited** | 24 hours | 72 hours | 14 days after a fix or mitigation is available |
+| **Severe incident** affecting the Connector's security (for example a leaked update signing key, a tampered package, malicious code reaching a customer's site) | 24 hours | 72 hours | one month after the 72-hour notification |
+
+1. Write down the time we became aware (UTC) in the incident record.
+2. The Owner reports through ENISA's single reporting platform, at the entry point of the Hungarian CSIRT coordinator. One report reaches both. Look up the current address on ENISA's
+   website; it was not verified when this was written. **Create the access before it is needed.**
+3. Early warning: product, that it is exploited or suspected malicious, the member states where customers are (today Hungary). Do not wait for details.
+4. Notification: nature of the vulnerability and exploit, what we did, what customers can do, how sensitive the information is.
+5. Inform the affected customers without delay, with the action they should take (update, or deactivate the Connector). See 5.7 and 9.2.
+6. Fix, sign and release the Connector version, then send the final report: severity, impact, cause or attacker if known, the fix.
+
+A vulnerability that nobody exploits has no reporting deadline: fix it and record it. A report by an outsider goes to the contact address in the terms; answer it and never threaten the reporter.
+Personal data affected as well: section 8 applies separately, with its own 72 hours.
+
 ## 9. Customer communication templates
 
 Rules for every message: say what happened and when, what is and is not known, what the customer should do (if anything),

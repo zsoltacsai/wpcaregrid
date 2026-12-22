@@ -2,6 +2,7 @@
 @import './fonts-plex.css';
 @import './m16-dashboard-041.css';
 @import './app.css';
+@import './legal-text.css';
 
 /* Scan committed Blade sources; generated view caches must not affect builds. */
 @source '../views';
