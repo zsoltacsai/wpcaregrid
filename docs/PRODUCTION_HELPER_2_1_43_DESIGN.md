@@ -183,7 +183,9 @@ ran and removed itself.
 3. Only then set the saved GRUB default to -48.
 4. First release with 2.1.43. Keep 2.1.42 and the -44 kernel until it has completed.
 
-**Rollback** before the window closes: boot -44 and enable 2.1.42 again. After 2027-01-31 that path no longer releases.
+**Rollback** only before the first 2.1.43 release: disable 2.1.43 and boot -44, where 2.1.42 is still enabled. After
+2027-01-31 that path no longer releases. Exact steps, also for a failed preflight:
+[install document](PRODUCTION_HELPER_INSTALL_2_1_43.md).
 
 ## 5. New tooling (reviewed before phase 1 and phase 3)
 
