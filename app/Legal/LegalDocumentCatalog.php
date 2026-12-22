@@ -17,6 +17,18 @@ final class LegalDocumentCatalog
         'acceptance_required_before_account_use',
     ];
 
+    /** The documents a buyer accepts with the order, with the field prefix the checkout form uses for each. */
+    public const CHECKOUT_TYPES = ['terms' => 'terms_of_service', 'dpa' => 'dpa'];
+
+    /** @return array<string, LegalDocumentVersion> the current documents whose acceptance is required before checkout, by field prefix */
+    public function requiredAtCheckout(string $locale): array
+    {
+        return array_filter(
+            array_map(fn (string $type) => $this->current($type, $locale), self::CHECKOUT_TYPES),
+            fn (?LegalDocumentVersion $document) => $document?->acceptance_mode === 'acceptance_required_before_checkout',
+        );
+    }
+
     public function current(string $type, string $locale, ?Carbon $at = null): ?LegalDocumentVersion
     {
         if (! in_array($type, self::TYPES, true) || ! in_array($locale, array_keys((array) config('localization.locales')), true)) {

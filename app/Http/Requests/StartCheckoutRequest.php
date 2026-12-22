@@ -30,11 +30,11 @@ class StartCheckoutRequest extends FormRequest
             'promotion_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
         ];
 
-        $terms = app(LegalDocumentCatalog::class)->current('terms_of_service', app()->getLocale());
-        if ($terms?->acceptance_mode === 'acceptance_required_before_checkout') {
+        // One tick accepts the Terms and the data processing agreement; the exact version of each is submitted and checked.
+        foreach (app(LegalDocumentCatalog::class)->requiredAtCheckout(app()->getLocale()) as $prefix => $document) {
             $rules += [
-                'terms_document_uuid' => ['required', 'uuid', Rule::in([$terms->uuid])],
-                'terms_content_sha256' => ['required', 'string', Rule::in([(string) $terms->content_sha256])],
+                $prefix.'_document_uuid' => ['required', 'uuid', Rule::in([$document->uuid])],
+                $prefix.'_content_sha256' => ['required', 'string', Rule::in([(string) $document->content_sha256])],
                 'terms_accepted' => ['required', 'accepted'],
             ];
         }

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Billing\SubscriptionStatus;
 use App\Mail\BillingLifecycleNotice;
+use App\Mail\OrderConfirmation;
 use App\Mail\OwnerPaymentReceived;
 use App\Mail\PaymentConfirmation;
 use App\Mail\PaymentFailed;
@@ -105,6 +106,7 @@ class ProcessBillingEmailOutboxJob implements ShouldBeUnique, ShouldQueue
             $recipients = $row->notification === 'owner_payment_received' ? $this->ownerRecipients() : $customer->email;
             $mailable = match ($row->notification) {
                 'subscription_activated' => $subscription ? new SubscriptionActivated($subscription) : throw new \RuntimeException('Billing email subscription is unavailable.'),
+                'order_confirmation' => $subscription?->checkoutIntent ? new OrderConfirmation($subscription->checkoutIntent) : throw new \RuntimeException('Order details are unavailable.'),
                 'payment_received' => ($subscription && $row->billingInvoice?->money('amount_paid'))
                     ? new PaymentConfirmation($subscription, $row->billingInvoice->money('amount_paid'))
                     : throw new \RuntimeException('Paid invoice details are unavailable.'),

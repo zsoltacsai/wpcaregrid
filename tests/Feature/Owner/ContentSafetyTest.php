@@ -171,6 +171,15 @@ class ContentSafetyTest extends TestCase
         $this->assertSame('Árvíztűrő tükörfúrógép', HtmlSanitizer::clean('Árvíztűrő tükörfúrógép'));
     }
 
+    public function test_only_legal_documents_may_have_headings_and_tables(): void
+    {
+        $html = '<h2 onclick="x()" id="a">Cím</h2><table style="x"><tr><td colspan="2" onmouseover="x()">cella<script>alert(1)</script></td></tr></table><h1>nagy</h1><img src=x onerror=alert(1)><a href="javascript:x">l</a>';
+        $clean = '<h2>Cím</h2><table><tr><td>cella</td></tr></table>nagyl';
+        $this->assertSame($clean, HtmlSanitizer::cleanDocument($html));
+        $this->assertSame($clean, HtmlSanitizer::cleanDocument($clean));
+        $this->assertSame('Címcellanagyl', HtmlSanitizer::clean($html));
+    }
+
     public function test_unknown_fields_are_never_stored(): void
     {
         $this->asOwner();

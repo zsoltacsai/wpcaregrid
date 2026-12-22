@@ -930,6 +930,7 @@ return [
             'service_end_deletion_on' => 'Deleted :days days after the subscription ends, or later where you set a longer time.',
             'service_end_deletion_overdue' => 'Backups of :count ended subscription(s) should already be deleted. Check the switch, storage and the end date, and whether the customer has a new subscription without a website.',
             'service_end_deletion_unknown' => 'The retention time could not be read, so nothing is deleted.',
+            'order_confirmations_unsent' => ':count order confirmation(s) did not reach the customer. The law requires them: fix the mail problem, then run billing:emails:drain --retry-order-confirmations.',
             'withdrawal_mails_waiting' => 'Withdrawal e-mails of :count statement(s) are waiting: the mail limit was reached or no verified Owner login exists. Each statement has a 14-day deadline.',
             'public_purchase_off' => 'Closed (default): only invited e-mails can start a checkout.',
             'public_purchase_refused' => 'Switched on but closed: :codes. Only invited e-mails can start a checkout until this is fixed.',

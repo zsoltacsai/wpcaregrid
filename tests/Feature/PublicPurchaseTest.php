@@ -7,13 +7,17 @@ use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutOfferResolver;
 use App\Connector\HealthStatus;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
+use App\Jobs\ProcessBillingEmailOutboxJob;
+use App\Mail\OrderConfirmation;
 use App\Mail\OwnerPaymentReceived;
 use App\Mail\WithdrawalMails;
 use App\Mail\WithdrawalReceipt;
 use App\Mail\WithdrawalReceivedOwner;
+use App\Models\BillingEmailOutbox;
 use App\Models\BillingInvoice;
 use App\Models\CheckoutIntent;
 use App\Models\Customer;
+use App\Models\LegalDocumentAcceptance;
 use App\Models\LegalDocumentVersion;
 use App\Models\Subscription;
 use App\Models\User;
@@ -33,6 +37,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Fakes\FakeCheckoutGateway;
@@ -67,6 +72,7 @@ class PublicPurchaseTest extends TestCase
                 $this->document('terms_of_service', $locale, 'acceptance_required_before_checkout');
                 $this->document('privacy_notice', $locale);
                 $this->document('cookie_notice', $locale);
+                $this->document('dpa', $locale, 'acceptance_required_before_checkout');
             }
         }
     }
@@ -76,7 +82,7 @@ class PublicPurchaseTest extends TestCase
         return LegalDocumentVersion::query()->create([
             'document_type' => $type, 'version' => 1, 'locale' => $locale, 'title' => 'Synthetic '.$type, 'body' => '<p>Synthetic</p>',
             'content_sha256' => hash('sha256', $type.$locale), 'status' => 'published', 'acceptance_mode' => $mode,
-            'effective_at' => now('UTC')->subMinute(), 'published_at' => now('UTC')->subMinute(),
+            'effective_at' => now('UTC')->subMinute(), 'published_at' => now('UTC')->subMinute(), 'audiences' => ['all'],
         ]);
     }
 
@@ -153,14 +159,17 @@ class PublicPurchaseTest extends TestCase
     {
         $this->ready(documents: false);
         $purchase = app(PublicPurchase::class);
-        $this->assertEqualsCanonicalizing(['terms_missing_en', 'privacy_missing_en', 'cookies_missing_en', 'terms_missing_hu', 'privacy_missing_hu', 'cookies_missing_hu'], $purchase->problems());
+        $this->assertEqualsCanonicalizing(['terms_missing_en', 'privacy_missing_en', 'cookies_missing_en', 'dpa_missing_en', 'terms_missing_hu', 'privacy_missing_hu', 'cookies_missing_hu', 'dpa_missing_hu'], $purchase->problems());
         foreach (['en', 'hu'] as $locale) {
             $this->document('privacy_notice', $locale);
             $this->document('cookie_notice', $locale);
         }
+        $this->document('dpa', 'en', 'acceptance_required_before_checkout');
+        $hungarianDpa = $this->document('dpa', 'hu');
         $this->document('terms_of_service', 'en', 'acceptance_required_before_checkout');
         $hungarian = $this->document('terms_of_service', 'hu');
-        $this->assertSame(['terms_acceptance_not_required_hu'], $purchase->problems());
+        $this->assertSame(['terms_acceptance_not_required_hu', 'dpa_acceptance_not_required_hu'], $purchase->problems());
+        $hungarianDpa->forceFill(['acceptance_mode' => 'acceptance_required_before_checkout'])->saveQuietly();
         $hungarian->forceFill(['acceptance_mode' => 'acceptance_required_before_checkout'])->saveQuietly();
         $this->assertTrue($purchase->open());
     }
@@ -423,12 +432,13 @@ class PublicPurchaseTest extends TestCase
         }
         app()->forgetInstance(PricingCatalog::class);
         $this->app->instance(CheckoutGateway::class, new FakeCheckoutGateway);
-        $terms = LegalDocumentVersion::query()->where('document_type', 'terms_of_service')->where('locale', app()->getLocale())->sole();
+        [$terms, $dpa] = array_map(fn (string $type) => LegalDocumentVersion::query()->where('document_type', $type)->where('locale', app()->getLocale())->sole(), ['terms_of_service', 'dpa']);
 
         return $this->from('/checkout')->post('/checkout', $overrides + ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'currency' => 'HUF',
             'email' => 'buyer@example.com', 'first_name' => 'Teszt', 'last_name' => 'Elek', 'customer_type' => 'individual', 'country' => 'HU',
             'address_line1' => 'Fő utca 1.', 'postal_code' => '1011', 'city' => 'Budapest',
-            'terms_document_uuid' => $terms->uuid, 'terms_content_sha256' => $terms->content_sha256, 'terms_accepted' => '1']);
+            'terms_document_uuid' => $terms->uuid, 'terms_content_sha256' => $terms->content_sha256, 'terms_accepted' => '1',
+            'dpa_document_uuid' => $dpa->uuid, 'dpa_content_sha256' => $dpa->content_sha256]);
     }
 
     public function test_a_private_buyer_must_ask_for_the_early_start_and_a_company_need_not(): void
@@ -440,6 +450,72 @@ class PublicPurchaseTest extends TestCase
         $this->assertNotNull(CheckoutIntent::sole()->early_start_requested_at);
         $this->order(['email' => 'firm@example.com', 'customer_type' => 'company', 'company_name' => 'Synthetic Kft.', 'early_start' => '1'])->assertStatus(303);
         $this->assertNull(CheckoutIntent::query()->where('email', 'firm@example.com')->sole()->early_start_requested_at);
+    }
+
+    public function test_one_tick_accepts_the_exact_terms_and_data_processing_agreement(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $this->order(['early_start' => '1', 'terms_accepted' => '0'])->assertSessionHasErrors('terms_accepted');
+        $this->order(['early_start' => '1', 'dpa_document_uuid' => null])->assertSessionHasErrors('dpa_document_uuid');
+        $this->order(['early_start' => '1', 'dpa_content_sha256' => str_repeat('a', 64)])->assertSessionHasErrors('dpa_content_sha256');
+        $this->assertSame(0, CheckoutIntent::count());
+
+        $this->order(['early_start' => '1'])->assertStatus(303);
+        $intent = CheckoutIntent::sole();
+        $this->assertSame(hash('sha256', 'dpa'.app()->getLocale()), $intent->dpa_document_sha256);
+        $customer = app(ProvisionCustomer::class)->forIntent($intent, 'cus_synthetic');
+        app(ProvisionCustomer::class)->forIntent($intent->fresh(), 'cus_synthetic');
+        $this->assertEqualsCanonicalizing(['terms_of_service', 'dpa'], LegalDocumentAcceptance::query()->where('user_id', $customer->fresh()->user_id)->pluck('document_type')->all());
+    }
+
+    public function test_the_checkout_page_names_both_documents_and_the_unusual_terms(): void
+    {
+        $this->ready();
+        $this->order(['early_start' => '1']);
+        $this->withoutVite()->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly']))->assertOk()
+            ->assertSee(route('legal.terms'), false)->assertSee(route('legal.dpa'), false)->assertSee('name="dpa_document_uuid"', false)
+            ->assertSee(__('checkout.legal.points.renewal'))->assertSee(__('checkout.legal.points.transfer'))->assertSee(__('checkout.legal.points.liability'));
+    }
+
+    public function test_the_order_confirmation_carries_the_order_and_the_full_accepted_texts(): void
+    {
+        $this->ready();
+        LegalDocumentVersion::query()->where('document_type', 'dpa')->get()->each(fn ($document) => $document->forceFill([
+            'body' => '<h2>Tárgy</h2><table><tr><td>Hetzner</td></tr></table><p><a href="/terms">x</a></p>'])->saveQuietly());
+        $this->order(['early_start' => '1', 'first_name' => '<b>Teszt</b>'])->assertStatus(303);
+        $intent = CheckoutIntent::sole();
+        foreach (['hu', 'en'] as $locale) {
+            $intent->forceFill(['locale' => $locale])->save();
+            $mail = new OrderConfirmation($intent->fresh());
+            $mail->assertHasSubject(trans('emails.order_confirmation.subject', [], $locale));
+            $html = $mail->render();
+            foreach ([$intent->uuid, 'Synthetic terms_of_service', '<h2>Tárgy</h2>', '<td>Hetzner</td>', 'href="'.config('app.url').'/terms"', '&lt;b&gt;Teszt&lt;/b&gt;',
+                e(trans('checkout.legal.early_start', [], $locale)), route('withdrawal.create'), trans('pricing.units.monthly', [], $locale)] as $expected) {
+                $this->assertStringContainsString($expected, $html);
+            }
+            $mail->assertSeeInText('Hetzner');
+            $mail->assertDontSeeInText('<td>');
+        }
+        $intent->forceFill(['customer_type' => 'company', 'early_start_requested_at' => null])->save();
+        $company = (new OrderConfirmation($intent->fresh()))->render();
+        $this->assertStringNotContainsString(route('withdrawal.create'), $company);
+    }
+
+    public function test_an_unsent_order_confirmation_is_shown_to_the_owner_and_can_be_sent_again(): void
+    {
+        $customer = Customer::factory()->create();
+        $row = BillingEmailOutbox::create(['event_key' => 'a', 'customer_id' => $customer->id, 'notification' => 'order_confirmation', 'locale' => 'hu', 'status' => 'delivery_unknown', 'attempts' => 1]);
+        $other = BillingEmailOutbox::create(['event_key' => 'b', 'customer_id' => $customer->id, 'notification' => 'payment_received', 'locale' => 'hu', 'status' => 'delivery_unknown', 'attempts' => 1]);
+        $check = fn () => collect(app(SystemStatus::class)->checks())->firstWhere('key', 'public_purchase');
+        $this->assertSame(HealthStatus::Attention, $check()->status);
+        Queue::fake();
+        $this->artisan('billing:emails:drain')->assertSuccessful();
+        Queue::assertNothingPushed();
+        $this->artisan('billing:emails:drain --retry-order-confirmations')->assertSuccessful();
+        Queue::assertPushed(ProcessBillingEmailOutboxJob::class, 1);
+        $this->assertSame(['pending', 'delivery_unknown'], [$row->fresh()->status, $other->fresh()->status]);
+        $this->assertSame(HealthStatus::Healthy, $check()->status);
     }
 
     public function test_nobody_can_turn_a_staff_login_into_a_customer_by_buying_with_its_address(): void

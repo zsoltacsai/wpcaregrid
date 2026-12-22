@@ -1,6 +1,7 @@
 ## Update — 2026-12-22, later (public purchase built closed; not released)
 
 - PR #654 and its follow-up build self-service purchase for everyone, **off by default** (`docs/PUBLIC_PURCHASE.md`): sale, portal and foreign-sale switches, customer password reset and cancel, Owner payment notice, consumer withdrawal form, express early-start request. One migration (`withdrawal_statements`, `checkout_intents.early_start_requested_at`).
+- Next step of the closed purchase: acceptance of the data processing agreement with the terms, a contract confirmation e-mail with the full accepted texts, headings and tables on the legal pages, EU reporting deadlines for the Connector (`docs/INCIDENT_RESPONSE.md` 8.1). One migration (`checkout_intents.dpa_document_*`). Still open before publishing: retention periods for everything except backups.
 - Owner decisions 2026-12-22: Claude drafts the legal texts and a lawyer reviews them (`docs/legal-drafts/`); invoices by hand in Számlázz.hu at first; everyone may buy, abroad only after the accountant's written answer; opening needs a separate GO.
 - Correction: **Stripe has been in live mode since 2026-12-12**, for invited e-mails only. The first real purchase and refund by the Owner is still open.
 - Backup deletion after a subscription ends is built, **off by default** (`BACKUP_SERVICE_END_DELETION_ENABLED`, docs/BACKUP_ENGINE.md); no migration. The sale cannot open without it.

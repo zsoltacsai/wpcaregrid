@@ -4,6 +4,7 @@
  */
 @import './fonts-plex.css';
 @import './app.css';
+@import './legal-text.css';
 
 @source '../views/auth';
 @source '../views/legal';

@@ -13,6 +13,7 @@ use App\Mail\OwnerPaymentReceived;
 use App\Mail\SubscriptionActivated;
 use App\Models\AdminAuditEvent;
 use App\Models\Backup;
+use App\Models\BillingEmailOutbox;
 use App\Models\BillingInvoice;
 use App\Models\CheckoutIntent;
 use App\Models\Customer;
@@ -194,6 +195,18 @@ class SubscriptionLifecycleTest extends TestCase
 
         Mail::assertQueued(AccountActivation::class, fn ($mail) => $mail->hasTo('anna.kovacs@company.example'));
         $this->assertDatabaseCount('billing_email_outbox', 0);
+    }
+
+    public function test_an_order_with_accepted_terms_gets_one_contract_confirmation(): void
+    {
+        $intent = $this->intent();
+        $intent->forceFill(['legal_accepted_at' => now()])->save();
+        $this->completeCheckout($intent);
+        $this->subscriptionEvent('customer.subscription.created', 'active', $intent)->assertStatus(204);
+        $this->subscriptionEvent('customer.subscription.updated', 'active', $intent)->assertStatus(204);
+
+        $this->assertSame(1, BillingEmailOutbox::query()->where('notification', 'order_confirmation')->count());
+        $this->assertDatabaseCount('billing_email_outbox', 2);
     }
 
     public function test_subscription_event_activates_access_and_announces_it_once(): void

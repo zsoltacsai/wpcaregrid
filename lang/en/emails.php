@@ -92,6 +92,19 @@ return [
         'next' => 'The sender is not verified: compare the details with the order before you refund. Nothing has been cancelled or refunded automatically.',
     ],
 
+    'order_confirmation' => [
+        'subject' => 'Confirmation of your order',
+        'intro' => 'We have received your order and payment, and the contract is concluded. Please keep this email.',
+        'order' => 'Order ID', 'ordered_at' => 'Ordered at', 'concluded_at' => 'Contract concluded at', 'buyer' => 'Customer',
+        'plan' => 'Plan', 'website' => 'Website', 'price' => 'Fee', 'coupon' => 'Coupon',
+        'coupon_once' => 'for the first billing period', 'coupon_forever' => 'for every billing period', 'coupon_repeating' => '{1} for :count month|[2,*] for :count months',
+        'renewal' => 'The subscription renews automatically until you cancel. You can cancel at any time in your account.',
+        'early_start' => 'Your request for an early start',
+        'withdrawal' => 'Withdrawal and termination',
+        'withdrawal_text' => 'If you ordered as a private person, you may withdraw from or terminate the contract without giving a reason within 14 days of its conclusion. The terms below contain the details. You can do it online here:',
+        'documents' => 'The full text of the documents you accepted is below.',
+    ],
+
     'subscription_activated' => [
         'subject' => 'Your subscription is active',
         'intro' => 'Your :plan subscription is active.',

@@ -20,7 +20,7 @@ use Throwable;
  */
 final class PublicPurchase
 {
-    private const REQUIRED_DOCUMENTS = ['terms_of_service' => 'terms', 'privacy_notice' => 'privacy', 'cookie_notice' => 'cookies'];
+    private const REQUIRED_DOCUMENTS = ['terms_of_service' => 'terms', 'privacy_notice' => 'privacy', 'cookie_notice' => 'cookies', 'dpa' => 'dpa'];
 
     public function __construct(
         private readonly ProductionPilot $pilot,
@@ -109,8 +109,8 @@ final class PublicPurchase
                     $document = $this->legal->current($type, (string) $locale);
                     if ($document === null) {
                         $problems[] = $code.'_missing_'.$locale;
-                    } elseif ($type === 'terms_of_service' && $document->acceptance_mode !== 'acceptance_required_before_checkout') {
-                        $problems[] = 'terms_acceptance_not_required_'.$locale;
+                    } elseif (in_array($type, LegalDocumentCatalog::CHECKOUT_TYPES, true) && $document->acceptance_mode !== 'acceptance_required_before_checkout') {
+                        $problems[] = $code.'_acceptance_not_required_'.$locale;
                     }
                 }
             }
