@@ -8,7 +8,9 @@ use App\Billing\SubscriptionStatus;
 use App\Checkout\CheckoutStatus;
 use App\Invoicing\InvoiceIntentStatus;
 use App\Invoicing\InvoiceIntentWorkflow;
+use App\Jobs\ProcessBillingEmailOutboxJob;
 use App\Mail\AccountActivation;
+use App\Mail\OrderConfirmation;
 use App\Mail\OwnerPaymentReceived;
 use App\Mail\SubscriptionActivated;
 use App\Models\AdminAuditEvent;
@@ -201,11 +203,18 @@ class SubscriptionLifecycleTest extends TestCase
     {
         $intent = $this->intent();
         $intent->forceFill(['legal_accepted_at' => now()])->save();
-        $this->completeCheckout($intent);
+        // The subscription event comes first here: Stripe does not promise an order.
         $this->subscriptionEvent('customer.subscription.created', 'active', $intent)->assertStatus(204);
+        $row = BillingEmailOutbox::query()->where('notification', 'order_confirmation')->sole();
+        (new ProcessBillingEmailOutboxJob($row->id))->handle();
+        $this->completeCheckout($intent);
         $this->subscriptionEvent('customer.subscription.updated', 'active', $intent)->assertStatus(204);
+        (new ProcessBillingEmailOutboxJob($row->id))->handle();
 
-        $this->assertSame(1, BillingEmailOutbox::query()->where('notification', 'order_confirmation')->count());
+        $this->assertSame('sent', $row->fresh()->status);
+        Mail::assertSent(OrderConfirmation::class, 1);
+        Mail::assertSent(OrderConfirmation::class, fn (OrderConfirmation $mail) => $mail->hasTo(Customer::sole()->email)
+            && $mail->intent->is($intent) && $mail->activatedAt !== null);
         $this->assertDatabaseCount('billing_email_outbox', 2);
     }
 

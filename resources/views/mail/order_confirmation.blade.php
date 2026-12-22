@@ -33,7 +33,8 @@ a { color: #3d6a53; }
 @endif
 @if ($consumer)
 <h2>{{ __('emails.order_confirmation.withdrawal') }}</h2>
-<p>{{ __('emails.order_confirmation.withdrawal_text') }} <a href="{{ route('withdrawal.create') }}">{{ route('withdrawal.create') }}</a></p>
+<p>{{ __('emails.order_confirmation.withdrawal_text') }}
+@if ($withdrawalUrl){{ __('emails.order_confirmation.withdrawal_online') }} <a href="{{ $withdrawalUrl }}">{{ $withdrawalUrl }}</a>@else{{ __('emails.order_confirmation.withdrawal_reply') }}@endif</p>
 @endif
 <p>{{ __('emails.order_confirmation.documents') }}</p>
 <p>{{ __('emails.support') }}</p>

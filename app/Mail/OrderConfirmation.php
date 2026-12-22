@@ -9,6 +9,8 @@ use App\Models\LegalDocumentVersion;
 use App\Models\Promotion;
 use App\Pricing\Currency;
 use App\Pricing\Money;
+use App\Release\PublicPurchase;
+use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -25,7 +27,8 @@ class OrderConfirmation extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public readonly CheckoutIntent $intent)
+    /** @param CarbonInterface|null $activatedAt the conclusion time when the checkout itself is not marked completed yet (Stripe may send its events in any order) */
+    public function __construct(public readonly CheckoutIntent $intent, public readonly ?CarbonInterface $activatedAt = null)
     {
         $this->locale(Locales::isSupported($intent->locale) ? $intent->locale : Locales::default());
     }
@@ -40,6 +43,7 @@ class OrderConfirmation extends Mailable
         return new Content(view: 'mail.order_confirmation', text: 'mail.order_confirmation_text', with: [
             'rows' => $this->rows(),
             'consumer' => $this->intent->customer_type !== 'company',
+            'withdrawalUrl' => app(PublicPurchase::class)->withdrawalFormReachable() ? route('withdrawal.create') : null,
             'documents' => collect([$this->intent->legalDocumentVersion, $this->intent->dpaDocumentVersion])->filter()
                 ->map(fn (LegalDocumentVersion $document) => [
                     'title' => $document->title.' · v'.$document->version,
@@ -58,7 +62,7 @@ class OrderConfirmation extends Mailable
         return array_filter([
             $label('order') => $intent->uuid,
             $label('ordered_at') => $at($intent->created_at),
-            $label('concluded_at') => $intent->completed_at ? $at($intent->completed_at) : null,
+            $label('concluded_at') => ($concludedAt = $intent->completed_at ?? $this->activatedAt) ? $at($concludedAt) : null,
             $label('buyer') => implode(', ', array_filter([trim($intent->first_name.' '.$intent->last_name), $intent->company_name, $intent->email])),
             $label('plan') => $intent->product_type->label().' '.__('pricing.plans.'.$intent->product_type->value.'.'.$intent->plan->value.'.name'),
             $label('website') => $intent->intended_website_url,

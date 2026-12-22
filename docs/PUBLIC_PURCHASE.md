@@ -38,7 +38,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 ## Before opening
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
-2. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages.
+2. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages. Publish the terms before the data processing agreement: the checkout asks for whatever is published, also from invited buyers.
 3. The Owner's first real purchase and refund, followed end to end (docs/STRIPE_LIVE_SWITCH.md).
 4. Stripe card-change page configured in live mode (`STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`); without it that button answers "unavailable".
 5. Homepage texts that say the service starts with getting in touch (FAQ, "How it works", final CTA) updated.

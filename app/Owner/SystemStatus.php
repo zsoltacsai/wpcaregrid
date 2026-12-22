@@ -677,19 +677,17 @@ final class SystemStatus
         ];
         $check = $this->publicPurchaseSale($purchase, $details);
         $waiting = $this->safeCount(fn () => WithdrawalStatement::query()->mailPending()->where('received_at', '<=', now()->subMinutes(15))->count());
-        if ($waiting > 0) {
-            return new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.withdrawal_mails_waiting', ['count' => $waiting]).' '.$check->summary, $details);
-        }
-
         // The contract confirmation is required by law, so one that did not go out must not stay unseen.
         $unconfirmed = $this->safeCount(fn () => BillingEmailOutbox::query()->where('notification', 'order_confirmation')
             ->where(fn ($query) => $query->whereIn('status', ['failed', 'delivery_unknown'])
                 ->orWhere(fn ($query) => $query->whereIn('status', ['pending', 'processing'])->where('created_at', '<=', now()->subHours(2))))->count());
-        if ($unconfirmed > 0) {
-            return new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.order_confirmations_unsent', ['count' => $unconfirmed]).' '.$check->summary, $details);
-        }
+        $warnings = array_filter([
+            $waiting > 0 ? __('owner.system.summaries.withdrawal_mails_waiting', ['count' => $waiting]) : null,
+            $unconfirmed > 0 ? __('owner.system.summaries.order_confirmations_unsent', ['count' => $unconfirmed]) : null,
+        ]);
 
-        return $check;
+        return $warnings === [] ? $check
+            : new StatusCheck('public_purchase', HealthStatus::Attention, implode(' ', [...$warnings, $check->summary]), $details);
     }
 
     /** @param array<string, string> $details */

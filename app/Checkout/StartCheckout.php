@@ -63,10 +63,10 @@ final class StartCheckout
             $current = $required[$prefix] ?? null;
             if ($current && (! $legalAccepted || $submitted?->id !== $current->id
                 || ! hash_equals((string) $current->content_sha256, (string) $submitted->content_sha256))) {
-                throw ValidationException::withMessages(['terms_accepted' => 'The current version of the Terms and the data processing agreement must be explicitly accepted before checkout.']);
+                throw ValidationException::withMessages(['terms_accepted' => __('checkout.legal.changed')]);
             }
             if (! $current && $submitted !== null) {
-                throw ValidationException::withMessages([$prefix.'_document_uuid' => 'This document version is not currently required for checkout.']);
+                throw ValidationException::withMessages([$prefix.'_document_uuid' => __('checkout.legal.changed')]);
             }
         }
         // A logged-in customer buys for their own account and email.

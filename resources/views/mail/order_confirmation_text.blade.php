@@ -1,7 +1,7 @@
 @php
     // Plain-text part: nothing here is HTML, so values are printed as they are.
     $plain = fn (string $html) => trim(preg_replace("/\n{3,}/", "\n\n", html_entity_decode(strip_tags(preg_replace(
-        ['/<li>/', '/<\/t[hd]>\s*<t[hd]>/', '/<br\s*\/?>/', '/<\/(p|li|tr|h2|h3|h4|table|ul|ol|blockquote)>/'], ['- ', ' | ', "\n", "\n"], $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        ['/<a [^>]*href="((?:https?:)[^"]+)"[^>]*>(?!\1<)(.*?)<\/a>/s', '/<li>/', '/<\/t[hd]>\s*<t[hd]>/', '/<br\s*\/?>/', '/<\/(p|li|tr|h2|h3|h4|table|ul|ol|blockquote)>/'], ['$2 ($1)', '- ', ' | ', "\n", "\n"], $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 @endphp
 {!! __('emails.greeting', ['name' => $intent->first_name]) !!}
 
@@ -20,7 +20,7 @@
 @endif
 @if ($consumer)
 {!! __('emails.order_confirmation.withdrawal') !!}
-{!! __('emails.order_confirmation.withdrawal_text') !!} {!! route('withdrawal.create') !!}
+{!! __('emails.order_confirmation.withdrawal_text') !!} {!! $withdrawalUrl ? __('emails.order_confirmation.withdrawal_online').' '.$withdrawalUrl : __('emails.order_confirmation.withdrawal_reply') !!}
 
 @endif
 {!! __('emails.order_confirmation.documents') !!}

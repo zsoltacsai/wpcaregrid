@@ -33,11 +33,13 @@ use App\Release\PublicPurchase;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Fakes\FakeCheckoutGateway;
@@ -478,6 +480,17 @@ class PublicPurchaseTest extends TestCase
             ->assertSee(__('checkout.legal.points.renewal'))->assertSee(__('checkout.legal.points.transfer'))->assertSee(__('checkout.legal.points.liability'));
     }
 
+    public function test_a_tick_is_kept_only_for_the_texts_it_was_given_for(): void
+    {
+        $this->ready();
+        $page = route('checkout.show', ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly']);
+        $ticked = '/name="terms_accepted" value="1" required\s+checked/';
+        $this->order([])->assertSessionHasErrors('early_start');
+        $this->assertMatchesRegularExpression($ticked, $this->withoutVite()->get($page)->assertOk()->assertDontSee(__('checkout.legal.changed'))->getContent());
+        $this->order(['early_start' => '1', 'dpa_document_uuid' => (string) Str::uuid()])->assertRedirect();
+        $this->assertDoesNotMatchRegularExpression($ticked, $this->get($page)->assertOk()->assertSee(__('checkout.legal.changed'))->getContent());
+    }
+
     public function test_the_order_confirmation_carries_the_order_and_the_full_accepted_texts(): void
     {
         $this->ready();
@@ -495,8 +508,17 @@ class PublicPurchaseTest extends TestCase
                 $this->assertStringContainsString($expected, $html);
             }
             $mail->assertSeeInText('Hetzner');
+            $mail->assertSeeInText('x ('.config('app.url').'/terms)');
             $mail->assertDontSeeInText('<td>');
         }
+        // Stripe may activate the subscription before it reports the checkout as completed: the date is there all the same.
+        $this->assertNull($intent->completed_at);
+        $this->assertStringContainsString('2026-12-24 11:30 (Europe/Budapest)', (new OrderConfirmation($intent->fresh(), Carbon::parse('2026-12-24 10:30:00', 'UTC')))->render());
+        config(['marketing_release.production_customer_portal_open' => false]);
+        $closed = new OrderConfirmation($intent->fresh());
+        $closed->assertSeeInText(trans('emails.order_confirmation.withdrawal_reply', [], 'en'));
+        $this->assertStringNotContainsString(route('withdrawal.create'), $closed->render(), 'No link to a form that is not open.');
+        config(['marketing_release.production_customer_portal_open' => true]);
         $intent->forceFill(['customer_type' => 'company', 'early_start_requested_at' => null])->save();
         $company = (new OrderConfirmation($intent->fresh()))->render();
         $this->assertStringNotContainsString(route('withdrawal.create'), $company);

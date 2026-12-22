@@ -59,6 +59,7 @@ return [
             'transfer' => 'Ha más jogi formában vagy cégben folytatjuk a tevékenységünket, a szerződés változatlan feltételekkel átszáll rá. Erről legalább 30 nappal előre értesítjük, és díjmentesen felmondhatja.',
             'liability' => 'Vállalkozásokkal szemben a kártérítési felelősségünk az előző 12 hónapban megfizetett díjra korlátozódik, és az elmaradt haszonért nem felelünk.',
         ], 'privacy' => 'Így kezeljük az adatait:',
+        'changed' => 'A szerződés szövege megváltozott, mióta megnyitotta ezt az oldalt. Kérjük, olvassa el az aktuális változatot, és azt fogadja el.',
         'early_start' => 'Kérem, hogy a szolgáltatás a 14 napos elállási határidő letelte előtt megkezdődjön. Tudomásul veszem, hogy ha ezután a 14 napon belül felmondom a szerződést, a már teljesített szolgáltatással arányos díjat megfizetem, és hogy a szolgáltatás egészének teljesítése után az elállási jogomat már nem gyakorolhatom.'],
     'secure_note' => 'A kártyaadatokat a Stripe kezeli, azok soha nem jutnak el a mi szervereinkre.',
 
