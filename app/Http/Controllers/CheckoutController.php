@@ -28,6 +28,7 @@ use App\Pricing\Exceptions\PricingException;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
+use App\Release\PublicPurchase;
 use App\Tax\BillingIdentityCompleteness;
 use App\Websites\WebsitePurchaseTarget;
 use Illuminate\Contracts\View\View;
@@ -142,9 +143,10 @@ class CheckoutController extends Controller
             'purchasableCountries' => collect(array_keys(__('countries')))
                 ->filter(fn (string $country) => strtoupper($country) === 'HU'
                     ? in_array('HUF', $display->available(), true)
-                    : $pricing->defaultInternationalCurrency() !== null)
+                    : $pricing->defaultInternationalCurrency() !== null && app(PublicPurchase::class)->allowsCountry($country))
                 ->values(),
             'termsDocument' => $legalDocuments->current('terms_of_service', app()->getLocale()),
+            'privacyDocument' => $legalDocuments->current('privacy_notice', app()->getLocale()),
         ]);
     }
 

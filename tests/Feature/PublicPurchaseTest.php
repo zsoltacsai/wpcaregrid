@@ -1,0 +1,252 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Checkout\CheckoutOfferResolver;
+use App\Http\Middleware\EnsureInvitedPilotCustomer;
+use App\Mail\OwnerPaymentReceived;
+use App\Models\BillingInvoice;
+use App\Models\Customer;
+use App\Models\LegalDocumentVersion;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Notifications\CustomerPasswordReset;
+use App\Pricing\Exceptions\MarketNotAvailable;
+use App\Pricing\PriceSelection;
+use App\Pricing\PricingCatalog;
+use App\Release\BackupSchedulerGate;
+use App\Release\ProductionPilot;
+use App\Release\PublicPurchase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\TestCase;
+
+/** The public purchase on production: closed by default, opened only by every precondition together (docs/PUBLIC_PURCHASE.md). */
+class PublicPurchaseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** Everything the open state needs, on the live-money production pilot. */
+    private function ready(array $overrides = [], bool $documents = true): void
+    {
+        config($overrides + [
+            'marketing_release.profile' => 'production_owner',
+            'marketing_release.production_owner_enabled' => true,
+            'marketing_release.production_owner_email' => 'owner@example.com',
+            'marketing_release.production_pilot_enabled' => true,
+            'marketing_release.production_pilot_emails' => ['pilot@example.com'],
+            'marketing_release.production_pilot_stripe_live_approved' => true,
+            'marketing_release.production_public_checkout_enabled' => true,
+            'marketing_release.production_customer_portal_open' => true,
+            'marketing_release.production_foreign_sales_enabled' => false,
+            'services.stripe.secret' => 'sk_live_abc', 'services.stripe.key' => 'pk_live_abc',
+            'services.stripe.allow_live_mode' => true, 'services.stripe.mode' => 'live', 'services.stripe.webhook_secret' => 'whsec_abc',
+            'backup.scheduler.enabled' => true, 'backup.scheduler.all_websites' => true, 'backup.scheduler.website_ids' => null,
+            'mail.notices.owner_payment' => true,
+        ]);
+        if (! Route::has('withdrawal.create')) {
+            Route::get('/test-withdrawal', fn () => '')->name('withdrawal.create');
+            Route::getRoutes()->refreshNameLookups();
+        }
+        if ($documents) {
+            foreach (['en', 'hu'] as $locale) {
+                $this->document('terms_of_service', $locale, 'acceptance_required_before_checkout');
+                $this->document('privacy_notice', $locale);
+                $this->document('cookie_notice', $locale);
+            }
+        }
+    }
+
+    private function document(string $type, string $locale, string $mode = 'notice_only'): LegalDocumentVersion
+    {
+        return LegalDocumentVersion::query()->create([
+            'document_type' => $type, 'version' => 1, 'locale' => $locale, 'title' => 'Synthetic '.$type, 'body' => '<p>Synthetic</p>',
+            'content_sha256' => hash('sha256', $type.$locale), 'status' => 'published', 'acceptance_mode' => $mode,
+            'effective_at' => now('UTC')->subMinute(), 'published_at' => now('UTC')->subMinute(),
+        ]);
+    }
+
+    private function allows(string $method, string $path, array $data = []): bool
+    {
+        return app(ProductionPilot::class)->allowsRequest(Request::create('https://wpcaregrid.com'.$path, $method, $data));
+    }
+
+    private function passesMiddleware(string $scope, ?string $postedEmail, ?User $user = null): bool
+    {
+        $request = Request::create('/x', 'POST', $postedEmail === null ? [] : ['email' => $postedEmail]);
+        $request->setUserResolver(fn () => $user);
+        try {
+            (new EnsureInvitedPilotCustomer)->handle($request, fn () => response('', 204), $scope);
+
+            return true;
+        } catch (NotFoundHttpException) {
+            return false;
+        }
+    }
+
+    public function test_the_switches_are_off_by_default(): void
+    {
+        foreach (['production_public_checkout_enabled', 'production_customer_portal_open', 'production_foreign_sales_enabled'] as $key) {
+            $this->assertFalse(config('marketing_release.'.$key), $key);
+        }
+        $this->assertFalse(config('mail.notices.owner_payment'));
+        $this->assertFalse(config('backup.scheduler.all_websites'));
+        $this->assertFalse(app(PublicPurchase::class)->open());
+    }
+
+    public function test_with_every_precondition_a_stranger_may_start_a_checkout_and_nothing_else_opens(): void
+    {
+        $this->ready();
+        $this->assertSame([], app(PublicPurchase::class)->problems());
+        $this->assertTrue($this->allows('POST', '/checkout', ['email' => 'stranger@example.com']));
+        $this->assertTrue($this->passesMiddleware('purchase', 'stranger@example.com'));
+        $this->assertTrue($this->allows('POST', '/account/websites/purchase'));
+        $this->assertFalse($this->passesMiddleware('purchase', null));
+        foreach ([['GET', '/checkout'], ['GET', '/register'], ['POST', '/register'], ['GET', '/operator'], ['POST', '/account/subscriptions/abc/change'],
+            ['GET', '/account/subscriptions/abc/cancel'], ['POST', '/account/privacy/export'], ['POST', '/account/offers/x/pay'],
+            ['POST', '/account/websites/abc/backups/def/restore']] as [$method, $path]) {
+            $this->assertFalse($this->allows($method, $path), $method.' '.$path);
+        }
+    }
+
+    /** @return array<string, array{array<string, mixed>, string}> */
+    public static function missingPreconditions(): array
+    {
+        return [
+            'pilot' => [['marketing_release.production_pilot_enabled' => false], 'pilot_closed'],
+            'stripe test mode' => [['marketing_release.production_pilot_stripe_live_approved' => false, 'services.stripe.secret' => 'sk_test_a',
+                'services.stripe.key' => 'pk_test_a', 'services.stripe.allow_live_mode' => false, 'services.stripe.mode' => 'test'], 'stripe_not_live'],
+            'mixed stripe keys' => [['services.stripe.secret' => 'sk_test_a'], 'pilot_closed'],
+            'portal' => [['marketing_release.production_customer_portal_open' => false], 'customer_portal_closed'],
+            'backups off' => [['backup.scheduler.enabled' => false], 'backup_scheduler_switch_off'],
+            'backups for listed sites only' => [['backup.scheduler.all_websites' => false, 'backup.scheduler.website_ids' => '0a1b2c3d-0000-4000-8000-000000000001'], 'backup_scheduler_limited_to_list'],
+            'owner notice' => [['mail.notices.owner_payment' => false], 'owner_payment_notice_off'],
+        ];
+    }
+
+    #[DataProvider('missingPreconditions')]
+    public function test_each_missing_precondition_keeps_the_sale_closed(array $overrides, string $code): void
+    {
+        $this->ready($overrides);
+        $this->assertContains($code, app(PublicPurchase::class)->problems());
+        $this->assertFalse($this->allows('POST', '/checkout', ['email' => 'stranger@example.com']));
+        $this->assertFalse($this->passesMiddleware('purchase', 'stranger@example.com') && config('marketing_release.production_pilot_enabled'));
+        $this->assertFalse($this->allows('POST', '/account/websites/purchase'));
+    }
+
+    public function test_legal_texts_are_required_in_every_language_with_acceptance_before_checkout(): void
+    {
+        $this->ready(documents: false);
+        $purchase = app(PublicPurchase::class);
+        $this->assertEqualsCanonicalizing(['terms_missing_en', 'privacy_missing_en', 'cookies_missing_en', 'terms_missing_hu', 'privacy_missing_hu', 'cookies_missing_hu'], $purchase->problems());
+        foreach (['en', 'hu'] as $locale) {
+            $this->document('privacy_notice', $locale);
+            $this->document('cookie_notice', $locale);
+        }
+        $this->document('terms_of_service', 'en', 'acceptance_required_before_checkout');
+        $hungarian = $this->document('terms_of_service', 'hu');
+        $this->assertSame(['terms_acceptance_not_required_hu'], $purchase->problems());
+        $hungarian->forceFill(['acceptance_mode' => 'acceptance_required_before_checkout'])->saveQuietly();
+        $this->assertTrue($purchase->open());
+    }
+
+    public function test_pausing_the_sale_keeps_paying_customers_in_the_portal(): void
+    {
+        $this->ready(['marketing_release.production_public_checkout_enabled' => false]);
+        $customer = new User(['email' => 'stranger@example.com']);
+        $this->assertTrue($this->passesMiddleware('portal', null, $customer));
+        $this->assertFalse($this->passesMiddleware('purchase', null, $customer));
+        // A signed-in stranger cannot pass by posting an invited decoy address.
+        $this->assertFalse($this->passesMiddleware('purchase', 'pilot@example.com', $customer));
+        foreach (['/account/subscriptions/abc/cancel', '/account/subscriptions/abc/reactivate', '/account/billing/payment-method'] as $path) {
+            $this->assertTrue($this->allows('POST', $path), $path);
+        }
+        config(['marketing_release.production_customer_portal_open' => false]);
+        $this->assertFalse($this->passesMiddleware('portal', null, $customer));
+        $this->assertTrue($this->passesMiddleware('portal', null, new User(['email' => 'pilot@example.com'])));
+        $this->assertFalse($this->allows('POST', '/account/subscriptions/abc/cancel'));
+    }
+
+    public function test_live_foreign_purchase_needs_its_own_switch_even_for_invited_buyers(): void
+    {
+        $this->ready();
+        foreach (config('pricing.prices') as $i => $price) {
+            config(["pricing.prices.{$i}.stripe_price_id" => 'price_'.$i]);
+        }
+        app()->forgetInstance(PricingCatalog::class);
+        $resolve = fn (string $country, string $currency) => app(CheckoutOfferResolver::class)->resolve(
+            PriceSelection::fromInput('wordpress', 'basic', 'monthly'), $country, 'pilot@example.com', $currency, null, null);
+        $this->assertSame('HUF', $resolve('HU', 'HUF')['price']->money->currency->code);
+        try {
+            $resolve('DE', 'EUR');
+            $this->fail('A live foreign purchase must stay closed.');
+        } catch (MarketNotAvailable) {
+        }
+        config(['marketing_release.production_foreign_sales_enabled' => true]);
+        $this->assertSame('EUR', $resolve('DE', 'EUR')['price']->money->currency->code);
+    }
+
+    public function test_plan_buttons_lead_to_the_checkout_only_while_the_sale_is_open(): void
+    {
+        $this->ready();
+        foreach (['/hu', '/hu/pricing'] as $page) {
+            $this->get($page)->assertOk()->assertSee('/checkout?product=wordpress', false)->assertSee(__('pricing.account_note', [], 'hu'));
+        }
+        config(['marketing_release.production_public_checkout_enabled' => false]);
+        foreach (['/hu', '/hu/pricing'] as $page) {
+            $this->get($page)->assertOk()->assertDontSee('/checkout?product=', false)->assertDontSee(__('pricing.account_note', [], 'hu'));
+        }
+    }
+
+    public function test_a_customer_can_reset_the_password_but_staff_and_closed_portals_cannot_use_the_customer_path(): void
+    {
+        $this->ready();
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'buyer@example.com', 'role' => null, 'password' => Hash::make('Old-password-123')]);
+        Customer::factory()->create(['user_id' => $user->id, 'email' => 'buyer@example.com']);
+        $operator = User::factory()->create(['email' => 'operator@example.com', 'role' => User::ROLE_OPERATOR]);
+
+        $this->post('/forgot-password', ['email' => $operator->email]);
+        Notification::assertNothingSentTo($operator);
+        $this->post('/forgot-password', ['email' => 'buyer@example.com']);
+        Notification::assertSentTo($user, CustomerPasswordReset::class);
+
+        $this->post('/reset-password', ['email' => 'buyer@example.com', 'token' => Password::createToken($user),
+            'password' => 'New-password-12345', 'password_confirmation' => 'New-password-12345'])->assertRedirect(route('login'));
+        $this->assertTrue(Hash::check('New-password-12345', $user->fresh()->password));
+
+        config(['marketing_release.production_customer_portal_open' => false]);
+        $this->post('/reset-password', ['email' => 'buyer@example.com', 'token' => Password::createToken($user),
+            'password' => 'Other-password-12345', 'password_confirmation' => 'Other-password-12345']);
+        $this->assertTrue(Hash::check('New-password-12345', $user->fresh()->password));
+    }
+
+    public function test_the_backup_scope_needs_an_explicit_approval_to_cover_every_website(): void
+    {
+        $this->ready(['backup.scheduler.all_websites' => false]);
+        $gate = app(BackupSchedulerGate::class);
+        $this->assertSame('website_ids_missing', $gate->denial());
+        config(['backup.scheduler.all_websites' => true]);
+        $this->assertNull($gate->denial());
+        $this->assertNull($gate->websiteUuids());
+    }
+
+    public function test_the_owner_notice_names_the_amount_but_no_customer_data(): void
+    {
+        $customer = Customer::factory()->create(['email' => 'buyer@example.com']);
+        $subscription = Subscription::factory()->for($customer)->create();
+        $invoice = new BillingInvoice;
+        $invoice->forceFill(['stripe_invoice_id' => 'in_synthetic', 'amount_paid' => 899000, 'currency' => 'HUF']);
+        $html = (new OwnerPaymentReceived($subscription, $invoice))->render();
+        $this->assertStringContainsString("8,990\u{A0}Ft", $html);
+        $this->assertStringContainsString('in_synthetic', $html);
+        $this->assertStringNotContainsString('buyer@example.com', $html);
+        $this->assertStringNotContainsString(e($customer->last_name), $html);
+    }
+}

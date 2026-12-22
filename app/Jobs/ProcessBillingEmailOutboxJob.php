@@ -4,12 +4,14 @@ namespace App\Jobs;
 
 use App\Billing\SubscriptionStatus;
 use App\Mail\BillingLifecycleNotice;
+use App\Mail\OwnerPaymentReceived;
 use App\Mail\PaymentConfirmation;
 use App\Mail\PaymentFailed;
 use App\Mail\SubscriptionActivated;
 use App\Mail\SubscriptionCanceled;
 use App\Models\BillingEmailOutbox;
 use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -100,10 +102,14 @@ class ProcessBillingEmailOutboxJob implements ShouldBeUnique, ShouldQueue
                 throw new \RuntimeException('Billing email recipient is unavailable.');
             }
 
+            $recipients = $row->notification === 'owner_payment_received' ? $this->ownerRecipients() : $customer->email;
             $mailable = match ($row->notification) {
                 'subscription_activated' => $subscription ? new SubscriptionActivated($subscription) : throw new \RuntimeException('Billing email subscription is unavailable.'),
                 'payment_received' => ($subscription && $row->billingInvoice?->money('amount_paid'))
                     ? new PaymentConfirmation($subscription, $row->billingInvoice->money('amount_paid'))
+                    : throw new \RuntimeException('Paid invoice details are unavailable.'),
+                'owner_payment_received' => ($subscription && $row->billingInvoice?->money('amount_paid'))
+                    ? new OwnerPaymentReceived($subscription, $row->billingInvoice)
                     : throw new \RuntimeException('Paid invoice details are unavailable.'),
                 'payment_failed' => ($subscription && $row->billingInvoice?->money('amount_due'))
                     ? new PaymentFailed($subscription, $row->billingInvoice->money('amount_due'))
@@ -118,7 +124,7 @@ class ProcessBillingEmailOutboxJob implements ShouldBeUnique, ShouldQueue
             };
             // Delivered now, inside this claimed attempt: several of these mailables implement ShouldQueue, and send() would
             // only push them to the queue, so the row below would say 'sent' while the real delivery could still fail unseen.
-            Mail::to($customer->email)->sendNow($mailable);
+            Mail::to($recipients)->sendNow($mailable);
             BillingEmailOutbox::query()->whereKey($row->id)->where('status', 'processing')->update([
                 'status' => 'sent',
                 'sent_at' => now(),
@@ -146,6 +152,15 @@ class ProcessBillingEmailOutboxJob implements ShouldBeUnique, ShouldQueue
         } finally {
             app()->setLocale($originalLocale);
         }
+    }
+
+    /** @return list<string> verified Owner logins, in one message */
+    private function ownerRecipients(): array
+    {
+        $owners = User::query()->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')
+            ->whereDoesntHave('customer')->orderBy('id')->pluck('email')->all();
+
+        return $owners !== [] ? $owners : throw new \RuntimeException('No verified Owner login can receive the payment notice.');
     }
 
     private function isPreDeliveryConnectionFailure(Throwable $exception): bool

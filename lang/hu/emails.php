@@ -53,6 +53,14 @@ return [
         'action' => 'Open website',
     ],
 
+    'owner_payment_received' => [
+        'subject' => 'Fizetés érkezett: számlát kell kiállítani',
+        'intro' => 'A Stripe megerősítette a fizetést: :amount, csomag: :plan.',
+        'invoice' => 'A számlákat egyelőre kézzel állítjuk ki. Állítsa ki a fizetés számláját a Számlázz.hu-ban.',
+        'detail' => 'Stripe-számla: :invoice.',
+        'action' => 'Ügyfél megnyitása',
+    ],
+
     'subscription_activated' => [
         'subject' => 'Az előfizetése aktív',
         'intro' => 'A(z) :plan előfizetése aktív.',

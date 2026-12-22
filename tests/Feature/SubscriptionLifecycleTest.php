@@ -9,6 +9,7 @@ use App\Checkout\CheckoutStatus;
 use App\Invoicing\InvoiceIntentStatus;
 use App\Invoicing\InvoiceIntentWorkflow;
 use App\Mail\AccountActivation;
+use App\Mail\OwnerPaymentReceived;
 use App\Mail\SubscriptionActivated;
 use App\Models\AdminAuditEvent;
 use App\Models\Backup;
@@ -949,6 +950,24 @@ class SubscriptionLifecycleTest extends TestCase
         $this->assertNotSame('billing_identity_missing', $invoiceIntent->blocked_reason);
         $this->assertSame(1, InvoiceIntent::query()->count(), 'Duplicate payment delivery creates only one invoice intent.');
         $this->assertDatabaseHas('billing_email_outbox', ['event_key' => 'invoice:in_test_1:payment-received', 'notification' => 'payment_received']);
+    }
+
+    public function test_the_owner_hears_about_each_payment_once_and_only_when_the_notice_is_on(): void
+    {
+        Mail::fake();
+        $owner = User::factory()->create(['role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        $intent = $this->intent();
+        $this->completeCheckout($intent);
+        $this->stripeEvent('invoice.paid', $this->invoice($intent))->assertStatus(204);
+        $this->assertDatabaseMissing('billing_email_outbox', ['notification' => 'owner_payment_received']);
+
+        config(['mail.notices.owner_payment' => true]);
+        foreach (['evt_owner_notice', 'evt_owner_notice_again'] as $event) {
+            $this->stripeEvent('invoice.paid', $this->invoice($intent, ['id' => 'in_test_2']), eventId: $event)->assertStatus(204);
+        }
+        $this->assertDatabaseHas('billing_email_outbox', ['event_key' => 'invoice:in_test_2:owner-payment-received', 'status' => 'sent']);
+        Mail::assertSent(OwnerPaymentReceived::class, 1);
+        Mail::assertSent(OwnerPaymentReceived::class, fn ($mail) => $mail->hasTo($owner->email) && ! $mail->hasTo(Customer::sole()->email));
     }
 
     public function test_failed_payment_does_not_grant_or_provision_anything(): void

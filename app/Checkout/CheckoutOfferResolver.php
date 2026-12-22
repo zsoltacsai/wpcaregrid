@@ -5,9 +5,11 @@ namespace App\Checkout;
 use App\Models\Customer;
 use App\Models\Promotion;
 use App\Pricing\Exceptions\CustomerCurrencyMismatch;
+use App\Pricing\Exceptions\MarketNotAvailable;
 use App\Pricing\Price;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
+use App\Release\PublicPurchase;
 
 /** The read-only price and promotion checks shared by preview and checkout. */
 final class CheckoutOfferResolver
@@ -15,11 +17,15 @@ final class CheckoutOfferResolver
     public function __construct(
         private readonly PricingCatalog $catalog,
         private readonly ExistingCustomerCurrencyLock $currencyLock,
+        private readonly PublicPurchase $publicPurchase,
     ) {}
 
     /** @return array{price: Price, promotion: ?Promotion} */
     public function resolve(PriceSelection $selection, string $country, string $email, ?string $currency, ?string $promotionCode, ?Customer $account, bool $preview = false): array
     {
+        if (! $this->publicPurchase->allowsCountry($country)) {
+            throw new MarketNotAvailable;
+        }
         $price = $this->catalog->resolve($selection, $country, $currency);
 
         if ($account && ($locked = $this->currencyLock->forCustomer($account)) !== null

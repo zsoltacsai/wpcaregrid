@@ -154,17 +154,16 @@ class ProductionPilotTest extends TestCase
         $this->assertSame(404, $this->gate('/checkout', 'POST', ['email' => ['pilot@example.com']])->getStatusCode());
     }
 
-    public function test_the_pricing_page_links_each_plan_to_checkout_only_while_the_pilot_is_enabled(): void
+    public function test_the_invited_only_pilot_never_sends_visitors_to_a_checkout_they_cannot_submit(): void
     {
         $this->withoutMiddleware(MarketingOnlyReleaseGate::class);
         config(['database.default' => 'sqlite', 'session.driver' => 'array']);
-        $enabled = $this->get('/en/pricing')->assertOk()->getContent();
-        $this->assertStringContainsString('data-marketing-plan', $enabled);
-        $this->assertStringContainsString('/checkout?product=wordpress', $enabled);
-
-        config(['marketing_release.production_pilot_enabled' => false]);
-        $disabled = $this->get('/en/pricing')->assertOk()->getContent();
-        $this->assertStringNotContainsString('/checkout?product=', $disabled);
+        foreach ([true, false] as $pilot) {
+            config(['marketing_release.production_pilot_enabled' => $pilot]);
+            $page = $this->get('/en/pricing')->assertOk()->getContent();
+            $this->assertStringContainsString('data-marketing-plan', $page);
+            $this->assertStringNotContainsString('/checkout?product=', $page);
+        }
     }
 
     public function test_every_precondition_closes_the_whole_pilot_surface(): void
@@ -320,7 +319,8 @@ class ProductionPilotTest extends TestCase
         foreach (['checkout.store', 'checkout.promotion-preview', 'account.dashboard', 'account.websites.index', 'account.profile.update', 'account.privacy.index', 'account.websites.pairing-code', 'account.activate.store'] as $name) {
             $route = app('router')->getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
-            $this->assertContains(EnsureInvitedPilotCustomer::class, $route->gatherMiddleware(), $name);
+            $expected = EnsureInvitedPilotCustomer::class.(str_starts_with($name, 'checkout.') ? ':purchase' : '');
+            $this->assertContains($expected, $route->gatherMiddleware(), $name);
         }
     }
 }

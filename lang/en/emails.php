@@ -72,6 +72,14 @@ return [
         'action' => 'Open website',
     ],
 
+    'owner_payment_received' => [
+        'subject' => 'Payment received: issue the invoice',
+        'intro' => 'Stripe confirmed a payment of :amount for :plan.',
+        'invoice' => 'Invoices are issued by hand for now. Please issue the invoice for this payment in Számlázz.hu.',
+        'detail' => 'Stripe invoice: :invoice.',
+        'action' => 'Open customer',
+    ],
+
     'subscription_activated' => [
         'subject' => 'Your subscription is active',
         'intro' => 'Your :plan subscription is active.',

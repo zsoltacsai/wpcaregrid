@@ -10,10 +10,11 @@ namespace App\Release;
  *  - Platform recovery mode is off.
  *  - The release profile permits customer work:
  *      production_owner  -> the controlled pilot is enabled (ProductionPilot) AND BACKUP_SCHEDULER_WEBSITE_IDS names the
- *                           websites (valid, non-empty): the pilot never schedules a site nobody listed;
+ *                           websites (valid, non-empty), or BACKUP_SCHEDULER_ALL_WEBSITES approves all of them;
  *      staging_active    -> allowed here; StagingSchedulePolicy still holds the task until the Owner opens the connector;
  *      anything else (marketing_only, invitation_beta, staging_admin_qa) -> closed, except local/testing environments.
- *  - BACKUP_SCHEDULER_WEBSITE_IDS, when set, is valid; it then restricts every profile to those websites.
+ *  - BACKUP_SCHEDULER_WEBSITE_IDS, when set, is valid; it then restricts every profile to those websites, unless
+ *    BACKUP_SCHEDULER_ALL_WEBSITES is exactly on: that explicit approval covers every website and replaces the list.
  *
  * It reads only configuration and names reasons by fixed codes, never values. It does not touch the safety switches:
  * BACKUP_RESTORE_ENABLED and SECURITY_REMEDIATION_ENABLED stay off and are independent of making backups.
@@ -43,7 +44,7 @@ final class BackupSchedulerGate
             if (! app(ProductionPilot::class)->enabled()) {
                 return 'pilot_closed';
             }
-            if ($ids === []) {
+            if ($ids === [] && ! $this->coversAllWebsites()) {
                 return 'website_ids_missing';
             }
 
@@ -61,9 +62,17 @@ final class BackupSchedulerGate
         return $this->denial() === null;
     }
 
+    public function coversAllWebsites(): bool
+    {
+        return config('backup.scheduler.all_websites') === true;
+    }
+
     /** @return list<string>|null lowercase website UUIDs the scheduler is limited to; null = no restriction */
     public function websiteUuids(): ?array
     {
+        if ($this->coversAllWebsites()) {
+            return null;
+        }
         $ids = ProductionOperatorConsole::parseWebsiteIds(config('backup.scheduler.website_ids')) ?? [];
 
         return $ids === [] ? null : $ids;

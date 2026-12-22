@@ -2,11 +2,11 @@
     A single plan (App\Pricing\PlanOffer). Renders every billing interval;
     Alpine shows the selected one. The button carries only the logical
     selection; the checkout resolves the price again on the server.
-    home: homepage card (coloured rule, h4 title). Its button always leads to the
-    contact section: at launch every subscription starts with getting in touch.
+    home: homepage card (coloured rule, h4 title).
+    selfService: decided once by the pricing table; otherwise the button leads to contact.
 --}}
 @use('App\Pricing\BillingInterval')
-@props(['offer', 'defaultInterval', 'currency' => null, 'freeMonthsLabel' => null, 'home' => false])
+@props(['offer', 'defaultInterval', 'currency' => null, 'freeMonthsLabel' => null, 'home' => false, 'selfService' => false])
 
 @php
     $plan = $offer->plan;
@@ -20,8 +20,6 @@
     $annualIsTenMonths = $offer->price(BillingInterval::Annual)->money->amount === 10 * $offer->price(BillingInterval::Monthly)->money->amount;
     $heading = $home ? 'h4' : 'h2';
     $tone = ['basic' => 'teal', 'business' => 'green', 'secure' => 'blue'][$plan->tier->value];
-    $selfService = ! $home && (config('marketing_release.profile', 'marketing_only') === 'invitation_beta'
-        || (config('marketing_release.profile') === 'production_owner' && app(\App\Release\ProductionPilot::class)->enabled()));
 @endphp
 
 <article

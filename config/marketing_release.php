@@ -86,6 +86,10 @@ return [
     'production_pilot_enabled' => $productionOwnerEligible && filter_var(env('PRODUCTION_PILOT_ENABLED', false), FILTER_VALIDATE_BOOL),
     // Stripe live money for the pilot is a separate approval (docs/STRIPE_LIVE_SWITCH.md); strict, default off, only true on an eligible production_owner profile (the pilot gate still has to open).
     'production_pilot_stripe_live_approved' => $productionOwnerEligible && StrictBool::env('PRODUCTION_PILOT_STRIPE_LIVE_APPROVED'),
+    // Public purchase (App\Release\PublicPurchase, docs/PUBLIC_PURCHASE.md): three separate strict switches, all default off.
+    'production_public_checkout_enabled' => $productionOwnerEligible && StrictBool::env('PRODUCTION_PUBLIC_CHECKOUT_ENABLED'),
+    'production_customer_portal_open' => $productionOwnerEligible && StrictBool::env('PRODUCTION_CUSTOMER_PORTAL_OPEN'),
+    'production_foreign_sales_enabled' => $productionOwnerEligible && StrictBool::env('PRODUCTION_FOREIGN_SALES_ENABLED'),
     'production_pilot_emails' => ProductionPilot::parseEmails(env('PRODUCTION_PILOT_ALLOWED_EMAILS')),
     // Operator console (App\Release\ProductionOperatorConsole, docs/PRODUCTION_OPERATOR_CONSOLE.md). Inert unless production_owner
     // is eligible; default off. PRODUCTION_OPERATOR_CONSOLE_ENABLED is read strictly (only true/1/on/yes). The surface list and the

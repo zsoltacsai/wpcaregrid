@@ -260,6 +260,9 @@
                             <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="terms_accepted" value="1" required @checked(old('terms_accepted'))><span>{{ __('checkout.legal.accept_terms') }} <a class="text-link underline" href="{{ route('legal.terms') }}" target="_blank" rel="noopener noreferrer">{{ $termsDocument->title }} · v{{ $termsDocument->version }}</a></span></label>
                             @error('terms_accepted')<p role="alert" class="text-sm text-danger-ink">{{ $message }}</p>@enderror
                         @endif
+                        @if ($privacyDocument)
+                            <p class="text-sm text-muted">{{ __('checkout.legal.privacy') }} <a class="text-link underline" href="{{ route('legal.privacy') }}" target="_blank" rel="noopener noreferrer">{{ $privacyDocument->title }}</a></p>
+                        @endif
                         <x-ui.button
                             type="submit"
                             size="lg"

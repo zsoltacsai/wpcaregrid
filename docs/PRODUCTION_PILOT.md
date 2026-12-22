@@ -14,6 +14,8 @@ database check of `ProductionOwnerProfile` still runs first (`App\Release\Produc
 | `STRIPE_*` | sandbox keys (`sk_test_`/`rk_test_`, `pk_test_`), `STRIPE_MODE=test`, `STRIPE_ALLOW_LIVE_MODE=false`, webhook secret set |
 | `PRODUCTION_PILOT_STRIPE_LIVE_APPROVED=true` | off by default. Only with it does the gate accept a complete live set (`sk_live_`, `pk_live_`, `STRIPE_MODE=live`, `STRIPE_ALLOW_LIVE_MODE=true`, webhook secret); see [STRIPE_LIVE_SWITCH.md](STRIPE_LIVE_SWITCH.md) |
 
+The sale to everyone, the open portal and foreign sales have their own default-off switches: [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md).
+
 Any unmet condition, or a mixed test/live set, closes the whole pilot surface again (404). Going live with Stripe is a separate
 Owner decision with its own switch and checklist; the invited-e-mail restriction stays in force in live mode.
 

@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Release;
+
+use App\Legal\LegalDocumentCatalog;
+use Illuminate\Support\Facades\Route;
+use Throwable;
+
+/**
+ * Public self-service purchase on production (docs/PUBLIC_PURCHASE.md). Everything here is off by default.
+ *
+ * Three separate switches, each read strictly:
+ *  - PRODUCTION_CUSTOMER_PORTAL_OPEN: every activated customer may use the portal, not only invited e-mails. It is separate
+ *    from the sale on purpose: closing the sale must never lock out customers who have already paid.
+ *  - PRODUCTION_PUBLIC_CHECKOUT_ENABLED: anyone may start a checkout, but only while problems() is empty.
+ *  - PRODUCTION_FOREIGN_SALES_ENABLED: billing countries other than Hungary may be charged live money. It also binds invited buyers.
+ *
+ * None of them opens a path by itself: ProductionOwnerProfile and ProductionPilot still run first. There is no public
+ * registration; the account is created by the signed Stripe webhook after payment.
+ */
+final class PublicPurchase
+{
+    private const REQUIRED_DOCUMENTS = ['terms_of_service' => 'terms', 'privacy_notice' => 'privacy', 'cookie_notice' => 'cookies'];
+
+    public function __construct(
+        private readonly ProductionPilot $pilot,
+        private readonly BackupSchedulerGate $backups,
+        private readonly LegalDocumentCatalog $legal,
+    ) {}
+
+    public function requested(): bool
+    {
+        return config('marketing_release.production_public_checkout_enabled') === true;
+    }
+
+    /** May anyone start a checkout right now? */
+    public function open(): bool
+    {
+        return $this->requested() && $this->problems() === [];
+    }
+
+    public function portalOpen(): bool
+    {
+        return config('marketing_release.production_customer_portal_open') === true && $this->pilot->enabled();
+    }
+
+    /** Live money from another billing country needs its own approval; test mode and other profiles are not restricted. */
+    public function allowsCountry(string $country): bool
+    {
+        return strtoupper(trim($country)) === 'HU' || $this->allowsForeignBuyers();
+    }
+
+    public function allowsForeignBuyers(): bool
+    {
+        return config('marketing_release.profile') !== 'production_owner'
+            || ! $this->pilot->stripeLiveApproved()
+            || config('marketing_release.production_foreign_sales_enabled') === true;
+    }
+
+    /** @return list<string> fixed reason codes, never values */
+    public function problems(): array
+    {
+        $problems = [];
+        if (! $this->pilot->enabled()) {
+            $problems[] = 'pilot_closed';
+        }
+        if (! $this->pilot->stripeLiveApproved()) {
+            $problems[] = 'stripe_not_live';
+        }
+        if (! $this->portalOpen()) {
+            $problems[] = 'customer_portal_closed';
+        }
+        // The plans promise scheduled backups, so a stranger's site must be covered without anyone listing it first.
+        if (($denial = $this->backups->denial()) !== null) {
+            $problems[] = 'backup_scheduler_'.$denial;
+        } elseif ($this->backups->websiteUuids() !== null) {
+            $problems[] = 'backup_scheduler_limited_to_list';
+        }
+        // Invoices are issued by hand for now: the Owner must hear about every payment.
+        if (config('mail.notices.owner_payment') !== true) {
+            $problems[] = 'owner_payment_notice_off';
+        }
+
+        // Consumers have a statutory online withdrawal form (45/2014. (II. 26.) Korm. rendelet, 22. §); it is a separate milestone.
+        if (! Route::has('withdrawal.create')) {
+            $problems[] = 'withdrawal_form_missing';
+        }
+
+        return [...$problems, ...$this->legalProblems()];
+    }
+
+    /** @return list<string> */
+    private function legalProblems(): array
+    {
+        $problems = [];
+        try {
+            foreach (array_keys((array) config('localization.locales')) as $locale) {
+                foreach (self::REQUIRED_DOCUMENTS as $type => $code) {
+                    $document = $this->legal->current($type, (string) $locale);
+                    if ($document === null) {
+                        $problems[] = $code.'_missing_'.$locale;
+                    } elseif ($type === 'terms_of_service' && $document->acceptance_mode !== 'acceptance_required_before_checkout') {
+                        $problems[] = 'terms_acceptance_not_required_'.$locale;
+                    }
+                }
+            }
+        } catch (Throwable) {
+            return ['legal_documents_unreadable'];
+        }
+
+        return $problems;
+    }
+}

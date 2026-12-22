@@ -19,6 +19,7 @@ use App\Privacy\RetentionSourceScanner;
 use App\Release\BackupSchedulerGate;
 use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerMutations;
+use App\Release\PublicPurchase;
 use App\Release\StagingActiveProfile;
 use App\Release\StagingSchedulePolicy;
 use App\Release\StagingWorkerQueuePolicy;
@@ -64,6 +65,7 @@ final class SystemStatus
             $this->mail(),
             $this->safetySwitches(),
             $this->operatorConsole(),
+            $this->publicPurchase(),
             $this->ownerMutations(),
             $this->compatibilityRefresh(),
             $this->privacyRetentionGate(),
@@ -637,6 +639,24 @@ final class SystemStatus
             __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]), $details);
     }
 
+    /** Public purchase on production (docs/PUBLIC_PURCHASE.md): off by default; fixed reason codes when it stays closed. */
+    private function publicPurchase(): StatusCheck
+    {
+        $purchase = app(PublicPurchase::class);
+        $details = [
+            __('owner.system.details.public_purchase_portal') => $purchase->portalOpen() ? __('owner.system.values.open') : __('owner.system.values.closed'),
+            __('owner.system.details.public_purchase_foreign') => $this->onOff(config('marketing_release.production_foreign_sales_enabled') === true),
+        ];
+        if (! $purchase->requested()) {
+            return new StatusCheck('public_purchase', HealthStatus::Healthy, __('owner.system.summaries.public_purchase_off'), $details);
+        }
+        $problems = $purchase->problems();
+
+        return $problems === []
+            ? new StatusCheck('public_purchase', HealthStatus::Healthy, __('owner.system.summaries.public_purchase_open'), $details)
+            : new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.public_purchase_refused', ['codes' => implode(', ', $problems)]), $details);
+    }
+
     /**
      * The owner changes opened on the production_owner profile (App\Release\ProductionOwnerMutations). Closed by default.
      * When some were named but stay closed, the fixed reason codes are shown, never the configured value.
@@ -699,6 +719,9 @@ final class SystemStatus
     /** Read-only: how many websites BACKUP_SCHEDULER_WEBSITE_IDS names (never the ids), or that it is unrestricted/invalid. */
     private function backupSchedulerWebsites(): string
     {
+        if (app(BackupSchedulerGate::class)->coversAllWebsites()) {
+            return __('owner.system.values.all_websites');
+        }
         $ids = ProductionOperatorConsole::parseWebsiteIds(config('backup.scheduler.website_ids'));
 
         return $ids === null ? __('owner.system.values.invalid') : ($ids === [] ? __('owner.system.values.no_list') : (string) count($ids));

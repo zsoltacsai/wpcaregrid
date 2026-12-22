@@ -41,6 +41,7 @@ return [
     'annual_note' => 'Éves fizetés: tíz havi díj, két hónap ingyen.',
     'save' => 'Megtakarítás: :amount',
     'choose' => ':plan választása',
+    'account_note' => 'Külön regisztráció nem kell: a fizetés megerősítése után létrehozzuk a fiókodat, és e-mailben elküldjük az aktiváló linket.',
     'contact_for_plan' => 'Érdeklődj a csomagról',
     'everything_in' => 'A :plan csomag minden funkciója',
 

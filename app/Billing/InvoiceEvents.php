@@ -140,6 +140,16 @@ final class InvoiceEvents
                 $subscription,
                 $snapshot,
             );
+            // Invoices are issued by hand for now, so every payment is also reported to the Owner.
+            if (config('mail.notices.owner_payment') === true) {
+                $this->billingEmails->enqueue(
+                    'invoice:'.$snapshot->stripe_invoice_id.':owner-payment-received',
+                    'owner_payment_received',
+                    $customer,
+                    $subscription,
+                    $snapshot,
+                );
+            }
         }
     }
 

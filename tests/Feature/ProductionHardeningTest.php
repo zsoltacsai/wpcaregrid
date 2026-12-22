@@ -269,14 +269,15 @@ class ProductionHardeningTest extends TestCase
 
         $this->assertSame(0, Artisan::call('system:check'));
         $table = Artisan::output();
-        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports', 'Operator console (production)', 'Owner changes (production)', 'Compatibility refresh'] as $part) {
+        foreach (['Application', 'Database', 'Queue', 'Scheduler', 'Connector API', 'Stripe', 'Cloudflare DNS', 'Backup storage', 'Security scanner', 'Mail', 'Safety switches', 'Privacy retention', 'Privacy restore safety', 'Privacy exports', 'Operator console (production)', 'Public purchase (production)', 'Owner changes (production)', 'Compatibility refresh'] as $part) {
             $this->assertStringContainsString($part, $table);
         }
 
         Artisan::call('system:check', ['--json' => true]);
         $json = Artisan::output();
         $checks = json_decode($json, true);
-        $this->assertCount(17, $checks);
+        $this->assertCount(18, $checks);
+        $this->assertSame('OK', collect($checks)->firstWhere('check', 'public_purchase')['level'], 'closed by default is OK');
         $this->assertSame('OK', collect($checks)->firstWhere('check', 'owner_mutations')['level'], 'owner changes closed by default is OK');
         $this->assertSame('OK', collect($checks)->firstWhere('check', 'operator_console')['level'], 'closed by default is OK');
         foreach ($checks as $check) {
