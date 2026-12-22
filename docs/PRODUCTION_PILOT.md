@@ -44,7 +44,8 @@ customer forms use real POST; no other PUT/PATCH/DELETE form override needs an e
 
 `EnsureInvitedPilotCustomer` is on the checkout store/preview routes and on the whole customer area. The identity it
 checks is the effective one: a signed-in customer's own login e-mail (a posted e-mail is ignored), otherwise the
-posted e-mail. Removing an address from `PRODUCTION_PILOT_ALLOWED_EMAILS` stops that customer's portal and purchases.
+posted e-mail. Removing an address from `PRODUCTION_PILOT_ALLOWED_EMAILS` stops that customer's portal and purchases
+(unless the portal or the sale is open to everyone, [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md)).
 It is a no-op whenever the pilot is off. The Stripe webhook is signature- and livemode-checked and creates customers
 only from checkout sessions this application started.
 

@@ -20,9 +20,10 @@ Név vagy cégnév, székhely, nyilvántartási szám, adószám, telefonszám, 
 
 1. A magánszemélyek is vásárolhatnak. Megfelelő-e így a 14 napos elállás / felmondás leírása, a megkezdett szolgáltatás arányos díja
    (45/2014. (II. 26.) Korm. rendelet 13., 19., 20., 22., 23., 26., 29. §) és a 2. melléklet szerinti nyilatkozatminta?
-2. A megrendelés két lépésből áll: a mi oldalunkon az adatok és az ÁSZF elfogadása, majd a Stripe oldalán a fizetés. Melyik gombnak kell a
-   fizetési kötelezettséget jeleznie (15. § (2)), és elég-e a Stripe gombjának felirata?
-3. Az online elállási funkciót (22. § (1a)–(1c)) külön megépítjük a nyitás előtt. Helyes-e, hogy bejelentkezés nélkül is elérhető legyen?
+2. A megrendelés két lépésből áll: a mi oldalunkon az adatok és az ÁSZF elfogadása, majd a Stripe oldalán a fizetés. A mi gombunk felirata
+   „Megrendelés fizetési kötelezettséggel”. Elég-e ez a 15. § (2) szerint, ha a fizetés gombja a Stripe oldalán van?
+3. Az online elállási űrlap (22. § (1a)–(1c)) elkészült: `/withdrawal`, bejelentkezés nélkül is használható. Megfelel-e a szövege, és a megrendelésnél a
+   14 napon belüli kezdést kérő jelölőnégyzet szövege? Vissza kell-e igazolni ezt a kérést külön, tartós adathordozón?
 4. Üzleti ügyfeleknél megtartható-e a felelősségi korlát (ÁSZF 11. pont), és mi legyen az összege? A Ptk. szerint mi nem zárható ki?
 5. Külföldi fogyasztónál melyik jog és milyen kiegészítő tájékoztatás kell? A külföldi értékesítés addig zárva marad.
 6. Megőrzési idők: lemondott fiók, mentések, naplók. A `[…]` helyekre javaslatot kérünk.
@@ -33,7 +34,9 @@ Név vagy cégnév, székhely, nyilvántartási szám, adószám, telefonszám, 
 
 ## Eltérések, amelyeket a nyitás előtt rendezni kell
 
-- A „Havi karbantartási jelentés”, az „Elsőbbségi támogatás” és a „Malware-eltávolítás” a Secure csomag része az árlistán. A malware-eltávolítás automatikus része
-  ki van kapcsolva. Az Ownernek meg kell erősítenie, hogy ezeket kézzel teljesíti, vagy le kell venni őket az árlistáról.
+- A „Havi karbantartási jelentés”, az „Elsőbbségi támogatás” és a „Malware-eltávolítás” a Secure csomag része az árlistán. Az Owner 2026-12-22-én úgy döntött, hogy
+  ezeket kézzel teljesíti. A malware-eltávolítás automatikus része ki van kapcsolva.
+- **A mentések törlése a szerződés vége után elkészült, de még nincs bekapcsolva.** Az ÁSZF 10. pontja és az adatfeldolgozási megállapodás 2. pontja ezt ígéri; a nyilvános
+  vásárlás csak bekapcsolt törléssel nyitható meg. A rendszer legalább 30 napig őrzi a mentéseket. Ha az ügyvéd rövidebb időt ír a `[30]` helyére, a kódot is módosítani kell.
 - A WooCommerce-csomagok két ellenőrzése „tervezett” megjelölésű. Az ÁSZF ezeket nem ígéri.
 - Ha a cookie-k vagy a szolgáltatók változnak, a szövegeket is frissíteni kell. A süti lista 2026-12-22-i élő mérésből készült.

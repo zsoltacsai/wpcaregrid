@@ -73,4 +73,7 @@
             <x-ui.button :href="route('account.websites.create')" icon="plus" variant="secondary" class="mt-4">{{ __('account.websites.add_another') }}</x-ui.button>
         </x-account.panel>
     @endforelse
+    @if (app(\App\Release\PublicPurchase::class)->withdrawalFormReachable())
+        <p class="text-sm"><a href="{{ route('withdrawal.create') }}" class="text-link underline">{{ __('withdrawal.title') }}</a></p>
+    @endif
 </x-layouts.account>

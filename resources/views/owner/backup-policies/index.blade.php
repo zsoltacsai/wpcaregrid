@@ -1,11 +1,11 @@
 <x-layouts.owner title="Commercial backup protection">
-    <x-operator.page-header title="Commercial backup protection" lead="Versioned plan floors and non-destructive Owner extensions. This is operational policy, not public pricing or a deletion control." />
+    <x-operator.page-header title="Commercial backup protection" lead="Versioned plan floors and Owner extensions. This is operational policy, not public pricing. The post-service days decide when the backups of an ended subscription are deleted." />
 
     @if (session('status'))
         <div class="mb-4 rounded-md border border-line bg-surface p-4 text-sm">{{ session('status') }}</div>
     @endif
     <div class="mb-5 rounded-md border border-warning/40 bg-warning-soft p-4 text-sm text-warning-ink">
-        WAIT_LEGAL · WAIT_ACCOUNTING · WAIT_FACT remain unresolved. Backup cleanup is not authorized here. The desired post-service duration is not a legal retention decision.
+        WAIT_LEGAL · WAIT_ACCOUNTING · WAIT_FACT remain unresolved for running subscriptions: their backups are not cleaned up. After a subscription ends, its backups are deleted once the post-service days are over (never before 30 days), while automatic deletion is on. Raise the days to keep them longer.
     </div>
 
     <section class="mb-6 rounded-md border border-line bg-surface p-5">
@@ -54,7 +54,7 @@
                             <label class="text-sm">Monthly points
                                 <input class="mt-1 w-full rounded border border-line bg-surface px-3 py-2" type="number" name="monthly_recovery_points" min="{{ $baseMonthly }}" max="240" value="{{ max($baseMonthly, (int) ($ownerPolicy?->monthly_recovery_points ?? $baseMonthly)) }}" required>
                             </label>
-                            <label class="text-sm">Desired post-service days
+                            <label class="text-sm">Post-service days (at least 30 apply)
                                 <input class="mt-1 w-full rounded border border-line bg-surface px-3 py-2" type="number" name="desired_post_service_days" min="0" max="3650" value="{{ $ownerPolicy?->desired_post_service_days ?? 30 }}" required>
                             </label>
                             <div class="flex items-end"><button class="w-full rounded bg-ink px-3 py-2 text-sm font-medium text-white" type="submit">Preview change</button></div>

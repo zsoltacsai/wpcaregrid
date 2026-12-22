@@ -18,6 +18,7 @@ Ha Ön egy ügyfelünk weboldalának látogatója, a kérésével az adott webol
 | A weboldal karbantartása | WordPress-, bővítmény- és témaverziók, állapot, biztonsági jelzések, műveletek naplója | szerződés teljesítése | [idő] |
 | Szerződéses elfogadás igazolása | elfogadott szöveg változata, időpont | jogos érdek (6. cikk (1) f)): az elfogadás bizonyítása | [idő] |
 | Biztonság, visszaélések megelőzése | IP-cím, böngésző adatai, munkamenet, bejelentkezési és szervernaplók | jogos érdek: a rendszer védelme | [idő] |
+| Elállási nyilatkozat | név, e-mail, a szerződés megjelölése, a beérkezés ideje | jogi kötelezettség | [idő] |
 | Kapcsolatfelvétel e-mailben | név, e-mail, az üzenet tartalma | szerződés előkészítése vagy jogos érdek | [idő] |
 
 A kártyaadatokat a Stripe kezeli. Mi nem kapjuk meg és nem tároljuk őket. WordPress-, tárhely-, FTP- vagy adatbázis-jelszót nem kérünk.
@@ -47,7 +48,7 @@ Az oldal titkosított kapcsolatot használ. A jelszavaknak csak a lenyomatát t�
 Kérheti az adataihoz való hozzáférést, a helyesbítésüket, törlésüket, a kezelés korlátozását és az adatok átadását géppel olvasható formában. Tiltakozhat a jogos érdeken alapuló kezelés ellen. A kérést a(z) [adatvédelmi e-mail] címre küldje. Egy hónapon belül válaszolunk. A jogszabály
 alapján megőrzendő számlaadatokat a határidő előtt nem törölhetjük.
 
-Panaszt tehet a felügyeleti hatóságnál: Nemzeti Adatvédelmi és Információszabadság Hatóság, https://www.naih.hu, [cím, e-mail ellenőrizve]. Bírósághoz is fordulhat.
+Panaszt tehet a felügyeleti hatóságnál: Nemzeti Adatvédelmi és Információszabadság Hatóság, https://www.naih.hu, [cím, e-mail ellenőrizve], vagy a lakóhelye szerinti ország hatóságánál. Bírósághoz is fordulhat.
 
 ## 6. Sütik és változások
 

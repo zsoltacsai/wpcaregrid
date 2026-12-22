@@ -9,6 +9,7 @@ use App\Pricing\ProductType;
 use App\Rules\PublicWebsiteUrl;
 use App\Websites\ConnectorStatus;
 use App\Websites\NormalizeWebsiteUrl;
+use App\Websites\ReattachWebsite;
 use App\Websites\WebsiteStatus;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Validator;
 
 final class BindCheckoutWebsite
 {
-    public function __construct(private readonly NormalizeWebsiteUrl $normalize) {}
+    public function __construct(private readonly NormalizeWebsiteUrl $normalize, private readonly ReattachWebsite $reattach) {}
 
     /** Must run inside the verified Stripe webhook transaction. */
     public function apply(Subscription $subscription, ?CheckoutIntent $intent): void
@@ -42,7 +43,10 @@ final class BindCheckoutWebsite
 
         $existing = Website::query()->where('customer_id', $subscription->customer_id)->where('url', $url)->lockForUpdate()->first();
         if ($existing) {
-            if ($existing->subscription_id !== $subscription->id || $existing->type !== $type) {
+            if ($existing->subscription_id === $subscription->id && $existing->type === $type) {
+                return;
+            }
+            if ($subscription->website()->exists() || ! $this->reattach->attempt($existing, $subscription, $type)) {
                 Log::warning('Paid checkout website target conflicts with an existing customer website.', ['checkout_intent' => $intent->uuid]);
             }
 

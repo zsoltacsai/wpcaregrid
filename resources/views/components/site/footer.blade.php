@@ -42,6 +42,9 @@
 
         <div class="mt-12 flex flex-col gap-2 border-t border-dark-line pt-6 text-sm text-on-dark-muted sm:flex-row sm:items-center sm:justify-between">
             <p>{{ __('home.footer.copyright', ['year' => now()->year]) }}</p>
+            @if (app(\App\Release\PublicPurchase::class)->withdrawalFormReachable())
+                <p><a href="{{ route('withdrawal.create') }}" class="rounded-sm text-on-dark underline underline-offset-4 hover:text-white">{{ __('withdrawal.title') }}</a></p>
+            @endif
             <p>{{ $footer['descriptor'] }}</p>
         </div>
 

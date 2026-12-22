@@ -110,6 +110,7 @@
                 <div><dt class="text-xs text-muted">{{ __('account.profile.vies.last_successful_check') }}</dt><dd>{{ app(\App\Support\DisplayDateTime::class)->format($lastSuccessful?->checked_at) ?? __('account.profile.vies.not_checked') }}</dd></div>
             </dl>
 
+            @if (app(\App\Release\ProductionPilot::class)->showsAction('account.profile.vat-verification'))
             <form method="POST" action="{{ route('account.profile.vat-verification') }}" class="grid gap-4 sm:grid-cols-2" novalidate>
                 @csrf
                 <x-form.select name="vat_country" :label="__('account.profile.vies.country')" :options="$countries" :selected="old('vat_country', $history->first()?->country_code ?? $customer->country_code)" required />
@@ -117,6 +118,7 @@
                 <p class="text-xs text-muted sm:col-span-2">{{ __('account.profile.vies.evidence_only') }}</p>
                 <div class="sm:col-span-2"><x-ui.button type="submit" size="sm">{{ __('account.profile.vies.verify') }}</x-ui.button></div>
             </form>
+            @endif
 
             @if ($history->isNotEmpty())
                 <div class="mt-5 border-t border-line pt-4">

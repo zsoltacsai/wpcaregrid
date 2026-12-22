@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\WelcomeEmail;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,7 +37,10 @@ class ActivationController extends Controller
         $activated = null;
 
         $status = Password::broker('activations')->reset(
-            [...$request->only('password', 'password_confirmation', 'token'), 'email' => mb_strtolower(trim($request->input('email')))],
+            [...$request->only('password', 'password_confirmation', 'token'), 'email' => mb_strtolower(trim($request->input('email'))),
+                // First password only. Reset links share the token table, so an older reset link must not work here for longer
+                // than its own hour, and never for a staff login.
+                fn (Builder $query) => $query->whereNull('role')->whereNull('email_verified_at')->whereHas('customer')],
             function (User $user, string $password) use (&$activated) {
                 $user->forceFill([
                     'password' => $password,

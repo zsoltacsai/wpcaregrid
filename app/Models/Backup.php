@@ -74,6 +74,11 @@ class Backup extends Model
         return $this->hasMany(BackupObjectDeletion::class);
     }
 
+    public function protectionHolds(): HasMany
+    {
+        return $this->hasMany(BackupProtectionHold::class);
+    }
+
     /** The BACKUP_* job that makes this backup. */
     public function job(): HasOne
     {

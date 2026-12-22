@@ -3,6 +3,7 @@
 namespace App\Owner;
 
 use App\Backups\BackupStatus;
+use App\Backups\ServiceEndRetention;
 use App\Backups\Storage\StorageManager;
 use App\Cloudflare\CloudflareDnsException;
 use App\Cloudflare\CloudflareDnsService;
@@ -11,6 +12,7 @@ use App\Models\Backup;
 use App\Models\Connector;
 use App\Models\SecurityScan;
 use App\Models\Website;
+use App\Models\WithdrawalStatement;
 use App\Operator\ConnectorState;
 use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
@@ -61,6 +63,7 @@ final class SystemStatus
             $this->stripe(),
             $this->cloudflare(),
             $this->backupStorage(),
+            $this->serviceEndDeletion(),
             $this->securityScanner(),
             $this->mail(),
             $this->safetySwitches(),
@@ -516,6 +519,29 @@ final class SystemStatus
         ], notConfigured: $name === null && $selected === '');
     }
 
+    /** Backups of ended subscriptions past their promised retention time (docs/BACKUP_ENGINE.md). Counts only. */
+    private function serviceEndDeletion(): StatusCheck
+    {
+        $retention = app(ServiceEndRetention::class);
+        $overdue = $this->safe(fn () => $retention->overdue());
+        $days = $this->safe(fn () => $retention->minimumDays());
+
+        return new StatusCheck('service_end_deletion', match (true) {
+            $overdue === null || $days === null => HealthStatus::Unknown,
+            $overdue > 0 => HealthStatus::Attention,
+            default => HealthStatus::Healthy,
+        }, match (true) {
+            $overdue === null || $days === null => __('owner.system.summaries.service_end_deletion_unknown'),
+            $overdue > 0 => __('owner.system.summaries.service_end_deletion_overdue', ['count' => $overdue]),
+            $retention->enabled() => __('owner.system.summaries.service_end_deletion_on', ['days' => $days]),
+            default => __('owner.system.summaries.service_end_deletion_off'),
+        }, [
+            __('owner.system.details.service_end_deletion_switch') => $this->onOff($retention->enabled()),
+            __('owner.system.details.service_end_deletion_overdue') => $overdue === null ? '—' : (string) $overdue,
+            __('owner.system.details.service_end_deletion_held') => (string) ($this->safe(fn () => $retention->held()) ?? '—'),
+        ]);
+    }
+
     private function securityScanner(): StatusCheck
     {
         $vulnerabilities = $this->vulnerabilities->available();
@@ -645,8 +671,21 @@ final class SystemStatus
         $purchase = app(PublicPurchase::class);
         $details = [
             __('owner.system.details.public_purchase_portal') => $purchase->portalOpen() ? __('owner.system.values.open') : __('owner.system.values.closed'),
+            __('owner.system.details.public_purchase_withdrawals') => (string) $this->safeCount(fn () => WithdrawalStatement::query()->where('received_at', '>=', now()->subDays(30))->count()),
             __('owner.system.details.public_purchase_foreign') => $this->onOff(config('marketing_release.production_foreign_sales_enabled') === true),
         ];
+        $check = $this->publicPurchaseSale($purchase, $details);
+        $waiting = $this->safeCount(fn () => WithdrawalStatement::query()->mailPending()->where('received_at', '<=', now()->subMinutes(15))->count());
+        if ($waiting > 0) {
+            return new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.withdrawal_mails_waiting', ['count' => $waiting]).' '.$check->summary, $details);
+        }
+
+        return $check;
+    }
+
+    /** @param array<string, string> $details */
+    private function publicPurchaseSale(PublicPurchase $purchase, array $details): StatusCheck
+    {
         if (! $purchase->requested()) {
             return new StatusCheck('public_purchase', HealthStatus::Healthy, __('owner.system.summaries.public_purchase_off'), $details);
         }

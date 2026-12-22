@@ -4,6 +4,7 @@ namespace App\Console\Commands\Backups;
 
 use App\Backups\BackupDeletion;
 use App\Backups\BackupObjectName;
+use App\Backups\BackupProtectionReason;
 use App\Backups\BackupReason;
 use App\Backups\BackupRefused;
 use App\Backups\BackupService;
@@ -12,8 +13,10 @@ use App\Backups\BackupType;
 use App\Backups\Storage\StorageManager;
 use App\Models\Backup;
 use App\Models\Website;
+use App\Owner\AdminAudit;
 use App\Websites\AuditLog;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Operator actions on backups, always by UUID and always through the
@@ -28,7 +31,7 @@ use Illuminate\Console\Command;
  */
 class BackupAdmin extends Command
 {
-    protected $signature = 'backup:admin {action : list|show|run|retry|verify|delete} {uuid : Website or backup UUID}
+    protected $signature = 'backup:admin {action : list|show|run|retry|verify|delete|hold|release} {uuid : Website or backup UUID}
         {--type= : files|database|full (run)} {--confirm-only-backup : Legacy confirmation; cannot override last-recovery-point protection}';
 
     protected $description = 'Operator actions on backups';
@@ -43,6 +46,8 @@ class BackupAdmin extends Command
                 'retry' => $this->retry($backups, $this->backup()),
                 'verify' => $this->verify($storages, $backups, $this->backup()),
                 'delete' => $this->delete($deletion, $this->backup()),
+                'hold' => $this->hold($this->backup()),
+                'release' => $this->release($this->backup()),
                 default => $this->fail('Unknown action.'),
             };
         } catch (BackupRefused $e) {
@@ -135,6 +140,40 @@ class BackupAdmin extends Command
     {
         $deletion->remove($backup, BackupStatus::Deleted, 'operator', (bool) $this->option('confirm-only-backup'));
         $this->components->info("The logical storage keys of {$backup->uuid} are absent after read-back; provider versions/replicas are not verified. The record is kept.");
+
+        return self::SUCCESS;
+    }
+
+    /** A hold keeps the backup from every deletion until it is released. */
+    private function hold(Backup $backup): int
+    {
+        // Same website → backup lock as the deletion: whichever comes first wins, never both.
+        DB::transaction(function () use ($backup): void {
+            Website::query()->whereKey($backup->website_id)->lockForUpdate()->firstOrFail();
+            $locked = Backup::query()->whereKey($backup->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isRestorable()) {
+                throw new BackupRefused('INVALID_STATE', 'Only a stored, verified backup can be held.');
+            }
+            $hold = $locked->protectionHolds()->whereNull('released_at')->firstOrCreate(
+                ['reason_code' => BackupProtectionReason::LegalHold->value, 'source_code' => 'backup_admin'],
+                ['website_id' => $locked->website_id, 'held_at' => now()],
+            );
+            if ($hold->wasRecentlyCreated) {
+                AdminAudit::record(null, 'backup.hold_placed', 'backup', $locked->uuid);
+            }
+        });
+        $this->components->info("Backup {$backup->uuid} is held.");
+
+        return self::SUCCESS;
+    }
+
+    private function release(Backup $backup): int
+    {
+        $released = $backup->protectionHolds()->whereNull('released_at')->where('source_code', 'backup_admin')->update(['released_at' => now()]);
+        if ($released > 0) {
+            AdminAudit::record(null, 'backup.hold_released', 'backup', $backup->uuid, ['count' => $released]);
+        }
+        $this->components->info("Released {$released} hold(s) on {$backup->uuid}.");
 
         return self::SUCCESS;
     }

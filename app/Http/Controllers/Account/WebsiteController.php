@@ -19,6 +19,7 @@ use App\Pricing\ProductType;
 use App\Rules\PublicWebsiteUrl;
 use App\Websites\AssignWebsiteToSubscription;
 use App\Websites\NormalizeWebsiteUrl;
+use App\Websites\ReattachWebsite;
 use App\Websites\WebsitePurchaseTarget;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -54,7 +55,7 @@ class WebsiteController extends Controller
         $request->merge(['url' => $normalize((string) $request->input('url'))]);
 
         $validated = $request->validate([
-            'url' => ['required', 'string', 'max:255', 'url:http,https', new PublicWebsiteUrl, Rule::unique('websites')->where('customer_id', $customer->id)],
+            'url' => ['required', 'string', 'max:255', 'url:http,https', new PublicWebsiteUrl, Rule::unique('websites')->where('customer_id', $customer->id)->where(ReattachWebsite::whereOccupied(...))],
             'type' => ['required', Rule::enum(ProductType::class)],
         ], ['url.unique' => __('account.websites.duplicate')]);
 

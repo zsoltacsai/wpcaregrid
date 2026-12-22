@@ -8,12 +8,15 @@ use App\Models\CheckoutIntent;
 use App\Models\Customer;
 use App\Models\LegalDocumentVersion;
 use App\Models\Promotion;
+use App\Models\Subscription;
+use App\Models\User;
 use App\Pricing\Exceptions\PricingException;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
 use App\Rules\PublicWebsiteUrl;
 use App\Tax\BillingIdentityCompleteness;
 use App\Websites\NormalizeWebsiteUrl;
+use App\Websites\ReattachWebsite;
 use App\Websites\WebsitePurchaseTarget;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -45,14 +48,14 @@ final class StartCheckout
      * @throws PromotionRejected when the code is unknown or not valid for the price
      * @throws CheckoutUnavailable when Stripe cannot be used
      */
-    public function handle(PriceSelection $selection, CustomerDetails $customer, ?string $promotionCode, string $browserSessionId, ?Customer $account = null, ?string $currency = null, ?LegalDocumentVersion $legalDocument = null, bool $legalAccepted = false, ?WebsitePurchaseTarget $websiteTarget = null): CheckoutIntent
+    public function handle(PriceSelection $selection, CustomerDetails $customer, ?string $promotionCode, string $browserSessionId, ?Customer $account = null, ?string $currency = null, ?LegalDocumentVersion $legalDocument = null, bool $legalAccepted = false, ?WebsitePurchaseTarget $websiteTarget = null, bool $earlyStart = false): CheckoutIntent
     {
         if ($websiteTarget && (! $account || $websiteTarget->type !== $selection->productType
             || ($this->normalizeWebsiteUrl)($websiteTarget->url) !== $websiteTarget->url
             || Validator::make(['url' => $websiteTarget->url], ['url' => ['required', 'string', 'max:255', 'url:http,https', new PublicWebsiteUrl]])->fails())) {
             throw ValidationException::withMessages(['website' => __('account.websites.checkout_target_invalid')]);
         }
-        if ($websiteTarget && $account->websites()->where('url', $websiteTarget->url)->exists()) {
+        if ($websiteTarget && $account->websites()->where('url', $websiteTarget->url)->where(ReattachWebsite::whereOccupied(...))->exists()) {
             throw ValidationException::withMessages(['website' => __('account.websites.duplicate')]);
         }
         $currentTerms = app(LegalDocumentCatalog::class)->current('terms_of_service', app()->getLocale());
@@ -101,6 +104,12 @@ final class StartCheckout
             billingAddress: $customer->billingAddress,
         );
 
+        // A staff login must never become a customer login: that would lock the Owner or an operator out of their console.
+        // Same answer as for an existing customer, so it reveals nothing about the address.
+        if (! $account && User::query()->where('email', $customer->email)->whereNotNull('role')->exists()) {
+            throw new ExistingCustomerLoginRequired;
+        }
+
         if (! $account && is_string($existingStripeCustomer = Customer::findByEmail($customer->email)?->stripe_customer_id) && $existingStripeCustomer !== '') {
             // Checked before anything is reserved or created at Stripe.
             throw new ExistingCustomerLoginRequired;
@@ -126,7 +135,11 @@ final class StartCheckout
             if ($this->sameCheckoutRequest($inFlight, $customer, $price->stripePriceId, $selection, $promotion, $legalDocument, $websiteTarget, $sessionHash)) {
                 return $inFlight;
             }
-            if (in_array($inFlight->status, [CheckoutStatus::Pending, CheckoutStatus::CheckoutCreated, CheckoutStatus::Cancelled, CheckoutStatus::Completed], true)) {
+            // A completed purchase stands in the way only until its own subscription has ended: before that (also while the paid
+            // subscription has not arrived yet) a second purchase for the same website would be a double payment.
+            $finished = $inFlight->status === CheckoutStatus::Completed
+                && Subscription::query()->where('checkout_intent_id', $inFlight->id)->get()->contains(fn (Subscription $subscription) => $subscription->status->hasEnded());
+            if (! $finished && in_array($inFlight->status, [CheckoutStatus::Pending, CheckoutStatus::CheckoutCreated, CheckoutStatus::Cancelled, CheckoutStatus::Completed], true)) {
                 throw new CheckoutInProgress;
             }
             $inFlight->update(['request_fingerprint' => null]);
@@ -156,7 +169,7 @@ final class StartCheckout
         }
 
         try {
-            $intent = DB::transaction(function () use ($account, $customer, $price, $market, $promotion, $sessionHash, $legalDocument, $legalAccepted, $websiteTarget, $fingerprint, $locale) {
+            $intent = DB::transaction(function () use ($account, $customer, $price, $market, $promotion, $sessionHash, $legalDocument, $legalAccepted, $websiteTarget, $fingerprint, $locale, $earlyStart) {
                 $intent = CheckoutIntent::create([
                     'status' => CheckoutStatus::Pending,
                     'customer_id' => $account?->id,
@@ -186,6 +199,7 @@ final class StartCheckout
                     'legal_document_version_id' => $legalAccepted ? $legalDocument?->id : null,
                     'legal_document_sha256' => $legalAccepted ? $legalDocument?->content_sha256 : null,
                     'legal_accepted_at' => $legalAccepted ? now('UTC') : null,
+                    'early_start_requested_at' => $earlyStart ? now('UTC') : null,
                     'browser_session_hash' => $sessionHash,
                     'request_fingerprint' => $fingerprint,
                 ]);

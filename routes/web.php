@@ -26,6 +26,7 @@ use App\Http\Controllers\PricingController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
+use App\Http\Controllers\WithdrawalController;
 use App\Http\Middleware\EnsureCurrentLegalAcceptance;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Http\Middleware\EnsurePlatformRecoveryQuarantine;
@@ -61,6 +62,10 @@ Route::controller(CheckoutController::class)->prefix('checkout')->name('checkout
     Route::get('/success', 'success')->name('success');
     Route::get('/cancel/{intent}', 'cancel')->name('cancel');
 });
+
+// Consumer withdrawal form; no sign-in needed. On production it opens with the customer portal (App\Release\ProductionPilot).
+Route::get('/withdrawal', [WithdrawalController::class, 'create'])->name('withdrawal.create');
+Route::post('/withdrawal', [WithdrawalController::class, 'store'])->middleware('throttle:withdrawal')->name('withdrawal.store');
 
 // Signed by Stripe, so it is exempt from CSRF (see bootstrap/app.php).
 Route::post('/stripe/webhook', StripeWebhookController::class)->middleware(EnsurePlatformRecoveryQuarantine::class)->name('stripe.webhook');

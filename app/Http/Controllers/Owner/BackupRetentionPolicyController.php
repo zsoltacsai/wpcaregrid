@@ -67,7 +67,7 @@ final class BackupRetentionPolicyController extends Controller
 
         return to_route('owner.backup-policies.index')->with('status', $result['stale']
             ? 'Preview is stale or expired. Generate a new preview; no policy change was applied.'
-            : 'Owner protection policy saved. This is non-destructive; cleanup remains blocked by WAIT_LEGAL, WAIT_ACCOUNTING and WAIT_FACT.');
+            : 'Owner protection policy saved. Backups of a running subscription are not cleaned up; after it ends, the post-service days apply.');
     }
 
     private function owner(Request $request): User

@@ -2,29 +2,40 @@
 
 namespace Tests\Feature;
 
+use App\Billing\ProvisionCustomer;
+use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutOfferResolver;
+use App\Connector\HealthStatus;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Mail\OwnerPaymentReceived;
+use App\Mail\WithdrawalMails;
+use App\Mail\WithdrawalReceipt;
+use App\Mail\WithdrawalReceivedOwner;
 use App\Models\BillingInvoice;
+use App\Models\CheckoutIntent;
 use App\Models\Customer;
 use App\Models\LegalDocumentVersion;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\WithdrawalStatement;
 use App\Notifications\CustomerPasswordReset;
+use App\Owner\SystemStatus;
 use App\Pricing\Exceptions\MarketNotAvailable;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
 use App\Release\BackupSchedulerGate;
 use App\Release\ProductionPilot;
 use App\Release\PublicPurchase;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Fakes\FakeCheckoutGateway;
 use Tests\TestCase;
 
 /** The public purchase on production: closed by default, opened only by every precondition together (docs/PUBLIC_PURCHASE.md). */
@@ -48,12 +59,9 @@ class PublicPurchaseTest extends TestCase
             'services.stripe.secret' => 'sk_live_abc', 'services.stripe.key' => 'pk_live_abc',
             'services.stripe.allow_live_mode' => true, 'services.stripe.mode' => 'live', 'services.stripe.webhook_secret' => 'whsec_abc',
             'backup.scheduler.enabled' => true, 'backup.scheduler.all_websites' => true, 'backup.scheduler.website_ids' => null,
+            'backup.service_end_deletion.enabled' => true,
             'mail.notices.owner_payment' => true,
         ]);
-        if (! Route::has('withdrawal.create')) {
-            Route::get('/test-withdrawal', fn () => '')->name('withdrawal.create');
-            Route::getRoutes()->refreshNameLookups();
-        }
         if ($documents) {
             foreach (['en', 'hu'] as $locale) {
                 $this->document('terms_of_service', $locale, 'acceptance_required_before_checkout');
@@ -126,6 +134,7 @@ class PublicPurchaseTest extends TestCase
             'portal' => [['marketing_release.production_customer_portal_open' => false], 'customer_portal_closed'],
             'backups off' => [['backup.scheduler.enabled' => false], 'backup_scheduler_switch_off'],
             'backups for listed sites only' => [['backup.scheduler.all_websites' => false, 'backup.scheduler.website_ids' => '0a1b2c3d-0000-4000-8000-000000000001'], 'backup_scheduler_limited_to_list'],
+            'no deletion after the contract' => [['backup.service_end_deletion.enabled' => false], 'backup_deletion_after_service_end_off'],
             'owner notice' => [['mail.notices.owner_payment' => false], 'owner_payment_notice_off'],
         ];
     }
@@ -248,5 +257,188 @@ class PublicPurchaseTest extends TestCase
         $this->assertStringContainsString('in_synthetic', $html);
         $this->assertStringNotContainsString('buyer@example.com', $html);
         $this->assertStringNotContainsString(e($customer->last_name), $html);
+    }
+
+    public function test_the_withdrawal_form_records_the_statement_and_sends_a_receipt_with_its_content(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $owner = User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        $this->withSession(['locale' => 'hu'])->get('/withdrawal')->assertOk()->assertSee('form id="withdrawal-form"', false);
+        $this->post('/withdrawal', ['name' => ' Teszt  Elek ', 'email' => 'buyer@example.com', 'contract_reference' => 'WordPress Basic [x](https://evil.example)'])
+            ->assertRedirect(route('withdrawal.create'))->assertSessionHas('withdrawal_received');
+        $statement = WithdrawalStatement::sole();
+        $this->assertSame('Teszt Elek', $statement->name);
+        $this->assertNull($statement->customer_id);
+        Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->hasTo('buyer@example.com'));
+        Mail::assertQueued(WithdrawalReceivedOwner::class, fn ($mail) => $mail->hasTo($owner->email));
+        $html = (new WithdrawalReceipt(new Collection([$statement])))->render();
+        $this->assertStringContainsString('Teszt Elek', $html);
+        $this->assertStringContainsString($statement->receivedAtLabel(), $html);
+        $this->assertStringNotContainsString('evil.example', $html, 'A mail program must not turn a typed address into a link.');
+        $this->post('/withdrawal', ['name' => ['a'], 'email' => 'x', 'contract_reference' => ''])->assertSessionHasErrors(['name', 'email', 'contract_reference']);
+        $this->assertSame(1, WithdrawalStatement::count());
+    }
+
+    public function test_the_withdrawal_form_stores_every_statement_but_cannot_flood_an_address_or_the_owner(): void
+    {
+        $this->ready();
+        Mail::fake();
+        User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        $send = fn (string $email, string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->post('/withdrawal', ['name' => 'Teszt', 'email' => $email, 'contract_reference' => 'x']);
+        foreach (range(1, 5) as $i) {
+            $send($i % 2 ? 'Buyer@example.com' : 'buyer@example.com', '192.0.2.'.$i)->assertSessionHas('withdrawal_received');
+        }
+        Mail::assertQueued(WithdrawalReceipt::class, 3);
+        foreach (range(6, 40) as $i) {
+            $send("b{$i}@example.com", '192.0.2.'.$i)->assertSessionHas('withdrawal_received');
+        }
+        $this->assertSame(40, WithdrawalStatement::count());
+        Mail::assertQueued(WithdrawalReceipt::class, 30);
+        Mail::assertQueued(WithdrawalReceivedOwner::class, 30);
+        // Over the limit means later, not never.
+        $state = fn () => collect(app(SystemStatus::class)->checks())->firstWhere('key', 'public_purchase')->status;
+        $this->travel(61)->minutes();
+        $this->assertSame(HealthStatus::Attention, $state());
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        // One Owner mail with all ten waiting statements; one receipt per waiting address, but not for the one at its daily limit.
+        Mail::assertQueued(WithdrawalReceivedOwner::class, 31);
+        Mail::assertQueued(WithdrawalReceivedOwner::class, fn ($mail) => $mail->statements->count() === 10);
+        Mail::assertQueued(WithdrawalReceipt::class, 38);
+        $this->travel(24)->hours();
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        Mail::assertQueued(WithdrawalReceipt::class, 39);
+        Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->statements->count() === 2 && substr_count($mail->render(), 'Teszt') === 2);
+        $this->assertSame(0, WithdrawalStatement::query()->mailPending()->count());
+        $this->assertSame(HealthStatus::Healthy, $state());
+        // One IPv6 network is one sender.
+        foreach (range(1, 6) as $i) {
+            $last = $send("c{$i}@example.com", '2001:db8:1:2::'.$i);
+        }
+        $last->assertStatus(429);
+    }
+
+    public function test_waiting_receipts_are_never_combined_across_lookalike_addresses(): void
+    {
+        // MySQL's default collation takes the accented and the plain address for equal; SQLite does not, CI runs both.
+        Mail::fake();
+        $emails = ["victim@ex\u{e1}mple.com", 'victim@example.com', 'Victim@example.com', "v\u{ed}ctim@example.com"];
+        foreach ($emails as $email) {
+            WithdrawalStatement::create(['name' => 'Teszt', 'email' => $email, 'contract_reference' => 'x', 'locale' => 'hu', 'received_at' => now()]);
+        }
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        Mail::assertQueued(WithdrawalReceipt::class, 3);
+        foreach ([$emails[0] => 1, $emails[1] => 2, $emails[3] => 1] as $email => $count) {
+            Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->to[0]['address'] === $email && $mail->statements->count() === $count
+                && $mail->statements->every(fn ($statement) => strtolower($statement->email) === $email));
+        }
+        $this->expectException(\LogicException::class);
+        (new \ReflectionMethod(WithdrawalMails::class, 'receipt'))->invoke(app(WithdrawalMails::class),
+            WithdrawalStatement::query()->whereIn('email', [$emails[0], $emails[1]])->get());
+    }
+
+    public function test_a_payment_is_recorded_when_the_address_became_a_staff_login_after_the_order(): void
+    {
+        $this->ready();
+        $this->order(['early_start' => '1'])->assertStatus(303);
+        User::factory()->create(['email' => 'buyer@example.com', 'role' => User::ROLE_OPERATOR, 'email_verified_at' => now()]);
+        $customer = app(ProvisionCustomer::class)->forIntent(CheckoutIntent::sole(), 'cus_synthetic');
+        $this->assertNull($customer->fresh()->user_id);
+        $this->assertDatabaseHas('admin_audit_events', ['event' => 'customer.login_not_linked', 'subject_key' => $customer->uuid]);
+    }
+
+    public function test_the_withdrawal_form_follows_the_portal_and_outlives_a_paused_sale(): void
+    {
+        $this->ready(['marketing_release.production_public_checkout_enabled' => false]);
+        foreach (['GET', 'POST'] as $method) {
+            $this->assertTrue($this->allows($method, '/withdrawal'));
+        }
+        $this->assertFalse($this->allows('GET', '/withdrawal/x'));
+        $this->get('/hu')->assertSee('href="'.route('withdrawal.create').'"', false);
+        config(['marketing_release.production_customer_portal_open' => false]);
+        $this->assertFalse($this->allows('GET', '/withdrawal'));
+        $this->get('/hu')->assertDontSee('href="'.route('withdrawal.create').'"', false);
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function order(array $overrides = [])
+    {
+        foreach (config('pricing.prices') as $i => $price) {
+            config(["pricing.prices.{$i}.stripe_price_id" => 'price_'.$i]);
+        }
+        app()->forgetInstance(PricingCatalog::class);
+        $this->app->instance(CheckoutGateway::class, new FakeCheckoutGateway);
+        $terms = LegalDocumentVersion::query()->where('document_type', 'terms_of_service')->where('locale', app()->getLocale())->sole();
+
+        return $this->from('/checkout')->post('/checkout', $overrides + ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'currency' => 'HUF',
+            'email' => 'buyer@example.com', 'first_name' => 'Teszt', 'last_name' => 'Elek', 'customer_type' => 'individual', 'country' => 'HU',
+            'address_line1' => 'Fő utca 1.', 'postal_code' => '1011', 'city' => 'Budapest',
+            'terms_document_uuid' => $terms->uuid, 'terms_content_sha256' => $terms->content_sha256, 'terms_accepted' => '1']);
+    }
+
+    public function test_a_private_buyer_must_ask_for_the_early_start_and_a_company_need_not(): void
+    {
+        $this->ready();
+        $this->order()->assertSessionHasErrors('early_start');
+        $this->assertSame(0, CheckoutIntent::count());
+        $this->order(['early_start' => '1'])->assertStatus(303);
+        $this->assertNotNull(CheckoutIntent::sole()->early_start_requested_at);
+        $this->order(['email' => 'firm@example.com', 'customer_type' => 'company', 'company_name' => 'Synthetic Kft.', 'early_start' => '1'])->assertStatus(303);
+        $this->assertNull(CheckoutIntent::query()->where('email', 'firm@example.com')->sole()->early_start_requested_at);
+    }
+
+    public function test_nobody_can_turn_a_staff_login_into_a_customer_by_buying_with_its_address(): void
+    {
+        $this->ready();
+        User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        $this->order(['email' => 'Owner@example.com', 'early_start' => '1'])->assertSessionHasErrors('email');
+        $this->assertSame(0, CheckoutIntent::count());
+    }
+
+    public function test_a_known_foreign_customer_cannot_declare_hungary(): void
+    {
+        $this->ready();
+        $customer = Customer::factory()->create(['country_code' => 'DE']);
+        $this->expectException(MarketNotAvailable::class);
+        app(CheckoutOfferResolver::class)->resolve(PriceSelection::fromInput('wordpress', 'basic', 'monthly'), 'HU', $customer->email, 'HUF', null, $customer);
+    }
+
+    public function test_an_activation_link_never_works_for_staff_or_an_already_active_login(): void
+    {
+        $this->ready();
+        $active = User::factory()->create(['email' => 'buyer@example.com', 'role' => null, 'email_verified_at' => now(), 'password' => Hash::make('Old-password-123')]);
+        Customer::factory()->create(['user_id' => $active->id, 'email' => $active->email]);
+        $owner = User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => null, 'password' => Hash::make('Old-password-123')]);
+        foreach ([$active, $owner] as $user) {
+            $this->post('/account/activate', ['email' => $user->email, 'token' => Password::createToken($user),
+                'password' => 'New-password-12345', 'password_confirmation' => 'New-password-12345'])->assertRedirect(route('password.request'));
+            $this->assertTrue(Hash::check('Old-password-123', $user->fresh()->password));
+        }
+        $this->assertGuest();
+    }
+
+    public function test_the_subscription_page_shows_only_the_buttons_the_gate_lets_through(): void
+    {
+        $this->ready();
+        $user = User::factory()->create(['role' => null, 'email_verified_at' => now()]);
+        $customer = Customer::factory()->create(['user_id' => $user->id, 'email' => $user->email]);
+        $subscription = Subscription::factory()->for($customer)->create(['billing_source' => 'stripe', 'cancel_at_period_end' => false]);
+        $this->actingAs($user)->get(route('account.subscription'))->assertOk()
+            ->assertSee(route('account.subscriptions.cancel', $subscription), false)
+            ->assertDontSee(route('account.subscriptions.change', $subscription), false);
+        config(['marketing_release.production_customer_portal_open' => false, 'marketing_release.production_pilot_emails' => [$user->email]]);
+        $this->actingAs($user)->get(route('account.subscription'))->assertOk()
+            ->assertDontSee(route('account.subscriptions.cancel', $subscription), false);
+    }
+
+    public function test_the_owner_keeps_the_way_back_to_the_owner_login_after_asking_for_a_link(): void
+    {
+        $this->ready();
+        $this->from('/owner/login')->get('/forgot-password')->assertSee(route('owner.login'), false);
+        $this->from('/forgot-password')->post('/forgot-password', ['email' => 'nobody@example.com']);
+        $this->from('/forgot-password')->get('/forgot-password')->assertSee(route('owner.login'), false);
+        $this->flushSession();
+        $this->from('/login')->get('/forgot-password')->assertDontSee(route('owner.login'), false);
     }
 }

@@ -7,6 +7,7 @@ use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutStatus;
 use App\Checkout\PromotionReservations;
 use App\Mail\AccountActivation;
+use App\Models\AdminAuditEvent;
 use App\Models\CheckoutIntent;
 use App\Models\Customer;
 use App\Models\Promotion;
@@ -915,6 +916,47 @@ class CheckoutTest extends TestCase
         $this->get(route('checkout.success', ['session_id' => $intent->stripe_checkout_session_id]))
             ->assertOk()->assertSee(__('account.websites.connect_website'))->assertSee(route('account.websites.show', $secondWebsite));
         $this->get(route('account.subscription'))->assertOk()->assertSee(__('account.websites.add_another'));
+    }
+
+    public function test_a_returning_customer_buys_again_for_the_same_address_and_gets_the_same_website_back(): void
+    {
+        $customer = Customer::factory()->withUser()->create(['country_code' => 'HU', 'stripe_customer_id' => 'cus_returning']);
+        $old = Subscription::factory()->for($customer)->create(['stripe_customer_id' => 'cus_returning', 'stripe_subscription_id' => 'sub_old',
+            'product_type' => 'wordpress', 'status' => SubscriptionStatus::Canceled, 'ended_at' => now()->subDays(10)]);
+        $website = Website::factory()->for($customer)->create(['url' => 'https://back.example', 'type' => 'wordpress', 'subscription_id' => $old->id]);
+        $this->actingAs($customer->user);
+        $this->post(route('account.websites.store'), ['url' => 'https://back.example', 'type' => 'wordpress'])->assertRedirect(route('account.websites.options'));
+        $this->post(route('account.websites.purchase'), ['plan' => 'basic', 'interval' => 'monthly']);
+        $this->post(route('checkout.store'), ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'country' => 'HU', 'currency' => 'HUF'])
+            ->assertStatus(303)->assertSessionHasNoErrors();
+        $intent = CheckoutIntent::sole();
+        $event = fn (string $id) => $this->stripeEvent('customer.subscription.created', $this->stripeSubscription('sub_new', 'active', [
+            'customer' => 'cus_returning', 'metadata' => ['checkout_intent' => $intent->uuid],
+            'items' => ['data' => [['id' => 'si_new', 'price' => ['id' => $intent->stripe_price_id, 'unit_amount' => 899000, 'currency' => 'huf']]]],
+        ]), eventId: $id)->assertStatus(204);
+        $event('evt_returning_1');
+        $event('evt_returning_2');
+
+        $new = Subscription::where('stripe_subscription_id', 'sub_new')->sole();
+        $this->assertSame($website->id, Website::sole()->id);
+        $this->assertSame($new->id, $website->refresh()->subscription_id);
+        $this->assertSame(1, AdminAuditEvent::where('event', 'website.subscription_reattached')->count(), 'a repeated event moves nothing again');
+
+        // Paid but not ended: no second payment for the same website. Once that plan has ended too, it can be bought again.
+        $intent->refresh()->forceFill(['status' => CheckoutStatus::Completed])->save();
+        $this->assertNotNull($intent->request_fingerprint);
+        $buy = function () {
+            $this->withSession(['account.website_purchase_draft' => ['url' => 'https://back.example', 'type' => 'wordpress', 'created_at' => now()->timestamp]]);
+
+            return $this->post(route('checkout.store'), ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'country' => 'HU', 'currency' => 'HUF']);
+        };
+        $website->forceFill(['subscription_id' => $old->id])->save();
+        $buy();
+        $this->assertSame(1, CheckoutIntent::count(), 'the new subscription still runs');
+        $website->forceFill(['subscription_id' => $new->id])->save();
+        $new->forceFill(['status' => SubscriptionStatus::Canceled, 'ended_at' => now()])->save();
+        $buy()->assertStatus(303)->assertSessionHasNoErrors();
+        $this->assertSame(2, CheckoutIntent::count());
     }
 
     public function test_failed_additional_site_checkout_never_creates_a_paid_website(): void

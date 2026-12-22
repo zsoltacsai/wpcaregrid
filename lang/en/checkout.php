@@ -43,15 +43,17 @@ return [
         'currency' => 'Price currency',
         'currency_hint' => 'Currency availability depends on your billing country.',
         'currency_locked' => 'This account has active subscriptions in :currency. New subscriptions must use :currency.',
+        'early_start' => 'request to start now', 'terms_accepted' => 'acceptance of the Terms',
         'promotion_code' => 'Promotion code',
         'optional' => 'optional',
     ],
 
     'international_unavailable' => 'Pricing for this billing country is not available yet. Please contact us if you would like to sign up.',
 
-    'submit' => 'Continue to payment',
+    'submit' => 'Order with obligation to pay',
     'redirect_note' => 'You will be redirected to Stripe to enter your payment details.',
-    'legal' => ['accept_terms' => 'I have read and accept the current Terms of Service.', 'privacy' => 'How we handle your data:'],
+    'legal' => ['accept_terms' => 'I have read and accept the current Terms of Service.', 'privacy' => 'How we handle your data:',
+        'early_start' => 'I ask for the service to begin before the 14-day withdrawal period ends. I understand that if I then terminate the contract within the 14 days, I pay a fee in proportion to the service already provided, and that I lose the right of withdrawal once the whole service has been performed.'],
     'secure_note' => 'Card details are handled by Stripe and never reach our servers.',
 
     'preview' => [

@@ -6,9 +6,13 @@ use App\Backups\Storage\InspectableBackupStorage;
 use App\Backups\Storage\ObjectPresence;
 use App\Backups\Storage\StorageManager;
 use App\Models\Backup;
+use App\Models\BackupObject;
 use App\Models\BackupObjectDeletion;
 use App\Models\BackupRestore;
+use App\Models\SecurityRemediation;
+use App\Models\Subscription;
 use App\Models\Website;
+use App\Security\RemediationStatus;
 use App\Websites\AuditLog;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -19,7 +23,10 @@ use Throwable;
  */
 class BackupDeletion
 {
-    public function __construct(private readonly StorageManager $storages) {}
+    public function __construct(
+        private readonly StorageManager $storages,
+        private readonly ServiceEndRetention $serviceEnd,
+    ) {}
 
     /** Records cleanup work for a corrupt backup without contacting storage. */
     public function recordUnusableArtifactReconciliation(Backup $backup): void
@@ -51,10 +58,46 @@ class BackupDeletion
     /** @throws BackupRefused */
     public function remove(Backup $backup, BackupStatus $as, string $actor, bool $confirmOnlyVerified = false): void
     {
-        $tasks = DB::transaction(function () use ($backup, $as, $actor): array {
+        $this->run($backup, $as, $actor, afterServiceEnd: false);
+    }
+
+    /**
+     * The one path that may remove the last recovery point: the subscription has ended and the promised retention time is
+     * over. Both are checked again here, under lock, whatever the caller believed.
+     *
+     * @throws BackupRefused
+     */
+    public function removeAfterServiceEnd(Backup $backup): void
+    {
+        if (! $this->serviceEnd->enabled()) {
+            throw new BackupRefused('SERVICE_END_DELETION_OFF', 'Deletion after the end of the service is switched off.');
+        }
+
+        $this->run($backup, BackupStatus::Deleted, 'system', afterServiceEnd: true);
+    }
+
+    /** @throws BackupRefused */
+    private function run(Backup $backup, BackupStatus $as, string $actor, bool $afterServiceEnd): void
+    {
+        $tasks = DB::transaction(function () use ($backup, $as, $actor, $afterServiceEnd): array {
+            if ($afterServiceEnd) {
+                // Subscription before website, like the Stripe webhook. Read through the website's current subscription.
+                $subscription = Subscription::query()
+                    ->whereHas('website', fn ($query) => $query->whereKey($backup->website_id))
+                    ->lockForUpdate()->first();
+                // A longer time the Owner has just saved must be seen.
+                $subscription?->setRelation('backupOwnerPolicy', $subscription->backupOwnerPolicy()->lockForUpdate()->first());
+                if ($subscription === null || ! $this->serviceEnd->isDue($subscription)) {
+                    throw new BackupRefused('SERVICE_NOT_ENDED', 'The service has not ended, or its retention time is not over.');
+                }
+            }
+
             // Match RestoreService's website → backup lock order. A restore cannot
             // race between its eligibility check and the deletion intent.
             $website = Website::query()->whereKey($backup->website_id)->lockForUpdate()->firstOrFail();
+            if ($afterServiceEnd && $website->subscription_id !== $subscription->id) {
+                throw new BackupRefused('SERVICE_NOT_ENDED', 'The website has just moved to another subscription.');
+            }
             $locked = Backup::query()->whereKey($backup->id)->where('website_id', $website->id)->lockForUpdate()->firstOrFail();
 
             $completedObjects = $locked->objectDeletions()->where('state', 'provider_confirmed')->whereNotNull('verified_absent_at')->count();
@@ -73,8 +116,13 @@ class BackupDeletion
                 ->exists();
             // RET-24 is a locked invariant: legacy CLI confirmation cannot
             // authorize removal of the final usable recovery point.
-            if ($locked->status === BackupStatus::Verified && ! $otherVerified && ! $started) {
+            // The only exception is the end of the service, checked above.
+            if ($locked->status === BackupStatus::Verified && ! $otherVerified && ! $started && ! $afterServiceEnd) {
                 throw new BackupRefused('ONLY_VERIFIED_BACKUP', 'This is the website destination’s only verified recovery point.');
+            }
+
+            if ($locked->protectionHolds()->whereNull('released_at')->lockForUpdate()->first() !== null) {
+                throw new BackupRefused('BACKUP_HELD', 'An active hold protects this backup.');
             }
 
             $activeRestoreStatuses = array_map(
@@ -85,6 +133,12 @@ class BackupDeletion
                 ->where(fn ($query) => $query->where('backup_id', $locked->id)->orWhere('safety_backup_id', $locked->id))->exists();
             if ($inUse) {
                 throw new BackupRefused('BACKUP_IN_USE', 'A restore or compensation depends on this backup.');
+            }
+
+            $activeRemediation = SecurityRemediation::query()->where('backup_id', $locked->id)
+                ->whereIn('status', array_filter(RemediationStatus::cases(), fn (RemediationStatus $status) => $status->isActive()))->exists();
+            if ($activeRemediation) {
+                throw new BackupRefused('BACKUP_IN_USE', 'A security remediation depends on this backup.');
             }
 
             $activeUpdate = $website->jobs()->where('backup_id', $locked->id)->whereIn('status', ['queued', 'waiting', 'delivered'])->exists();
@@ -105,7 +159,7 @@ class BackupDeletion
                 );
             }
 
-            AuditLog::record($website, 'backup.deletion_requested', $locked, actor: $actor, data: ['state' => 'delete_requested']);
+            AuditLog::record($website, 'backup.deletion_requested', $locked, actor: $actor, data: ['state' => 'delete_requested'] + ($afterServiceEnd ? ['reason' => 'service_ended'] : []));
 
             return BackupObjectDeletion::query()->where('backup_id', $locked->id)->orderBy('id')->get()->all();
         }, attempts: 3);
@@ -126,10 +180,33 @@ class BackupDeletion
             throw new BackupRefused('DELETION_RECONCILIATION_REQUIRED', 'Storage has no safe read-after-delete capability.');
         }
 
+        // Storage settings may have changed since the backup was made (another bucket or prefix). "Absent" would then prove
+        // nothing, so an object recorded as stored must be seen once before its first deletion.
+        $expected = $backup->objects()->where(fn ($query) => $query->whereNotNull('stored_at')->orWhere('status', BackupObject::VERIFIED))->pluck('name')->all();
+
         foreach ($tasks as $task) {
             $task = BackupObjectDeletion::query()->whereKey($task->id)->firstOrFail();
             if ($task->state === 'provider_confirmed' && $task->verified_absent_at !== null) {
                 continue;
+            }
+
+            if ($task->attempts === 0 && in_array($task->object_name, $expected, true)) {
+                try {
+                    $seen = $storage->presence($task->object_key);
+                } catch (Throwable) {
+                    $seen = null;
+                }
+                if ($seen !== ObjectPresence::Present) {
+                    $task->forceFill([
+                        'state' => 'reconciliation_required',
+                        'verification_state' => 'unknown',
+                        'last_error_code' => $seen === ObjectPresence::Absent ? 'missing_before_delete' : 'presence_unknown',
+                    ])->save();
+                    // Moves it behind the others in the hourly run.
+                    $task->touch();
+
+                    continue;
+                }
             }
 
             $task->forceFill([

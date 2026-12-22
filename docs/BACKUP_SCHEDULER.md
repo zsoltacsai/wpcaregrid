@@ -39,7 +39,7 @@ Every condition must hold (`App\Release\BackupSchedulerGate`, fixed reason codes
 | `marketing_only`, `invitation_beta`, `staging_admin_qa` (outside local/testing) | `release_profile_closed` |
 
 The command checks the gate itself, so a closed gate only prints the reason and stores it in the `backup-scheduler:last-run`
-cache entry. The inventory hook (below) checks the same gate. When `BACKUP_SCHEDULER_WEBSITE_IDS` is set, every
+cache entry. The inventory hook (below) checks the same gate. When `BACKUP_SCHEDULER_WEBSITE_IDS` is set and `BACKUP_SCHEDULER_ALL_WEBSITES` is off, every
 action — queueing, evidence refresh and the hook — is limited to those websites (other customers' sites are never
 touched).
 
@@ -122,7 +122,7 @@ Facts from this repository (not verified against the live provider):
   `PLATFORM_DB_BACKUP_*`, bucket `wpcaregrid-platform-db`) is live; that is not evidence for customer backups.
 - Verification is SHA-256: native checksum when the provider returns one, otherwise read-back hashing (`BACKUP_VERIFY_READBACK`, default on).
 - `backup:retention` is **report-only**; new verified backups get no expiry from the legacy values; the GFS evaluator runs in shadow
-  mode and no deletion executor is enabled (`M12_BACKUP_DELETION_ENABLED=false`). So the engine currently never removes customer backup objects.
+  mode and no deletion executor is enabled for running subscriptions. Backups of an **ended** subscription have their own path, off by default: `BACKUP_SERVICE_END_DELETION_ENABLED` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md)). `M12_BACKUP_DELETION_ENABLED` belongs to the privacy erasure plans and does not control it.
 - The scheduler adds recurring backups, so storage now grows without an application-side bound until retention is enabled.
 
 Still missing / to decide (Owner or later milestone):

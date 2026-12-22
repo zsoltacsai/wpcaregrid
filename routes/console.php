@@ -28,6 +28,10 @@ Schedule::command('connector:update-presence')->everyTenMinutes()->withoutOverla
 Schedule::command('backup:schedule')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('backup:monitor')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('backup:retention')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
+// The backups of an ended subscription, once the promised time is over. Off unless BACKUP_SERVICE_END_DELETION_ENABLED; the
+// command and the deletion itself check the switch again.
+Schedule::command('backup:delete-after-service-end')->hourlyAt(40)->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('backup.service_end_deletion.enabled') === true);
 // Temporary encrypted privacy export artifacts only; this never touches source records.
 Schedule::command('privacy:exports-expire --limit=100')->everyFifteenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
 // Owner-managed cadence is evaluated from the database-backed settings on each
@@ -67,6 +71,9 @@ foreach ([
     Schedule::command('monitoring:heartbeat '.$heartbeat)->{$frequency}()->timezone('UTC')->withoutOverlapping()->onOneServer()
         ->when(fn () => HeartbeatName::from($heartbeat)->configured());
 }
+
+// Withdrawal receipts and Owner notices that were over the mail limit.
+Schedule::command('withdrawals:send-pending')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 
 // Owner system page: proof that the scheduler runs (a timestamp, nothing else).
 Schedule::call(fn () => Cache::forever(SystemStatus::SCHEDULER_HEARTBEAT, now()->toIso8601String()))

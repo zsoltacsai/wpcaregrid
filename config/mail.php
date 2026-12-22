@@ -144,8 +144,9 @@ return [
     */
 
     'notices' => [
-        // Customer and Owner e-mail when the scheduled backup of a website has used up its retries.
+        // Owner e-mail after every paid subscription invoice (docs/PUBLIC_PURCHASE.md).
         'owner_payment' => StrictBool::env('MAIL_OWNER_PAYMENT_NOTICES_ENABLED'),
+        // Customer and Owner e-mail when the scheduled backup of a website has used up its retries.
         'backup_exhausted' => StrictBool::env('MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED'),
     ],
 

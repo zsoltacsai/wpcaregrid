@@ -61,6 +61,18 @@ return [
         'action' => 'Ügyfél megnyitása',
     ],
 
+    'withdrawal_receipt' => [
+        'subject' => 'Megkaptuk az elállási nyilatkozatát',
+        'intro' => 'Visszaigazoljuk, hogy megkaptuk a szerződéstől való elállásról szóló nyilatkozatát.',
+        'next' => 'Átnézzük, és e-mailben válaszolunk. Ha nem Ön küldte ezt a nyilatkozatot, válaszoljon erre az e-mailre.',
+    ],
+
+    'withdrawal_received_owner' => [
+        'subject' => 'Elállási nyilatkozat érkezett: 14 napon belül intézni kell',
+        'intro' => 'Egy fogyasztó elállási nyilatkozatot küldött a weboldalon. Ellenőrizze a rendelést, mondja le az előfizetést, és a beérkezéstől számított 14 napon belül térítse vissza a visszajáró összeget.',
+        'next' => 'A küldő kiléte nem igazolt: visszatérítés előtt vesse össze az adatokat a rendeléssel. Automatikus lemondás vagy visszatérítés nem történt.',
+    ],
+
     'subscription_activated' => [
         'subject' => 'Az előfizetése aktív',
         'intro' => 'A(z) :plan előfizetése aktív.',

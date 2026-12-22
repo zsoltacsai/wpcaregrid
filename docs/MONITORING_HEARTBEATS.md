@@ -45,7 +45,7 @@ Same scope as `backup:schedule`: websites with a subscription and an active conn
   without a known entitlement or cadence, and an **overdue** site: its newest verified backup (or, if it has none, the start of
   service: the later of connector creation and the entitlement's effective date) is older than the cadence period times
   `HEARTBEAT_CUSTOMER_BACKUP_OVERDUE_FACTOR` (default 2, range 2 to 10): daily 2 days, weekly 14 days, monthly 62 days.
-* **Website list:** when `BACKUP_SCHEDULER_WEBSITE_IDS` is set (required on the production pilot), every listed UUID must be a website
+* **Website list:** when `BACKUP_SCHEDULER_WEBSITE_IDS` is set (the production pilot needs it unless `BACKUP_SCHEDULER_ALL_WEBSITES` is on; then every website counts and this check does not apply), every listed UUID must be a website
   in scope. A typo, or a pilot site that was re-paired or recreated under a new UUID, stops the ping, because `backup:schedule` would
   then consider nothing. Update the list when the pilot site changes.
 * Without a list (local, staging) and with no serviced website at all, nothing is overdue and the ping is sent.
