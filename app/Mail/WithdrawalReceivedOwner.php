@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\WithdrawalStatement;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -15,7 +16,8 @@ class WithdrawalReceivedOwner extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public readonly WithdrawalStatement $statement)
+    /** @param Collection<int, WithdrawalStatement> $statements */
+    public function __construct(public readonly Collection $statements)
     {
         $this->locale('en');
     }
@@ -27,6 +29,6 @@ class WithdrawalReceivedOwner extends Mailable implements ShouldQueue
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.withdrawal_received_owner', 'statement' => $this->statement]);
+        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.withdrawal_received_owner', 'statements' => $this->statements]);
     }
 }

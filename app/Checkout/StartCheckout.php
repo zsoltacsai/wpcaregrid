@@ -8,6 +8,7 @@ use App\Models\CheckoutIntent;
 use App\Models\Customer;
 use App\Models\LegalDocumentVersion;
 use App\Models\Promotion;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Pricing\Exceptions\PricingException;
 use App\Pricing\PriceSelection;
@@ -134,7 +135,11 @@ final class StartCheckout
             if ($this->sameCheckoutRequest($inFlight, $customer, $price->stripePriceId, $selection, $promotion, $legalDocument, $websiteTarget, $sessionHash)) {
                 return $inFlight;
             }
-            if (in_array($inFlight->status, [CheckoutStatus::Pending, CheckoutStatus::CheckoutCreated, CheckoutStatus::Cancelled, CheckoutStatus::Completed], true)) {
+            // A completed purchase stands in the way only until its own subscription has ended: before that (also while the paid
+            // subscription has not arrived yet) a second purchase for the same website would be a double payment.
+            $finished = $inFlight->status === CheckoutStatus::Completed
+                && Subscription::query()->where('checkout_intent_id', $inFlight->id)->get()->contains(fn (Subscription $subscription) => $subscription->status->hasEnded());
+            if (! $finished && in_array($inFlight->status, [CheckoutStatus::Pending, CheckoutStatus::CheckoutCreated, CheckoutStatus::Cancelled, CheckoutStatus::Completed], true)) {
                 throw new CheckoutInProgress;
             }
             $inFlight->update(['request_fingerprint' => null]);

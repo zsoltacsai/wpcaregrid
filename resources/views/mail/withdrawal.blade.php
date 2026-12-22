@@ -4,11 +4,14 @@
 <x-mail::message>
 {{ __($texts.'.intro') }}
 
+@foreach ($statements as $statement)
 <p><strong>{{ __('withdrawal.statement') }}</strong></p>
 <p>{{ __('withdrawal.name') }}: {{ $plain($statement->name) }}</p>
 <p>{{ __('withdrawal.email') }}: {{ $statement->email }}</p>
 <p>{{ __('withdrawal.contract') }}: {{ $plain($statement->contract_reference) }}</p>
 <p>{{ __('withdrawal.received_at') }}: {{ $statement->receivedAtLabel() }}</p>
+
+@endforeach
 
 {{ __($texts.'.next') }}
 

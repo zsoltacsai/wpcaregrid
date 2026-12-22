@@ -182,9 +182,7 @@ class BackupDeletion
 
         // Storage settings may have changed since the backup was made (another bucket or prefix). "Absent" would then prove
         // nothing, so an object recorded as stored must be seen once before its first deletion.
-        // A corrupt backup's objects are removed as soon as it is found corrupt.
-        $expected = $backup->status === BackupStatus::Corrupt ? []
-            : $backup->objects()->where(fn ($query) => $query->whereNotNull('stored_at')->orWhere('status', BackupObject::VERIFIED))->pluck('name')->all();
+        $expected = $backup->objects()->where(fn ($query) => $query->whereNotNull('stored_at')->orWhere('status', BackupObject::VERIFIED))->pluck('name')->all();
 
         foreach ($tasks as $task) {
             $task = BackupObjectDeletion::query()->whereKey($task->id)->firstOrFail();

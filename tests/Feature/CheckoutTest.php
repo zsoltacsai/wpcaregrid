@@ -941,6 +941,22 @@ class CheckoutTest extends TestCase
         $this->assertSame($website->id, Website::sole()->id);
         $this->assertSame($new->id, $website->refresh()->subscription_id);
         $this->assertSame(1, AdminAuditEvent::where('event', 'website.subscription_reattached')->count(), 'a repeated event moves nothing again');
+
+        // Paid but not ended: no second payment for the same website. Once that plan has ended too, it can be bought again.
+        $intent->refresh()->forceFill(['status' => CheckoutStatus::Completed])->save();
+        $this->assertNotNull($intent->request_fingerprint);
+        $buy = function () {
+            $this->withSession(['account.website_purchase_draft' => ['url' => 'https://back.example', 'type' => 'wordpress', 'created_at' => now()->timestamp]]);
+
+            return $this->post(route('checkout.store'), ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'country' => 'HU', 'currency' => 'HUF']);
+        };
+        $website->forceFill(['subscription_id' => $old->id])->save();
+        $buy();
+        $this->assertSame(1, CheckoutIntent::count(), 'the new subscription still runs');
+        $website->forceFill(['subscription_id' => $new->id])->save();
+        $new->forceFill(['status' => SubscriptionStatus::Canceled, 'ended_at' => now()])->save();
+        $buy()->assertStatus(303)->assertSessionHasNoErrors();
+        $this->assertSame(2, CheckoutIntent::count());
     }
 
     public function test_failed_additional_site_checkout_never_creates_a_paid_website(): void

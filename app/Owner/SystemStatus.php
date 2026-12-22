@@ -674,10 +674,18 @@ final class SystemStatus
             __('owner.system.details.public_purchase_withdrawals') => (string) $this->safeCount(fn () => WithdrawalStatement::query()->where('received_at', '>=', now()->subDays(30))->count()),
             __('owner.system.details.public_purchase_foreign') => $this->onOff(config('marketing_release.production_foreign_sales_enabled') === true),
         ];
+        $check = $this->publicPurchaseSale($purchase, $details);
         $waiting = $this->safeCount(fn () => WithdrawalStatement::query()->mailPending()->where('received_at', '<=', now()->subMinutes(15))->count());
         if ($waiting > 0) {
-            return new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.withdrawal_mails_waiting', ['count' => $waiting]), $details);
+            return new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.withdrawal_mails_waiting', ['count' => $waiting]).' '.$check->summary, $details);
         }
+
+        return $check;
+    }
+
+    /** @param array<string, string> $details */
+    private function publicPurchaseSale(PublicPurchase $purchase, array $details): StatusCheck
+    {
         if (! $purchase->requested()) {
             return new StatusCheck('public_purchase', HealthStatus::Healthy, __('owner.system.summaries.public_purchase_off'), $details);
         }

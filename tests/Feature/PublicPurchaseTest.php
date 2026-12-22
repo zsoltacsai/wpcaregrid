@@ -25,6 +25,7 @@ use App\Pricing\PricingCatalog;
 use App\Release\BackupSchedulerGate;
 use App\Release\ProductionPilot;
 use App\Release\PublicPurchase;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -270,7 +271,7 @@ class PublicPurchaseTest extends TestCase
         $this->assertNull($statement->customer_id);
         Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->hasTo('buyer@example.com'));
         Mail::assertQueued(WithdrawalReceivedOwner::class, fn ($mail) => $mail->hasTo($owner->email));
-        $html = (new WithdrawalReceipt($statement))->render();
+        $html = (new WithdrawalReceipt(new Collection([$statement])))->render();
         $this->assertStringContainsString('Teszt Elek', $html);
         $this->assertStringContainsString($statement->receivedAtLabel(), $html);
         $this->assertStringNotContainsString('evil.example', $html, 'A mail program must not turn a typed address into a link.');
@@ -300,11 +301,14 @@ class PublicPurchaseTest extends TestCase
         $this->travel(61)->minutes();
         $this->assertSame(HealthStatus::Attention, $state());
         $this->artisan('withdrawals:send-pending')->assertSuccessful();
-        Mail::assertQueued(WithdrawalReceivedOwner::class, 40);
+        // One Owner mail with all ten waiting statements; one receipt per waiting address, but not for the one at its daily limit.
+        Mail::assertQueued(WithdrawalReceivedOwner::class, 31);
+        Mail::assertQueued(WithdrawalReceivedOwner::class, fn ($mail) => $mail->statements->count() === 10);
         Mail::assertQueued(WithdrawalReceipt::class, 38);
         $this->travel(24)->hours();
         $this->artisan('withdrawals:send-pending')->assertSuccessful();
-        Mail::assertQueued(WithdrawalReceipt::class, 40);
+        Mail::assertQueued(WithdrawalReceipt::class, 39);
+        Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->statements->count() === 2 && substr_count($mail->render(), 'Teszt') === 2);
         $this->assertSame(0, WithdrawalStatement::query()->mailPending()->count());
         $this->assertSame(HealthStatus::Healthy, $state());
         // One IPv6 network is one sender.
