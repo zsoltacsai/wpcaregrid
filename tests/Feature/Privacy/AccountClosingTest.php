@@ -10,6 +10,7 @@ use App\Billing\StripeSubscriptionReader;
 use App\Billing\SubscriptionStatus;
 use App\Jobs\Monitoring\RunWebsiteProbe;
 use App\Jobs\ProcessBillingEmailOutboxJob;
+use App\Mail\OwnerPaymentReceived;
 use App\Models\Backup;
 use App\Models\BillingEmailOutbox;
 use App\Models\BillingReconciliationMarker;
@@ -170,6 +171,9 @@ class AccountClosingTest extends TestCase
             'paid offer without the work done' => ['offer_open', fn (self $t, Customer $c) => $t->offer($c, 'paid', 200, null)],
             'expired offer' => ['', fn (self $t, Customer $c) => $t->offer($c, 'expired', null, null)],
             'open dispute' => ['dispute_open', fn (self $t, Customer $c) => $t->dispute($c, 'needs_response')],
+            'open dispute of an unknown customer' => ['dispute_open', fn (self $t, Customer $c) => $t->dispute(null, 'needs_response')],
+            'dispute of someone else' => ['', fn (self $t, Customer $c) => $t->dispute(Customer::factory()->create(), 'needs_response')],
+            'dispute settled by the Owner' => ['', fn (self $t, Customer $c) => $t->dispute($c, 'unknown', 'resolved')],
             'lost dispute' => ['', fn (self $t, Customer $c) => $t->dispute($c, 'lost')],
             'mail not sent yet' => ['mail_waiting', fn (self $t, Customer $c) => $t->mail($c)],
             'order in progress' => ['recent_order', fn (self $t, Customer $c) => $t->order($c, 9)->forceFill(['customer_id' => null])->save()],
@@ -252,10 +256,10 @@ class AccountClosingTest extends TestCase
             'objects_deleted_at' => $gone ? now() : null, 'website_id' => Website::factory()->create(['customer_id' => $customer->id])->id]);
     }
 
-    private function dispute(Customer $customer, string $status): void
+    private function dispute(?Customer $customer, string $external, string $status = 'open'): void
     {
-        BillingReconciliationMarker::query()->forceCreate(['uuid' => (string) Str::uuid(), 'kind' => 'dispute', 'stripe_object_id' => 'dp_1', 'customer_id' => $customer->id,
-            'amount' => 1, 'currency' => 'HUF', 'external_status' => $status, 'status' => 'open', 'stripe_event_id' => 'evt_d', 'last_stripe_event_id' => 'evt_d', 'last_stripe_event_at' => now()]);
+        BillingReconciliationMarker::query()->forceCreate(['uuid' => (string) Str::uuid(), 'kind' => 'dispute', 'stripe_object_id' => 'dp_1', 'customer_id' => $customer?->id,
+            'amount' => 1, 'currency' => 'HUF', 'external_status' => $external, 'status' => $status, 'stripe_event_id' => 'evt_d', 'last_stripe_event_id' => 'evt_d', 'last_stripe_event_at' => now()]);
     }
 
     /** A closed account that bought through checkout, as Stripe knows it. */
@@ -285,6 +289,7 @@ class AccountClosingTest extends TestCase
     {
         config(['mail.notices.owner_payment' => true]);
         Mail::fake();
+        $this->owner();
         $subscription = $this->closedBuyer();
         $this->useWebhookSecret();
 
@@ -292,7 +297,11 @@ class AccountClosingTest extends TestCase
 
         $this->assertSame(['processed'], StripeWebhookInbox::query()->pluck('status')->all());
         $this->assertDatabaseHas('billing_invoices', ['stripe_invoice_id' => 'in_late', 'invoice_status' => 'paid', 'customer_id' => $subscription->customer_id]);
-        $this->assertSame(['owner_payment_received'], BillingEmailOutbox::query()->where('status', '<>', 'cancelled')->pluck('notification')->all());
+        BillingEmailOutbox::query()->where('status', 'pending')->each(fn (BillingEmailOutbox $row) => (new ProcessBillingEmailOutboxJob($row->id))->handle());
+        $this->assertSame(['owner_payment_received'], BillingEmailOutbox::query()->where('status', 'sent')->pluck('notification')->all());
+        $this->assertSame(0, BillingEmailOutbox::query()->whereNotIn('status', ['sent', 'cancelled'])->count());
+        Mail::assertSentCount(1);
+        Mail::assertSent(OwnerPaymentReceived::class);
         $this->assertTrue($subscription->customer->refresh()->isAnonymized());
         $this->assertFalse($subscription->customer->active);
     }

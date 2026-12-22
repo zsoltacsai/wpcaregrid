@@ -64,8 +64,11 @@ final class AccountClosing
                 ->whereNotIn('request_type', [PrivacyRequestType::AccountClosure, PrivacyRequestType::Erasure])->exists() => 'privacy_request_open',
             // A draft and a paid offer have no automatic end: the Owner completes or cancels them.
             $customer->recoveryOffers()->whereIn('status', [OfferStatus::Draft, OfferStatus::Offered, OfferStatus::Accepted, OfferStatus::Paid])->exists() => 'offer_open',
-            $customer->reconciliationMarkers()->where('kind', BillingReconciliationMarker::KIND_DISPUTE)
-                ->whereNotIn('external_status', BillingReconciliationMarker::DISPUTE_CLOSED_STATUSES)->exists() => 'dispute_open',
+            // Until Stripe closes it or the Owner settles it. One without a known customer may be anybody's.
+            BillingReconciliationMarker::query()->where('kind', BillingReconciliationMarker::KIND_DISPUTE)
+                ->where('status', '<>', BillingReconciliationMarker::STATUS_RESOLVED)
+                ->whereNotIn('external_status', BillingReconciliationMarker::DISPUTE_CLOSED_STATUSES)
+                ->where(fn (Builder $query) => $query->where('customer_id', $customer->id)->orWhereNull('customer_id'))->exists() => 'dispute_open',
             // Stored customer data goes first (backup:delete-after-service-end); a hold or a longer Owner time keeps the account too.
             $customer->websites()->whereHas('backups', fn (Builder $query) => $query->whereNotNull('storage_provider')->whereNull('objects_deleted_at'))->exists() => 'backups_stored',
             $customer->billingEmailOutbox()->whereIn('status', ['pending', 'processing'])->exists() => 'mail_waiting',
