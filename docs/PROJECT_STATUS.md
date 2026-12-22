@@ -1,4 +1,16 @@
-## Update — 2026-12-22 (public homepage redesign, branch only, not released)
+## Update — 2026-12-22 (production: kernel -48, helper 2.1.43, new homepage live, search indexing on)
+
+- **Live release is `0efac36b`** (PR #649, with #650, #651 and #652 below it), released 2026-12-22 08:23 UTC with helper **2.1.43**, its first release (receipt `deploy-5f8a917a6f419075cae5-8098baa8fa2d`, artifact `946744dc…`, `database_changed=False`, journal COMPLETE). Previous live release `80f3059d`. There is no way back to helper 2.1.42 any more.
+- **Host:** kernel 7.0.0-48 since 07:55 UTC, also the saved GRUB default. Admission 1.0.3 is valid to 2027-06-21; the 2027-01-31 deadline no longer applies. A kernel newer than -48 blocks releases until a new measurement and admission.
+- **Vendor generation G6** `4b4cd475…` (tree `f2db1ea5…`, league/commonmark 2.11.1), installed before the release; G5 kept.
+- **Search indexing is on** (`SEO_INDEXING_ENABLED=true`, `SEO_INDEXING_PRODUCTION_HOST=wpcaregrid.com`): home and pricing in both languages say `index, follow`, sitemap and robots.txt answer 200, `/login` stays `noindex`. Analytics stays off.
+- **nginx (production vhost, by hand):** `gzip_types` for CSS, JS, SVG, XML and plain text, `Cache-Control: immutable` for `/build/assets/`, and `/robots.txt` now reaches Laravel (it answered 404 before).
+- **Profile page bug (#652):** the address fields were missing since 2026-10-14. Read-only check on production: 2 customers, none without a billing address.
+- **Release procedure:** run the helper with `umask 022`. With `umask 077` it extracts the artifact as 0600 and its own 0644 check ends in HOLD `file_mode_invalid` before any change. The helper also runs only in a real root login session, never from a boot unit.
+- **Open (Owner):** `/terms`, `/privacy` and `/cookie-policy` answer 404 because no legal texts are published, while the footer links to them and indexing is on.
+- The safety switches `SECURITY_REMEDIATION_ENABLED`, `BACKUP_RESTORE_ENABLED` and `ADMIN_ACCESS_OPERATOR_FULL_ADMIN` remain false.
+
+## Update — 2026-12-22, earlier (public homepage redesign; released later that day, see above)
 
 - Branch `claude/homepage-live-redesign` (from `a34d166b`): the approved mock `design/previews/homepage-2026-12/` is now real Blade components. No migration, no new environment variable. **Not deployed**; it goes live only after the switch to helper 2.1.43 (no 2.1.42 release before it). `public/build` is rebuilt and committed.
 - Homepage-only design exception (gradients, photos, role colours, Inter, day/night, motion) is written into `CLAUDE.md` §3, `DESIGN.md` §10 and `design/brand/BRAND.md`. Other pages keep the old rules.
@@ -10,7 +22,7 @@
 - Analytics: the homepage billing switch now sends one `billing_cycle_selected` without `product_type` (it covers both product lines); the pricing page still names its line.
 - PageSpeed 100 is **not proven**: it needs a deployed URL, and SEO is capped while the site is `noindex`. Owner decision 2026-12-22: turn `SEO_INDEXING_ENABLED` on together with the release of this homepage. The WooCommerce intro text stays as it is (Owner decision). Numbers and blockers: `docs/HOMEPAGE_REDESIGN_2026_12.md`.
 - Tests: all homepage, language, SEO, pricing and checkout tests pass. On the development laptop 72 tests (Wordfence index permissions, one mail theme test) fail identically on the untouched base commit; CI is authoritative for them.
-- Needs approval: the new English strings (`home.theme`, `home.photos`, `home.woocommerce.planned`, `pricing.annual_note`, `dashboard.activity.details.pages_checked`).
+- Approved by the Owner on 2026-12-22: the new English strings (`home.theme`, `home.photos`, `home.woocommerce.planned`, `pricing.annual_note`, `dashboard.activity.details.pages_checked`).
 
 ## Update — 2026-12-21, late (production: Owner app sign-in fix; confinement renewal prepared)
 
