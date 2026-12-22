@@ -8,6 +8,7 @@ use App\Models\Website;
 use App\Owner\AdminAudit;
 use App\Pricing\ProductType;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
  * A returning customer: their website, whose own subscription has ended, moves to the new subscription and keeps its
@@ -38,7 +39,12 @@ final class ReattachWebsite
         }
 
         $previous = $moved->subscription?->uuid;
-        $moved->forceFill(['subscription_id' => $subscription->id, 'type' => $type])->save();
+        try {
+            $moved->forceFill(['subscription_id' => $subscription->id, 'type' => $type])->save();
+        } catch (UniqueConstraintViolationException) {
+            // Another website has just taken the new subscription.
+            return false;
+        }
         AdminAudit::record(null, 'website.subscription_reattached', 'subscription', $subscription->uuid, ['website' => $moved->uuid, 'previous' => $previous]);
 
         return true;
