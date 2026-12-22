@@ -19,6 +19,7 @@ use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
 use App\Privacy\RetentionSourceScanner;
+use App\Privacy\ShortRetention;
 use App\Release\BackupSchedulerGate;
 use App\Release\ProductionOperatorConsole;
 use App\Release\ProductionOwnerMutations;
@@ -65,6 +66,7 @@ final class SystemStatus
             $this->cloudflare(),
             $this->backupStorage(),
             $this->serviceEndDeletion(),
+            $this->shortRetention(),
             $this->securityScanner(),
             $this->mail(),
             $this->safetySwitches(),
@@ -540,6 +542,28 @@ final class SystemStatus
             __('owner.system.details.service_end_deletion_switch') => $this->onOff($retention->enabled()),
             __('owner.system.details.service_end_deletion_overdue') => $overdue === null ? '—' : (string) $overdue,
             __('owner.system.details.service_end_deletion_held') => (string) ($this->safe(fn () => $retention->held()) ?? '—'),
+        ]);
+    }
+
+    /** Finished technical data past the times of the privacy notice (docs/DATA_RETENTION.md). Counts only. */
+    private function shortRetention(): StatusCheck
+    {
+        $retention = app(ShortRetention::class);
+        $on = $retention->enabled();
+        $overdue = $this->safe(fn () => $retention->overdue());
+
+        return new StatusCheck('short_retention', match (true) {
+            $overdue === null => HealthStatus::Unknown,
+            $on && $overdue > 0 => HealthStatus::Attention,
+            default => HealthStatus::Healthy,
+        }, match (true) {
+            $overdue === null => __('owner.system.summaries.short_retention_unknown'),
+            ! $on => __('owner.system.summaries.short_retention_off'),
+            $overdue > 0 => __('owner.system.summaries.short_retention_overdue', ['count' => $overdue]),
+            default => __('owner.system.summaries.short_retention_on'),
+        }, [
+            __('owner.system.details.service_end_deletion_switch') => $this->onOff($on),
+            __('owner.system.details.short_retention_overdue') => $overdue === null ? '—' : (string) $overdue,
         ]);
     }
 
