@@ -99,7 +99,7 @@ Document types in `LegalDocumentCatalog`: `terms_of_service` (/terms), `privacy_
 
 ### B5. What Claude does once texts exist
 
-Load each text as a draft in Owner Admin (both locales), record the counsel reference as the approval reference, publish with an effective date, set the acceptance mode, confirm `/terms`, `/privacy`, `/cookie-policy`, `/dpa` resolve in `en` and `hu`, and update the customer-facing pages that currently describe restore or security (docs/PRODUCTION_READINESS_REVIEW.md item R8). No legal text is drafted or invented by Claude.
+Load each text as a draft in Owner Admin (both locales), record the counsel reference as the approval reference, publish with an effective date, set the acceptance mode, confirm `/terms`, `/privacy`, `/cookie-policy`, `/dpa` resolve in `en` and `hu`, and update the customer-facing pages that currently describe restore or security (docs/PRODUCTION_READINESS_REVIEW.md item R8). Drafts for counsel, requested by the Owner on 2026-12-22, are in [legal-drafts/](legal-drafts/README.md); nothing is published without counsel's review and the Owner's approval.
 
 ## Order of work for the Owner
 
