@@ -88,19 +88,31 @@ class ShortRetentionTest extends TestCase
         foreach (['pending', 'checkout_created', 'cancelled', 'expired', 'failed'] as $status) {
             $order($status, 90);
         }
+        $order('expired', 90, ['stripe_payment_status' => 'unpaid']);
         $withSubscription = $order('expired', 400);
         Subscription::factory()->create(['checkout_intent_id' => $withSubscription]);
         $identity = CustomerBillingIdentity::query()->forceCreate(['customer_id' => $this->customer->id, 'version' => 1, 'source' => 'profile', 'customer_type' => 'individual', 'legal_name' => 'Teszt Elek', 'country_code' => 'HU'])->id;
         $kept = [
             $order('expired', 89),
             $order('completed', 400, ['completed_at' => now()->subDays(400)]),
+            $order('completed', 400),
+            $order('expired', 400, ['completed_at' => now()->subDays(400)]),
             $order('expired', 400, ['stripe_payment_status' => 'paid']),
+            $order('expired', 400, ['stripe_payment_status' => 'no_payment_required']),
+            $order('checkout_created', 400, ['stripe_payment_status' => 'unpaid', 'stripe_subscription_id' => 'sub_pending']),
             $order('expired', 400, ['stripe_subscription_id' => 'sub_x']),
             $order('cancelled', 400, ['billing_identity_id' => $identity]),
             $withSubscription,
         ];
 
-        $this->assertSame(5, app(ShortRetention::class)->apply(100)['unpaid_orders']);
+        // A paid order whose event could not be processed looks exactly like an unpaid one.
+        foreach (['failed', 'received', 'processing'] as $status) {
+            $this->event('evt_'.$status, 1, $status);
+            $this->assertSame(0, app(ShortRetention::class)->apply(100)['unpaid_orders'], $status);
+            StripeWebhookInbox::query()->where('stripe_event_id', 'evt_'.$status)->update(['status' => 'processed']);
+        }
+
+        $this->assertSame(6, app(ShortRetention::class)->apply(100)['unpaid_orders']);
         $this->assertEqualsCanonicalizing($kept, CheckoutIntent::query()->pluck('id')->all());
     }
 

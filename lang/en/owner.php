@@ -931,7 +931,7 @@ return [
             'service_end_deletion_on' => 'Deleted :days days after the subscription ends, or later where you set a longer time.',
             'service_end_deletion_overdue' => 'Backups of :count ended subscription(s) should already be deleted. Check the switch, storage and the end date, and whether the customer has a new subscription without a website.',
             'short_retention_off' => 'Automatic deletion is off (default).',
-            'short_retention_on' => 'Finished technical data is deleted daily after the times of the privacy notice.',
+            'short_retention_on' => 'Finished technical data and orders that were never paid are deleted daily after the times of the privacy notice.',
             'short_retention_overdue' => ':count record(s) should already be deleted. If this is still here after the next daily run (03:50 UTC), check the scheduler.',
             'short_retention_unknown' => 'The records could not be counted.',
             'service_end_deletion_unknown' => 'The retention time could not be read, so nothing is deleted.',

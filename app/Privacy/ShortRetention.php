@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Technical data the privacy notice promises to keep only for a short time (docs/DATA_RETENTION.md).
  *
- * Only finished records go: an event or e-mail still waiting for processing stays, whatever its age. The Stripe event ids stay in
+ * An event or e-mail still waiting for processing stays, whatever its age. Orders that were never paid go too, whatever their status. The Stripe event ids stay in
  * stripe_events, so a repeated event is still recognised. The row of a contract confirmation stays: it proves that it was sent.
  */
 final class ShortRetention
@@ -88,11 +88,13 @@ final class ShortRetention
                 ->where('last_activity', '<', $now->copy()->subMinutes((int) config('session.lifetime'))->getTimestamp()), $delete, 'id'],
             'expired_password_links' => [fn (): Builder => $links('users'), $delete, 'email'],
             'expired_staff_invitations' => [fn (): Builder => $links('staff_invitations'), $delete, 'email'],
-            // Nothing that ever led to a payment, a contract or a tax check: those are evidence.
+            // Nothing that ever led to a payment, a contract or a tax check: those are evidence. A paid order whose Stripe event could not be
+            // processed looks unpaid here, and events do not always name their order, so no order goes while any event is unsettled.
             'unpaid_orders' => [fn (): Builder => DB::table('checkout_intents')->where('created_at', '<=', $now->copy()->subDays(self::UNPAID_ORDER_DAYS)->toDateTimeString())
                 ->where('status', '<>', 'completed')->whereNull('completed_at')->whereNull('stripe_subscription_id')->whereNull('billing_identity_id')
                 ->where(fn (Builder $query) => $query->whereNull('stripe_payment_status')->orWhere('stripe_payment_status', 'unpaid'))
-                ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('subscriptions')->whereColumn('subscriptions.checkout_intent_id', 'checkout_intents.id')), $delete, 'id'],
+                ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('subscriptions')->whereColumn('subscriptions.checkout_intent_id', 'checkout_intents.id'))
+                ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('stripe_webhook_inbox')->where('status', '<>', 'processed')), $delete, 'id'],
         ];
     }
 }

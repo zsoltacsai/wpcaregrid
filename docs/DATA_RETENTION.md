@@ -1,7 +1,7 @@
 # Data retention
 
 What the privacy notice (`docs/legal-drafts/adatkezeles.hu.md`) promises and what keeps the promise. The times are the technical
-defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the code together.
+defaults of `App\Privacy\RetentionPolicyDefaults`, for unpaid orders a constant in `App\Privacy\ShortRetention`; change the notice and the code together.
 
 | Data | Promise | Kept by |
 |---|---|---|
@@ -15,7 +15,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the cod
 | Customer backups | 30 days after the contract | `backup:delete-after-service-end` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md)) |
 | Account | closed 90 days after the contract, anonymised within 14 days | **not built**, see below |
 | Order, accepted texts, sending of the order confirmation, payments, maintenance records | 5 years after the contract | kept; the first deletion is due in 2031 at the earliest |
-| Order that was never paid (name, e-mail, address, tax number in `checkout_intents`) | 90 days | the same command. An order with a payment, a subscription or a tax check stays. |
+| Order that was never paid (name, e-mail, address, tax number in `checkout_intents`) | 90 days | the same command. An order with a payment, a subscription or a tax check stays. No order goes while any Stripe notification is unsettled, because a paid order whose notification failed looks unpaid. Its coupon reservation goes with it, so a coupon used only by such orders can be deleted again. **Gap:** an order whose delayed payment failed keeps its Stripe subscription id and stays; delete it by hand. |
 | Withdrawal statements | 5 years | kept; the first deletion is due in 2031 |
 | Complaints, data protection requests | 3 years | by hand (mailbox, `privacy_requests`); the first is due in 2029 |
 | Contact messages | 1 year after the last message | by hand, in the mailbox |
@@ -25,7 +25,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the cod
 ## `privacy:expire-short-lived`
 
 Daily at 03:50, **off unless `PRIVACY_SHORT_RETENTION_ENABLED` is exactly on**, never in platform recovery mode. `--dry-run` counts and
-deletes nothing. It removes finished records only: an event or e-mail that still waits for processing stays. Failed events are counted by
+deletes nothing. An event or e-mail that still waits for processing stays; an unpaid order goes whatever its status. Failed events are counted by
 monitoring until they are settled. Failed mails and failed tasks are counted until this command removes them (180 and 30 days), so look
 at them before that. Owner Admin → System shows records that are two days past their time.
 The row of an order confirmation stays with the contract, because it proves that the confirmation was sent. The times are fixed in the

@@ -1,6 +1,6 @@
 # Döntési lap az ügyvédnek
 
-**Amit kérünk:** a mellékelt négy szöveg (ÁSZF, adatkezelési tájékoztató, süti tájékoztató, adatfeldolgozási megállapodás) átnézése és az alábbi 14 pont megválaszolása. Minden ponthoz adtunk javaslatot, a szövegek ezt már tartalmazzák.
+**Amit kérünk:** a mellékelt négy szöveg (ÁSZF, adatkezelési tájékoztató, süti tájékoztató, adatfeldolgozási megállapodás) átnézése és az alábbi 16 pont megválaszolása (az 1–14. pontra 2026. 12. 22-én megjött a jóváhagyás, a 15–16. pont új). Minden ponthoz adtunk javaslatot, a szövegek ezt már tartalmazzák.
 Ha egyetért, elég a „jóváhagyom”. Ha nem, kérjük a javított mondatot.
 
 **A szolgáltatás röviden:** WordPress- és WooCommerce-weboldalak havi vagy éves díjas karbantartása (mentés, frissítés, ellenőrzés) egy telepített bővítményen keresztül. Magánszemély és vállalkozás is vehet, egyelőre csak magyar számlázási címmel. A szolgáltató alanyi adómentes, és később Kft.-ként folytathatja.

@@ -25,7 +25,7 @@ Discount codes for the subscription checkout, created and maintained in the owne
 - **Create**: validates, creates the Stripe coupon and promotion code (`StripePromotionGateway`), then the local row. If the row cannot be saved afterwards, the Stripe objects are removed again. If Stripe fails, nothing is created locally.
 - **Edit rules**: validity, limits, restrictions, note. Audited by field name.
 - **Activate / deactivate**: Stripe first, then locally; if Stripe fails, nothing changes. A deactivated coupon is refused by checkout (`inactive`).
-- **Delete**: only a coupon with no checkout or reservation history. One with history can only be deactivated.
+- **Delete**: only a coupon with no checkout or reservation history. One with history can only be deactivated. Orders that were never paid are deleted after 90 days once that switch is on (docs/DATA_RETENTION.md), their reservations with them, and no longer count as history.
 - The list and the detail page show usage count, remaining uses after reservations, created / updated times and the latest checkouts.
 
 Audit events (`admin_audit_events`): `coupon.created`, `coupon.updated`, `coupon.activated`, `coupon.deactivated`, `coupon.deleted`, and `coupon.redeemed` (written by the webhook when a checkout completes; system actor, intent UUID only). No secret, no value of the note, no Stripe key is ever logged. Creating, activating, deactivating and deleting use the `owner-coupons` rate limit (10/minute, 60/hour per owner) on top of `owner-sensitive`.
