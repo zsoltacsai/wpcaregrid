@@ -139,6 +139,7 @@ class ProfileController extends Controller
 
         $changedFields = DB::transaction(function () use ($customer, $request, $nextProfile, $identities, $privacyRequests, $rectification): array {
             $lockedCustomer = Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            abort_if($lockedCustomer->isAnonymized(), 403);
             $lockedRectification = null;
             if ($rectification) {
                 $lockedRectification = PrivacyRequest::query()->whereKey($rectification->id)->lockForUpdate()->firstOrFail();

@@ -2,20 +2,29 @@
 
 namespace Tests\Feature\Privacy;
 
+use App\Billing\InternalPlan;
+use App\Billing\InternalPlans;
+use App\Billing\ProvisionCustomer;
+use App\Billing\ReconcileStripeSubscriptions;
+use App\Billing\StripeSubscriptionReader;
 use App\Billing\SubscriptionStatus;
+use App\Jobs\Monitoring\RunWebsiteProbe;
 use App\Jobs\ProcessBillingEmailOutboxJob;
 use App\Models\Backup;
 use App\Models\BillingEmailOutbox;
+use App\Models\BillingReconciliationMarker;
 use App\Models\CheckoutIntent;
 use App\Models\Connector;
 use App\Models\Customer;
 use App\Models\CustomerBillingIdentity;
+use App\Models\MonitoringIncident;
 use App\Models\RecoveryOffer;
 use App\Models\StripeWebhookInbox;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\Website;
 use App\Owner\SystemStatus;
+use App\Pricing\ProductType;
 use App\Privacy\AccountClosing;
 use App\Privacy\PrivacyRequestSource;
 use App\Privacy\PrivacyRequestType;
@@ -23,15 +32,19 @@ use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ActsAsOwner;
+use Tests\Concerns\SendsStripeWebhooks;
 use Tests\TestCase;
+use UnexpectedValueException;
 
 /** Accounts are closed and anonymised 90 days after the last contract, and the contract evidence stays (docs/DATA_RETENTION.md). */
 class AccountClosingTest extends TestCase
 {
-    use ActsAsOwner, RefreshDatabase;
+    use ActsAsOwner, RefreshDatabase, SendsStripeWebhooks;
 
     protected function setUp(): void
     {
@@ -125,7 +138,7 @@ class AccountClosingTest extends TestCase
         $this->subscription($this->customer(300), 20);
         $this->subscription($this->customer(300), null, SubscriptionStatus::Active);
         Customer::factory()->create();
-        foreach ([['offered', null, null], ['paid', 200, null], ['completed', 200, 30]] as [$status, $paid, $completed]) {
+        foreach ([['paid', 20, null], ['completed', 200, 30]] as [$status, $paid, $completed]) {
             $this->offer($this->customer(300), $status, $paid, $completed);
         }
         $this->offer($longAgo = $this->customer(301), 'completed', 200, 100);
@@ -150,7 +163,14 @@ class AccountClosingTest extends TestCase
             'staff login' => ['staff_login', fn (self $t, Customer $c) => $c->user->forceFill(['role' => 'owner'])->save()],
             'request for a copy' => ['privacy_request_open', $request(PrivacyRequestType::Access)],
             'request for closing' => ['', $request(PrivacyRequestType::AccountClosure)],
-            'stored backup' => ['backups_stored', fn (self $t, Customer $c) => Backup::query()->forceCreate(['uuid' => (string) Str::uuid(), 'type' => 'full', 'reason' => 'manual', 'status' => 'verified', 'website_id' => Website::factory()->create(['customer_id' => $c->id])->id, 'storage_provider' => 'local'])],
+            'stored backup' => ['backups_stored', fn (self $t, Customer $c) => $t->backup($c, 'verified')],
+            'failed backup with stored parts' => ['backups_stored', fn (self $t, Customer $c) => $t->backup($c, 'failed')],
+            'deleted backup' => ['', fn (self $t, Customer $c) => $t->backup($c, 'deleted', true)],
+            'forgotten draft offer' => ['offer_open', fn (self $t, Customer $c) => $t->offer($c, 'draft', null, null)],
+            'paid offer without the work done' => ['offer_open', fn (self $t, Customer $c) => $t->offer($c, 'paid', 200, null)],
+            'expired offer' => ['', fn (self $t, Customer $c) => $t->offer($c, 'expired', null, null)],
+            'open dispute' => ['dispute_open', fn (self $t, Customer $c) => $t->dispute($c, 'needs_response')],
+            'lost dispute' => ['', fn (self $t, Customer $c) => $t->dispute($c, 'lost')],
             'mail not sent yet' => ['mail_waiting', fn (self $t, Customer $c) => $t->mail($c)],
             'order in progress' => ['recent_order', fn (self $t, Customer $c) => $t->order($c, 9)->forceFill(['customer_id' => null])->save()],
             'old order' => ['', fn (self $t, Customer $c) => $t->order($c, 11)],
@@ -223,7 +243,136 @@ class AccountClosingTest extends TestCase
 
         $this->asOwner();
         $this->get(route('owner.customers.index', ['q' => $email]))->assertOk()->assertSee($customer->uuid);
-        $this->get(route('owner.customers.show', $customer))->assertOk()->assertSee('Anna Minta')->assertSee($email)->assertSee(__('owner.customers.closed_account'));
+        $this->get(route('owner.customers.show', $customer))->assertOk()->assertSee('Anna Minta')->assertSee($email)->assertSee(__('owner.customers.closed_account'))->assertDontSee('id="customer-edit"', false);
+    }
+
+    private function backup(Customer $customer, string $status, bool $gone = false): void
+    {
+        Backup::query()->forceCreate(['uuid' => (string) Str::uuid(), 'type' => 'full', 'reason' => 'manual', 'status' => $status, 'storage_provider' => 'local',
+            'objects_deleted_at' => $gone ? now() : null, 'website_id' => Website::factory()->create(['customer_id' => $customer->id])->id]);
+    }
+
+    private function dispute(Customer $customer, string $status): void
+    {
+        BillingReconciliationMarker::query()->forceCreate(['uuid' => (string) Str::uuid(), 'kind' => 'dispute', 'stripe_object_id' => 'dp_1', 'customer_id' => $customer->id,
+            'amount' => 1, 'currency' => 'HUF', 'external_status' => $status, 'status' => 'open', 'stripe_event_id' => 'evt_d', 'last_stripe_event_id' => 'evt_d', 'last_stripe_event_at' => now()]);
+    }
+
+    /** A closed account that bought through checkout, as Stripe knows it. */
+    private function closedBuyer(): Subscription
+    {
+        $customer = $this->customer();
+        $subscription = $customer->subscriptions()->first();
+        $order = $this->order($customer);
+        $order->forceFill(['stripe_customer_id' => $customer->stripe_customer_id, 'stripe_subscription_id' => $subscription->stripe_subscription_id])->save();
+        $subscription->forceFill(['checkout_intent_id' => $order->id, 'stripe_customer_id' => $customer->stripe_customer_id, 'billing_source' => 'stripe'])->save();
+        $this->run90();
+        $this->assertTrue($customer->refresh()->isAnonymized());
+
+        return $subscription->refresh();
+    }
+
+    /** @return array<string, mixed> */
+    private function paidInvoice(Subscription $subscription): array
+    {
+        return ['id' => 'in_late', 'object' => 'invoice', 'status' => 'paid', 'billing_reason' => 'subscription_cycle', 'created' => now()->timestamp,
+            'customer' => $subscription->stripe_customer_id, 'currency' => 'huf', 'total' => 899000, 'amount_paid' => 899000, 'amount_due' => 0,
+            'parent' => ['subscription_details' => ['subscription' => $subscription->stripe_subscription_id, 'metadata' => ['checkout_intent' => $subscription->checkoutIntent->uuid]]],
+            'status_transitions' => ['paid_at' => now()->timestamp], 'lines' => ['data' => []]];
+    }
+
+    public function test_a_late_payment_of_a_closed_account_is_recorded_and_only_the_owner_is_told(): void
+    {
+        config(['mail.notices.owner_payment' => true]);
+        Mail::fake();
+        $subscription = $this->closedBuyer();
+        $this->useWebhookSecret();
+
+        $this->stripeEvent('invoice.paid', $this->paidInvoice($subscription))->assertSuccessful();
+
+        $this->assertSame(['processed'], StripeWebhookInbox::query()->pluck('status')->all());
+        $this->assertDatabaseHas('billing_invoices', ['stripe_invoice_id' => 'in_late', 'invoice_status' => 'paid', 'customer_id' => $subscription->customer_id]);
+        $this->assertSame(['owner_payment_received'], BillingEmailOutbox::query()->where('status', '<>', 'cancelled')->pluck('notification')->all());
+        $this->assertTrue($subscription->customer->refresh()->isAnonymized());
+        $this->assertFalse($subscription->customer->active);
+    }
+
+    public function test_reconciliation_with_stripe_still_works_for_a_closed_account(): void
+    {
+        $subscription = $this->closedBuyer();
+        $invoice = json_decode(json_encode($this->paidInvoice($subscription)));
+        $this->app->instance(StripeSubscriptionReader::class, new class($subscription, $invoice) implements StripeSubscriptionReader
+        {
+            public function __construct(private Subscription $subscription, private object $invoice) {}
+
+            public function retrieve(string $stripeSubscriptionId): object
+            {
+                return (object) ['id' => $stripeSubscriptionId, 'customer' => $this->subscription->stripe_customer_id, 'status' => 'canceled', 'cancel_at_period_end' => false,
+                    'ended_at' => $this->subscription->ended_at->timestamp, 'canceled_at' => $this->subscription->ended_at->timestamp,
+                    'metadata' => (object) ['checkout_intent' => $this->subscription->checkoutIntent->uuid], 'latest_invoice' => $this->invoice,
+                    'items' => (object) ['data' => [(object) ['price' => (object) ['id' => $this->subscription->stripe_price_id, 'unit_amount' => 899000, 'currency' => 'huf'],
+                        'current_period_start' => now()->subDays(120)->timestamp, 'current_period_end' => $this->subscription->ended_at->timestamp]]]];
+            }
+        });
+
+        $this->assertSame(0, app(ReconcileStripeSubscriptions::class)->run()['failed']);
+        $this->assertSame('healthy', $subscription->refresh()->reconciliation_status);
+        $this->assertSame(SubscriptionStatus::Canceled, $subscription->status);
+    }
+
+    public function test_a_new_purchase_makes_a_new_account_and_never_attaches_to_the_closed_one(): void
+    {
+        Mail::fake();
+        $closed = $this->closedBuyer()->customer;
+        $email = $closed->checkoutIntents()->value('email');
+        $new = $closed->replicate(['uuid', 'stripe_customer_id'])->forceFill(['email' => $email, 'first_name' => 'Anna', 'last_name' => 'Minta']);
+        $order = $this->order($new);
+
+        $customer = app(ProvisionCustomer::class)->forIntent($order, 'cus_new');
+        $this->assertNotSame($closed->id, $customer->id);
+        $this->assertSame($email, $customer->email);
+        $this->assertNotNull($customer->user);
+
+        $order = $this->order($new);
+        $order->forceFill(['customer_id' => $closed->id])->save();
+        $this->expectException(UnexpectedValueException::class);
+        app(ProvisionCustomer::class)->forIntent($order->refresh(), $closed->stripe_customer_id);
+    }
+
+    public function test_a_closed_website_is_no_longer_monitored_and_leaves_no_open_incident(): void
+    {
+        Queue::fake();
+        $customer = $this->customer();
+        $website = Website::factory()->create(['customer_id' => $customer->id, 'connector_status' => 'connected', 'status' => 'connected']);
+        $open = Website::factory()->create(['customer_id' => $this->customer(1)->id]);
+        foreach ([$website, $open] as $site) {
+            MonitoringIncident::query()->forceCreate(['incident_key' => hash('sha256', $site->uuid), 'correlation_key' => hash('sha256', $site->uuid), 'check_id' => 'website.http', 'scope' => 'website', 'subject_type' => 'website', 'subject_id' => $site->uuid,
+                'severity' => 'critical', 'status' => 'open', 'reason_code' => 'HTTP_UNREACHABLE', 'opened_at' => now(), 'last_observed_at' => now()]);
+        }
+        $this->run90();
+
+        $this->assertSame([$open->uuid], MonitoringIncident::query()->where('status', 'open')->pluck('subject_id')->all());
+        $this->assertSame(['revoked', 'disconnected'], [$website->refresh()->connector_status->value, $website->status->value]);
+        $this->artisan('monitoring:run');
+        Queue::assertPushed(RunWebsiteProbe::class, 1);
+        Queue::assertPushed(RunWebsiteProbe::class, fn (RunWebsiteProbe $job) => $job->websiteId === $open->id);
+    }
+
+    public function test_a_closed_account_cannot_be_filled_or_reopened_again(): void
+    {
+        $customer = $this->customer();
+        $case = $customer->privacyRequests()->forceCreate(['uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'request_type' => 'account_closure', 'status' => 'access_restricted',
+            'active_request_key' => 'active', 'idempotency_hash' => hash('sha256', 'x'), 'source' => 'owner_console', 'requested_at' => now()]);
+        $this->run90();
+
+        $this->assertSame(['completed', null], [$case->refresh()->status->value, $case->active_request_key]);
+        $this->asOwner();
+        $this->put(route('owner.customers.update', $customer), ['first_name' => 'Anna', 'last_name' => 'Minta', 'customer_type' => 'individual', 'country_code' => 'HU'])->assertStatus(409);
+        $this->assertSame('Deleted', $customer->refresh()->first_name);
+
+        // A stale model from before the closing must not get a new plan either.
+        $this->expectException(ValidationException::class);
+        app(InternalPlans::class)->assign($customer->forceFill(['active' => true]), InternalPlan::cases()[0], ProductType::cases()[0], null, null, null, $this->owner());
     }
 
     private function mail(Customer $customer): BillingEmailOutbox

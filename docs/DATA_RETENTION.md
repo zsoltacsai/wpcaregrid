@@ -56,12 +56,13 @@ mode. It closes and anonymises in one step, 90 days after the last contract of t
 accounts that must wait. It cannot be undone. `--dry-run` lists what is due and what each account waits for.
 
 - **Goes:** name, e-mail, company, address, tax number and language of the profile and the login, the password, sessions and links, the website addresses, the connector credentials. The site itself is never contacted.
-- **Stays as evidence:** orders with their name, e-mail and website address, accepted texts, billing identities, payments, Stripe identifiers and maintenance records. A maintenance record (events, findings, job results) can still name the website. Owner Admin → Customers finds a closed account by the e-mail of its order and shows those orders.
-- **Counts as a contract:** every subscription, internal plans included, and paid recovery offers. An unpaid, paused or past due subscription has not ended: Stripe must be set to cancel it.
-- **Waits for:** `backups_stored` (their deletion comes first; a hold or a longer time set by the Owner keeps the account too), `privacy_request_open` (a copy or a correction), `mail_waiting`, `recent_order` (10 days, by customer or e-mail), `stripe_notification_unsettled` (any customer's), `staff_login`.
+- **Stays as evidence:** orders with their name, e-mail and website address, accepted texts, billing identities, payments, Stripe identifiers and maintenance records. A maintenance record (events, findings, job results) can still name the website. Owner Admin → Customers finds a closed account by the e-mail of its order and shows those orders; an account without an order cannot be found by e-mail.
+- **Counts as a contract:** every subscription, internal plans included, and paid recovery offers (90 days from payment and completion). An unpaid, paused or past due subscription has not ended: Stripe must be set to cancel it.
+- **Waits for:** `backups_stored` (their deletion comes first; a hold or a longer time set by the Owner keeps the account too), `privacy_request_open` (a copy or a correction), `offer_open` (a draft, open or paid recovery offer: complete or cancel it), `dispute_open`, `mail_waiting`, `recent_order` (10 days, by customer or e-mail), `stripe_notification_unsettled` (any customer's), `staff_login`. For a customer without a Stripe customer id (internal plan only) a stranger can prolong `recent_order` by starting orders with that address; System shows it.
 - **Not covered:** a customer who never had a subscription (for example only a recovery offer), and an account whose erasure is asked for earlier. Both by hand.
+- Closed websites are not monitored any more, their open incidents are settled and an open closure request is completed. An open erasure request is finished by hand. A late payment of the old contract is still recorded and the Owner is told. The Owner cannot edit or reopen the account.
 - The same person can buy again later and gets a new account; the old website and history do not come back.
-- After a restore of the platform database the next run repeats the closing, because the due date comes from the subscriptions.
+- After a restore of the platform database the next run repeats the closing, because the due date comes from the subscriptions. **Before** switching it back on, compare Stripe with the local subscriptions: a purchase made after the backup is not known locally yet.
 - Owner Admin → System shows accounts two days past their time, and ended subscriptions without an end date.
 
 ## Platform database backups

@@ -466,6 +466,7 @@ return [
         'search' => 'Search',
         'search_placeholder' => 'Email, company or website URL',
         'closed_account' => 'This account was closed and anonymised after the contract. The details below come from its orders, which are kept as evidence for 5 years after the contract.',
+        'closed_account_without_orders' => 'This account was closed and anonymised after the contract. It has no order, so no name or address is kept.',
         'empty' => 'No customers match.',
         'no_subscription' => 'No subscription',
         'no_websites' => 'No websites yet.',

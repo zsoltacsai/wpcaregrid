@@ -113,6 +113,8 @@ class CustomerController extends Controller
 
         DB::transaction(function () use ($customer, $next, &$changed, $request, $identities) {
             $locked = Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            // The closed account must stay anonymised; nothing would clean it up again.
+            abort_if($locked->isAnonymized(), 409);
             $oldTaxIdentifier = $locked->taxIdentifier();
             $nextTaxIdentifier = filled($next['tax_identifier_encrypted'] ?? null) ? $next['tax_identifier_encrypted'] : $oldTaxIdentifier;
             $taxChanged = $oldTaxIdentifier !== $nextTaxIdentifier;

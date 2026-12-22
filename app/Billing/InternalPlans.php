@@ -29,6 +29,11 @@ final class InternalPlans
         }
 
         return DB::transaction(function () use ($customer, $plan, $product, $startsAt, $endsAt, $note, $actor) {
+            // Again under the lock: the account may have been closed meanwhile.
+            if (! Customer::query()->whereKey($customer->id)->lockForUpdate()->value('active')) {
+                throw ValidationException::withMessages(['customer' => __('owner.probono.errors.customer_inactive')]);
+            }
+
             // One spare plan at a time: each plan covers one website, and this also stops a double submit.
             $spare = Subscription::where('customer_id', $customer->id)
                 ->where('internal_plan', $plan->value)

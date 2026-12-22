@@ -4,6 +4,7 @@ namespace App\Console\Commands\Privacy;
 
 use App\Privacy\AccountClosing;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /** Daily and bounded: what waits or is over the limit is tried again by the next run. */
@@ -39,7 +40,8 @@ class CloseEndedAccounts extends Command
                     $closing->close($customer) ? $closed++ : $waiting++;
                 }
             } catch (Throwable $exception) {
-                report($exception);
+                // Not the exception itself: a database error names the values, the old e-mail address among them.
+                Log::error('Closing an account failed.', ['customer' => $customer->uuid, 'exception' => $exception::class]);
                 $failed++;
             }
         }

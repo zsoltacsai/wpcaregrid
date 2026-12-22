@@ -11,6 +11,7 @@ use App\Pricing\ProductType;
 use App\SyntheticFixtures\SyntheticFixturePolicy;
 use App\Websites\ConnectorStatus;
 use App\Websites\WebsiteStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -52,6 +53,16 @@ class Website extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * Leaves out the websites of closed accounts: their address is anonymised and nothing may be checked there any more.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOfOpenAccounts(Builder $query): void
+    {
+        $query->whereDoesntHave('customer', fn (Builder $customer) => $customer->anonymized());
     }
 
     public function subscription(): BelongsTo

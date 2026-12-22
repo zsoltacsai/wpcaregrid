@@ -308,7 +308,8 @@ final class RecoveryOffers
 
             $this->audit(null, 'offer.paid', $offer, ['customer' => $offer->customer->uuid, 'status_before' => $before]);
 
-            if (! $offer->payment_notified_at) {
+            // A late payment of an old offer: a closed account has no address any more.
+            if (! $offer->payment_notified_at && ! $offer->customer->isAnonymized()) {
                 $offer->forceFill(['payment_notified_at' => now()])->save();
                 Mail::to($offer->customer->email)->queue((new RecoveryOfferPaid($offer))->afterCommit());
             }

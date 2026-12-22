@@ -3,8 +3,12 @@
 namespace App\Privacy;
 
 use App\Billing\SubscriptionStatus;
+use App\Connector\DisconnectWebsite;
+use App\Models\BillingReconciliationMarker;
 use App\Models\CheckoutIntent;
 use App\Models\Customer;
+use App\Models\MonitoringIncident;
+use App\Models\PrivacyRequestEvent;
 use App\Offers\OfferStatus;
 use App\Owner\AdminAudit;
 use Carbon\CarbonInterface;
@@ -26,7 +30,7 @@ final class AccountClosing
     /** An order this young may still turn into a contract. Shorter than the 14 days of the notice. */
     private const RECENT_ORDER_DAYS = 10;
 
-    public function __construct(private readonly PrivacyProfileAnonymizer $anonymizer) {}
+    public function __construct(private readonly PrivacyProfileAnonymizer $anonymizer, private readonly DisconnectWebsite $disconnect) {}
 
     /** Default off; only an exact boolean true (StrictBool) enables. Platform recovery mode always stops it. */
     public function enabled(): bool
@@ -45,9 +49,7 @@ final class AccountClosing
 
         return $this->ended()
             ->whereDoesntHave('subscriptions', fn (Builder $query) => $query->whereNull('ended_at')->orWhere('ended_at', '>', $cutoff))
-            ->whereDoesntHave('recoveryOffers', fn (Builder $query) => $query
-                ->whereIn('status', [OfferStatus::Draft, OfferStatus::Offered, OfferStatus::Accepted, OfferStatus::Paid])
-                ->orWhere('paid_at', '>', $cutoff)->orWhere('completed_at', '>', $cutoff))
+            ->whereDoesntHave('recoveryOffers', fn (Builder $query) => $query->where('paid_at', '>', $cutoff)->orWhere('completed_at', '>', $cutoff))
             ->withMax('subscriptions', 'ended_at')->orderBy('subscriptions_max_ended_at')->orderBy('id');
     }
 
@@ -60,6 +62,10 @@ final class AccountClosing
             // A request for a copy or a correction is answered first. Closure and erasure requests ask for exactly this.
             $customer->privacyRequests()->where('active_request_key', 'active')
                 ->whereNotIn('request_type', [PrivacyRequestType::AccountClosure, PrivacyRequestType::Erasure])->exists() => 'privacy_request_open',
+            // A draft and a paid offer have no automatic end: the Owner completes or cancels them.
+            $customer->recoveryOffers()->whereIn('status', [OfferStatus::Draft, OfferStatus::Offered, OfferStatus::Accepted, OfferStatus::Paid])->exists() => 'offer_open',
+            $customer->reconciliationMarkers()->where('kind', BillingReconciliationMarker::KIND_DISPUTE)
+                ->whereNotIn('external_status', BillingReconciliationMarker::DISPUTE_CLOSED_STATUSES)->exists() => 'dispute_open',
             // Stored customer data goes first (backup:delete-after-service-end); a hold or a longer Owner time keeps the account too.
             $customer->websites()->whereHas('backups', fn (Builder $query) => $query->whereNotNull('storage_provider')->whereNull('objects_deleted_at'))->exists() => 'backups_stored',
             $customer->billingEmailOutbox()->whereIn('status', ['pending', 'processing'])->exists() => 'mail_waiting',
@@ -80,16 +86,34 @@ final class AccountClosing
                 return false;
             }
 
-            $this->anonymizer->apply($locked);
-            foreach ($locked->websites()->get() as $website) {
-                $address = 'https://'.$website->uuid.'.privacy.invalid';
+            $websites = $locked->websites()->get();
+            foreach ($websites as $website) {
+                ($this->disconnect)($website, 'account_closed', 'system');
+                $address = 'https://'.$website->uuid.'.'.NonDeliverableIdentity::DOMAIN;
                 $website->connectors()->update(['site_url' => $address, 'admin_access_url' => null]);
                 $website->forceFill(['url' => $address])->save();
             }
+            // The site is not monitored any more, so nothing else would ever settle these.
+            MonitoringIncident::query()->where('subject_type', 'website')->whereIn('subject_id', $websites->pluck('uuid'))->where('status', 'open')
+                ->update(['status' => 'resolved', 'resolved_at' => now(), 'resolution_reason' => 'website.account_closed']);
+            $this->anonymizer->apply($locked);
+            $this->completeClosureRequests($locked);
             AdminAudit::record(null, 'privacy.account.closed', 'customer', $locked->uuid, ['days_after_contract' => self::DAYS]);
 
             return true;
         }, attempts: 3);
+    }
+
+    /** The request asked for exactly this; left open it would still offer to restore the access. */
+    private function completeClosureRequests(Customer $customer): void
+    {
+        $requests = $customer->privacyRequests()->where('request_type', PrivacyRequestType::AccountClosure)->where('active_request_key', 'active')->lockForUpdate()->get();
+        foreach ($requests as $request) {
+            $from = $request->status;
+            $request->forceFill(['status' => PrivacyRequestStatus::Completed, 'active_request_key' => null, 'lock_version' => $request->lock_version + 1])->save();
+            PrivacyRequestEvent::create(['privacy_request_id' => $request->id, 'event_type' => 'status_changed', 'from_status' => $from->value,
+                'to_status' => PrivacyRequestStatus::Completed->value, 'metadata' => ['reason_code' => 'account_closed']]);
+        }
     }
 
     /** Accounts still open two days after they were due, and ended ones without an end date to count from. */
@@ -105,7 +129,7 @@ final class AccountClosing
         $ended = array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status) => $status->hasEnded());
 
         return Customer::query()
-            ->where('email', 'not like', '%@'.NonDeliverableIdentity::DOMAIN)
+            ->whereNot(fn (Builder $query) => $query->anonymized())
             ->whereHas('subscriptions')
             ->whereDoesntHave('subscriptions', fn (Builder $query) => $query->whereNotIn('status', $ended))
             ->whereDoesntHave('syntheticFixture');
