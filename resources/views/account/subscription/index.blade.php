@@ -19,9 +19,13 @@
                 </p>
             @endif
 
+            @php($pilot = app(\App\Release\ProductionPilot::class))
+            @php($canCancel = $pilot->showsAction('account.subscriptions.cancel', $subscription))
+            @php($canChange = $pilot->showsAction('account.subscriptions.change', $subscription))
+            @php($canManagePayment = $pilot->showsAction('account.billing.payment-method'))
             <div class="mt-6 flex flex-col gap-2 border-t border-line pt-6 sm:flex-row sm:items-center sm:gap-4">
-                @if ($subscription->billing_source === 'stripe' && ! $subscription->isInternal() && in_array($subscription->status, [\App\Billing\SubscriptionStatus::Active, \App\Billing\SubscriptionStatus::Trialing, \App\Billing\SubscriptionStatus::PastDue], true))
-                    @if (! in_array($cancellationStatus, ['pending', 'reactivation_pending', 'reconciliation_required'], true))
+                @if (($canCancel || $canChange || $canManagePayment) && $subscription->billing_source === 'stripe' && ! $subscription->isInternal() && in_array($subscription->status, [\App\Billing\SubscriptionStatus::Active, \App\Billing\SubscriptionStatus::Trialing, \App\Billing\SubscriptionStatus::PastDue], true))
+                    @if ($canCancel && ! in_array($cancellationStatus, ['pending', 'reactivation_pending', 'reconciliation_required'], true))
                         @if ($subscription->cancel_at_period_end)
                             <form method="POST" action="{{ route('account.subscriptions.reactivate', $subscription) }}">@csrf
                                 <x-ui.button type="submit" variant="secondary">{{ __('account.subscription.reactivate') }}</x-ui.button>
@@ -32,7 +36,7 @@
                             </form>
                         @endif
                     @endif
-                    @if (! $subscription->pending_change_status)
+                    @if ($canChange && ! $subscription->pending_change_status)
                         <form method="POST" action="{{ route('account.subscriptions.change', $subscription) }}" class="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-[1fr_1fr_auto]">
                             @csrf
                             <label class="text-sm">{{ __('account.subscription.plan') }}
@@ -52,7 +56,7 @@
                             <div class="self-end"><x-ui.button type="submit" variant="secondary">{{ __('account.subscription.change_plan') }}</x-ui.button></div>
                         </form>
                     @endif
-                    @if ($subscription->stripe_customer_id)
+                    @if ($canManagePayment && $subscription->stripe_customer_id)
                         <form method="POST" action="{{ route('account.billing.payment-method') }}" class="mt-3">
                             @csrf
                             <x-ui.button type="submit" variant="secondary">{{ __('account.subscription.manage_payment_method') }}</x-ui.button>

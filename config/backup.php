@@ -165,6 +165,8 @@ return [
             'enabled' => StrictBool::env('BACKUP_SCHEDULER_ENABLED'),
             // Comma separated website UUIDs. Required (non-empty) on the production_owner profile; optional elsewhere.
             'website_ids' => env('BACKUP_SCHEDULER_WEBSITE_IDS'),
+            // Every website instead of the list above; needed before the public purchase can open.
+            'all_websites' => StrictBool::env('BACKUP_SCHEDULER_ALL_WEBSITES'),
             // Attempts per schedule window (the first run plus retries after a failed backup).
             'max_attempts' => $int('BACKUP_SCHEDULER_MAX_ATTEMPTS', 3, 1, 5),
             // Wait after a failed attempt, multiplied by the number of failed attempts.

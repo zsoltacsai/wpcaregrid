@@ -56,8 +56,8 @@ Route::post('/currency', CurrencyController::class)->middleware('throttle:60,1')
 Route::controller(CheckoutController::class)->prefix('checkout')->name('checkout.')->middleware(EnsurePlatformRecoveryQuarantine::class)->group(function () {
     // The query string carries only the logical selection (product, plan, interval).
     Route::get('/', 'show')->name('show');
-    Route::post('/promotion-preview', 'preview')->middleware(['throttle:checkout-preview', EnsureInvitedPilotCustomer::class])->name('promotion-preview');
-    Route::post('/', 'store')->middleware(['throttle:checkout', EnsureInvitedPilotCustomer::class])->name('store');
+    Route::post('/promotion-preview', 'preview')->middleware(['throttle:checkout-preview', EnsureInvitedPilotCustomer::class.':purchase'])->name('promotion-preview');
+    Route::post('/', 'store')->middleware(['throttle:checkout', EnsureInvitedPilotCustomer::class.':purchase'])->name('store');
     Route::get('/success', 'success')->name('success');
     Route::get('/cancel/{intent}', 'cancel')->name('cancel');
 });

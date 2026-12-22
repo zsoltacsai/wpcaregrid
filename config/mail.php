@@ -145,6 +145,7 @@ return [
 
     'notices' => [
         // Customer and Owner e-mail when the scheduled backup of a website has used up its retries.
+        'owner_payment' => StrictBool::env('MAIL_OWNER_PAYMENT_NOTICES_ENABLED'),
         'backup_exhausted' => StrictBool::env('MAIL_BACKUP_EXHAUSTED_NOTICES_ENABLED'),
     ],
 

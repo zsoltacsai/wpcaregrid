@@ -38,6 +38,7 @@ return [
     'annual_note' => 'Billed annually: ten monthly payments, two months free.',
     'save' => 'Save :amount',
     'choose' => 'Choose :plan',
+    'account_note' => 'No separate registration is needed: we create your account after your payment is confirmed and send the activation link by email.',
     'contact_for_plan' => 'Contact us about this plan',
     'everything_in' => 'Everything in :plan',
 

@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
  *    with the separate PRODUCTION_PILOT_STRIPE_LIVE_APPROVED switch (live keys, live mode allowed, mode "live"); the webhook secret
  *    must be present in both, and
  *  - at least one invited billing e-mail is configured.
- * A checkout may only be started with an invited e-mail. Routes keep their own guards, roles and CSRF.
+ * A checkout may only be started with an invited e-mail, unless the public purchase is open (PublicPurchase, default off). Routes keep their own guards, roles and CSRF.
  * Every path that is not listed here, including /register, the public API root and the bare /checkout, stays a 404.
  * Anonymous GET /login and /account answer 200 and 302; the production release helper expects exactly that
  * (and a 404 everywhere else it probes) while PRODUCTION_PILOT_ENABLED=true.
@@ -60,6 +60,12 @@ final class ProductionPilot
         '~^/api/v1/connector/jobs/[A-Za-z0-9-]{1,64}/result$~D',
         '~^/api/v1/connector/backups/[A-Za-z0-9-]{1,64}/(?:finalize|objects/[A-Za-z0-9._-]{1,200}/complete)$~D',
         '~^/api/v1/connector/admin-access/(?:claim|[A-Za-z0-9-]{1,64}/ended)$~D',
+    ];
+
+    /** Customer self-service that opens only with PRODUCTION_CUSTOMER_PORTAL_OPEN. @var list<string> */
+    private const PORTAL_POST = [
+        '~^/account/subscriptions/[A-Za-z0-9-]{1,64}/(?:cancel|reactivate)$~D',
+        '~^/account/billing/payment-method$~D',
     ];
 
     /** @var list<string> */
@@ -157,7 +163,7 @@ final class ProductionPilot
             }
         }
         if (! $matched) {
-            return false;
+            return $this->allowsPublicCustomerAction($request->method(), $path);
         }
 
         // The bare /checkout stays a 404 (the release helper's acceptance probes it); the real page carries a selection.
@@ -169,10 +175,50 @@ final class ProductionPilot
         if ($request->method() === 'POST' && $path === '/checkout' && $request->has('email')) {
             $email = $request->input('email');
 
-            return is_string($email) && in_array(strtolower(trim($email)), $this->allowedEmails(), true);
+            return $this->invited($email) || app(PublicPurchase::class)->open();
         }
 
         return true;
+    }
+
+    public function invited(mixed $email): bool
+    {
+        return is_string($email) && in_array(strtolower(trim($email)), $this->allowedEmails(), true);
+    }
+
+    /** May this login e-mail use the customer portal? Invited, or the portal is open to every customer. */
+    public function allowsPortalFor(mixed $email): bool
+    {
+        return $this->enabled() && is_string($email) && ($this->invited($email) || app(PublicPurchase::class)->portalOpen());
+    }
+
+    /**
+     * Would this gate let the named customer form through? Navigation only, never an authorization: it keeps a page from
+     * showing a button that ends in the gate's 404. Every other profile shows its forms as before.
+     *
+     * @param  array<int|string, mixed>  $parameters
+     */
+    public function showsAction(string $routeName, mixed $parameters = []): bool
+    {
+        return config('marketing_release.profile') !== 'production_owner'
+            || $this->allowsRequest(Request::create(route($routeName, $parameters, false), 'POST'));
+    }
+
+    private function allowsPublicCustomerAction(string $method, string $path): bool
+    {
+        if ($method !== 'POST') {
+            return false;
+        }
+        if ($path === '/account/websites/purchase') {
+            return app(PublicPurchase::class)->open();
+        }
+        foreach (self::PORTAL_POST as $pattern) {
+            if (preg_match($pattern, $path) === 1) {
+                return app(PublicPurchase::class)->portalOpen();
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */

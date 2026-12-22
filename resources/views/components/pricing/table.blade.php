@@ -3,7 +3,8 @@
     All figures come from App\Pricing\PricingCatalog (config/pricing.php), the same
     source the checkout uses. Shows the display market's prices.
     stacked: the homepage variant. Both product lines are visible, one switch
-    changes the billing period, and every plan button leads to #contact.
+    changes the billing period. Plan buttons lead to the checkout only while the public
+    purchase is open (App\Release\PublicPurchase), otherwise to #contact.
 --}}
 @use('App\Pricing\BillingInterval')
 @props(['catalog', 'stacked' => false])
@@ -24,6 +25,13 @@
         ?? $catalog->market(config('pricing.display_market'));
     $freeMonths = $catalog->annualFreeMonths($market);
     $freeMonthsLabel = $freeMonths > 0 ? trans_choice('pricing.free_months', $freeMonths) : null;
+    // Production: checkout buttons only while anyone may buy, and only in a currency whose countries may be billed.
+    $publicPurchase = app(\App\Release\PublicPurchase::class);
+    $selfService = match (config('marketing_release.profile', 'marketing_only')) {
+        'invitation_beta' => ! $stacked,
+        'production_owner' => $publicPurchase->open() && ($selectedCurrency === 'HUF' || $publicPurchase->allowsForeignBuyers()),
+        default => false,
+    };
     $taxNote = __('pricing.tax_notes.'.$market->taxTreatment->value);
 @endphp
 
@@ -115,13 +123,16 @@
             <ul class="grid gap-4 md:grid-cols-3 lg:gap-6">
                 @foreach ($catalog->offers($type, $market) as $offer)
                     <li>
-                        <x-pricing.pricing-card :offer="$offer" :default-interval="$defaultInterval" :currency="$selectedCurrency" :free-months-label="$freeMonthsLabel" :home="$stacked" />
+                        <x-pricing.pricing-card :offer="$offer" :default-interval="$defaultInterval" :currency="$selectedCurrency" :free-months-label="$freeMonthsLabel" :home="$stacked" :self-service="$selfService" />
                     </li>
                 @endforeach
             </ul>
         </div>
     @endforeach
 
+    @if ($selfService)
+        <p class="mt-6 text-sm text-ink">{{ __('pricing.account_note') }}</p>
+    @endif
     <p class="mt-6 text-sm text-muted">
         {{ $taxNote }} {{ __('pricing.licenses_note') }}
     </p>

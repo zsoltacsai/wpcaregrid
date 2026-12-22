@@ -6,6 +6,7 @@ use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Release\ProductionOwnerProfile;
+use App\Release\ProductionPilot;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,7 +25,11 @@ class PasswordResetController extends Controller
 {
     public function request(): View
     {
-        return view('auth.forgot-password', ['loginRoute' => config('marketing_release.profile') === 'production_owner' ? 'owner.login' : 'login']);
+        // On production the page serves the Owner and, while the pilot is open, customers: go back to where they came from.
+        $owner = config('marketing_release.profile') === 'production_owner'
+            && (! app(ProductionPilot::class)->enabled() || parse_url(url()->previous(), PHP_URL_PATH) === '/owner/login');
+
+        return view('auth.forgot-password', ['loginRoute' => $owner ? 'owner.login' : 'login']);
     }
 
     /** Always the same answer, so the form cannot reveal which emails have accounts. */
@@ -69,9 +74,11 @@ class PasswordResetController extends Controller
             $request->validate($rules);
         }
 
+        $ownerLogin = false;
         $status = Password::reset(
             [...$request->only('password', 'password_confirmation', 'token'), ...$this->credentials($request)],
-            function (User $user, string $password) {
+            function (User $user, string $password) use (&$ownerLogin) {
+                $ownerLogin = $user->isOwner();
                 DB::transaction(function () use ($user, $password) {
                     $user->forceFill([
                         'password' => $password,
@@ -97,17 +104,21 @@ class PasswordResetController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route(config('marketing_release.profile') === 'production_owner' ? 'owner.login' : 'login')->with('status', __('account.auth.reset_done'));
+        return redirect()->route(config('marketing_release.profile') === 'production_owner' && $ownerLogin ? 'owner.login' : 'login')->with('status', __('account.auth.reset_done'));
     }
 
     private function credentials(Request $request): array
     {
         $credentials = ['email' => mb_strtolower(trim($request->input('email')))];
         if (config('marketing_release.profile') === 'production_owner') {
-            $credentials[] = fn (Builder $query) => $query
-                ->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')
-                ->where('email', app(ProductionOwnerProfile::class)->ownerEmail())
-                ->whereDoesntHave('customer');
+            $credentials[] = app(ProductionPilot::class)->allowsPortalFor($credentials['email'])
+                && $credentials['email'] !== app(ProductionOwnerProfile::class)->ownerEmail()
+                // A customer who may use the portal: never a staff login, whatever else is attached to it.
+                ? fn (Builder $query) => $query->whereNull('role')->whereHas('customer')
+                : fn (Builder $query) => $query
+                    ->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')
+                    ->where('email', app(ProductionOwnerProfile::class)->ownerEmail())
+                    ->whereDoesntHave('customer');
         }
 
         return $credentials;

@@ -34,7 +34,7 @@ Every condition must hold (`App\Release\BackupSchedulerGate`, fixed reason codes
 | platform recovery mode is off | `platform_recovery_mode` |
 | `BACKUP_SCHEDULER_WEBSITE_IDS`, when set, is a valid UUID list | `website_ids_invalid` |
 | profile `production_owner`: the controlled pilot is enabled (`ProductionPilot::enabled()`: pilot switch, invited e-mail, a consistent Stripe set: test mode, or live with the separate approval) | `pilot_closed` |
-| profile `production_owner`: `BACKUP_SCHEDULER_WEBSITE_IDS` lists at least one website | `website_ids_missing` |
+| profile `production_owner`: `BACKUP_SCHEDULER_WEBSITE_IDS` lists at least one website, or `BACKUP_SCHEDULER_ALL_WEBSITES` is on (covers every website, replaces the list) | `website_ids_missing` |
 | profile `staging_active`: allowed here; `StagingSchedulePolicy` still holds `backup:schedule` until the connector opt-in | – |
 | `marketing_only`, `invitation_beta`, `staging_admin_qa` (outside local/testing) | `release_profile_closed` |
 
