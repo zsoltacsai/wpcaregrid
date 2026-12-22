@@ -66,10 +66,10 @@
             <x-form.select name="locale" :label="__('account.profile.language')" :options="$locales" :selected="old('locale', auth()->user()->locale ?? app()->getLocale())" class="sm:max-w-md" />
 
             <div class="grid gap-5 sm:grid-cols-2">
-                <x-form.field name="address_line1" :label="__('account.profile.address_line1')" :value="$address['line1'] ?? null" autocomplete="address-line1" :optional="!$continueCheckout" @if($continueCheckout) required @endif maxlength="150" />
+                <x-form.field name="address_line1" :label="__('account.profile.address_line1')" :value="$address['line1'] ?? null" autocomplete="address-line1" :optional="!$continueCheckout" :required="$continueCheckout" maxlength="150" />
                 <x-form.field name="address_line2" :label="__('account.profile.address_line2')" :value="$address['line2'] ?? null" autocomplete="address-line2" optional maxlength="150" />
-                <x-form.field name="postal_code" :label="__('account.profile.postal_code')" :value="$address['postal_code'] ?? null" autocomplete="postal-code" :optional="!$continueCheckout" @if($continueCheckout) required @endif maxlength="20" />
-                <x-form.field name="city" :label="__('account.profile.city')" :value="$address['city'] ?? null" autocomplete="address-level2" :optional="!$continueCheckout" @if($continueCheckout) required @endif maxlength="100" />
+                <x-form.field name="postal_code" :label="__('account.profile.postal_code')" :value="$address['postal_code'] ?? null" autocomplete="postal-code" :optional="!$continueCheckout" :required="$continueCheckout" maxlength="20" />
+                <x-form.field name="city" :label="__('account.profile.city')" :value="$address['city'] ?? null" autocomplete="address-level2" :optional="!$continueCheckout" :required="$continueCheckout" maxlength="100" />
             </div>
 
             <x-ui.button type="submit" size="lg" class="self-start">{{ __('account.profile.save') }}</x-ui.button>

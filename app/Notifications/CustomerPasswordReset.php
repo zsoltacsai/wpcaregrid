@@ -12,6 +12,9 @@ final class CustomerPasswordReset extends ResetPassword
     public function __construct(#[\SensitiveParameter] string $token, private readonly string $mailLocale)
     {
         parent::__construct($token);
+
+        // The framework's own mail template (closing line, link help) follows the notification locale.
+        $this->locale($mailLocale);
     }
 
     protected function resetUrl($notifiable)
