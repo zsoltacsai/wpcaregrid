@@ -49,7 +49,7 @@ final class RunWebsiteProbe implements ShouldBeUnique, ShouldQueue
 
     public function handle(WebsiteProbe $probe, MonitoringEngine $engine, SyntheticFixturePolicy $synthetic): void
     {
-        $website = Website::query()->find($this->websiteId);
+        $website = Website::query()->ofOpenAccounts()->find($this->websiteId);
         if (! $website) {
             return;
         }

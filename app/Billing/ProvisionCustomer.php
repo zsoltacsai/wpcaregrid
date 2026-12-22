@@ -56,6 +56,12 @@ final class ProvisionCustomer
             throw new UnexpectedValueException('Stripe customer identity conflict.');
         }
 
+        // A late invoice of a contract whose account has been closed since: the order keeps the real address, the account does not. Only for
+        // the contract this customer already has; a new purchase never attaches to a closed account.
+        if ($intentCustomer?->isAnonymized() && $intentCustomer->subscriptions()->where('checkout_intent_id', $intent->id)->exists()) {
+            return $intentCustomer;
+        }
+
         if ($stripeCustomer && Customer::normalizeEmail($stripeCustomer->email) !== Customer::normalizeEmail($intent->email)) {
             Log::warning('Stripe customer email does not match the checkout intent.', [
                 'checkout_intent' => $intent->uuid,

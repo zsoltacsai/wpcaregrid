@@ -80,6 +80,13 @@ class ProcessBillingEmailOutboxJob implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
+            // A late Stripe event of a closed account: there is no customer address left. The Owner's own notice still goes.
+            if ($row->notification !== 'owner_payment_received' && $row->customer?->isAnonymized()) {
+                $row->forceFill(['status' => 'cancelled', 'updated_at' => now()])->save();
+
+                return null;
+            }
+
             $row->forceFill([
                 'status' => 'processing',
                 'attempts' => $row->attempts + 1,

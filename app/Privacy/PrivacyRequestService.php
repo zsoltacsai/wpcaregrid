@@ -85,6 +85,10 @@ final class PrivacyRequestService
                     throw ValidationException::withMessages(['closure' => 'Resolve the separate active erasure request before reopening account access.']);
                 }
 
+                if ($customer->isAnonymized()) {
+                    throw ValidationException::withMessages(['closure' => 'The account was closed and anonymised; it cannot be reopened.']);
+                }
+
                 $customer->forceFill(['active' => true])->save();
                 $case->forceFill([
                     'status' => PrivacyRequestStatus::Cancelled,

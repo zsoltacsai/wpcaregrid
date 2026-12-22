@@ -1,6 +1,6 @@
 # Jogi szövegek: tervezetek jóváhagyásra
 
-**Állapot: tervezet, nem hatályos, nem publikált.** Az Owner 2026-12-22-én kérte. Ügyvédi átnézés és az Owner írásos jóváhagyása nélkül egyik szöveg sem kerülhet az oldalra.
+**Állapot: tervezet, nem hatályos, nem publikált.** Az Owner 2026-12-22-én kérte. Az ügyvéd 2026-12-22-én mind a 16 pontot módosítás nélkül jóváhagyta; az Owner adatai és a könyvelő válaszai hiányoznak. Ügyvédi átnézés és az Owner írásos jóváhagyása nélkül egyik szöveg sem kerülhet az oldalra.
 
 | Szöveg | Magyar | Angol | Oldal |
 |---|---|---|---|
@@ -23,12 +23,11 @@ A telefonszám kötelező (45/2014. Korm. r. 11. § (1) c)).
 - **Stripe:** beállítani, hogy a 30 napja sikertelen fizetésű előfizetést megszüntesse. Enélkül a mentések törlése sem indul el.
 - **Nyilvántartás:** rövid adatkezelési nyilvántartás adatkezelőként és adatfeldolgozóként is (GDPR 30. cikk).
 
-## Amit a szövegek ígérnek, de a szoftver még nem tud
+## Amit a szövegek ígérnek, de még nincs bekapcsolva
 
 A nyilvános vásárlás előtt rendezni kell. Addig a szövegek nem publikálhatók.
 
-1. **Megőrzési idők** (`docs/DATA_RETENTION.md`): a technikai adatok (Stripe-értesítések, levelek adatai, hibás háttérfeladatok) és a rendszer saját adatbázis-mentéseinek törlése elkészült, de még nincs bekapcsolva. Hiányzik:
-   - a fiók lezárása és névtelenítése 90 nappal a szerződés vége után, úgy, hogy a szerződéses bizonyíték 5 évig megmaradjon.
+1. **Megőrzési idők** (`docs/DATA_RETENTION.md`): a technikai adatok (Stripe-értesítések, levelek adatai, hibás háttérfeladatok) és a rendszer saját adatbázis-mentéseinek törlése, valamint a fiók lezárása és névtelenítése 90 nappal a szerződés vége után elkészült, de még nincs bekapcsolva.
 2. **A mentések törlése a szerződés vége után** elkészült, de még nincs bekapcsolva. Az adatátadás e-mailes kérésre, kézzel történik.
 
 Elkészült: visszaigazoló e-mail az elfogadott szövegekkel, az adatfeldolgozási megállapodás elfogadása, a kiemelt pontok a megrendelésnél, címsorok és táblázatok a jogi oldalakon (`docs/PUBLIC_PURCHASE.md`), sérülékenység-bejelentési eljárás (`docs/INCIDENT_RESPONSE.md` 8.1; az ENISA-felület elérését az Ownernek kell megkérnie).

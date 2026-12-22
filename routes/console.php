@@ -37,6 +37,9 @@ Schedule::command('privacy:exports-expire --limit=100')->everyFifteenMinutes()->
 // Finished technical data after the times of the privacy notice. Off unless PRIVACY_SHORT_RETENTION_ENABLED; the command checks it again.
 Schedule::command('privacy:expire-short-lived')->dailyAt('03:50')->withoutOverlapping()->onOneServer()
     ->when(fn () => config('privacy.short_retention.enabled') === true);
+// Accounts whose last contract ended 90 days ago; after the backups and the technical data, and not in the minute of the website checks. Off unless PRIVACY_ACCOUNT_CLOSING_ENABLED.
+Schedule::command('privacy:close-ended-accounts')->dailyAt('04:02')->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('privacy.account_closing.enabled') === true);
 // Owner-managed cadence is evaluated from the database-backed settings on each
 // invocation. A unique UTC slot row bounds catch-up and prevents duplicate dispatch.
 Schedule::command('platform:database-backup-schedule')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();

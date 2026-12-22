@@ -53,7 +53,7 @@ final class RunMonitoring extends Command
 
         $batchSize = max(1, min(2000, (int) config('monitoring.website_batch_size', 250)));
         $queued = 0;
-        $sites = Website::query();
+        $sites = Website::query()->ofOpenAccounts();
         if (config('app.deployment_environment') === 'staging' || StagingActiveProfile::externalContactClosed()) {
             $fixtureUuid = (string) config('synthetic_fixtures.site_uuid');
             if ($fixtureUuid === '') {
@@ -397,7 +397,7 @@ final class RunMonitoring extends Command
     {
         $last = Cache::get('monitoring.last_probe_completed_at');
         $at = is_string($last) ? Carbon::parse($last) : null;
-        $siteQuery = Website::query();
+        $siteQuery = Website::query()->ofOpenAccounts();
         if (config('app.deployment_environment') === 'staging' || StagingActiveProfile::externalContactClosed()) {
             $siteQuery->where('uuid', (string) config('synthetic_fixtures.site_uuid'))->whereHas('syntheticFixture', fn ($query) => $query
                 ->where('purpose', config('synthetic_fixtures.purpose'))->where('environment', 'staging')->where('enabled', true)

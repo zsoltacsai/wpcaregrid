@@ -276,7 +276,7 @@ class ProductionHardeningTest extends TestCase
         Artisan::call('system:check', ['--json' => true]);
         $json = Artisan::output();
         $checks = json_decode($json, true);
-        $this->assertCount(21, $checks);
+        $this->assertCount(22, $checks);
         $this->assertSame('OK', collect($checks)->firstWhere('check', 'public_purchase')['level'], 'closed by default is OK');
         $this->assertSame('OK', collect($checks)->firstWhere('check', 'owner_mutations')['level'], 'owner changes closed by default is OK');
         $this->assertSame('OK', collect($checks)->firstWhere('check', 'operator_console')['level'], 'closed by default is OK');

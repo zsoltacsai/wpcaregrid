@@ -46,6 +46,7 @@ final class StagingSchedulePolicy
         'backup:delete-after-service-end' => self::EXTERNAL,
         'privacy:exports-expire' => self::LOCAL,
         'privacy:expire-short-lived' => self::LOCAL,
+        'privacy:close-ended-accounts' => self::LOCAL,
         'platform:database-backup-schedule' => self::EXTERNAL,
         'platform:database-backup-expire' => self::EXTERNAL,
         'compatibility:refresh' => self::CONNECTOR,

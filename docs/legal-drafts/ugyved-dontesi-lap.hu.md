@@ -28,7 +28,7 @@ A tervezetet mesterséges intelligencia segítségével készítettük. A hivatk
 
 ## Kiegészítés (2026-12-22)
 
-Az adatkezelési tájékoztató két sora bővült, miután az 1–14. pont elkészült.
+Az adatkezelési tájékoztató két sora bővült, miután az 1–14. pont elkészült. Az ügyvéd 2026-12-22-én mindkét pontot módosítás nélkül jóváhagyta.
 
 | # | Kérdés | Javaslat (így van a szövegben) | Indok és forrás | Válasz |
 |---|---|---|---|---|

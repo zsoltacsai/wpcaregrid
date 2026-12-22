@@ -17,6 +17,7 @@ use App\Models\WithdrawalStatement;
 use App\Operator\ConnectorState;
 use App\Platform\DisasterRecovery\PlatformBackupExpiry;
 use App\Pricing\PricingCatalog;
+use App\Privacy\AccountClosing;
 use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
 use App\Privacy\RetentionSourceScanner;
@@ -68,6 +69,7 @@ final class SystemStatus
             $this->backupStorage(),
             $this->serviceEndDeletion(),
             $this->shortRetention(),
+            $this->accountClosing(),
             $this->platformBackupExpiry(),
             $this->securityScanner(),
             $this->mail(),
@@ -563,6 +565,28 @@ final class SystemStatus
             ! $on => __('owner.system.summaries.short_retention_off'),
             $overdue > 0 => __('owner.system.summaries.short_retention_overdue', ['count' => $overdue]),
             default => __('owner.system.summaries.short_retention_on'),
+        }, [
+            __('owner.system.details.service_end_deletion_switch') => $this->onOff($on),
+            __('owner.system.details.short_retention_overdue') => $overdue === null ? '—' : (string) $overdue,
+        ]);
+    }
+
+    /** Accounts whose last contract ended more than 90 days ago (docs/DATA_RETENTION.md). Counts only. */
+    private function accountClosing(): StatusCheck
+    {
+        $closing = app(AccountClosing::class);
+        $on = $closing->enabled();
+        $overdue = $this->safe(fn () => $closing->overdue());
+
+        return new StatusCheck('account_closing', match (true) {
+            $overdue === null => HealthStatus::Unknown,
+            $on && $overdue > 0 => HealthStatus::Attention,
+            default => HealthStatus::Healthy,
+        }, match (true) {
+            $overdue === null => __('owner.system.summaries.short_retention_unknown'),
+            ! $on => __('owner.system.summaries.short_retention_off'),
+            $overdue > 0 => __('owner.system.summaries.account_closing_overdue', ['count' => $overdue]),
+            default => __('owner.system.summaries.account_closing_on'),
         }, [
             __('owner.system.details.service_end_deletion_switch') => $this->onOff($on),
             __('owner.system.details.short_retention_overdue') => $overdue === null ? '—' : (string) $overdue,

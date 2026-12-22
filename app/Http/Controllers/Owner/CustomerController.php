@@ -63,6 +63,7 @@ class CustomerController extends Controller
 
         return view('owner.customers.show', [
             'customer' => $customer,
+            'closedAccountOrders' => $customer->isAnonymized() ? $customer->checkoutIntents()->latest('id')->limit(10)->get() : null,
             'health' => $customer->websites->mapWithKeys(fn ($website) => [$website->id => $health->for($website)]),
             'events' => WebsiteEvent::with(['website', 'actorUser'])->whereIn('website_id', $customer->websites->pluck('id'))->latest('id')->limit(20)->get(),
             'audit' => AdminAuditEvent::with('actor')->where('subject_type', 'customer')->where('subject_key', $customer->uuid)->latest('id')->limit(10)->get(),
@@ -112,6 +113,8 @@ class CustomerController extends Controller
 
         DB::transaction(function () use ($customer, $next, &$changed, $request, $identities) {
             $locked = Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            // The closed account must stay anonymised; nothing would clean it up again.
+            abort_if($locked->isAnonymized(), 409);
             $oldTaxIdentifier = $locked->taxIdentifier();
             $nextTaxIdentifier = filled($next['tax_identifier_encrypted'] ?? null) ? $next['tax_identifier_encrypted'] : $oldTaxIdentifier;
             $taxChanged = $oldTaxIdentifier !== $nextTaxIdentifier;
