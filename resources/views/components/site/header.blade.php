@@ -12,7 +12,7 @@
 @endphp
 
 <header
-    x-data="{ open: false, scrolled: false }"
+    x-data="{ open: false, scrolled: false, leave() { this.open = false; this.$refs.menu.style.display = 'none' } }"
     x-init="requestAnimationFrame(() => scrolled = window.scrollY > 8)"
     @scroll.window.passive="scrolled = window.scrollY > 8"
     @keydown.escape.window="if (open) { open = false; $refs.menuButton.focus() }"
@@ -75,10 +75,12 @@
         </button>
     </x-ui.container>
 
-    {{-- immediate: the menu is part of the header's height, so it must be gone before the browser measures where a menu link lands. --}}
+    {{-- leave(): the open menu is part of the header's height and x-show hides it a frame late, so a link hides it at once;
+         otherwise the browser measures the target with the menu open and scrolls too far. --}}
     <div
         id="mobile-menu"
-        x-show.immediate="open"
+        x-ref="menu"
+        x-show="open"
         x-cloak
         @class(['max-h-[calc(100dvh-64px)] overflow-y-auto border-t lg:hidden', 'border-dark-line bg-navy' => $home, 'border-line bg-canvas' => ! $home])
     >
@@ -89,7 +91,7 @@
                         <li>
                             <a
                                 href="{{ $item['href'] }}"
-                                @click="open = false"
+                                @click="leave()"
                                 @class(['flex h-12 items-center justify-between text-base font-medium', 'text-on-dark' => $home, 'text-primary' => ! $home])
                             >
                                 {{ $item['label'] }}
@@ -112,7 +114,7 @@
                         <x-ui.button :href="$links['login']" :variant="$home ? 'inverse-outline' : 'secondary'" size="lg">{{ $labels['login_label'] }}</x-ui.button>
                     @endauth
                 @endunless
-                <x-ui.button :href="$marketingRoutes->home().'#pricing'" size="lg" x-on:click="open = false">{{ $labels['cta_label'] }}</x-ui.button>
+                <x-ui.button :href="$marketingRoutes->home().'#pricing'" size="lg" x-on:click="leave()">{{ $labels['cta_label'] }}</x-ui.button>
             </div>
         </x-ui.container>
     </div>

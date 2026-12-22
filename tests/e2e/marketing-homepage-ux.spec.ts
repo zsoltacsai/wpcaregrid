@@ -353,18 +353,24 @@ for (const locale of ['en', 'hu'] as const) {
         }
     });
 
-    test(`${locale} plan badges and the FAQ button stay inside their column`, async ({ page }) => {
+    test(`${locale} plan badges and the FAQ button stay inside their column, also with wider text`, async ({ page }) => {
         await page.goto(`/${locale}/`);
-        for (const [width, inner, outer] of [[768, '#pricing article header span', 'header'], [320, '#faq > div > a', 'div']] as const) {
-            await page.setViewportSize({ width, height: 900 });
-            const over = await page.locator(inner).evaluateAll((elements, selector) => elements.map((element) => {
-                const parent = element.parentElement!.closest(selector)!;
-                const style = getComputedStyle(parent);
+        // Fonts render a little wider on some systems, so the layout may not depend on an exact text width.
+        for (const letterSpacing of ['normal', '0.04em', '0.12em']) {
+            for (const width of [320, 390, 768, 800, 1024, 1440]) {
+                await page.setViewportSize({ width, height: 900 });
+                for (const [inner, outer] of [['#pricing article header span', 'header'], ['#faq > div > a', 'div']] as const) {
+                    const over = await page.locator(inner).evaluateAll((elements, [selector, spacing]) => elements.map((element) => {
+                        const parent = element.parentElement!.closest<HTMLElement>(selector)!;
+                        parent.querySelectorAll<HTMLElement>('*').forEach((child) => { child.style.letterSpacing = spacing; });
+                        const inside = parent.getBoundingClientRect().right - parseFloat(getComputedStyle(parent).paddingRight);
 
-                return element.getBoundingClientRect().right - (parent.getBoundingClientRect().right - parseFloat(style.paddingRight));
-            }), outer);
-            expect(over.length).toBeGreaterThan(0);
-            for (const value of over) expect(value, `${inner} at ${width}px`).toBeLessThanOrEqual(0.5);
+                        return Math.max(element.getBoundingClientRect().right - inside, element.scrollWidth - element.clientWidth);
+                    }), [outer, letterSpacing] as const);
+                    expect(over.length).toBeGreaterThan(0);
+                    for (const value of over) expect(value, `${inner} at ${width}px, letter-spacing ${letterSpacing}`).toBeLessThanOrEqual(0.5);
+                }
+            }
         }
     });
 
@@ -393,6 +399,26 @@ for (const locale of ['en', 'hu'] as const) {
                 expect(gap, `${id} ${reducedMotion}`).toBeLessThan(40);
             }
             await context.close();
+        }
+    });
+
+    test(`${locale} a closed mobile menu stays closed when timers run late`, async ({ page }) => {
+        // On a busy phone timers fire after the animation frame; the menu must not come back then.
+        await page.addInitScript(() => {
+            const original = window.setTimeout;
+            window.setTimeout = ((run: TimerHandler, delay = 0, ...rest: unknown[]) => original(run, delay + 150, ...rest)) as typeof window.setTimeout;
+        });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`/${locale}/`);
+        const menuButton = page.locator('header button[x-ref="menuButton"]');
+        const menu = page.locator('#mobile-menu');
+        await expect.poll(() => page.locator('header[x-data]').evaluate((element) => '_x_dataStack' in element)).toBe(true);
+        for (let round = 0; round < 3; round += 1) {
+            await menuButton.press('Enter');
+            await expect(menu).toBeVisible();
+            await page.keyboard.press('Escape');
+            await page.waitForTimeout(400);
+            await expect(menu).toBeHidden();
         }
     });
 
