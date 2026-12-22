@@ -34,12 +34,20 @@ the `M12_*` switches, which guard customer profiles and evidence and stay off. T
 
 ## Logs on the server
 
-Checked on 2026-12-22: the `logrotate` package is **not installed**, so `/var/log/nginx` has grown without rotation since November, and
-the systemd journal has a size limit (500 MB) but no time limit. Before the privacy notice is published:
+Set up on the production server on 2026-12-22 (`logrotate` 3.22, `logrotate.timer`, every night). The rules are on the server, not in a release:
 
-1. Install `logrotate`; move `/etc/logrotate.d/nginx.pre-wpcg-confinement` away (a second rule for the same files); dry run, then one run.
-2. Keep the rotated files 30 days at most, the application log included.
-3. Give the journal `MaxRetentionSec=30day`.
+| Log | Rule |
+| --- | --- |
+| `/var/log/nginx/*.log` | daily, 14 kept |
+| Application log and worker logs (`shared/storage/logs/laravel.log`, `worker-*.log`), production PHP-FPM log | daily, 14 kept |
+| `fail2ban.log`, `btmp`, `wtmp` | weekly, 3 kept |
+| systemd journal | files close after 3 days and are deleted at 27 days (`journald.conf.d/wpcg-retention.conf`), 500 MB at most |
+| auditd | rotates itself by size (5 files of 8 MB, about one day on 2026-12-22) |
+
+- nginx uses `copytruncate` **on purpose**. The usual reopen signal hands the log file to `www-data`; the confined nginx master has no `dac_override`, so it could not open the file at the next reload or boot. Do not change this back.
+- The first rotation on 2026-12-22 holds older lines too (nginx and application log). Those files are deleted by about 2027-01-06, `fail2ban`/`btmp`/`wtmp` by about 2027-01-20. Check this before the privacy notice is published.
+- Not limited by time: the MySQL error logs and package manager logs. They are not visitor logs.
+- The rules from before the change are in `/root/logrotate-before-20261222`.
 
 ## Accounts after the contract
 
