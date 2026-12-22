@@ -27,6 +27,7 @@ One missing item keeps the sale closed. Owner Admin → System shows the codes.
 - `backup_scheduler_*`: scheduled backups must run, and for every website (the plans promise them)
 - `backup_deletion_after_service_end_off`: the terms promise the deletion of backups after the contract ends
 - `short_data_retention_off`: the privacy notice names how long technical data is kept
+- `platform_backup_expiry_off`: the privacy notice promises at most 12 months for copies of the platform database
 - `owner_payment_notice_off`
 - `terms_missing_*`, `terms_acceptance_not_required_*`, `privacy_missing_*`, `cookies_missing_*`, `dpa_missing_*`, `dpa_acceptance_not_required_*`: published in both languages; the terms and the data processing agreement with "acceptance required before checkout" (the agreement also with audience "all")
 
@@ -40,12 +41,13 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 ## Before opening
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
-2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`; every item marked "not built" and the log rotation settled ([DATA_RETENTION.md](DATA_RETENTION.md)).
-3. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages. Publish the terms before the data processing agreement: the checkout asks for whatever is published, also from invited buyers.
-4. The Owner's first real purchase and refund, followed end to end (docs/STRIPE_LIVE_SWITCH.md).
-5. Stripe card-change page configured in live mode (`STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`); without it that button answers "unavailable".
-6. Homepage texts that say the service starts with getting in touch (FAQ, "How it works", final CTA) updated.
-7. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
+2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`; every item marked "not built" settled ([DATA_RETENTION.md](DATA_RETENTION.md)).
+3. `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED` on, after checking the bucket and a `platform:database-backup-expire --dry-run` ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)).
+4. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages. Publish the terms before the data processing agreement: the checkout asks for whatever is published, also from invited buyers.
+5. The Owner's first real purchase and refund, followed end to end (docs/STRIPE_LIVE_SWITCH.md).
+6. Stripe card-change page configured in live mode (`STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`); without it that button answers "unavailable".
+7. Homepage texts that say the service starts with getting in touch (FAQ, "How it works", final CTA) updated.
+8. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
 ## Acceptance and order confirmation
 

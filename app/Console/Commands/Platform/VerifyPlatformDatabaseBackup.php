@@ -21,6 +21,12 @@ final class VerifyPlatformDatabaseBackup extends Command
             return self::FAILURE;
         }
 
+        if ($backup->status === 'deleted') {
+            $this->error('Platform database backup was deleted after its expiry date.');
+
+            return self::FAILURE;
+        }
+
         if (! $backups->verify($backup)) {
             $this->error("Platform database backup {$backup->uuid} failed verification.");
 

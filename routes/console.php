@@ -40,6 +40,9 @@ Schedule::command('privacy:expire-short-lived')->dailyAt('03:50')->withoutOverla
 // Owner-managed cadence is evaluated from the database-backed settings on each
 // invocation. A unique UTC slot row bounds catch-up and prevents duplicate dispatch.
 Schedule::command('platform:database-backup-schedule')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+// Copies past their expiry date. Off unless PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED; the command checks it again.
+Schedule::command('platform:database-backup-expire')->dailyAt('04:20')->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('platform_backup.expiry_deletion.enabled') === true);
 
 // Read-only compatibility evidence (GET_INVENTORY + SITE_HEALTH) for connected, serviced websites; off unless
 // COMPATIBILITY_AUTO_REFRESH_ENABLED. The command itself spaces each website by the configured interval.

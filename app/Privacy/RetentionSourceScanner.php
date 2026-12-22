@@ -85,7 +85,7 @@ final class RetentionSourceScanner
         }
 
         if (Schema::hasTable('platform_database_backups')) {
-            $query = DB::table('platform_database_backups')->whereNotNull('expires_at')->where('expires_at', '<=', $now);
+            $query = DB::table('platform_database_backups')->where('status', '<>', 'deleted')->whereNotNull('expires_at')->where('expires_at', '<=', $now);
             $counts['platform_backups'] = ['scanned' => DB::table('platform_database_backups')->count(), 'expired_metadata_only' => $query->count(), 'technical_candidates_before_blockers' => 0, 'blocked_policy_missing' => DB::table('platform_database_backups')->count(), 'result_codes' => 'BLOCKED_POLICY_MISSING'];
             $watermarks[] = 'platform_backups:'.DB::table('platform_database_backups')->count().':'.(DB::table('platform_database_backups')->max('updated_at') ?: 'empty');
         } else {

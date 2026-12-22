@@ -214,6 +214,7 @@ The wrapper takes a nonblocking shared `flock` on `/var/lib/wpcaregrid/scheduler
 | `backup:retention` | daily 03:30 | report legacy per-plan retention candidates only; never deletes customer/provider backups |
 | `backup:delete-after-service-end` | hourly (:40) | delete the stored backups of ended subscriptions after 30 days or longer (only with `BACKUP_SERVICE_END_DELETION_ENABLED=true`; [BACKUP_ENGINE.md](BACKUP_ENGINE.md)) |
 | `privacy:expire-short-lived` | daily 03:50 | delete finished technical data (30 / 180 days), expired sessions and links, orders not paid within 90 days (only with `PRIVACY_SHORT_RETENTION_ENABLED=true`; [DATA_RETENTION.md](DATA_RETENTION.md)) |
+| `platform:database-backup-expire` | daily 04:20 | delete platform database backups past their expiry date (only with `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED=true`; [PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)) |
 | `admin-access:expire` | every minute | expire unused tokens and ended sessions |
 | `security:monitor` | every 10 min | time out stuck scans |
 | `security:schedule` | hourly | scheduled scans (only with `SECURITY_SCHEDULE_ENABLED=true`) |

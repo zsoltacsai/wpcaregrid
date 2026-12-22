@@ -47,6 +47,7 @@ final class StagingSchedulePolicy
         'privacy:exports-expire' => self::LOCAL,
         'privacy:expire-short-lived' => self::LOCAL,
         'platform:database-backup-schedule' => self::EXTERNAL,
+        'platform:database-backup-expire' => self::EXTERNAL,
         'compatibility:refresh' => self::CONNECTOR,
         'admin-access:expire' => self::LOCAL,
         'security:monitor' => self::LOCAL,

@@ -20,7 +20,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`, for unpaid orders a constant 
 | Complaints, data protection requests | 3 years | by hand (mailbox, `privacy_requests`); the first is due in 2029 |
 | Contact messages | 1 year after the last message | by hand, in the mailbox |
 | Invoices | 8 years | Számlázz.hu and the accountant |
-| Platform database backups | at most 12 months | **not built**: only an expiry date is stored, nothing deletes the files (docs/PLATFORM_DISASTER_RECOVERY.md); the Owner setting also allows more than 12 monthly copies |
+| Platform database backups | at most 12 months | `platform:database-backup-expire` ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)), off by default |
 
 ## `privacy:expire-short-lived`
 
@@ -57,5 +57,5 @@ erasure is handled by hand.
 
 ## Platform database backups
 
-Needed before the privacy notice is published: delete the copies whose expiry date has passed, never the last verified one, and limit the setting to 12 monthly
-copies. Check first whether the bucket has a lifecycle rule or object lock.
+`platform:database-backup-expire` deletes them after their expiry date, 360 days at the latest. It is off by default. Check the bucket before switching it on:
+versioning, object lock or a lifecycle rule would break the promise or the backups (docs/PLATFORM_DISASTER_RECOVERY.md).
