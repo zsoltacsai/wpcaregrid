@@ -49,7 +49,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 - **Withdrawal form** `/withdrawal`, linked in the footer and on the subscription page, no sign-in. It opens with the portal and stays open when the
   sale is paused. It stores the statement (`withdrawal_statements`), e-mails a receipt with the content and time, and e-mails every verified Owner login.
   **It cancels and refunds nothing.** Owner steps within 14 days of receipt: compare it with the order, cancel the subscription in Stripe, refund the
-  amount due, reply. Every statement is stored, but at most 3 receipts a day go to one address and 30 mails an hour in all. Owner Admin → System shows how many arrived in the last 30 days, in case a mail is lost.
+  amount due, reply. Every statement is stored. At most 3 receipts a day go to one address, and 30 receipts and 30 Owner notices an hour in all; the rest are sent later by `withdrawals:send-pending`, and System asks for attention while any wait. Owner Admin → System shows how many arrived in the last 30 days, in case a mail is lost.
   Statements are kept as legal evidence. The privacy export and the anonymiser do not cover `withdrawal_statements`: handle them by hand in a privacy request.
 - **Order button** says "Megrendelés fizetési kötelezettséggel" / "Order with obligation to pay".
 - **Start within the 14 days:** while the sale is switched on, a private buyer must tick an express request; the time is stored on the order

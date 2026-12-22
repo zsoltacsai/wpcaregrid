@@ -343,7 +343,7 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(30)->by($request->ip()),
         ]);
 
-        // Per sender only: a statutory statement is always stored; WithdrawalController limits the e-mails. One IPv6 customer
+        // Per sender only: a statutory statement is always stored; App\Mail\WithdrawalMails limits the e-mails. One IPv6 customer
         // usually holds a whole /64, so that is the sender there.
         RateLimiter::for('withdrawal', function (Request $request): array {
             $address = @inet_pton((string) $request->ip());

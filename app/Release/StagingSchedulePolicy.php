@@ -60,6 +60,7 @@ final class StagingSchedulePolicy
         'offers:expire' => self::STRIPE,
         'stripe:webhooks:drain' => self::STRIPE,
         'billing:emails:drain' => self::MAIL,
+        'withdrawals:send-pending' => self::MAIL,
         'stripe:subscriptions:reconcile' => self::STRIPE,
         'billing:subscriptions:expire-grace' => self::LOCAL,
         'platform:updates:check' => self::EXTERNAL,

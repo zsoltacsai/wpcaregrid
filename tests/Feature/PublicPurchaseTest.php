@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Billing\ProvisionCustomer;
 use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutOfferResolver;
+use App\Connector\HealthStatus;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Mail\OwnerPaymentReceived;
 use App\Mail\WithdrawalReceipt;
@@ -17,6 +18,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WithdrawalStatement;
 use App\Notifications\CustomerPasswordReset;
+use App\Owner\SystemStatus;
 use App\Pricing\Exceptions\MarketNotAvailable;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
@@ -293,6 +295,18 @@ class PublicPurchaseTest extends TestCase
         $this->assertSame(40, WithdrawalStatement::count());
         Mail::assertQueued(WithdrawalReceipt::class, 30);
         Mail::assertQueued(WithdrawalReceivedOwner::class, 30);
+        // Over the limit means later, not never.
+        $state = fn () => collect(app(SystemStatus::class)->checks())->firstWhere('key', 'public_purchase')->status;
+        $this->travel(61)->minutes();
+        $this->assertSame(HealthStatus::Attention, $state());
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        Mail::assertQueued(WithdrawalReceivedOwner::class, 40);
+        Mail::assertQueued(WithdrawalReceipt::class, 38);
+        $this->travel(24)->hours();
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        Mail::assertQueued(WithdrawalReceipt::class, 40);
+        $this->assertSame(0, WithdrawalStatement::query()->mailPending()->count());
+        $this->assertSame(HealthStatus::Healthy, $state());
         // One IPv6 network is one sender.
         foreach (range(1, 6) as $i) {
             $last = $send("c{$i}@example.com", '2001:db8:1:2::'.$i);

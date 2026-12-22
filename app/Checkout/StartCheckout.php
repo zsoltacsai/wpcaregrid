@@ -15,6 +15,7 @@ use App\Pricing\PricingCatalog;
 use App\Rules\PublicWebsiteUrl;
 use App\Tax\BillingIdentityCompleteness;
 use App\Websites\NormalizeWebsiteUrl;
+use App\Websites\ReattachWebsite;
 use App\Websites\WebsitePurchaseTarget;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ final class StartCheckout
             || Validator::make(['url' => $websiteTarget->url], ['url' => ['required', 'string', 'max:255', 'url:http,https', new PublicWebsiteUrl]])->fails())) {
             throw ValidationException::withMessages(['website' => __('account.websites.checkout_target_invalid')]);
         }
-        if ($websiteTarget && $account->websites()->where('url', $websiteTarget->url)->exists()) {
+        if ($websiteTarget && $account->websites()->where('url', $websiteTarget->url)->where(ReattachWebsite::whereOccupied(...))->exists()) {
             throw ValidationException::withMessages(['website' => __('account.websites.duplicate')]);
         }
         $currentTerms = app(LegalDocumentCatalog::class)->current('terms_of_service', app()->getLocale());

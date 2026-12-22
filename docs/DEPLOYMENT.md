@@ -218,6 +218,7 @@ The wrapper takes a nonblocking shared `flock` on `/var/lib/wpcaregrid/scheduler
 | `security:schedule` | hourly | scheduled scans (only with `SECURITY_SCHEDULE_ENABLED=true`) |
 | `compatibility:refresh` | every 5 min | read-only compatibility evidence refresh per website at most once per interval (only with `COMPATIBILITY_AUTO_REFRESH_ENABLED=true`; [CONNECTOR_COMPATIBILITY.md](CONNECTOR_COMPATIBILITY.md)) |
 | `security:vulnerabilities:sync` | daily 04:10 | refresh the vulnerability feed (only when configured) |
+| `withdrawals:send-pending` | every 10 min | queue withdrawal receipts and Owner notices that were over the mail limit |
 | `internal-plans:sync` | hourly | start PROBONO plans at their start date, end them at their end date |
 | `offers:expire` | hourly | expire recovery offers whose validity passed, stop their unpaid Checkout Sessions |
 | `system:scheduler-heartbeat` | every minute | proof for the System page that the scheduler runs |

@@ -13,8 +13,10 @@ use App\Backups\BackupType;
 use App\Backups\Storage\StorageManager;
 use App\Models\Backup;
 use App\Models\Website;
+use App\Owner\AdminAudit;
 use App\Websites\AuditLog;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Operator actions on backups, always by UUID and always through the
@@ -145,13 +147,21 @@ class BackupAdmin extends Command
     /** A hold keeps the backup from every deletion until it is released. */
     private function hold(Backup $backup): int
     {
-        if ($backup->status !== BackupStatus::Verified || ! $backup->isRestorable()) {
-            throw new BackupRefused('INVALID_STATE', 'Only a stored, verified backup can be held.');
-        }
-        $backup->protectionHolds()->whereNull('released_at')->firstOrCreate(
-            ['reason_code' => BackupProtectionReason::LegalHold->value, 'source_code' => 'backup_admin'],
-            ['website_id' => $backup->website_id, 'held_at' => now()],
-        );
+        // Same website → backup lock as the deletion: whichever comes first wins, never both.
+        DB::transaction(function () use ($backup): void {
+            Website::query()->whereKey($backup->website_id)->lockForUpdate()->firstOrFail();
+            $locked = Backup::query()->whereKey($backup->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isRestorable()) {
+                throw new BackupRefused('INVALID_STATE', 'Only a stored, verified backup can be held.');
+            }
+            $hold = $locked->protectionHolds()->whereNull('released_at')->firstOrCreate(
+                ['reason_code' => BackupProtectionReason::LegalHold->value, 'source_code' => 'backup_admin'],
+                ['website_id' => $locked->website_id, 'held_at' => now()],
+            );
+            if ($hold->wasRecentlyCreated) {
+                AdminAudit::record(null, 'backup.hold_placed', 'backup', $locked->uuid);
+            }
+        });
         $this->components->info("Backup {$backup->uuid} is held.");
 
         return self::SUCCESS;
@@ -160,6 +170,9 @@ class BackupAdmin extends Command
     private function release(Backup $backup): int
     {
         $released = $backup->protectionHolds()->whereNull('released_at')->where('source_code', 'backup_admin')->update(['released_at' => now()]);
+        if ($released > 0) {
+            AdminAudit::record(null, 'backup.hold_released', 'backup', $backup->uuid, ['count' => $released]);
+        }
         $this->components->info("Released {$released} hold(s) on {$backup->uuid}.");
 
         return self::SUCCESS;

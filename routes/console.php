@@ -72,6 +72,9 @@ foreach ([
         ->when(fn () => HeartbeatName::from($heartbeat)->configured());
 }
 
+// Withdrawal receipts and Owner notices that were over the mail limit.
+Schedule::command('withdrawals:send-pending')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+
 // Owner system page: proof that the scheduler runs (a timestamp, nothing else).
 Schedule::call(fn () => Cache::forever(SystemStatus::SCHEDULER_HEARTBEAT, now()->toIso8601String()))
     ->everyMinute()->name('system:scheduler-heartbeat')->onOneServer();

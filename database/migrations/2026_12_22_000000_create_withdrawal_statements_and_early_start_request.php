@@ -19,6 +19,9 @@ return new class extends Migration
             // Matched by e-mail for the Owner's convenience only; the sender's identity is not proven by it.
             $table->foreignId('customer_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamp('received_at')->index();
+            // Null while a mail waits because of the mail limit (App\Mail\WithdrawalMails).
+            $table->timestamp('receipt_queued_at')->nullable();
+            $table->timestamp('owner_notice_queued_at')->nullable();
             $table->timestamps();
         });
 
