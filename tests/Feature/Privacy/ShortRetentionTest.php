@@ -4,9 +4,12 @@ namespace Tests\Feature\Privacy;
 
 use App\Connector\HealthStatus;
 use App\Models\BillingEmailOutbox;
+use App\Models\CheckoutIntent;
 use App\Models\Customer;
+use App\Models\CustomerBillingIdentity;
 use App\Models\StripeEvent;
 use App\Models\StripeWebhookInbox;
+use App\Models\Subscription;
 use App\Owner\SystemStatus;
 use App\Privacy\ShortRetention;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -52,7 +55,12 @@ class ShortRetentionTest extends TestCase
             DB::table('password_reset_tokens')->insert(['email' => $email, 'token' => 'x', 'created_at' => now()->subDays($days)]);
         }
 
-        $expected = ['stripe_event_contents' => 1, 'mail_contents' => 7, 'mail_records' => 4, 'failed_tasks' => 1, 'expired_sessions' => 1, 'expired_password_links' => 1];
+        foreach (['valid@example.com' => 71, 'old@example.com' => 73] as $email => $hours) {
+            DB::table('staff_invitation_tokens')->insert(['email' => $email, 'token' => 'x', 'created_at' => now()->subHours($hours)]);
+        }
+
+        $expected = ['stripe_event_contents' => 1, 'mail_contents' => 7, 'mail_records' => 4, 'failed_tasks' => 1, 'expired_sessions' => 1, 'expired_password_links' => 1,
+            'expired_staff_invitations' => 1, 'unpaid_orders' => 0];
         $this->assertSame($expected, app(ShortRetention::class)->due());
         $this->artisan('privacy:expire-short-lived --dry-run')->assertSuccessful();
         $this->assertSame($expected, app(ShortRetention::class)->due(), 'A dry run deletes nothing.');
@@ -66,7 +74,34 @@ class ShortRetentionTest extends TestCase
         $this->assertSame(1, DB::table('failed_jobs')->count());
         $this->assertSame(['live'], DB::table('sessions')->pluck('id')->all());
         $this->assertSame(['valid@example.com'], DB::table('password_reset_tokens')->pluck('email')->all());
+        $this->assertSame(['valid@example.com'], DB::table('staff_invitation_tokens')->pluck('email')->all());
         $this->assertSame(0, array_sum(app(ShortRetention::class)->due()));
+    }
+
+    public function test_only_orders_that_led_to_nothing_go_after_ninety_days(): void
+    {
+        $order = function (string $status, int $days, array $more = []): int {
+            return CheckoutIntent::query()->forceCreate($more + ['status' => $status, 'email' => 'buyer@example.com', 'first_name' => 'Teszt', 'last_name' => 'Elek', 'country' => 'HU',
+                'product_type' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'market' => 'HU', 'currency' => 'HUF', 'amount' => 899000,
+                'tax_treatment' => 'final_price_no_vat_added', 'stripe_price_id' => 'price_x', 'created_at' => now()->subDays($days)])->id;
+        };
+        foreach (['pending', 'checkout_created', 'cancelled', 'expired', 'failed'] as $status) {
+            $order($status, 90);
+        }
+        $withSubscription = $order('expired', 400);
+        Subscription::factory()->create(['checkout_intent_id' => $withSubscription]);
+        $identity = CustomerBillingIdentity::query()->forceCreate(['customer_id' => $this->customer->id, 'version' => 1, 'source' => 'profile', 'customer_type' => 'individual', 'legal_name' => 'Teszt Elek', 'country_code' => 'HU'])->id;
+        $kept = [
+            $order('expired', 89),
+            $order('completed', 400, ['completed_at' => now()->subDays(400)]),
+            $order('expired', 400, ['stripe_payment_status' => 'paid']),
+            $order('expired', 400, ['stripe_subscription_id' => 'sub_x']),
+            $order('cancelled', 400, ['billing_identity_id' => $identity]),
+            $withSubscription,
+        ];
+
+        $this->assertSame(5, app(ShortRetention::class)->apply(100)['unpaid_orders']);
+        $this->assertEqualsCanonicalizing($kept, CheckoutIntent::query()->pluck('id')->all());
     }
 
     public function test_the_owner_sees_when_the_daily_run_does_not_work(): void

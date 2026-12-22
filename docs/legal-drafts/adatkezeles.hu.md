@@ -14,11 +14,11 @@ Ha Ön egy ügyfelünk weboldalának látogatója, a kérésével az adott webol
 | Cél | Adatok | Jogalap (GDPR 6. cikk (1)) | Megőrzés |
 |---|---|---|---|
 | Fiók és a szolgáltatás nyújtása | név, e-mail, nyelv, jelszó visszafejthetetlen lenyomata, csomag, weboldal címe | b) szerződés | a szerződés ideje és utána 90 nap; a fiókot ekkor lezárjuk, és 14 napon belül névtelenítjük |
-| Megrendelés, elfogadott szerződés, a korai kezdés kérése | név, e-mail, számlázási adatok, elfogadott változat, időpontok | b) szerződés; utána f) jogos érdek: jogi igények bizonyítása | a szerződés megszűnése után 5 év |
+| Megrendelés, elfogadott szerződés, a korai kezdés kérése | név, e-mail, számlázási adatok, elfogadott változat, időpontok | b) szerződés; utána f) jogos érdek: jogi igények bizonyítása | a szerződés megszűnése után 5 év; ha a megrendelést nem fizették ki: 90 nap |
 | Számlázás | számlázási név, cím, ország, adószám (titkosítva), összeg | c) jogi kötelezettség (Sztv. 169. §) | 8 év |
 | Fizetés | fizetések állapota, összege, a Stripe azonosítói | b) szerződés | a szerződés megszűnése után 5 év; a Stripe-tól kapott értesítések tartalma 30 nap |
 | A weboldal karbantartása | WordPress-, bővítmény- és témaverziók, állapot, biztonsági jelzések, műveletek naplója | b) szerződés; utána f) jogos érdek: a teljesítés bizonyítása | a szerződés megszűnése után 5 év |
-| Rendszerlevelek | címzett, tárgy, tartalom, kézbesítés állapota | b) szerződés | tartalom 30 nap, küldési adatok 180 nap |
+| Rendszerlevelek | címzett, tárgy, tartalom, kézbesítés állapota | b) szerződés | tartalom 30 nap, küldési adatok 180 nap; a megrendelés visszaigazolásának elküldése a szerződés megszűnése után 5 év |
 | Biztonság, visszaélések megelőzése | IP-cím, böngésző adatai, munkamenet, bejelentkezési és szervernapló | f) jogos érdek: a rendszer védelme | munkamenet: 2 óra az utolsó használat után; naplók: legfeljebb 30 nap; biztonsági események naplója: 1 év |
 | Elállási nyilatkozat | név, e-mail, a szerződés megjelölése, a beérkezés ideje | c) jogi kötelezettség; utána f) jogos érdek: bizonyítás | 5 év |
 | Panasz | név, elérhetőség, a panasz és a válasz | c) jogi kötelezettség (Fgytv. 17/A. §) | 3 év |

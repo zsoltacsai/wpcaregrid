@@ -26,6 +26,15 @@ A tervezetet mesterséges intelligencia segítségével készítettük. A hivatk
 | 13 | Süti-hozzájárulás | Nem kérünk, mert csak működéshez szükséges sütik és a látogató által kért beállítások (nyelv, megjelenés) vannak. | 2002/58/EK irányelv 5. cikk (3); **eltérés:** az Eht. 155. § (4) szövegében nem találtuk meg a kivételt | ☐ jóváhagyom ☐ módosítom: |
 | 14 | Adatrendelet (Data Act): szolgáltatóváltás | Úgy vettük, hogy vonatkozik ránk. Ingyenes váltás, legfeljebb 30 nap felmondás, 30 nap átmenet, 30 nap visszanyerés, utána törlés. A már kifizetett időszak díja váltáskor nem jár vissza (ÁSZF 2. melléklet). | (EU) 2023/2854 rendelet 23–31. cikk; mikrovállalkozási kivételt erre a fejezetre nem találtunk | ☐ jóváhagyom ☐ módosítom: |
 
+## Kiegészítés (2026-12-22)
+
+Az adatkezelési tájékoztató két sora bővült, miután az 1–14. pont elkészült.
+
+| # | Kérdés | Javaslat (így van a szövegben) | Indok és forrás | Válasz |
+|---|---|---|---|---|
+| 15 | Ki nem fizetett megrendelés adatai | 90 nap után töröljük. | GDPR 5. cikk (1) e): nem jön létre szerződés, ezért az 5 év nem indokolt | ☐ jóváhagyom ☐ módosítom: |
+| 16 | A visszaigazoló levél elküldésének ténye | A szerződéssel együtt, a megszűnés után 5 évig megőrizzük. A többi levél küldési adatait 180 nap után töröljük. | 45/2014. 11. § (7): a tájékoztatást a vállalkozásnak kell bizonyítania; 18. §; Ptk. 6:22. § | ☐ jóváhagyom ☐ módosítom: |
+
 ## Új szabályok, amelyekről tudjon
 
 | Szabály | Mit jelent nálunk | Állapot |
