@@ -14,11 +14,11 @@ If you are a visitor to a customer's website, please contact the operator of tha
 | Purpose | Data | Legal basis (GDPR Art. 6(1)) | Kept for |
 |---|---|---|---|
 | Account and providing the service | name, email, language, irreversible password hash, plan, website address | (b) contract | the term of the contract and 90 days after; we then close the account and anonymise it within 14 days |
-| Order, accepted terms, request for an early start | name, email, billing details, accepted version, times | (b) contract; then (f) legitimate interest: evidence for legal claims | 5 years after the contract ends |
+| Order, accepted terms, request for an early start | name, email, billing details, accepted version, times | (b) contract; then (f) legitimate interest: evidence for legal claims | 5 years after the contract ends; if the order was not paid: 90 days |
 | Invoicing | billing name, address, country, tax number (encrypted), amount | (c) legal obligation (Hungarian Accounting Act, Section 169) | 8 years |
 | Payment | payment status, amount, Stripe identifiers | (b) contract | 5 years after the contract ends; the content of notifications from Stripe 30 days |
 | Website maintenance | WordPress, plugin and theme versions, status, security findings, log of operations | (b) contract; then (f) legitimate interest: evidence of performance | 5 years after the contract ends |
-| System email | recipient, subject, content, delivery status | (b) contract | content 30 days, sending data 180 days |
+| System email | recipient, subject, content, delivery status | (b) contract | content 30 days, sending data 180 days; the sending of the order confirmation 5 years after the contract ends |
 | Security and abuse prevention | IP address, browser data, session, sign-in and server logs | (f) legitimate interest: protecting the system | session: 2 hours after last use; logs: 30 days at most; log of security events: 1 year |
 | Withdrawal statement | name, email, the contract named, time of receipt | (c) legal obligation; then (f) legitimate interest: evidence | 5 years |
 | Complaint | name, contact details, the complaint and the answer | (c) legal obligation (Hungarian Consumer Protection Act, Section 17/A) | 3 years |

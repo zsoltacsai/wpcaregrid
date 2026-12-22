@@ -1,6 +1,6 @@
 # Döntési lap az ügyvédnek
 
-**Amit kérünk:** a mellékelt négy szöveg (ÁSZF, adatkezelési tájékoztató, süti tájékoztató, adatfeldolgozási megállapodás) átnézése és az alábbi 14 pont megválaszolása. Minden ponthoz adtunk javaslatot, a szövegek ezt már tartalmazzák.
+**Amit kérünk:** a mellékelt négy szöveg (ÁSZF, adatkezelési tájékoztató, süti tájékoztató, adatfeldolgozási megállapodás) átnézése és az alábbi 16 pont megválaszolása (az 1–14. pontra 2026. 12. 22-én megjött a jóváhagyás, a 15–16. pont új). Minden ponthoz adtunk javaslatot, a szövegek ezt már tartalmazzák.
 Ha egyetért, elég a „jóváhagyom”. Ha nem, kérjük a javított mondatot.
 
 **A szolgáltatás röviden:** WordPress- és WooCommerce-weboldalak havi vagy éves díjas karbantartása (mentés, frissítés, ellenőrzés) egy telepített bővítményen keresztül. Magánszemély és vállalkozás is vehet, egyelőre csak magyar számlázási címmel. A szolgáltató alanyi adómentes, és később Kft.-ként folytathatja.
@@ -25,6 +25,15 @@ A tervezetet mesterséges intelligencia segítségével készítettük. A hivatk
 | 12 | Adatvédelmi tisztviselő, hatásvizsgálat | Tisztviselő nem kell. A hatásvizsgálat az ügyfél (adatkezelő) feladata, mi segítjük. | GDPR 35. cikk, 37. cikk (1) | ☐ jóváhagyom ☐ módosítom: |
 | 13 | Süti-hozzájárulás | Nem kérünk, mert csak működéshez szükséges sütik és a látogató által kért beállítások (nyelv, megjelenés) vannak. | 2002/58/EK irányelv 5. cikk (3); **eltérés:** az Eht. 155. § (4) szövegében nem találtuk meg a kivételt | ☐ jóváhagyom ☐ módosítom: |
 | 14 | Adatrendelet (Data Act): szolgáltatóváltás | Úgy vettük, hogy vonatkozik ránk. Ingyenes váltás, legfeljebb 30 nap felmondás, 30 nap átmenet, 30 nap visszanyerés, utána törlés. A már kifizetett időszak díja váltáskor nem jár vissza (ÁSZF 2. melléklet). | (EU) 2023/2854 rendelet 23–31. cikk; mikrovállalkozási kivételt erre a fejezetre nem találtunk | ☐ jóváhagyom ☐ módosítom: |
+
+## Kiegészítés (2026-12-22)
+
+Az adatkezelési tájékoztató két sora bővült, miután az 1–14. pont elkészült.
+
+| # | Kérdés | Javaslat (így van a szövegben) | Indok és forrás | Válasz |
+|---|---|---|---|---|
+| 15 | Ki nem fizetett megrendelés adatai | 90 nap után töröljük. | GDPR 5. cikk (1) e): nem jön létre szerződés, ezért az 5 év nem indokolt | ☐ jóváhagyom ☐ módosítom: |
+| 16 | A visszaigazoló levél elküldésének ténye | A szerződéssel együtt, a megszűnés után 5 évig megőrizzük. A többi levél küldési adatait 180 nap után töröljük. | 45/2014. 11. § (7): a tájékoztatást a vállalkozásnak kell bizonyítania; 18. §; Ptk. 6:22. § | ☐ jóváhagyom ☐ módosítom: |
 
 ## Új szabályok, amelyekről tudjon
 

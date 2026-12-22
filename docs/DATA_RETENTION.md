@@ -1,7 +1,7 @@
 # Data retention
 
 What the privacy notice (`docs/legal-drafts/adatkezeles.hu.md`) promises and what keeps the promise. The times are the technical
-defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the code together.
+defaults of `App\Privacy\RetentionPolicyDefaults`, for unpaid orders a constant in `App\Privacy\ShortRetention`; change the notice and the code together.
 
 | Data | Promise | Kept by |
 |---|---|---|
@@ -9,13 +9,13 @@ defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the cod
 | System e-mails: content / sending data | 30 / 180 days | the same command (`billing_email_outbox`). The text itself is not stored here, only its variables. The mail provider keeps its own copy: check its retention setting. |
 | Failed background tasks (may contain an e-mail address) | 30 days | the same command (`failed_jobs`) |
 | Sessions (IP address, browser) | 2 hours after the last use | unusable after 2 hours; the row goes with the same command, or earlier by Laravel's own clean-up |
-| Password and activation links (e-mail address) | not named in the notice | the same command, after the longest validity (7 days) |
+| Password, activation and staff invitation links (e-mail address) | not named in the notice | the same command, after the longest validity of links in the same table (7 days; staff 72 hours) |
 | Server and sign-in logs | at most 30 days | log rotation on the server, see below |
 | Security event log | 1 year | nothing yet: the first entry is due in November 2027 |
 | Customer backups | 30 days after the contract | `backup:delete-after-service-end` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md)) |
 | Account | closed 90 days after the contract, anonymised within 14 days | **not built**, see below |
 | Order, accepted texts, sending of the order confirmation, payments, maintenance records | 5 years after the contract | kept; the first deletion is due in 2031 at the earliest |
-| Order that was never paid (name, e-mail, address, tax number in `checkout_intents`) | **no time in the notice** | **not built**: needs a time in the notice and a deletion |
+| Order that was never paid (name, e-mail, address, tax number in `checkout_intents`) | 90 days | the same command. An order with a payment, a subscription or a tax check stays. No order goes while any Stripe notification is unsettled, because a paid order whose notification failed looks unpaid. Its coupon reservation goes with it, so a coupon used only by such orders can be deleted again. **Gap:** an order whose delayed payment failed keeps its Stripe subscription id and stays; delete it by hand. |
 | Withdrawal statements | 5 years | kept; the first deletion is due in 2031 |
 | Complaints, data protection requests | 3 years | by hand (mailbox, `privacy_requests`); the first is due in 2029 |
 | Contact messages | 1 year after the last message | by hand, in the mailbox |
@@ -25,7 +25,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the cod
 ## `privacy:expire-short-lived`
 
 Daily at 03:50, **off unless `PRIVACY_SHORT_RETENTION_ENABLED` is exactly on**, never in platform recovery mode. `--dry-run` counts and
-deletes nothing. It removes finished records only: an event or e-mail that still waits for processing stays. Failed events are counted by
+deletes nothing. An event or e-mail that still waits for processing stays; an unpaid order goes whatever its status. Failed events are counted by
 monitoring until they are settled. Failed mails and failed tasks are counted until this command removes them (180 and 30 days), so look
 at them before that. Owner Admin → System shows records that are two days past their time.
 The row of an order confirmation stays with the contract, because it proves that the confirmation was sent. The times are fixed in the
@@ -34,12 +34,20 @@ the `M12_*` switches, which guard customer profiles and evidence and stay off. T
 
 ## Logs on the server
 
-Checked on 2026-12-22: the `logrotate` package is **not installed**, so `/var/log/nginx` has grown without rotation since November, and
-the systemd journal has a size limit (500 MB) but no time limit. Before the privacy notice is published:
+Set up on the production server on 2026-12-22 (`logrotate` 3.22, `logrotate.timer`, every night). The rules are on the server, not in a release:
 
-1. Install `logrotate`; move `/etc/logrotate.d/nginx.pre-wpcg-confinement` away (a second rule for the same files); dry run, then one run.
-2. Keep the rotated files 30 days at most, the application log included.
-3. Give the journal `MaxRetentionSec=30day`.
+| Log | Rule |
+| --- | --- |
+| `/var/log/nginx/*.log` | daily, 14 kept |
+| Application log and worker logs (`shared/storage/logs/laravel.log`, `worker-*.log`), production PHP-FPM log | daily, 14 kept |
+| `fail2ban.log`, `btmp`, `wtmp` | weekly, 3 kept |
+| systemd journal | files close after 3 days and are deleted at 27 days (`journald.conf.d/wpcg-retention.conf`), 500 MB at most |
+| auditd | rotates itself by size (5 files of 8 MB, about one day on 2026-12-22) |
+
+- nginx uses `copytruncate` **on purpose**. The usual reopen signal hands the log file to `www-data`; the confined nginx master has no `dac_override`, so it could not open the file at the next reload or boot. Do not change this back.
+- The first rotation on 2026-12-22 holds older lines too (nginx and application log). Those files are deleted by about 2027-01-06, `fail2ban`/`btmp`/`wtmp` by about 2027-01-20. Check this before the privacy notice is published.
+- Not limited by time: the MySQL error logs and package manager logs. They are not visitor logs.
+- The rules from before the change are in `/root/logrotate-before-20261222`.
 
 ## Accounts after the contract
 
@@ -47,11 +55,7 @@ No tool closes and anonymises a real account yet (`PrivacyProfileAnonymizer` run
 accepted texts and the billing identity for their own time. It is needed 90 days after the first contract ends; until then a request for
 erasure is handled by hand.
 
-## Platform database backups and unpaid orders
+## Platform database backups
 
-Both are missing and both are needed before the privacy notice is published:
-
-- Platform backups: delete the copies whose expiry date has passed, never the last verified one, and limit the setting to 12 monthly
-  copies. Check first whether the bucket has a lifecycle rule or object lock.
-- Unpaid orders: agree on a time (suggestion: 90 days after the checkout ended), add it to the notice in both languages, then delete them.
-- Proof that an order confirmation was sent is kept with the contract, not for 180 days: say so in the notice.
+Needed before the privacy notice is published: delete the copies whose expiry date has passed, never the last verified one, and limit the setting to 12 monthly
+copies. Check first whether the bucket has a lifecycle rule or object lock.

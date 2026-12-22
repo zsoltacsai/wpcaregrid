@@ -340,7 +340,8 @@ The weekly release-management automation does not have a bootstrap-waiver input.
 
 | Item | State | Check |
 | --- | --- | --- |
-| `LOG_LEVEL=info`, daily rotation | NOT CONFIGURED | `.env`, logrotate or log shipping |
+| Daily log rotation | READY | verified on the server, not in the repository: logrotate since 2026-12-22, `docs/DATA_RETENTION.md` |
+| `LOG_LEVEL=info` | NOT CONFIGURED | `.env`; not checked since |
 | Important events logged, no secrets | READY | tests check secrets never reach logs |
 
 ## CI
