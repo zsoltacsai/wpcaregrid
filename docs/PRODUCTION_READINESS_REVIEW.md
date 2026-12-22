@@ -152,7 +152,7 @@ It remains the first blocker until the Owner's GO, the Stripe account, live pric
 | Item | Status | Evidence | Next step |
 |---|---|---|---|
 | Gated, SHA-pinned production release through the helper (stage, deploy, preflight) with migration and fence handling | ready | [PRODUCTION_RELEASE_CONTROLLER_V3.md](PRODUCTION_RELEASE_CONTROLLER_V3.md), helper 2.1.40, release `64e1bdd5` live | none |
-| Known release friction | gap | First `deploy` after `stage` returns HOLD `file_mode_invalid`; repeat is accepted. `collect39.py` needs free `/tmp`. Connector ZIP is not part of releases and is installed by hand | Claude: fix or document in the helper |
+| Known release friction | gap | HOLD `file_mode_invalid` on the first `deploy`: seen again 2026-12-22, caused by running the helper with `umask 077`; use `umask 022`. `collect39.py` needs free `/tmp`. Connector ZIP is not part of releases and is installed by hand | Claude: fix or document in the helper |
 | Code rollback | ready | Documented in DEPLOYMENT "Rollback"; releases are SHA-pinned | none |
 | **Database rollback** | gap | Production uses "a separately reviewed recovery procedure" (DEPLOYMENT rollback step 3); `down()` migrations destroy PROBONO rows, recovery offers, integration credentials. A pre-update dump is required and is not proven restorable in time | Claude: production rollback runbook written and rehearsed on the staging restore; Owner: approve |
 | CI and exact-SHA acceptance | ready | PHP 8.5 server CI, MySQL 8.4, exact-head reviews (Owner-approved reviewer policy) | none |

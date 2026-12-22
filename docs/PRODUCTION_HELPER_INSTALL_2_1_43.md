@@ -1,7 +1,9 @@
 # Production helper 2.1.43: kernel 7.0.0-48
 
-**Status 2026-12-22: source only. Not installed, not enabled.** Successor of
-[2.1.42](PRODUCTION_HELPER_INSTALL_2_1_42.md), which stays byte-identical and enabled until the switch. Background and
+**Status 2026-12-22: installed and enabled on kernel 7.0.0-48 since 07:55 UTC; first release `0efac36b` at 08:23 UTC, so there is
+no way back to 2.1.42.** The steps below are the record of the switch. Run every helper step in a real root login session
+(a boot unit is refused with `confinement_helper_not_root_console_session`) and with `umask 022`. Successor of
+[2.1.42](PRODUCTION_HELPER_INSTALL_2_1_42.md), which stays byte-identical. Background and
 phases: [design](PRODUCTION_HELPER_2_1_43_DESIGN.md).
 
 ## What changed
