@@ -21,7 +21,7 @@ Artisan::command('inspire', function () {
 Schedule::command('connector:update-presence')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 
 // Customer backups: queue due runs and time out stuck work. Platform database
-// backups use their own persisted Owner schedule and never run retention deletes.
+// backups use their own persisted Owner schedule and their own expiry (platform:database-backup-expire).
 // backup:schedule is off unless BACKUP_SCHEDULER_ENABLED and the release gate (BackupSchedulerGate) allow it; the
 // command checks the gate itself (docs/BACKUP_SCHEDULER.md). Every five minutes: a backup needs evidence younger than five minutes, so a
 // due website gets an evidence refresh first and its backup follows (also from the inventory ingest).

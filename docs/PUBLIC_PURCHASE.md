@@ -15,6 +15,7 @@ There is no separate registration. The signed Stripe webhook creates the account
 | `BACKUP_SCHEDULER_ALL_WEBSITES` | scheduled backups for every website instead of `BACKUP_SCHEDULER_WEBSITE_IDS` |
 | `BACKUP_SERVICE_END_DELETION_ENABLED` | deletes the stored backups of an ended subscription after 30 days or longer |
 | `PRIVACY_SHORT_RETENTION_ENABLED` | deletes finished technical data after the times of the privacy notice ([DATA_RETENTION.md](DATA_RETENTION.md)) |
+| `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED` | deletes copies of the platform database after their expiry date ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)) |
 | `MAIL_OWNER_PAYMENT_NOTICES_ENABLED` | an e-mail to the Owner after every paid subscription invoice, so the invoice can be issued by hand in Számlázz.hu |
 
 The pilot (`PRODUCTION_PILOT_ENABLED`, at least one invited e-mail, consistent Stripe keys) stays the outer gate of all of them.

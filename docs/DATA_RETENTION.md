@@ -57,5 +57,6 @@ erasure is handled by hand.
 
 ## Platform database backups
 
-`platform:database-backup-expire` deletes them after their expiry date, 360 days at the latest. It is off by default. Check the bucket before switching it on:
+`platform:database-backup-expire` deletes them after their expiry date, 360 days at the latest. It is off by default. Exception: without a fresh verified copy nothing is deleted, and the three
+newest verified copies always stay; that is longer than 12 months only if backups have not worked for a long time. Check the bucket before switching it on:
 versioning, object lock or a lifecycle rule would break the promise or the backups (docs/PLATFORM_DISASTER_RECOVERY.md).

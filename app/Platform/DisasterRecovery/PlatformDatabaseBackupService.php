@@ -20,6 +20,8 @@ final class PlatformDatabaseBackupCredentialCleanupException extends RuntimeExce
 
 final class PlatformDatabaseBackupService
 {
+    public const ARTIFACT_LOCK = 'platform-database-backup:artifacts';
+
     public function __construct(
         private readonly PlatformBackupCryptography $cryptography,
         private readonly PlatformBackupStorage $storage,
@@ -101,11 +103,11 @@ final class PlatformDatabaseBackupService
             'object_key' => $objectKey,
             'manifest_object_key' => $manifestKey,
             'created_for_backup_at' => $createdAt,
-            'expires_at' => $createdAt->copy()->addDays(match ($retentionClass) {
+            'expires_at' => $createdAt->copy()->addDays(min(PlatformBackupExpiry::MAX_DAYS, match ($retentionClass) {
                 'daily' => (int) $backupSettings['backups.retention.daily'],
                 'weekly' => (int) $backupSettings['backups.retention.weekly'] * 7,
                 'monthly' => (int) $backupSettings['backups.retention.monthly'] * 30,
-            }),
+            })),
             'manifest' => [
                 'format' => $driver === 'sqlite' ? 'sqlite-database-image' : 'mysql-sql-dump',
                 'compression' => 'gzip',
@@ -237,6 +239,14 @@ final class PlatformDatabaseBackupService
 
     /** Verifies the stored bytes and gzip stream; SQL import is performed by the isolated recovery drill. */
     public function verify(PlatformDatabaseBackup $backup): bool
+    {
+        // Shared with PlatformBackupExpiry, so a copy is never marked verified while its files are being deleted.
+        return Cache::lock(self::ARTIFACT_LOCK, (int) config('platform_backup.timeout', 3600) + 300)->block(120, function () use ($backup): bool {
+            return PlatformDatabaseBackup::query()->whereKey($backup->id)->value('status') !== 'deleted' && $this->verifyLocked($backup);
+        });
+    }
+
+    private function verifyLocked(PlatformDatabaseBackup $backup): bool
     {
         $diagnosticStage = 'artifact_integrity';
         $diagnosticExceptionReported = false;
