@@ -8,6 +8,7 @@ use App\Checkout\CheckoutOfferResolver;
 use App\Connector\HealthStatus;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
 use App\Mail\OwnerPaymentReceived;
+use App\Mail\WithdrawalMails;
 use App\Mail\WithdrawalReceipt;
 use App\Mail\WithdrawalReceivedOwner;
 use App\Models\BillingInvoice;
@@ -316,6 +317,25 @@ class PublicPurchaseTest extends TestCase
             $last = $send("c{$i}@example.com", '2001:db8:1:2::'.$i);
         }
         $last->assertStatus(429);
+    }
+
+    public function test_waiting_receipts_are_never_combined_across_lookalike_addresses(): void
+    {
+        // MySQL's default collation takes the accented and the plain address for equal; SQLite does not, CI runs both.
+        Mail::fake();
+        $emails = ["victim@ex\u{e1}mple.com", 'victim@example.com', 'Victim@example.com', "v\u{ed}ctim@example.com"];
+        foreach ($emails as $email) {
+            WithdrawalStatement::create(['name' => 'Teszt', 'email' => $email, 'contract_reference' => 'x', 'locale' => 'hu', 'received_at' => now()]);
+        }
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        Mail::assertQueued(WithdrawalReceipt::class, 3);
+        foreach ([$emails[0] => 1, $emails[1] => 2, $emails[3] => 1] as $email => $count) {
+            Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->to[0]['address'] === $email && $mail->statements->count() === $count
+                && $mail->statements->every(fn ($statement) => strtolower($statement->email) === $email));
+        }
+        $this->expectException(\LogicException::class);
+        (new \ReflectionMethod(WithdrawalMails::class, 'receipt'))->invoke(app(WithdrawalMails::class),
+            WithdrawalStatement::query()->whereIn('email', [$emails[0], $emails[1]])->get());
     }
 
     public function test_a_payment_is_recorded_when_the_address_became_a_staff_login_after_the_order(): void

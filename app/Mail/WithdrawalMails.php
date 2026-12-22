@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use LogicException;
 
 /**
  * Queues the receipt and the Owner notice of every withdrawal statement, each once. The public form must not flood an address
@@ -34,14 +35,16 @@ final class WithdrawalMails
         DB::transaction(fn () => $this->ownerNotice(WithdrawalStatement::query()->whereNull('owner_notice_queued_at')
             ->orderBy('id')->limit(self::STATEMENTS_PER_MAIL)->lockForUpdate()->get()));
 
-        $addresses = WithdrawalStatement::query()->whereNull('receipt_queued_at')
-            ->selectRaw('LOWER(email) as address, MIN(id) as first_id')->groupByRaw('LOWER(email)')->orderBy('first_id')->pluck('address');
-        foreach ($addresses as $address) {
+        // Grouped here, not in SQL: the database collation takes "exámple.com" and "example.com" for the same address, and a
+        // combined receipt would then carry one person's statement to another.
+        $groups = WithdrawalStatement::query()->whereNull('receipt_queued_at')->orderBy('id')->toBase()->get(['id', 'email'])
+            ->groupBy(fn (object $row) => strtolower($row->email));
+        foreach ($groups as $rows) {
             if (RateLimiter::remaining($this->key('receipts'), self::PER_HOUR) < 1) {
                 break;
             }
-            DB::transaction(fn () => $this->receipt(WithdrawalStatement::query()->whereNull('receipt_queued_at')
-                ->whereRaw('LOWER(email) = ?', [$address])->orderBy('id')->limit(self::STATEMENTS_PER_MAIL)->lockForUpdate()->get()));
+            DB::transaction(fn () => $this->receipt(WithdrawalStatement::query()->whereKey($rows->take(self::STATEMENTS_PER_MAIL)->pluck('id'))
+                ->whereNull('receipt_queued_at')->orderBy('id')->lockForUpdate()->get()));
         }
     }
 
@@ -52,6 +55,9 @@ final class WithdrawalMails
             return;
         }
         $email = $statements->first()->email;
+        if ($statements->contains(fn (WithdrawalStatement $statement) => strtolower($statement->email) !== strtolower($email))) {
+            throw new LogicException('A withdrawal receipt must carry the statements of one address only.');
+        }
         $address = 'receipt:'.hash('sha256', mb_strtolower($email));
         if (RateLimiter::remaining($this->key($address), self::RECEIPTS_PER_ADDRESS_PER_DAY) < 1
             || ! $this->take('receipts', self::PER_HOUR, 3600) || ! $this->take($address, self::RECEIPTS_PER_ADDRESS_PER_DAY, 86400)) {
