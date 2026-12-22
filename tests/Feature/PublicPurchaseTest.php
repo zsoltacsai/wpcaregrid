@@ -67,6 +67,7 @@ class PublicPurchaseTest extends TestCase
             'services.stripe.allow_live_mode' => true, 'services.stripe.mode' => 'live', 'services.stripe.webhook_secret' => 'whsec_abc',
             'backup.scheduler.enabled' => true, 'backup.scheduler.all_websites' => true, 'backup.scheduler.website_ids' => null,
             'backup.service_end_deletion.enabled' => true,
+            'privacy.short_retention.enabled' => true,
             'mail.notices.owner_payment' => true,
         ]);
         if ($documents) {
@@ -143,6 +144,7 @@ class PublicPurchaseTest extends TestCase
             'backups off' => [['backup.scheduler.enabled' => false], 'backup_scheduler_switch_off'],
             'backups for listed sites only' => [['backup.scheduler.all_websites' => false, 'backup.scheduler.website_ids' => '0a1b2c3d-0000-4000-8000-000000000001'], 'backup_scheduler_limited_to_list'],
             'no deletion after the contract' => [['backup.service_end_deletion.enabled' => false], 'backup_deletion_after_service_end_off'],
+            'technical data kept too long' => [['privacy.short_retention.enabled' => false], 'short_data_retention_off'],
             'owner notice' => [['mail.notices.owner_payment' => false], 'owner_payment_notice_off'],
         ];
     }

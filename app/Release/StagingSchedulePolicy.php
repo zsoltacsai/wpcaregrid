@@ -45,6 +45,7 @@ final class StagingSchedulePolicy
         // Deletes objects in the configured backup storage.
         'backup:delete-after-service-end' => self::EXTERNAL,
         'privacy:exports-expire' => self::LOCAL,
+        'privacy:expire-short-lived' => self::LOCAL,
         'platform:database-backup-schedule' => self::EXTERNAL,
         'compatibility:refresh' => self::CONNECTOR,
         'admin-access:expire' => self::LOCAL,
