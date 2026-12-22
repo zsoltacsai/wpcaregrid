@@ -115,6 +115,41 @@ class CustomerAreaTest extends TestCase
             ->assertSessionHasErrors(['first_name', 'company_name', 'country_code']);
     }
 
+    public function test_profile_renders_the_address_fields_and_requires_them_only_for_checkout(): void
+    {
+        $customer = Customer::factory()->withUser()->create([
+            'billing_address' => ['line1' => 'Teszt utca 9.', 'line2' => null, 'postal_code' => '1024', 'city' => 'Budapest'],
+        ]);
+        $this->actingAs($customer->user);
+        $values = ['address_line1' => 'Teszt utca 9.', 'postal_code' => '1024', 'city' => 'Budapest'];
+        $checkout = ['continue_checkout' => 1, 'product' => 'woocommerce', 'plan' => 'secure', 'interval' => 'annual'];
+
+        foreach ([[[], false], [$checkout, true]] as [$query, $required]) {
+            $html = $this->get(route('account.profile', $query))->assertOk()->getContent();
+            // An uncompiled component tag would reach the browser as text and hide the field.
+            $this->assertStringNotContainsString('<x-', $html);
+
+            foreach ($values as $name => $value) {
+                $this->assertSame(1, preg_match('/<input\b[^>]*\bname="'.$name.'"[^>]*>/', $html, $input), $name);
+                $this->assertStringContainsString('value="'.$value.'"', $input[0]);
+                $this->assertSame($required, str_contains($input[0], 'required="required"'), $name);
+            }
+        }
+    }
+
+    public function test_the_language_chosen_on_the_profile_page_is_saved_on_the_login(): void
+    {
+        $user = Customer::factory()->withUser()->create()->user;
+        $user->forceFill(['locale' => 'en'])->save();
+        $payload = ['first_name' => 'Anna', 'last_name' => 'Teszt', 'customer_type' => 'individual', 'country_code' => 'HU'];
+
+        $this->actingAs($user)->put(route('account.profile.update'), $payload + ['locale' => 'hu'])->assertSessionHasNoErrors();
+        $this->assertSame('hu', $user->fresh()->locale);
+
+        $this->actingAs($user->fresh())->put(route('account.profile.update'), $payload + ['locale' => 'xx'])->assertSessionHasErrors('locale');
+        $this->assertSame('hu', $user->fresh()->locale);
+    }
+
     public function test_logged_in_checkout_is_linked_to_the_account(): void
     {
         $customer = Customer::factory()->withUser()->create(['email' => 'anna@company.example', 'stripe_customer_id' => 'cus_known']);
