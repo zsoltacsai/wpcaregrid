@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 const cases = [
-    { locale: 'en', label: /contact us|contact/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
-    { locale: 'hu', label: /kapcsolatfelvétel|kapcsolat/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
-    { locale: 'en', label: /contact us|contact/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
-    { locale: 'hu', label: /kapcsolatfelvétel|kapcsolat/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
+    { locale: 'en', label: /^(contact us|contact)$/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
+    { locale: 'hu', label: /^(kapcsolatfelvétel|kapcsolat)$/i, viewportName: 'desktop', viewport: { width: 1440, height: 900 } },
+    { locale: 'en', label: /^(contact us|contact)$/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
+    { locale: 'hu', label: /^(kapcsolatfelvétel|kapcsolat)$/i, viewportName: 'mobile', viewport: { width: 390, height: 844 } },
 ];
 
 for (const { locale, label, viewportName, viewport } of cases) {
@@ -44,7 +44,7 @@ for (const { locale, label, viewportName, viewport } of cases) {
         expect(await contactLinks.count()).toBeGreaterThanOrEqual(4);
         await expect(page.locator('a[href="/contact"], a[href="https://wpcaregrid.com/contact"]')).toHaveCount(0);
 
-        const localizedContact = page.getByRole('link', { name: label, exact: true }).first();
+        const localizedContact = page.getByRole('link', { name: label }).first();
         await expect(localizedContact).toHaveAttribute('href', 'mailto:contact@zsoltacsai.com');
         await localizedContact.evaluate(element => element.setAttribute('data-e2e-contact-target', 'true'));
         await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
