@@ -110,11 +110,11 @@ Every scenario: **detect, contain, fix, verify, tell.** "Tell" refers to the tem
 
 ### 5.2 Failed deploy or release, rollback
 
-Releases go through the gated helper (installed version 2.1.40): `package`, `preflight`, `release`. `preflight` and
+Releases go through the gated helper (installed version 2.1.43): `package`, `preflight`, `release`. `preflight` and
 `release` require the jobs fence closed (`wpcaregrid-production-jobs close`), then `open` afterwards.
 
-- Detect: helper reports HOLD or a failed phase; smoke checks fail; errors after release. Known friction: the first
-  `deploy` after `stage` may return HOLD `file_mode_invalid`; repeating it is accepted (readiness review section 10).
+- Detect: helper reports HOLD or a failed phase; smoke checks fail; errors after release. HOLD
+  `file_mode_invalid` before any change means the helper ran with `umask 077`; run the same release again with `umask 022`.
 - Contain: stop; do not rerun through an active gate and do not remove the nginx gate or the scheduler pause marker to
   make a check pass. Keep both until code, vendor, database and caches agree.
 - Fix: inspect the exact phase and logs first. Code rollback = the previous reviewed SHA, per DEPLOYMENT "Rollback" and
