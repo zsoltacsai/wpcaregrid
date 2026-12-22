@@ -43,6 +43,7 @@ return [
         'currency' => 'Ár pénzneme',
         'currency_hint' => 'Az elérhető pénznem a számlázási országtól függ.',
         'currency_locked' => 'Ehhez a fiókhoz :currency pénznemű aktív előfizetés tartozik. Az új előfizetésnek is :currency pénzneműnek kell lennie.',
+        'early_start' => 'az azonnali kezdés kérése', 'terms_accepted' => 'a szerződési feltételek elfogadása',
         'promotion_code' => 'Kedvezménykód',
         'optional' => 'nem kötelező',
     ],

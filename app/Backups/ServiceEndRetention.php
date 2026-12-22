@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Privacy\RetentionPolicyDefaults;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * When the backups of an ended service must go (docs/BACKUP_ENGINE.md, "Deletion after the service ends").
@@ -38,7 +39,9 @@ final class ServiceEndRetention
     public function minimumDays(): ?int
     {
         $default = $this->days(RetentionPolicyDefaults::all()[self::POLICY]['value']);
-        $policy = PrivacyRetentionPolicy::query()->where('policy_key', self::POLICY)->where('enabled', true)->orderByDesc('version')->first();
+        $policy = PrivacyRetentionPolicy::query()->where('policy_key', self::POLICY)->where('enabled', true)->orderByDesc('version')
+            // Inside the deletion's transaction the value must be current, not from an older snapshot.
+            ->when(DB::transactionLevel() > 0, fn (Builder $query) => $query->sharedLock())->first();
         $active = $policy === null ? $default : $this->days($policy->technical_value);
 
         return $default === null || $active === null ? null : max($default, $active);
@@ -102,6 +105,14 @@ final class ServiceEndRetention
             ->whereNotNull('storage_provider')
             ->whereNull('objects_deleted_at')
             ->whereDoesntHave('protectionHolds', fn (Builder $holds) => $holds->whereNull('released_at'));
+    }
+
+    /** Backups kept only by an active hold although their subscription has ended. */
+    public function held(): int
+    {
+        return Backup::query()->whereIn('status', self::STORED)->whereNull('objects_deleted_at')
+            ->whereHas('protectionHolds', fn (Builder $holds) => $holds->whereNull('released_at'))
+            ->whereHas('website.subscription', fn (Builder $query) => $query->whereIn('status', $this->ended()))->count();
     }
 
     /** Ended subscriptions still storing backups this many days after they were due, or without an end date to count from. */

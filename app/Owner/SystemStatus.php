@@ -538,6 +538,7 @@ final class SystemStatus
         }, [
             __('owner.system.details.service_end_deletion_switch') => $this->onOff($retention->enabled()),
             __('owner.system.details.service_end_deletion_overdue') => $overdue === null ? '—' : (string) $overdue,
+            __('owner.system.details.service_end_deletion_held') => (string) ($this->safe(fn () => $retention->held()) ?? '—'),
         ]);
     }
 

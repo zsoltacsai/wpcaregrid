@@ -155,7 +155,7 @@ final class S3Storage implements IncompleteUploadListable, InspectableBackupStor
     public function delete(string $key): void
     {
         try {
-            $this->client()->deleteObject(['Bucket' => $this->config['bucket'], 'Key' => $this->key($key)]);
+            $this->client()->deleteObject(['Bucket' => $this->config['bucket'], 'Key' => $this->key($key), '@http' => self::SHORT]);
         } catch (AwsException $e) {
             throw $this->unavailable($e);
         }
@@ -164,7 +164,7 @@ final class S3Storage implements IncompleteUploadListable, InspectableBackupStor
     public function presence(string $key): ObjectPresence
     {
         try {
-            $this->client()->headObject(['Bucket' => $this->config['bucket'], 'Key' => $this->key($key)] + $this->encryptionParameters());
+            $this->client()->headObject(['Bucket' => $this->config['bucket'], 'Key' => $this->key($key), '@http' => self::SHORT] + $this->encryptionParameters());
 
             return ObjectPresence::Present;
         } catch (AwsException $e) {
@@ -262,6 +262,9 @@ final class S3Storage implements IncompleteUploadListable, InspectableBackupStor
 
         return is_string($sse) && $sse !== '' ? ['ServerSideEncryption' => $sse] : [];
     }
+
+    /** Requests without a body must not wait for the transfer timeout: deletions run inside the scheduler. */
+    private const SHORT = ['connect_timeout' => 10, 'timeout' => 30];
 
     private function client(): S3Client
     {

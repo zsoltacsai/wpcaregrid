@@ -122,7 +122,7 @@ Facts from this repository (not verified against the live provider):
   `PLATFORM_DB_BACKUP_*`, bucket `wpcaregrid-platform-db`) is live; that is not evidence for customer backups.
 - Verification is SHA-256: native checksum when the provider returns one, otherwise read-back hashing (`BACKUP_VERIFY_READBACK`, default on).
 - `backup:retention` is **report-only**; new verified backups get no expiry from the legacy values; the GFS evaluator runs in shadow
-  mode and no deletion executor is enabled (`M12_BACKUP_DELETION_ENABLED=false`). So the engine currently never removes customer backup objects.
+  mode and no deletion executor is enabled for running subscriptions. Backups of an **ended** subscription have their own path, off by default: `BACKUP_SERVICE_END_DELETION_ENABLED` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md)). `M12_BACKUP_DELETION_ENABLED` belongs to the privacy erasure plans and does not control it.
 - The scheduler adds recurring backups, so storage now grows without an application-side bound until retention is enabled.
 
 Still missing / to decide (Owner or later milestone):

@@ -1,5 +1,5 @@
 <x-layouts.owner title="Commercial backup protection">
-    <x-operator.page-header title="Commercial backup protection" lead="Versioned plan floors and non-destructive Owner extensions. This is operational policy, not public pricing or a deletion control." />
+    <x-operator.page-header title="Commercial backup protection" lead="Versioned plan floors and Owner extensions. This is operational policy, not public pricing. The post-service days decide when the backups of an ended subscription are deleted." />
 
     @if (session('status'))
         <div class="mb-4 rounded-md border border-line bg-surface p-4 text-sm">{{ session('status') }}</div>

@@ -43,6 +43,7 @@ return [
         'currency' => 'Price currency',
         'currency_hint' => 'Currency availability depends on your billing country.',
         'currency_locked' => 'This account has active subscriptions in :currency. New subscriptions must use :currency.',
+        'early_start' => 'request to start now', 'terms_accepted' => 'acceptance of the Terms',
         'promotion_code' => 'Promotion code',
         'optional' => 'optional',
     ],

@@ -229,6 +229,7 @@ was not tested.
 Collect read-only, store off the application host, never paste secrets into tickets or chat. Record hashes for files.
 
 - Time line: first symptom, detection, each action with who and when.
+- Worker down: password reset, activation and withdrawal mails wait in the queue; a reset link can expire there, so ask for a new one afterwards.
 - `php artisan system:check --json` output; `queue:failed`; scheduler heartbeat age.
 - Application and nginx logs for the window (`LOG_CHANNEL=daily`; no off-host log shipping exists yet: logs may rotate).
 - Activity and audit rows: `admin_audit_events`, operator sign-in events, website activity, `backup.*`, security incident events.

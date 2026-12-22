@@ -79,6 +79,8 @@ class StartCheckoutRequest extends FormRequest
             'city' => __('checkout.fields.city'),
             'country' => __('checkout.fields.country'),
             'promotion_code' => __('checkout.fields.promotion_code'),
+            'early_start' => __('checkout.fields.early_start'),
+            'terms_accepted' => __('checkout.fields.terms_accepted'),
         ];
     }
 

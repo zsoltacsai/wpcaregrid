@@ -269,6 +269,7 @@ A restore always names one verified, unexpired backup of the same website, and a
   - Owner Admin → System, "Backups of ended subscriptions", asks for attention when something is more than two days late, also while the switch is off.
   - An object must be seen in storage once before its first deletion. If it is missing (another bucket or prefix is configured), the backup is not marked deleted and System asks for attention.
   - Absence is checked on the live keys only. Parts of an interrupted large upload are not seen either: the bucket needs a rule that aborts incomplete uploads. If the bucket keeps versions or has Object Lock, old versions remain: check both before switching it on.
+  - The time counts from `ended_at`, as in the terms. The account closure preview counts from the later of that and the backup's completion, so it can show a later date.
   - Not covered: a website without a subscription; a subscription that stays unpaid without ending (set Stripe to cancel it); GFS cleanup during a running subscription.
 - **Audit log** (`website_events`):
   - backup events: requested, started, uploaded, verified, failed, corrupt, expired, deleted;

@@ -121,7 +121,7 @@ class BackupDeletion
                 throw new BackupRefused('ONLY_VERIFIED_BACKUP', 'This is the website destination’s only verified recovery point.');
             }
 
-            if ($locked->protectionHolds()->whereNull('released_at')->exists()) {
+            if ($locked->protectionHolds()->whereNull('released_at')->lockForUpdate()->first() !== null) {
                 throw new BackupRefused('BACKUP_HELD', 'An active hold protects this backup.');
             }
 

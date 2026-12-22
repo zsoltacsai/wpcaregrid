@@ -9,7 +9,10 @@ use App\Backups\BackupStatus;
 use App\Backups\RestoreStatus;
 use App\Backups\ServiceEndRetention;
 use App\Backups\Storage\BackupStorage;
+use App\Backups\Storage\InspectableBackupStorage;
+use App\Backups\Storage\LocalStorage;
 use App\Backups\Storage\StorageManager;
+use App\Backups\Storage\StorageUnavailable;
 use App\Billing\SubscriptionStatus;
 use App\Models\Backup;
 use App\Models\BackupOwnerPolicy;
@@ -276,6 +279,28 @@ class ServiceEndDeletionTest extends TestCase
         $this->assertFalse(app(ReattachWebsite::class)->attempt($website, $foreign, $website->type), 'never to another customer');
     }
 
+    public function test_partial_and_corrupt_backups_of_several_websites_are_finished_within_the_limit(): void
+    {
+        $partial = $this->verifiedBackup($this->site(50));
+        $real = new LocalStorage($this->storageRoot);
+        $down = \Mockery::mock(InspectableBackupStorage::class);
+        $down->allows('presence')->andReturnUsing(fn (string $key) => $real->presence($key));
+        $down->allows('delete')->andReturnUsing(fn (string $key) => str_ends_with($key, 'manifest.json') ? throw new StorageUnavailable('synthetic') : $real->delete($key));
+        app(StorageManager::class)->set('local', $down);
+        $this->assertSame('DELETION_RECONCILIATION_REQUIRED', $this->refusal($partial));
+        $this->assertSame('partially_deleted', $partial->refresh()->deletion_state);
+
+        app(StorageManager::class)->set('local', $real);
+        $corrupt = $this->verifiedBackup($this->site(40, 'https://two.example', ['status' => SubscriptionStatus::IncompleteExpired]));
+        $corrupt->forceFill(['status' => BackupStatus::Corrupt])->save();
+        app(BackupDeletion::class)->recordUnusableArtifactReconciliation($corrupt);
+        $third = $this->verifiedBackup($this->site(35, 'https://three.example'));
+
+        $this->artisan('backup:delete-after-service-end', ['--limit' => 2])->assertSuccessful()->expectsOutputToContain('Deleted 2');
+        $this->artisan('backup:delete-after-service-end', ['--limit' => 2])->assertSuccessful()->expectsOutputToContain('Deleted 1');
+        $this->assertGone($partial, $corrupt, $third);
+    }
+
     public function test_an_operator_can_hold_and_release_a_backup(): void
     {
         $backup = $this->verifiedBackup($this->site());
@@ -283,6 +308,7 @@ class ServiceEndDeletionTest extends TestCase
         $this->artisan('backup:admin', ['action' => 'hold', 'uuid' => $backup->uuid])->assertSuccessful();
         $this->assertSame(1, $backup->protectionHolds()->count());
         $this->assertSame('BACKUP_HELD', $this->refusal($backup));
+        $this->assertSame(1, app(ServiceEndRetention::class)->held());
         $this->artisan('backup:admin', ['action' => 'release', 'uuid' => $backup->uuid])->assertSuccessful();
         $this->assertSame('deleted', $this->refusal($backup));
     }
