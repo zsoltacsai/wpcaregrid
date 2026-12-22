@@ -16,8 +16,8 @@ final class PasswordResetMailLanguageTest extends TestCase
     public function test_the_whole_password_reset_mail_follows_the_saved_locale(): void
     {
         foreach ([
-            ['locale' => 'hu', 'application' => 'en', 'seen' => ['Üdvözlettel,', 'gomb nem működik'], 'unseen' => ['Regards,', 'having trouble clicking']],
-            ['locale' => 'en', 'application' => 'hu', 'seen' => ['Regards,', 'having trouble clicking'], 'unseen' => ['Üdvözlettel,', 'gomb nem működik']],
+            ['locale' => 'hu', 'application' => 'en', 'seen' => ['Üdvözlettel,', 'gomb nem működik'], 'unseen' => ['Regards,', 'having trouble clicking', 'All rights reserved']],
+            ['locale' => 'en', 'application' => 'hu', 'seen' => ['Regards,', 'having trouble clicking'], 'unseen' => ['Üdvözlettel,', 'gomb nem működik', 'Minden jog fenntartva']],
         ] as $case) {
             $user = Customer::factory()->withUser()->create()->user;
             $user->forceFill(['locale' => $case['locale']])->save();
