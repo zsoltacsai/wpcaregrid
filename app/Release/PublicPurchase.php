@@ -4,6 +4,7 @@ namespace App\Release;
 
 use App\Backups\ServiceEndRetention;
 use App\Legal\LegalDocumentCatalog;
+use App\Privacy\ShortRetention;
 use Throwable;
 
 /**
@@ -27,6 +28,7 @@ final class PublicPurchase
         private readonly BackupSchedulerGate $backups,
         private readonly LegalDocumentCatalog $legal,
         private readonly ServiceEndRetention $serviceEnd,
+        private readonly ShortRetention $shortRetention,
     ) {}
 
     public function requested(): bool
@@ -90,6 +92,10 @@ final class PublicPurchase
         // The terms promise that backups are deleted after the contract ends.
         if (! $this->serviceEnd->enabled()) {
             $problems[] = 'backup_deletion_after_service_end_off';
+        }
+        // The privacy notice names how long technical data is kept.
+        if (! $this->shortRetention->enabled()) {
+            $problems[] = 'short_data_retention_off';
         }
         // Invoices are issued by hand for now: the Owner must hear about every payment.
         if (config('mail.notices.owner_payment') !== true) {

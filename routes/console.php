@@ -34,6 +34,9 @@ Schedule::command('backup:delete-after-service-end')->hourlyAt(40)->withoutOverl
     ->when(fn () => config('backup.service_end_deletion.enabled') === true);
 // Temporary encrypted privacy export artifacts only; this never touches source records.
 Schedule::command('privacy:exports-expire --limit=100')->everyFifteenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+// Finished technical data after the times of the privacy notice. Off unless PRIVACY_SHORT_RETENTION_ENABLED; the command checks it again.
+Schedule::command('privacy:expire-short-lived')->dailyAt('03:50')->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('privacy.short_retention.enabled') === true);
 // Owner-managed cadence is evaluated from the database-backed settings on each
 // invocation. A unique UTC slot row bounds catch-up and prevents duplicate dispatch.
 Schedule::command('platform:database-backup-schedule')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();

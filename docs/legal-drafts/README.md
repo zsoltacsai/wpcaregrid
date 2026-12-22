@@ -27,8 +27,11 @@ A telefonszám kötelező (45/2014. Korm. r. 11. § (1) c)).
 
 A nyilvános vásárlás előtt rendezni kell. Addig a szövegek nem publikálhatók.
 
-1. **Megőrzési idők:** az automatikus törlés a mentéseken kívül nincs bekapcsolva. Vagy elkészül, vagy havi kézi feladat lesz. A fiók névtelenítése előtt meg kell oldani, hogy a szerződéses bizonyíték 5 évig megmaradjon.
-   Ellenőrizni kell az éles naplók valódi megőrzési idejét is (legfeljebb 30 nap).
+1. **Megőrzési idők** (`docs/DATA_RETENTION.md`): a technikai adatok (Stripe-értesítések, levelek adatai, hibás háttérfeladatok) törlése elkészült, de még nincs bekapcsolva. Hiányzik:
+   - a rendszer saját adatbázis-mentéseinek törlése 12 hónap után (most csak a lejárat napját tároljuk),
+   - a ki nem fizetett megrendelések törlése; ehhez a tájékoztatóba is be kell írni egy határidőt (javaslat: 90 nap),
+   - a szerver naplóinak 30 napos törlése (a `logrotate` nincs telepítve),
+   - a fiók lezárása és névtelenítése 90 nappal a szerződés vége után, úgy, hogy a szerződéses bizonyíték 5 évig megmaradjon.
 2. **A mentések törlése a szerződés vége után** elkészült, de még nincs bekapcsolva. Az adatátadás e-mailes kérésre, kézzel történik.
 
 Elkészült: visszaigazoló e-mail az elfogadott szövegekkel, az adatfeldolgozási megállapodás elfogadása, a kiemelt pontok a megrendelésnél, címsorok és táblázatok a jogi oldalakon (`docs/PUBLIC_PURCHASE.md`), sérülékenység-bejelentési eljárás (`docs/INCIDENT_RESPONSE.md` 8.1; az ENISA-felület elérését az Ownernek kell megkérnie).

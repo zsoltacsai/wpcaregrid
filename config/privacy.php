@@ -1,6 +1,14 @@
 <?php
 
+use App\Support\StrictBool;
+
 return [
+    // Finished technical data after the times of the privacy notice (docs/DATA_RETENTION.md). Irreversible. Independent of the
+    // M12 switches below, which guard customer profiles and evidence.
+    'short_retention' => [
+        'enabled' => StrictBool::env('PRIVACY_SHORT_RETENTION_ENABLED'),
+    ],
+
     // Absence and false both fail closed. No destructive executor is part of Wave 1.
     'destructive_retention_enabled' => env('M12_DESTRUCTIVE_RETENTION_ENABLED', false),
     // Wave 7 execution capabilities are individually OFF; no scheduler consumes these values.
