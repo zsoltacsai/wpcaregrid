@@ -25,5 +25,5 @@
         {{ $content['contact_prompt'] }}
         <a href="{{ app(\App\Localization\MarketingRoutes::class)->localize($contactUrl) }}" class="rounded-sm font-semibold text-teal underline underline-offset-4">{{ $content['contact_label'] }}</a>
     </p>
-    <x-ui.button :href="app(\App\Localization\MarketingRoutes::class)->localize($contactUrl)" size="lg" icon="arrow-right" class="mt-6">{{ filled($content['cta_label']) ? $content['cta_label'] : __('home.faq.cta') }}</x-ui.button>
+    <x-ui.button :href="app(\App\Localization\MarketingRoutes::class)->localize($contactUrl)" size="lg" icon="arrow-right" class="mt-6 max-[359px]:px-4">{{ filled($content['cta_label']) ? $content['cta_label'] : __('home.faq.cta') }}</x-ui.button>
 </x-ui.section>

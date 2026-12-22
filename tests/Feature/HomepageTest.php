@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Pricing\BillingInterval;
 use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
+use Illuminate\Support\Facades\Blade;
 use Tests\TestCase;
 
 class HomepageTest extends TestCase
@@ -43,6 +44,29 @@ class HomepageTest extends TestCase
                 ->assertDontSee('min-h-screen marketing-home', false)
                 ->assertDontSee('NOIRLab');
         }
+    }
+
+    public function test_the_hero_title_may_break_after_a_hyphen_and_keeps_every_letter(): void
+    {
+        foreach ([
+            'WordPress-karbantartás vállalkozásoknak' => ['WordPress-', 'karbantartás', 'vállalkozásoknak'],
+            'Mentés – frissítés 24-7 -x' => ['Mentés', '–', 'frissítés', '24-7', '-x'],
+        ] as $title => $parts) {
+            $xpath = $this->xpath('<h1>'.Blade::render('<x-sections.letters :text="$title" />', ['title' => $title]).'</h1>');
+            $words = array_map(fn ($node) => $node->textContent, iterator_to_array($xpath->query('//span[@class="hp-word"]')));
+
+            $this->assertSame($parts, $words);
+            $this->assertSame($title, trim($xpath->query('//h1')->item(0)->textContent));
+        }
+    }
+
+    public function test_without_javascript_hidden_texts_open_and_dead_controls_disappear(): void
+    {
+        $html = $this->get('/hu/')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#<noscript><style>(.*?)</style></noscript>#s', $html, $match));
+        $this->assertStringContainsString('main [x-cloak] { display: block !important; }', $match[1]);
+        $this->assertSame(4, substr_count($html, 'data-needs-js') - substr_count($match[1], 'data-needs-js'));
+        $this->get('/hu/pricing')->assertDontSee('<noscript><style>', false);
     }
 
     public function test_every_plan_button_leads_to_the_contact_section_whatever_the_release_profile(): void

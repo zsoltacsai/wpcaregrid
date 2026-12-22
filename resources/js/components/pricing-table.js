@@ -23,12 +23,10 @@ export default function pricingTable({ productLines, productLine, interval, curr
                 return;
             }
             this.interval = interval;
-            // The homepage shows both product lines under one switch, so the choice applies to each.
-            for (const line of stacked ? this.productLines : [this.productLine]) {
-                window.dispatchEvent(new CustomEvent('caregrid:billing-cycle-selected', {
-                    detail: { product_type: line, billing_interval: interval },
-                }));
-            }
+            // One choice, one event. The homepage switch covers both product lines, so it names none.
+            window.dispatchEvent(new CustomEvent('caregrid:billing-cycle-selected', {
+                detail: { ...(stacked ? {} : { product_type: this.productLine }), billing_interval: interval },
+            }));
         },
 
         /** Arrow/Home/End navigation between tabs, per the WAI-ARIA tabs pattern. */

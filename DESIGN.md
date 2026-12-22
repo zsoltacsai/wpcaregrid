@@ -142,7 +142,8 @@ to the public homepage only.** All other pages keep §1 to §9.
   characters, preloaded). New languages need a new subset. The logo keeps IBM Plex Sans.
 - **Allowed here:** hero and band gradients, a faint grid, card hover lift, the three photos. No blur, no glass effect.
 - **Motion:** hero letters 16 ms apart, 550/700 ms, `cubic-bezier(0.2, 0.75, 0.25, 1)`; headings word by word on scroll.
-  All motion sits inside `prefers-reduced-motion: no-preference`; without JavaScript every text is visible.
+  All motion sits inside `prefers-reduced-motion: no-preference`; without JavaScript every text is visible
+  (a `<noscript>` rule opens the FAQ answers and annual prices and hides controls marked `data-needs-js`).
 - **Photos:** `x-sections.photo`, WebP in three widths with a JPEG fallback and fixed dimensions; only the hero photo loads
   eagerly. Sources and licences: `resources/images/home/CREDITS.md`. The footer credit must stay (CC BY 4.0).
 - **Load order:** sections below the fold are not laid out until the first interaction (`html.hp-defer`,

@@ -92,7 +92,7 @@
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2"
   },
   "resources/css/console.css": {
-    "file": "assets/console-zgpevejH.css",
+    "file": "assets/console-D2HZYrgL.css",
     "name": "console",
     "names": [
       "console.css"
@@ -125,7 +125,7 @@
     ]
   },
   "resources/css/home.css": {
-    "file": "assets/home-BqnGUCZR.css",
+    "file": "assets/home-BRGOC5_J.css",
     "name": "home",
     "names": [
       "home.css"
@@ -140,7 +140,7 @@
     ]
   },
   "resources/css/marketing.css": {
-    "file": "assets/marketing-Ihh1xR6p.css",
+    "file": "assets/marketing-CRHNdP4O.css",
     "name": "marketing",
     "names": [
       "marketing.css"
@@ -246,7 +246,7 @@
     ]
   },
   "resources/js/marketing.js": {
-    "file": "assets/marketing-DACyw1Vg.js",
+    "file": "assets/marketing-D4s1E1oZ.js",
     "name": "marketing",
     "src": "resources/js/marketing.js",
     "isEntry": true,

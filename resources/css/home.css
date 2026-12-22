@@ -188,7 +188,8 @@
         letter-spacing: -0.02em;
     }
 
-    .hp-word { display: inline-block; white-space: nowrap; }
+    /* A word breaks inside only when it is wider than the whole line. */
+    .hp-word { display: inline-block; max-width: 100%; }
     .hp-letter { display: inline-block; }
 
     .hp-photo {

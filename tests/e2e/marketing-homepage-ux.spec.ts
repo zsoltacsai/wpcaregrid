@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 const baseUrl = process.env.E2E_BASE_URL;
 const localBaseUrl = baseUrl ? new URL(baseUrl) : null;
@@ -9,6 +9,27 @@ test.skip(
     !localBaseUrl || localBaseUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(localBaseUrl.hostname),
     'Set E2E_BASE_URL to a running synthetic application on localhost or 127.0.0.1.',
 );
+
+/** WCAG contrast of an element's text on its own background, read back as painted pixels so any colour syntax works. */
+const contrast = (element: Locator) => element.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const luminance = (color: string) => {
+        paint.clearRect(0, 0, 1, 1);
+        paint.fillStyle = color;
+        paint.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
+            const c = value / 255;
+
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [dark, light] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => a - b);
+
+    return (light + 0.05) / (dark + 0.05);
+});
 
 for (const locale of ['en', 'hu'] as const) {
     for (const viewport of [
@@ -291,6 +312,99 @@ for (const locale of ['en', 'hu'] as const) {
         const question = page.locator('#faq button[aria-expanded]').first();
         await question.dispatchEvent('click');
         await expect(question).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test(`${locale} skip link and selected annual badge are readable by day and night`, async ({ browser }) => {
+        for (const colorScheme of ['light', 'dark'] as const) {
+            const context = await browser.newContext({ colorScheme, reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
+            const page = await context.newPage();
+            await page.goto(`/${locale}/`);
+            await page.keyboard.press('Tab');
+            const skip = page.locator('a[href="#main"]');
+            await expect(skip).toBeFocused();
+            expect.soft(await contrast(skip), `skip link ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+
+            await page.locator('#pricing button[aria-pressed]').nth(1).click();
+            const badge = page.locator('#pricing p[data-active]');
+            await expect(badge).toBeVisible();
+            await expect.poll(() => badge.evaluate((element) => element.getAnimations().length)).toBe(0);
+            expect.soft(await contrast(badge), `annual badge ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+            await context.close();
+        }
+    });
+
+    test(`${locale} a long hero title never widens or clips the hero on phones`, async ({ page }) => {
+        for (const width of [320, 360, 390]) {
+            await page.setViewportSize({ width, height: 800 });
+            await page.goto(`/${locale}/`);
+            // The markup of sections/letters.blade.php; HomepageTest covers where it splits.
+            for (const parts of [['WordPress-', 'karbantartás', ' ', 'vállalkozásoknak'], ['Megszentségteleníthetetlenségeskedéseitekért']]) {
+                const box = await page.locator('#hero-title').evaluate((title, words) => {
+                    title.innerHTML = words.map((word) => word === ' ' ? word : `<span class="hp-word">${[...word]
+                        .map((letter) => `<span class="hp-letter" style="animation:none">${letter}</span>`).join('')}</span>`).join('');
+                    const letters = [...title.querySelectorAll('.hp-letter')].map((letter) => letter.getBoundingClientRect());
+                    const photo = document.querySelector('.hp-photo')!.getBoundingClientRect();
+
+                    return { left: Math.min(...letters.map((r) => r.left)), right: Math.max(...letters.map((r) => r.right), photo.right) };
+                }, parts);
+                expect(box.left).toBeGreaterThanOrEqual(15);
+                expect(box.right, `${parts.join('')} at ${width}px`).toBeLessThanOrEqual(width - 15);
+            }
+        }
+    });
+
+    test(`${locale} plan badges and the FAQ button stay inside their column`, async ({ page }) => {
+        await page.goto(`/${locale}/`);
+        for (const [width, inner, outer] of [[768, '#pricing article header span', 'header'], [320, '#faq > div > a', 'div']] as const) {
+            await page.setViewportSize({ width, height: 900 });
+            const over = await page.locator(inner).evaluateAll((elements, selector) => elements.map((element) => {
+                const parent = element.parentElement!.closest(selector)!;
+                const style = getComputedStyle(parent);
+
+                return element.getBoundingClientRect().right - (parent.getBoundingClientRect().right - parseFloat(style.paddingRight));
+            }), outer);
+            expect(over.length).toBeGreaterThan(0);
+            for (const value of over) expect(value, `${inner} at ${width}px`).toBeLessThanOrEqual(0.5);
+        }
+    });
+
+    test(`${locale} a mobile menu link lands with the section just below the header`, async ({ browser }) => {
+        for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+            const context = await browser.newContext({ reducedMotion, viewport: { width: 390, height: 844 }, baseURL: localBaseUrl?.origin });
+            const page = await context.newPage();
+            for (const id of ['pricing', 'faq']) {
+                await page.goto('about:blank');
+                await page.goto(`/${locale}/`);
+                await page.locator('header button[x-ref="menuButton"]').click();
+                await page.locator(`#mobile-menu nav a[href$="#${id}"]`).click();
+                // Wait until the scroll has come to rest, then compare with the header's lower edge.
+                await page.evaluate(() => new Promise<void>((resolve) => {
+                    let last = -1;
+                    let still = 0;
+                    const timer = setInterval(() => {
+                        still = scrollY === last && scrollY > 0 ? still + 1 : 0;
+                        last = scrollY;
+                        if (still > 5) { clearInterval(timer); resolve(); }
+                    }, 100);
+                }));
+                const gap = await page.evaluate((target) => document.getElementById(target)!.getBoundingClientRect().top
+                    - document.querySelector('header')!.getBoundingClientRect().bottom, id);
+                expect(gap, `${id} ${reducedMotion}`).toBeGreaterThanOrEqual(0);
+                expect(gap, `${id} ${reducedMotion}`).toBeLessThan(40);
+            }
+            await context.close();
+        }
+    });
+
+    test(`${locale} without JavaScript the FAQ answers and annual prices are readable`, async ({ browser }) => {
+        const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 }, baseURL: localBaseUrl?.origin });
+        const page = await context.newPage();
+        await page.goto(`/${locale}/`);
+        await expect(page.locator('#faq [role="region"]:visible')).toHaveCount(8);
+        await expect(page.locator('#pricing [data-price="annual"]:visible')).toHaveCount(6);
+        await expect(page.locator('#pricing [data-price="monthly"]:visible')).toHaveCount(6);
+        await expect(page.locator('[data-needs-js]:visible')).toHaveCount(0);
+        await context.close();
     });
 
     test(`${locale} hero introduces no layout shift (synthetic, single headless run)`, async ({ page }, testInfo) => {

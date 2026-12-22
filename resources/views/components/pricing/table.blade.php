@@ -64,7 +64,7 @@
 
         <div class="flex flex-col items-start gap-3 md:flex-row md:flex-wrap md:items-center">
             <x-pricing.currency-selector :catalog="$catalog" :locale="$currencyLocale" />
-            <div role="group" aria-label="{{ __('pricing.billing_label') }}" class="inline-grid grid-cols-2 rounded-md border border-line bg-surface p-1">
+            <div data-needs-js role="group" aria-label="{{ __('pricing.billing_label') }}" class="inline-grid grid-cols-2 rounded-md border border-line bg-surface p-1">
                 @foreach (BillingInterval::cases() as $interval)
                     @php $isDefault = $interval === $defaultInterval; @endphp
                     <button
@@ -84,7 +84,7 @@
                 <p
                     @if ($defaultInterval === BillingInterval::Annual) data-active @endif
                     x-bind:data-active="interval === 'annual'"
-                    class="inline-flex h-8 items-center gap-1.5 rounded-full border border-accent/35 bg-accent-soft px-3 text-sm font-medium text-accent-ink transition-colors data-active:border-accent-ink data-active:bg-accent-ink data-active:text-white"
+                    class="inline-flex h-8 items-center gap-1.5 rounded-full border border-accent/35 bg-accent-soft px-3 text-sm font-medium text-accent-ink transition-colors data-active:border-accent-ink data-active:bg-accent-ink data-active:text-on-action"
                 >
                     <x-ui.icon name="check" class="size-4" />
                     <span>{{ __('pricing.annual_offer', ['offer' => $freeMonthsLabel]) }}</span>

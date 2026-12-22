@@ -62,6 +62,7 @@
         <button
             type="button"
             x-ref="menuButton"
+            data-needs-js
             @click="open = !open"
             @class(['-mr-2 inline-flex size-11 items-center justify-center rounded-sm lg:hidden', 'text-on-dark hover:bg-white/10' => $home, 'text-primary hover:bg-subtle' => ! $home])
             aria-controls="mobile-menu"
@@ -74,9 +75,10 @@
         </button>
     </x-ui.container>
 
+    {{-- immediate: the menu is part of the header's height, so it must be gone before the browser measures where a menu link lands. --}}
     <div
         id="mobile-menu"
-        x-show="open"
+        x-show.immediate="open"
         x-cloak
         @class(['max-h-[calc(100dvh-64px)] overflow-y-auto border-t lg:hidden', 'border-dark-line bg-navy' => $home, 'border-line bg-canvas' => ! $home])
     >

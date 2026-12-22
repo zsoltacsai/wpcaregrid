@@ -1,9 +1,8 @@
 /*
  * Direction 04.1 design tokens.
  *
- * Values only: no selectors, so the tokens can be consumed by the public
- * homepage today and by the Customer Dashboard later. Each token is a literal
- * value; component rules in ../m16-direction-041.css reference them by name.
+ * Values only: no selectors. Used by the Customer Dashboard. Each token is a literal
+ * value; component rules in ../m16-dashboard-041.css reference them by name.
  * See docs/DESIGN_TOKENS_041.md for naming and usage.
  */
 :root {

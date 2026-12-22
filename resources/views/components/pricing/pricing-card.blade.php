@@ -34,10 +34,10 @@
     ])
     @if ($home) data-reveal @endif
 >
-    <header class="flex items-start justify-between gap-4">
+    <header class="flex items-start justify-between gap-4 md:max-lg:gap-1">
         <{{ $heading }} id="plan-{{ $plan->id() }}" class="text-xl font-semibold">{{ $plan->name }}</{{ $heading }}>
         @if ($plan->badge)
-            <span class="inline-flex h-6 items-center rounded-full bg-action px-2.5 text-xs font-medium whitespace-nowrap text-on-action">
+            <span class="inline-flex h-6 items-center rounded-full bg-action px-2.5 md:max-lg:px-1.5 text-xs font-medium whitespace-nowrap text-on-action">
                 {{ $plan->badge }}
             </span>
         @endif

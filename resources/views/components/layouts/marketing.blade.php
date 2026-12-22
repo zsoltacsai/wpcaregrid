@@ -71,6 +71,11 @@
             <style>{!! Vite::content($stylesheet) !!}</style>
             @vite('resources/js/marketing.js')
         @endif
+        @if ($home)
+            {{-- Without JavaScript: FAQ answers and annual prices open, dead controls gone. The base layer is where app.css hides
+                 x-cloak, and only a rule in the same layer can beat that !important. --}}
+            <noscript><style>@layer base { .marketing-home main [x-cloak] { display: block !important; } .marketing-home [data-needs-js] { display: none !important; } }</style></noscript>
+        @endif
     </head>
     <body @class(['min-h-screen', 'marketing-home' => $home])>
         <div
@@ -87,7 +92,7 @@
         ></div>
         <a
             href="#main"
-            class="sr-only rounded-sm bg-action px-4 py-2 text-sm font-medium text-white focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60]"
+            class="sr-only rounded-sm bg-action px-4 py-2 text-sm font-medium text-on-action focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60]"
         >
             {{ __('home.skip_link') }}
         </a>

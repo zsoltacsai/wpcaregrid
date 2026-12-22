@@ -23,8 +23,9 @@ const contracts = {
         required: ['product_type', 'tier', 'billing_interval'],
     },
     billing_cycle_selected: {
+        // product_type is absent on the homepage, where one switch covers both product lines.
         allowed: ['product_type', 'billing_interval'],
-        required: ['product_type', 'billing_interval'],
+        required: ['billing_interval'],
     },
 };
 
@@ -42,7 +43,7 @@ export function validateMarketingEvent(name, input) {
     }
 
     const values = {};
-    for (const key of contract.required) {
+    for (const key of keys) {
         if (typeof input[key] !== 'string') {
             return null;
         }
@@ -63,7 +64,7 @@ export function validateMarketingEvent(name, input) {
         return null;
     }
     if (name === 'billing_cycle_selected'
-        && (!productTypes.has(values.product_type) || !intervals.has(values.billing_interval))) {
+        && ((Object.hasOwn(values, 'product_type') && !productTypes.has(values.product_type)) || !intervals.has(values.billing_interval))) {
         return null;
     }
 

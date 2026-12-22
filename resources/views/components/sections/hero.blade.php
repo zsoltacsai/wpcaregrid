@@ -8,7 +8,7 @@
 
 <section aria-labelledby="hero-title" class="hp-hero on-dark py-12 lg:pt-18 lg:pb-24" @if ($content->fallbackLang()) lang="{{ $content->fallbackLang() }}" @endif>
     <x-ui.container class="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
-        <div>
+        <div class="min-w-0">
             <p class="hp-eyebrow mb-4">{{ $content['eyebrow'] }}</p>
 
             <h1 id="hero-title" aria-label="{{ $content['title'] }}"><x-sections.letters :text="$content['title']" /></h1>
