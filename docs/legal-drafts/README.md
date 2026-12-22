@@ -34,9 +34,9 @@ Név vagy cégnév, székhely, nyilvántartási szám, adószám, telefonszám, 
 
 ## Eltérések, amelyeket a nyitás előtt rendezni kell
 
-- A „Havi karbantartási jelentés”, az „Elsőbbségi támogatás” és a „Malware-eltávolítás” a Secure csomag része az árlistán. A malware-eltávolítás automatikus része
-  ki van kapcsolva. Az Ownernek meg kell erősítenie, hogy ezeket kézzel teljesíti, vagy le kell venni őket az árlistáról.
-- **A mentések automatikus törlése még nincs bekapcsolva.** Az ÁSZF 10. pontja és az adatfeldolgozási megállapodás 2. pontja a szerződés vége utáni törlést ígéri. Ezt vagy
-  be kell vezetni, vagy kézzel, határidőre kell elvégezni, mielőtt a szöveg megjelenik.
+- A „Havi karbantartási jelentés”, az „Elsőbbségi támogatás” és a „Malware-eltávolítás” a Secure csomag része az árlistán. Az Owner 2026-12-22-én úgy döntött, hogy
+  ezeket kézzel teljesíti. A malware-eltávolítás automatikus része ki van kapcsolva.
+- **A mentések törlése a szerződés vége után elkészült, de még nincs bekapcsolva.** Az ÁSZF 10. pontja és az adatfeldolgozási megállapodás 2. pontja ezt ígéri; a nyilvános
+  vásárlás csak bekapcsolt törléssel nyitható meg. A rendszer legalább 30 napig őrzi a mentéseket. Ha az ügyvéd rövidebb időt ír a `[30]` helyére, a kódot is módosítani kell.
 - A WooCommerce-csomagok két ellenőrzése „tervezett” megjelölésű. Az ÁSZF ezeket nem ígéri.
 - Ha a cookie-k vagy a szolgáltatók változnak, a szövegeket is frissíteni kell. A süti lista 2026-12-22-i élő mérésből készült.

@@ -259,7 +259,15 @@ A restore always names one verified, unexpired backup of the same website, and a
   - backups, uploads, downloads and restores are scoped to the authenticated connector's website, and to the customer's own websites through `WebsitePolicy` and scoped route bindings;
   - another tenant's backup is "not found";
   - a revoked connector cannot upload (`401`).
-- **Deletion** exists only through retention and `backup:admin delete`. Deleting the only verified backup needs `--confirm-only-backup`, a backup a restore depends on cannot be deleted, and metadata is always kept. Customers have no delete route.
+- **Deletion** exists only through `backup:admin delete` and the deletion after the service ends (below). `backup:admin` can never delete the only verified backup. A held backup, or one a restore or update depends on, cannot be deleted on either path. Metadata is always kept. Customers have no delete route.
+- **Deletion after the service ends** (`backup:delete-after-service-end`, hourly, **off unless `BACKUP_SERVICE_END_DELETION_ENABLED` is exactly on**; `ServiceEndRetention`, `BackupDeletion::removeAfterServiceEnd()`):
+  - Due: the website's subscription is `canceled` or `incomplete_expired` and its `ended_at` is at least 30 days old. An active RET-04 policy or the Owner's "post-service days" (Owner Admin → Backup policies) can only lengthen this. Past due, unpaid and paused subscriptions, and ended ones without an end date, are never deleted.
+  - It removes every stored backup, the last verified one too. Switch, end and time are checked again under lock for each backup; platform recovery mode stops it.
+  - At most 25 backups per run; it stops after three storage failures and the next run continues. Nothing is marked deleted before the objects are read back as absent.
+  - A customer asks for the backups in the 30 days: raise the post-service days, then hand them over with the operator download.
+  - Owner Admin → System, "Backups of ended subscriptions", asks for attention when something is more than two days late, also while the switch is off.
+  - Absence is checked on the live keys only. If the bucket keeps versions or has Object Lock, old versions remain: check both before switching it on.
+  - Not covered: a website without a subscription; a subscription that stays unpaid without ending (set Stripe to cancel it); GFS cleanup during a running subscription.
 - **Audit log** (`website_events`):
   - backup events: requested, started, uploaded, verified, failed, corrupt, expired, deleted;
   - restore events: requested, started, completed, failed;
@@ -319,7 +327,8 @@ Staff runbook for restoring by hand from these objects, rehearsed on a local fix
 | `backup:admin run {website} [--type=]` | Request a backup (reason `recovery`) |
 | `backup:admin retry {backup}` | Replace a failed or corrupt backup |
 | `backup:admin verify {backup}` | Re-check the stored objects |
-| `backup:admin delete {backup} [--confirm-only-backup]` | Remove the stored objects, keep the record |
+| `backup:admin delete {backup}` | Remove the stored objects, keep the record |
+| `backup:delete-after-service-end [--dry-run] [--limit=25]` | Delete what is due after the service ended; `--dry-run` only lists it and works while the switch is off |
 
 Run the scheduler (`php artisan schedule:work`, or cron with `schedule:run`) and two queue workers: `php artisan queue:work database --queue=default` and `php artisan queue:work backups --queue=backups --timeout=3660` (docs/DEPLOYMENT.md).
 

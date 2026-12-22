@@ -2,6 +2,7 @@
 
 namespace App\Release;
 
+use App\Backups\ServiceEndRetention;
 use App\Legal\LegalDocumentCatalog;
 use Throwable;
 
@@ -25,6 +26,7 @@ final class PublicPurchase
         private readonly ProductionPilot $pilot,
         private readonly BackupSchedulerGate $backups,
         private readonly LegalDocumentCatalog $legal,
+        private readonly ServiceEndRetention $serviceEnd,
     ) {}
 
     public function requested(): bool
@@ -84,6 +86,10 @@ final class PublicPurchase
             $problems[] = 'backup_scheduler_'.$denial;
         } elseif ($this->backups->websiteUuids() !== null) {
             $problems[] = 'backup_scheduler_limited_to_list';
+        }
+        // The terms promise that backups are deleted after the contract ends.
+        if (! $this->serviceEnd->enabled()) {
+            $problems[] = 'backup_deletion_after_service_end_off';
         }
         // Invoices are issued by hand for now: the Owner must hear about every payment.
         if (config('mail.notices.owner_payment') !== true) {

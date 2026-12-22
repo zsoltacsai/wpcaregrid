@@ -3,7 +3,10 @@
 - PR #654 and its follow-up build self-service purchase for everyone, **off by default** (`docs/PUBLIC_PURCHASE.md`): sale, portal and foreign-sale switches, customer password reset and cancel, Owner payment notice, consumer withdrawal form, express early-start request. One migration (`withdrawal_statements`, `checkout_intents.early_start_requested_at`).
 - Owner decisions 2026-12-22: Claude drafts the legal texts and a lawyer reviews them (`docs/legal-drafts/`); invoices by hand in Számlázz.hu at first; everyone may buy, abroad only after the accountant's written answer; opening needs a separate GO.
 - Correction: **Stripe has been in live mode since 2026-12-12**, for invited e-mails only. The first real purchase and refund by the Owner is still open.
-- Next: counsel's review, backup deletion after a contract ends, first real purchase, release, then the GO for the switches.
+- Backup deletion after a subscription ends is built, **off by default** (`BACKUP_SERVICE_END_DELETION_ENABLED`, docs/BACKUP_ENGINE.md); no migration. The sale cannot open without it.
+- Owner decision 2026-12-22: the monthly report, priority support and malware removal of the Secure plan are delivered **by hand**; they stay on the price list.
+- Known gap: a returning customer who buys again for the same URL gets no website binding (`BindCheckoutWebsite` logs a conflict); bind it by hand until this is solved.
+- Next: counsel's review, first real purchase, release, then the GO for the switches.
 
 ## Update — 2026-12-22 (production: kernel -48, helper 2.1.43, new homepage live, search indexing on)
 

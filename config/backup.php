@@ -180,6 +180,12 @@ return [
         ];
     })(),
 
+    // Deletes the stored backups of an ended subscription after the promised time (App\Backups\ServiceEndRetention:
+    // 30 days or longer). Off unless exactly on; irreversible, so it needs the Owner's approval.
+    'service_end_deletion' => [
+        'enabled' => StrictBool::env('BACKUP_SERVICE_END_DELETION_ENABLED'),
+    ],
+
     'restore' => [
         // Live restore runs only when enabled. Requests are refused otherwise.
         // Strict: only true/1/on/yes enables; off/no/disabled/empty/unknown stay off (App\Support\StrictBool).

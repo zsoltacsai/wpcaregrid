@@ -3,6 +3,7 @@
 namespace App\Owner;
 
 use App\Backups\BackupStatus;
+use App\Backups\ServiceEndRetention;
 use App\Backups\Storage\StorageManager;
 use App\Cloudflare\CloudflareDnsException;
 use App\Cloudflare\CloudflareDnsService;
@@ -62,6 +63,7 @@ final class SystemStatus
             $this->stripe(),
             $this->cloudflare(),
             $this->backupStorage(),
+            $this->serviceEndDeletion(),
             $this->securityScanner(),
             $this->mail(),
             $this->safetySwitches(),
@@ -515,6 +517,28 @@ final class SystemStatus
             __('owner.system.details.verified_7_days') => $verified ? __('owner.system.values.yes') : __('owner.system.values.no'),
             __('owner.system.details.staging_free') => $free === false ? '—' : $this->gib($free),
         ], notConfigured: $name === null && $selected === '');
+    }
+
+    /** Backups of ended subscriptions past their promised retention time (docs/BACKUP_ENGINE.md). Counts only. */
+    private function serviceEndDeletion(): StatusCheck
+    {
+        $retention = app(ServiceEndRetention::class);
+        $overdue = $this->safe(fn () => $retention->overdue());
+        $days = $this->safe(fn () => $retention->minimumDays());
+
+        return new StatusCheck('service_end_deletion', match (true) {
+            $overdue === null || $days === null => HealthStatus::Unknown,
+            $overdue > 0 => HealthStatus::Attention,
+            default => HealthStatus::Healthy,
+        }, match (true) {
+            $overdue === null || $days === null => __('owner.system.summaries.service_end_deletion_unknown'),
+            $overdue > 0 => __('owner.system.summaries.service_end_deletion_overdue', ['count' => $overdue]),
+            $retention->enabled() => __('owner.system.summaries.service_end_deletion_on', ['days' => $days]),
+            default => __('owner.system.summaries.service_end_deletion_off'),
+        }, [
+            __('owner.system.details.service_end_deletion_switch') => $this->onOff($retention->enabled()),
+            __('owner.system.details.service_end_deletion_overdue') => $overdue === null ? '—' : (string) $overdue,
+        ]);
     }
 
     private function securityScanner(): StatusCheck
