@@ -128,12 +128,12 @@ class OwnerAccessTest extends TestCase
 
     public function test_a_signed_in_customer_cannot_reach_owner_routes(): void
     {
-        $site = $this->customerWithWebsite();
+        $site = $this->customerWithWebsite(customer: ['first_name' => 'Anna']);
         $this->actingAs($site['customer']->user, 'web');
 
         $this->get(route('owner.dashboard'))->assertRedirect(route('owner.login'));
         $this->put(route('owner.customers.update', $site['customer']), ['first_name' => 'Mallory'])->assertRedirect(route('owner.login'));
-        $this->assertNotSame('Mallory', $site['customer']->refresh()->first_name);
+        $this->assertSame('Anna', $site['customer']->refresh()->first_name);
 
         // Even a customer login authenticated on the owner guard is refused and signed out.
         $this->actingAs($site['customer']->user, 'owner');

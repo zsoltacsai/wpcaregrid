@@ -82,16 +82,10 @@ final class HeartbeatConditions
         return HeartbeatState::Healthy;
     }
 
-    /** The newest verified platform database backup is younger than platform_backup.max_verified_age_hours. */
+    /** The data of the newest verified platform database backup is younger than platform_backup.max_verified_age_hours. */
     private function platformBackup(): HeartbeatState
     {
-        $verifiedAt = PlatformDatabaseBackup::query()->where('status', 'verified')->whereNotNull('verified_at')->max('verified_at');
-        if ($verifiedAt === null) {
-            return HeartbeatState::Unhealthy;
-        }
-
-        return Carbon::parse($verifiedAt, 'UTC')->greaterThan(now()->subHours(PlatformDatabaseBackup::maxVerifiedAgeHours()))
-            ? HeartbeatState::Healthy : HeartbeatState::Unhealthy;
+        return PlatformDatabaseBackup::newestVerified()?->isFresh() ? HeartbeatState::Healthy : HeartbeatState::Unhealthy;
     }
 
     /**

@@ -5,7 +5,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`, for unpaid orders a constant 
 
 | Data | Promise | Kept by |
 |---|---|---|
-| Contents of Stripe notifications | 30 days | `privacy:expire-short-lived` (`stripe_webhook_inbox`; the event ids stay in `stripe_events`). Exception: a notification that could not be processed stays until a person settles it. Only `failed` ones are counted by monitoring. |
+| Contents of Stripe notifications | 30 days | `privacy:expire-short-lived` (`stripe_webhook_inbox`; the event ids stay in `stripe_events`). Exception: a notification that could not be processed stays until a person settles it. Monitoring counts `failed` ones and ones that wait for more than an hour. |
 | System e-mails: content / sending data | 30 / 180 days | the same command (`billing_email_outbox`). The text itself is not stored here, only its variables. The mail provider keeps its own copy: check its retention setting. |
 | Failed background tasks (may contain an e-mail address) | 30 days | the same command (`failed_jobs`) |
 | Sessions (IP address, browser) | 2 hours after the last use | unusable after 2 hours; the row goes with the same command, or earlier by Laravel's own clean-up |

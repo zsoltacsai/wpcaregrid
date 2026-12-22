@@ -201,7 +201,7 @@ paths, `ProductionOwnerSurfaces`, the pilot and `ProductionOperatorConsole`); no
 identity, host, header and database checks belong to each request and have already passed for the page that renders
 the link. The logo links to the overview only while the overview is reachable. Changes nothing for the gate itself.
 
-- Owner sidebar: Overview needs `dashboard`, Customers `customers_read`, Websites `websites_read`, Operators
+- Owner sidebar: Overview needs `dashboard`, Customers and Withdrawals `customers_read`, Websites `websites_read`, Operators
   `operators_read` (owner surfaces, `PRODUCTION_OWNER_SURFACES`). Every other owner section (pricing, coupons, offers,
   billing, content, SEO, system, platform updates, privacy, legal documents, monitoring, platform backups, settings,
   integrations, DNS) has no owner surface, so it is not shown on production.
@@ -217,7 +217,7 @@ The owner surface names (unchanged, documented in [PRODUCTION_OWNER_ACCESS_NEXT.
 | `PRODUCTION_OWNER_SURFACES` name | Opens (GET/HEAD) | Sidebar link |
 |---|---|---|
 | `dashboard` | `/owner` (default when the variable is absent) | Overview |
-| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}`, `/owner/withdrawals` | Customers |
+| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}`, `/owner/withdrawals` | Customers, Withdrawals |
 | `websites_read` | `/owner/websites`, `/owner/websites/{uuid}` | Websites |
 | `operators_read` | `/owner/operators`, `/owner/operators/{id}` | Operators |
 

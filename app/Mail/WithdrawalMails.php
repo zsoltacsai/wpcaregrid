@@ -59,7 +59,13 @@ final class WithdrawalMails
         if ($statements->contains(fn (WithdrawalStatement $statement) => strtolower($statement->email) !== strtolower($email))) {
             throw new LogicException('A withdrawal receipt must carry the statements of one address only.');
         }
-        $address = 'receipt:'.hash('sha256', mb_strtolower($email));
+        // name+1@… and name+2@… reach the same mailbox, so they share one allowance. A plain address and a known customer keep
+        // their own: made-up variants must not hold back a real receipt.
+        $mailbox = mb_strtolower($email);
+        if ($statements->every(fn (WithdrawalStatement $statement) => $statement->customer_id === null)) {
+            $mailbox = preg_replace('/\+[^@]*(?=@)/', '+', $mailbox);
+        }
+        $address = 'receipt:'.hash('sha256', $mailbox);
         if (RateLimiter::remaining($this->key($address), self::RECEIPTS_PER_ADDRESS_PER_DAY) < 1
             || ! $this->take($allowance, self::PER_HOUR, 3600) || ! $this->take($address, self::RECEIPTS_PER_ADDRESS_PER_DAY, 86400)) {
             return;

@@ -70,6 +70,11 @@ final class ProvisionCustomer
             ?? Customer::findByEmail($intent->email)
             ?? $this->customerByEmailOrCreate($intent);
 
+        // The database takes accented and plain letters for equal. Checkout refuses such an address first; never attach a payment to a lookalike.
+        if (! $intentCustomer && Customer::normalizeEmail($customer->email) !== Customer::normalizeEmail($intent->email)) {
+            throw new UnexpectedValueException('Customer email is not the exact checkout email.');
+        }
+
         if ($stripeCustomerId && ! $customer->stripe_customer_id
             && ! Customer::where('stripe_customer_id', $stripeCustomerId)->exists()) {
             $customer->stripe_customer_id = $stripeCustomerId;
@@ -138,6 +143,13 @@ final class ProvisionCustomer
         if ($user->role !== null) {
             // A staff login is never turned into a customer login (it would lose its console). Checkout refuses such an address first.
             Log::warning('Customer email matches a staff login.', ['customer' => $customer->uuid]);
+
+            return;
+        }
+
+        if (Customer::normalizeEmail($user->email) !== $email) {
+            // Equal only for the database collation: someone else's login.
+            Log::warning('Customer email matches a lookalike login.', ['customer' => $customer->uuid]);
 
             return;
         }

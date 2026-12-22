@@ -21,9 +21,16 @@ final class PromotionPreviewRequest extends FormRequest
             'interval' => ['required', Rule::enum(BillingInterval::class)],
             'country' => ['required', 'string', Rule::in(array_keys(__('countries')))],
             'currency' => ['required', 'string', Rule::in(array_keys((array) config('pricing.currencies')))],
-            'email' => ['required', 'string', 'email:rfc', 'max:254'],
+            // A signed-in customer cannot change the address, and the account's own one is used.
+            'email' => ['bail', 'required', 'string', ...($this->user()?->customer ? [] : ['ascii']), 'email:rfc', 'max:254'],
             'promotion_code' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['email.ascii' => __('checkout.errors.email_ascii')];
     }
 
     protected function prepareForValidation(): void

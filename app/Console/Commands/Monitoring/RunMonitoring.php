@@ -151,8 +151,8 @@ final class RunMonitoring extends Command
 
     private function platformBackup(MonitoringEngine $engine): void
     {
-        $latest = PlatformDatabaseBackup::query()->where('status', 'verified')->latest('verified_at')->first();
-        $healthy = $latest?->verified_at?->greaterThan(now()->subHours(PlatformDatabaseBackup::maxVerifiedAgeHours())) ?? false;
+        $latest = PlatformDatabaseBackup::newestVerified();
+        $healthy = $latest?->isFresh() ?? false;
         $engine->record(new MonitoringObservation(
             'platform.backup', MonitoringScope::Platform, 'platform', 'database',
             $healthy ? HealthStatus::Healthy : HealthStatus::Attention,
@@ -279,7 +279,9 @@ final class RunMonitoring extends Command
         }
 
         $counts = [
-            'failed_webhooks' => DB::table('stripe_webhook_inbox')->where('status', 'failed')->count(),
+            // Also the ones that got stuck: after ten attempts nothing picks them up again.
+            'failed_webhooks' => DB::table('stripe_webhook_inbox')->where('status', 'failed')
+                ->orWhere(fn ($query) => $query->where('status', '<>', 'processed')->where('created_at', '<=', now()->subHour()))->count(),
             'failed_reconciliations' => DB::table('subscriptions')->where('reconciliation_status', 'failed')->count(),
             'operations_needing_reconciliation' => DB::table('subscription_operations')->where('status', 'reconciliation_required')->count(),
             'invoice_outcomes_unknown' => DB::table('invoice_issuance_attempts')->whereIn('status', ['submission_started', 'reconciliation_required'])->count(),

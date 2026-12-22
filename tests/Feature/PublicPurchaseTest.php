@@ -369,6 +369,42 @@ class PublicPurchaseTest extends TestCase
         Mail::assertQueued(WithdrawalReceivedOwner::class, 31);
     }
 
+    public function test_plus_variants_of_one_mailbox_share_the_daily_receipts(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $statement = fn (string $email, ?int $customer = null) => WithdrawalStatement::query()->forceCreate(['name' => 'Teszt', 'email' => $email,
+            'customer_id' => $customer, 'contract_reference' => 'x', 'locale' => 'hu', 'received_at' => now()]);
+        foreach (['a+1@example.com', 'A+2@example.com', 'a+3@example.com', 'a+4@example.com', 'a+5@example.com'] as $email) {
+            $statement($email);
+        }
+        // Filed last, but made-up variants cannot hold back a plain address or a known customer.
+        $statement('a@example.com');
+        $statement('a+shop@example.com', Customer::factory()->create(['email' => 'a+shop@example.com'])->id);
+
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+
+        $this->assertSame(['a+4@example.com', 'a+5@example.com'], WithdrawalStatement::query()->whereNull('receipt_queued_at')->orderBy('id')->pluck('email')->all());
+    }
+
+    public function test_a_lookalike_login_is_never_linked_to_a_new_customer(): void
+    {
+        $lookalike = User::factory()->create(['email' => "buyer@ex\u{e1}mple.com"]);
+        $customer = app(ProvisionCustomer::class)->forIntent($this->unpaidIntent(), null);
+        $this->assertNotSame($lookalike->id, $customer->user_id);
+    }
+
+    public function test_a_paid_order_is_never_attached_to_a_lookalike_customer(): void
+    {
+        $intent = $this->unpaidIntent();
+        $lookalike = Customer::factory()->create(['email' => "buyer@ex\u{e1}mple.com"]);
+        // Only MySQL takes the two addresses for equal.
+        if (Customer::findByEmail('buyer@example.com')?->is($lookalike)) {
+            $this->expectException(\UnexpectedValueException::class);
+        }
+        $this->assertFalse(app(ProvisionCustomer::class)->forIntent($intent, null)->is($lookalike));
+    }
+
     public function test_a_lookalike_address_is_never_taken_for_an_existing_customer(): void
     {
         $this->ready();
@@ -597,5 +633,12 @@ class PublicPurchaseTest extends TestCase
         $this->from('/forgot-password')->get('/forgot-password')->assertSee(route('owner.login'), false);
         $this->flushSession();
         $this->from('/login')->get('/forgot-password')->assertDontSee(route('owner.login'), false);
+    }
+
+    private function unpaidIntent(): CheckoutIntent
+    {
+        return CheckoutIntent::query()->forceCreate(['status' => 'checkout_created', 'email' => 'buyer@example.com', 'first_name' => 'Teszt', 'last_name' => 'Elek', 'country' => 'HU',
+            'product_type' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'market' => 'HU', 'currency' => 'HUF', 'amount' => 899000,
+            'tax_treatment' => 'final_price_no_vat_added', 'stripe_price_id' => 'price_x']);
     }
 }

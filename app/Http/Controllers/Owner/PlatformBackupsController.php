@@ -27,8 +27,7 @@ final class PlatformBackupsController extends Controller
             && $platformStorage->driver() === 's3';
         $encryptionKeyConfigured = $this->artifactEncryptionKeyConfigured();
         $destination = $settings->group('backups');
-        $latest = PlatformDatabaseBackup::query()->where('status', 'verified')->latest('verified_at')->first();
-        $ageHours = $latest?->verified_at?->diffInHours(now());
+        $latest = PlatformDatabaseBackup::newestVerified();
         $storageAvailable = false;
         if ($providerConfigured && $latest) {
             try {
@@ -54,8 +53,7 @@ final class PlatformBackupsController extends Controller
             ! $appKeyConfigured => 'critical',
             ! $encryptionKeyConfigured => 'encryption_key_missing',
             ! $this->mysqlVerificationConfigured() => 'verification_not_configured',
-            ! $latest => 'stale',
-            $ageHours >= PlatformDatabaseBackup::maxVerifiedAgeHours() => 'stale',
+            ! $latest?->isFresh() => 'stale',
             ! $storageAvailable => 'unavailable',
             ! (bool) $settings->get('backups.app_key_escrow_attested') => 'degraded',
             default => 'healthy',

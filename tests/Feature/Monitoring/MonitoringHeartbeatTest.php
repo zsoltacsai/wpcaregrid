@@ -11,11 +11,14 @@ use App\Jobs\Monitoring\RecordWorkerPulse;
 use App\Models\MonitoringResult;
 use App\Models\PlatformDatabaseBackup;
 use App\Models\Website;
+use App\Monitoring\Heartbeat\HeartbeatConditions;
 use App\Monitoring\Heartbeat\HeartbeatName;
 use App\Monitoring\Heartbeat\HeartbeatPinger;
+use App\Monitoring\Heartbeat\HeartbeatState;
 use App\Monitoring\MonitoringEngine;
 use App\Monitoring\MonitoringReason;
 use App\Owner\SystemStatus;
+use App\Platform\DisasterRecovery\PlatformRecoveryHealth;
 use App\Pricing\PlanTier;
 use App\Pricing\ProductType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -239,14 +242,28 @@ final class MonitoringHeartbeatTest extends TestCase
 
     // --- platform backup ---------------------------------------------------------------------------------------------
 
-    private function platformBackup(string $status, ?\DateTimeInterface $verifiedAt): void
+    private function platformBackup(string $status, ?\DateTimeInterface $verifiedAt, ?\DateTimeInterface $createdAt = null): void
     {
         PlatformDatabaseBackup::query()->create([
             'source_environment' => 'testing', 'database_identity_sha256' => str_repeat('b', 64), 'database_driver' => 'sqlite',
             'retention_class' => 'daily', 'status' => $status, 'storage_disk' => 'platform-backups',
             'object_key' => 'platform/test/'.uniqid().'.enc', 'manifest_object_key' => 'platform/test/'.uniqid().'.json',
-            'created_for_backup_at' => $verifiedAt ?? now(), 'verified_at' => $verifiedAt, 'size_bytes' => 1, 'sha256' => str_repeat('a', 64),
+            'created_for_backup_at' => $createdAt ?? $verifiedAt ?? now(), 'verified_at' => $verifiedAt, 'size_bytes' => 1, 'sha256' => str_repeat('a', 64),
         ]);
+    }
+
+    public function test_an_old_platform_backup_verified_again_is_still_old(): void
+    {
+        $this->platformBackup('verified', now(), now()->subDays(20));
+        $this->assertFalse(PlatformDatabaseBackup::newestVerified()->isFresh());
+        $this->assertSame(PlatformRecoveryHealth::Stale, PlatformDatabaseBackup::newestVerified()->recoveryHealth());
+        Queue::fake();
+        $this->artisan('monitoring:run')->assertSuccessful();
+        $this->assertSame(HealthStatus::Attention, MonitoringResult::query()->where('check_id', 'platform.backup')->sole()->state);
+        $this->assertSame(HeartbeatState::Unhealthy, app(HeartbeatConditions::class)->evaluate(HeartbeatName::PlatformBackup));
+
+        $this->platformBackup('verified', now()->subHour());
+        $this->assertSame(HeartbeatState::Healthy, app(HeartbeatConditions::class)->evaluate(HeartbeatName::PlatformBackup));
     }
 
     public function test_platform_backup_pings_for_a_young_verified_backup_only(): void
