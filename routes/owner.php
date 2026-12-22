@@ -36,6 +36,7 @@ use App\Http\Controllers\Owner\SyntheticSzamlazzTestController;
 use App\Http\Controllers\Owner\SystemController;
 use App\Http\Controllers\Owner\VatVerificationController as OwnerVatVerificationController;
 use App\Http\Controllers\Owner\WebsiteController;
+use App\Http\Controllers\Owner\WithdrawalStatementController;
 use App\Models\Promotion;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -76,6 +77,7 @@ Route::prefix('owner')->name('owner.')->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->middleware('can:owner.customers.view')->name('customers.index');
         Route::get('/customers/{customer}', [CustomerController::class, 'show'])->middleware('can:owner.customers.view')->name('customers.show');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->middleware(['can:owner.customers.manage', 'throttle:owner-sensitive'])->name('customers.update');
+        Route::get('/withdrawals', [WithdrawalStatementController::class, 'index'])->middleware('can:owner.customers.view')->name('withdrawals.index');
         Route::get('/vat-verifications', [OwnerVatVerificationController::class, 'index'])->middleware('can:owner.customers.view')->name('vat-verifications.index');
         Route::post('/customers/{customer}/vat-verification/recheck', [OwnerVatVerificationController::class, 'recheck'])->middleware(['can:owner.customers.manage', 'throttle:owner-vies'])->name('customers.vat-verification.recheck');
         Route::post('/vat-verifications/{verification}/resolve', [OwnerVatVerificationController::class, 'resolve'])->middleware(['can:owner.customers.manage', 'throttle:owner-sensitive'])->name('vat-verifications.resolve');

@@ -217,7 +217,7 @@ The owner surface names (unchanged, documented in [PRODUCTION_OWNER_ACCESS_NEXT.
 | `PRODUCTION_OWNER_SURFACES` name | Opens (GET/HEAD) | Sidebar link |
 |---|---|---|
 | `dashboard` | `/owner` (default when the variable is absent) | Overview |
-| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}` | Customers |
+| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}`, `/owner/withdrawals` | Customers |
 | `websites_read` | `/owner/websites`, `/owner/websites/{uuid}` | Websites |
 | `operators_read` | `/owner/operators`, `/owner/operators/{id}` | Operators |
 

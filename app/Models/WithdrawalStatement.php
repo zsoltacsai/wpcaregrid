@@ -35,6 +35,12 @@ class WithdrawalStatement extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    /** The last day of the 14 days the seller has for the refund, in the same zone as the receipt. */
+    public function refundDeadline(): string
+    {
+        return $this->received_at->copy()->timezone('Europe/Budapest')->addDays(14)->format('Y-m-d');
+    }
+
     /** Date and time with the zone named, for the receipt the consumer keeps. */
     public function receivedAtLabel(): string
     {

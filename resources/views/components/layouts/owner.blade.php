@@ -9,6 +9,7 @@
     $navigation = [
         ['route' => 'owner.dashboard', 'active' => 'owner.dashboard', 'label' => __('owner.nav.dashboard'), 'icon' => 'grid'],
         ['route' => 'owner.customers.index', 'active' => 'owner.customers.*', 'label' => __('owner.nav.customers'), 'icon' => 'user'],
+        ['route' => 'owner.withdrawals.index', 'active' => 'owner.withdrawals.*', 'label' => __('owner.nav.withdrawals'), 'icon' => 'list'],
         ['route' => 'owner.websites.index', 'active' => 'owner.websites.*', 'label' => __('owner.nav.websites'), 'icon' => 'globe'],
         ['route' => 'owner.operators.index', 'active' => 'owner.operators.*', 'label' => __('owner.nav.operators'), 'icon' => 'key'],
         ['route' => 'owner.pricing.index', 'active' => 'owner.pricing.*', 'label' => __('owner.nav.pricing'), 'icon' => 'credit-card'],

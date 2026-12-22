@@ -58,7 +58,7 @@ are not surfaces.
 | Name | Opens (GET/HEAD only) |
 | --- | --- |
 | `dashboard` | `/owner` (default when the variable is absent) |
-| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}` |
+| `customers_read` | `/owner/customers`, `/owner/customers/{uuid}`, `/owner/withdrawals` |
 | `websites_read` | `/owner/websites`, `/owner/websites/{uuid}` |
 | `operators_read` | `/owner/operators`, `/owner/operators/{id}` |
 | `pricing_read` | `/owner/pricing`, `/owner/pricing/prices/{price key}`, `/owner/pricing/stripe-catalogue`, `/owner/pricing/stripe-catalogue/{ulid}` |

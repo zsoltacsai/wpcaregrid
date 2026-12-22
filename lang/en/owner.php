@@ -30,6 +30,7 @@ return [
         'close_menu' => 'Close menu',
         'dashboard' => 'Overview',
         'customers' => 'Customers',
+        'withdrawals' => 'Withdrawals',
         'websites' => 'Websites',
         'operators' => 'Operators',
         'pricing' => 'Pricing',
@@ -443,6 +444,20 @@ return [
             'end_in_past' => 'The end date must be in the future.',
             'end_before_start' => 'The end date must be after the start date.',
         ],
+    ],
+
+    'withdrawals' => [
+        'title' => 'Withdrawal statements',
+        'lead' => 'Statements sent through the public form. Nothing is cancelled or refunded automatically, and the sender is not verified: compare the statement with the order first.',
+        'empty' => 'No withdrawal statement has arrived.',
+        'contract' => 'Contract, as typed',
+        'received' => 'Received',
+        'deadline' => 'Refund deadline',
+        'customer' => 'Customer with this email',
+        'no_customer' => 'None',
+        'receipt' => 'Receipt email',
+        'receipt_queued' => 'Queued for sending',
+        'receipt_waiting' => 'Waiting: mail limit reached',
     ],
 
     'customers' => [

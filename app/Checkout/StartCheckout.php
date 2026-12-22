@@ -104,6 +104,12 @@ final class StartCheckout
             billingAddress: $customer->billingAddress,
         );
 
+        // The database takes accented and plain letters for equal, so it can find someone else's account for a lookalike address.
+        // Paying would then put the subscription on that account. Refused before anything is reserved or created at Stripe.
+        if (! $account && $this->belongsToLookalike($customer->email)) {
+            throw new ExistingCustomerLoginRequired;
+        }
+
         // A staff login must never become a customer login: that would lock the Owner or an operator out of their console.
         // Same answer as for an existing customer, so it reveals nothing about the address.
         if (! $account && User::query()->where('email', $customer->email)->whereNotNull('role')->exists()) {
@@ -297,5 +303,11 @@ final class StartCheckout
         ksort($address, SORT_STRING);
 
         return $address;
+    }
+
+    private function belongsToLookalike(string $email): bool
+    {
+        return collect([Customer::findByEmail($email)?->email, User::query()->where('email', $email)->first()?->email])->filter()
+            ->contains(fn (string $stored) => Customer::normalizeEmail($stored) !== $email);
     }
 }
