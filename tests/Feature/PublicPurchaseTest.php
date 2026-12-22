@@ -369,6 +369,30 @@ class PublicPurchaseTest extends TestCase
         Mail::assertQueued(WithdrawalReceivedOwner::class, 31);
     }
 
+    public function test_plus_variants_of_one_mailbox_share_the_daily_receipts(): void
+    {
+        $this->ready();
+        Mail::fake();
+        foreach (['a@example.com', 'a+1@example.com', 'A+2@example.com', 'a+3@example.com', 'b@example.com'] as $email) {
+            WithdrawalStatement::query()->forceCreate(['uuid' => (string) Str::uuid(), 'name' => 'Teszt', 'email' => $email, 'contract_reference' => 'x', 'locale' => 'hu', 'received_at' => now()]);
+        }
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        $this->assertSame(['a+3@example.com'], WithdrawalStatement::query()->whereNull('receipt_queued_at')->pluck('email')->all());
+    }
+
+    public function test_a_paid_order_is_never_attached_to_a_lookalike_customer(): void
+    {
+        $intent = CheckoutIntent::query()->forceCreate(['status' => 'checkout_created', 'email' => 'buyer@example.com', 'first_name' => 'Teszt', 'last_name' => 'Elek', 'country' => 'HU',
+            'product_type' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'market' => 'HU', 'currency' => 'HUF', 'amount' => 899000,
+            'tax_treatment' => 'final_price_no_vat_added', 'stripe_price_id' => 'price_x']);
+        $lookalike = Customer::factory()->create(['email' => "buyer@ex\u{e1}mple.com"]);
+        // Only MySQL takes the two addresses for equal.
+        if (Customer::findByEmail('buyer@example.com')?->is($lookalike)) {
+            $this->expectException(\UnexpectedValueException::class);
+        }
+        $this->assertFalse(app(ProvisionCustomer::class)->forIntent($intent, null)->is($lookalike));
+    }
+
     public function test_a_lookalike_address_is_never_taken_for_an_existing_customer(): void
     {
         $this->ready();

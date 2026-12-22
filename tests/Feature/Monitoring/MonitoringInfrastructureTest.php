@@ -122,4 +122,17 @@ final class MonitoringInfrastructureTest extends TestCase
         $this->assertSame('billing.webhook_failed', $result->reason_code);
         $this->assertSame(1, $result->evidence['failed_webhooks']);
     }
+
+    public function test_a_stuck_billing_webhook_counts_but_a_waiting_one_does_not(): void
+    {
+        Queue::fake();
+        foreach (['waiting' => ['received', 30], 'stuck' => ['processing', 61], 'done' => ['processed', 600]] as $id => [$status, $minutes]) {
+            StripeWebhookInbox::query()->forceCreate(['stripe_event_id' => 'evt_'.$id, 'type' => 'invoice.paid', 'livemode' => false, 'payload' => '{}',
+                'status' => $status, 'attempts' => 10, 'created_at' => now()->subMinutes($minutes)]);
+        }
+
+        $this->artisan('monitoring:run')->assertSuccessful();
+
+        $this->assertSame(1, MonitoringResult::query()->where('check_id', 'billing.lifecycle')->firstOrFail()->evidence['failed_webhooks']);
+    }
 }

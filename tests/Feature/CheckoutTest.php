@@ -131,6 +131,9 @@ class CheckoutTest extends TestCase
         foreach (['amount' => 0, 'stripe_price_id' => 'price_fake', 'stripe_coupon_id' => 'coupon_fake', 'market' => 'HU', 'promotion_id' => 1] as $key => $value) {
             $this->preview([$key => $value])->assertUnprocessable();
         }
+        foreach (["preview@comp\u{e1}ny.example"] as $email) {
+            $this->preview(['email' => $email])->assertJsonValidationErrors(['email' => __('checkout.errors.email_ascii')]);
+        }
         $this->preview(['country' => 'HU', 'currency' => 'EUR'])->assertUnprocessable();
         $this->preview(['country' => 'DE', 'currency' => 'HUF'])->assertUnprocessable();
         $this->assertDatabaseCount('checkout_intents', 0);

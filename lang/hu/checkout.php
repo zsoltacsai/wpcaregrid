@@ -108,7 +108,7 @@ return [
         'price_not_purchasable' => 'A csomag online rendelése még nem érhető el. A feliratkozáshoz kérjük, lépjen kapcsolatba velünk.',
         'unavailable' => 'Az online rendelés átmenetileg nem elérhető. Kérjük, próbálja újra később, vagy lépjen kapcsolatba velünk.',
         'existing_customer_login_required' => 'Ez az e-mail-cím már egy ügyfélfiókhoz tartozik. Kérjük, jelentkezzen be, és a fiókjából rendeljen.',
-        'email_ascii' => 'Az e-mail-címben nem lehet ékezetes vagy más különleges betű. Kérjük, ellenőrizze a címet.',
+        'email_ascii' => 'Az e-mail-címben nem lehet ékezetes vagy más különleges betű. Kérjük, ellenőrizze a címet. Ha valóban ilyen, a domaint írja xn-- kezdetű alakban, vagy írjon nekünk.',
     ],
 
     'promotion_errors' => [
