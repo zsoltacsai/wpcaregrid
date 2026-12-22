@@ -97,7 +97,7 @@ külön megerősítéssel, rövid időre jön létre, visszavonható, és napló
 
 ## 8. Harmadik felek licencei
 
-A bővítmények és témák licencei az Ügyfél felelősségébe tartoznak. A lejárt licencről értesítést küldünk, ha a rendszer ezt meg tudja állapítani. Licencet az Ügyfél nevében nem újítunk meg.
+A bővítmények és témák licencei az Ügyfél felelősségébe tartoznak. A lejárt licencet az Ügyfél fiókjában jelezzük, ha a rendszer ezt meg tudja állapítani. Licencet az Ügyfél nevében nem újítunk meg.
 
 ## 9. A Fogyasztó elállási és felmondási joga
 
@@ -106,18 +106,18 @@ A Fogyasztó a szerződés megkötésétől számított **14 napon belül indoko
 **Ha a Fogyasztó kéri, hogy a szolgáltatás a 14 nap letelte előtt megkezdődjön,** ezt a megrendeléskor kifejezetten jeleznie kell. A teljesítés megkezdése után a 14 napon belül indokolás nélkül
 felmondhatja a szerződést, de a felmondásig teljesített szolgáltatással arányos díjat meg kell fizetnie. A szolgáltatás egészének teljesítése után ez a jog már nem gyakorolható.
 
-**Hogyan gyakorolható:** az online elállási űrlapon ([link]), e-mailben vagy postán, egyértelmű nyilatkozattal. Az alábbi minta használható, de nem kötelező. A határidő betartásához elég, ha a nyilatkozatot a 14. nap végéig elküldi.
+**Hogyan gyakorolható:** az online elállási űrlapon (https://wpcaregrid.com/withdrawal), e-mailben vagy postán, egyértelmű nyilatkozattal. Az alábbi minta használható, de nem kötelező. A határidő betartásához elég, ha a nyilatkozatot a 14. nap végéig elküldi.
 Az online nyilatkozat beérkezését e-mailben haladéktalanul visszaigazoljuk, a tartalmával és a beérkezés idejével.
 
 **Visszatérítés:** a visszajáró összeget legkésőbb a nyilatkozat beérkezésétől számított 14 napon belül, az eredeti fizetési móddal fizetjük vissza. Ennek külön díja nincs.
 
-> **Elállási / felmondási nyilatkozatminta**
-> Címzett: [név, postai cím, e-mail]
-> Alulírott kijelentem, hogy gyakorlom az elállási / felmondási jogomat az alábbi szolgáltatásra irányuló szerződés tekintetében: [csomag, weboldal]
-> A szerződéskötés időpontja:
-> A fogyasztó neve:
-> A fogyasztó címe:
-> A fogyasztó aláírása (csak papíron tett nyilatkozatnál):
+> **Elállási / felmondási nyilatkozatminta**\
+> Címzett: [név, postai cím, e-mail]\
+> Alulírott kijelentem, hogy gyakorlom az elállási / felmondási jogomat az alábbi szolgáltatásra irányuló szerződés tekintetében: [csomag, weboldal]\
+> A szerződéskötés időpontja:\
+> A fogyasztó neve:\
+> A fogyasztó címe:\
+> A fogyasztó aláírása (csak papíron tett nyilatkozatnál):\
 > Kelt:
 
 ## 10. Időtartam, lemondás, megszűnés

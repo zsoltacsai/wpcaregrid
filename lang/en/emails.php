@@ -80,6 +80,18 @@ return [
         'action' => 'Open customer',
     ],
 
+    'withdrawal_receipt' => [
+        'subject' => 'We received your withdrawal statement',
+        'intro' => 'We confirm that we have received your statement of withdrawal from the contract.',
+        'next' => 'We review it and reply by email. If you did not send this statement, please reply to this email.',
+    ],
+
+    'withdrawal_received_owner' => [
+        'subject' => 'Withdrawal statement received: act within 14 days',
+        'intro' => 'A consumer sent a withdrawal statement through the website. Check the order, cancel the subscription and refund the amount due within 14 days of receipt.',
+        'next' => 'The sender is not verified: compare the details with the order before you refund. Nothing has been cancelled or refunded automatically.',
+    ],
+
     'subscription_activated' => [
         'subject' => 'Your subscription is active',
         'intro' => 'Your :plan subscription is active.',

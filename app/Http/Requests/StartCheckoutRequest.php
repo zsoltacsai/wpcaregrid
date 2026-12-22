@@ -9,6 +9,7 @@ use App\Pricing\BillingInterval;
 use App\Pricing\PlanTier;
 use App\Pricing\PriceSelection;
 use App\Pricing\ProductType;
+use App\Release\PublicPurchase;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -36,6 +37,13 @@ class StartCheckoutRequest extends FormRequest
                 'terms_content_sha256' => ['required', 'string', Rule::in([(string) $terms->content_sha256])],
                 'terms_accepted' => ['required', 'accepted'],
             ];
+        }
+
+        // Private buyers must expressly ask for the service to start within the withdrawal period (45/2014. Korm. rendelet, 19. §).
+        if (app(PublicPurchase::class)->requested()) {
+            $account = $this->user()?->customer;
+            $consumer = $account instanceof Customer ? ($account->customer_type ?? 'individual') === 'individual' : $this->input('customer_type') !== 'company';
+            $rules['early_start'] = $consumer ? ['required', 'accepted'] : ['exclude'];
         }
 
         if ($this->user()?->customer instanceof Customer) {

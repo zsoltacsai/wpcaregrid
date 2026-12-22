@@ -27,7 +27,11 @@ class PasswordResetController extends Controller
     {
         // On production the page serves the Owner and, while the pilot is open, customers: go back to where they came from.
         $owner = config('marketing_release.profile') === 'production_owner'
-            && (! app(ProductionPilot::class)->enabled() || parse_url(url()->previous(), PHP_URL_PATH) === '/owner/login');
+            && (! app(ProductionPilot::class)->enabled() || parse_url(url()->previous(), PHP_URL_PATH) === '/owner/login' || session('password_reset_area') === 'owner');
+
+        if ($owner) {
+            session()->flash('password_reset_area', 'owner');
+        }
 
         return view('auth.forgot-password', ['loginRoute' => $owner ? 'owner.login' : 'login']);
     }
@@ -38,6 +42,10 @@ class PasswordResetController extends Controller
         $request->validate(['email' => ['required', 'string', 'email', 'max:254']]);
 
         Password::sendResetLink($this->credentials($request));
+
+        if (session('password_reset_area') === 'owner') {
+            session()->flash('password_reset_area', 'owner');
+        }
 
         return back()->with('status', __('account.auth.link_sent'));
     }

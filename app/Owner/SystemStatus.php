@@ -11,6 +11,7 @@ use App\Models\Backup;
 use App\Models\Connector;
 use App\Models\SecurityScan;
 use App\Models\Website;
+use App\Models\WithdrawalStatement;
 use App\Operator\ConnectorState;
 use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
@@ -645,6 +646,7 @@ final class SystemStatus
         $purchase = app(PublicPurchase::class);
         $details = [
             __('owner.system.details.public_purchase_portal') => $purchase->portalOpen() ? __('owner.system.values.open') : __('owner.system.values.closed'),
+            __('owner.system.details.public_purchase_withdrawals') => (string) $this->safeCount(fn () => WithdrawalStatement::query()->where('received_at', '>=', now()->subDays(30))->count()),
             __('owner.system.details.public_purchase_foreign') => $this->onOff(config('marketing_release.production_foreign_sales_enabled') === true),
         ];
         if (! $purchase->requested()) {

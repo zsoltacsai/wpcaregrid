@@ -206,6 +206,10 @@ final class ProductionPilot
 
     private function allowsPublicCustomerAction(string $method, string $path): bool
     {
+        // Tied to the portal, not to the sale: the withdrawal period outlives a paused sale.
+        if ($path === '/withdrawal' && in_array($method, ['GET', 'HEAD', 'POST'], true)) {
+            return app(PublicPurchase::class)->portalOpen();
+        }
         if ($method !== 'POST') {
             return false;
         }

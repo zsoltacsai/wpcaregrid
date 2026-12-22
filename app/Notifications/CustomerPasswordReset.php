@@ -3,12 +3,20 @@
 namespace App\Notifications;
 
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Lang;
 
-/** Customer-only localized copy for Laravel's existing password reset broker notification. */
-final class CustomerPasswordReset extends ResetPassword
+/**
+ * Localized copy for Laravel's existing password reset broker notification. Queued, so the answer to "forgot password" takes
+ * the same time whether or not the address has an account; encrypted, because the job carries the token.
+ */
+final class CustomerPasswordReset extends ResetPassword implements ShouldBeEncrypted, ShouldQueue
 {
+    use Queueable;
+
     public function __construct(#[\SensitiveParameter] string $token, private readonly string $mailLocale)
     {
         parent::__construct($token);

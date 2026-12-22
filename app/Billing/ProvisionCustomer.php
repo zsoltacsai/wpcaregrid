@@ -134,6 +134,13 @@ final class ProvisionCustomer
             $user = User::query()->where('email', $email)->lockForUpdate()->first() ?? throw $exception;
         }
 
+        if ($user->role !== null) {
+            // A staff login is never turned into a customer login (it would lose its console). Checkout refuses such an address first.
+            Log::warning('Customer email matches a staff login.', ['customer' => $customer->uuid]);
+
+            return;
+        }
+
         if ($user->customer()->exists()) {
             // The email's login already belongs to another customer; never merge silently.
             Log::warning('Customer email matches a login linked to another customer.', ['customer' => $customer->uuid]);

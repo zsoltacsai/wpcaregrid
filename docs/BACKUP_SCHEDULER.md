@@ -39,7 +39,7 @@ Every condition must hold (`App\Release\BackupSchedulerGate`, fixed reason codes
 | `marketing_only`, `invitation_beta`, `staging_admin_qa` (outside local/testing) | `release_profile_closed` |
 
 The command checks the gate itself, so a closed gate only prints the reason and stores it in the `backup-scheduler:last-run`
-cache entry. The inventory hook (below) checks the same gate. When `BACKUP_SCHEDULER_WEBSITE_IDS` is set, every
+cache entry. The inventory hook (below) checks the same gate. When `BACKUP_SCHEDULER_WEBSITE_IDS` is set and `BACKUP_SCHEDULER_ALL_WEBSITES` is off, every
 action — queueing, evidence refresh and the hook — is limited to those websites (other customers' sites are never
 touched).
 

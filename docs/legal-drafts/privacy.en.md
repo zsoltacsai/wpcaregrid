@@ -18,6 +18,7 @@ If you are a visitor to a customer's website, please contact the operator of tha
 | Website maintenance | WordPress, plugin and theme versions, status, security findings, log of operations | performance of a contract | [period] |
 | Proof of accepted terms | accepted version, time | legitimate interest (Art. 6(1)(f)): proving acceptance | [period] |
 | Security and abuse prevention | IP address, browser data, session, sign-in and server logs | legitimate interest: protecting the system | [period] |
+| Withdrawal statement | name, email, the contract named, time of receipt | legal obligation | [period] |
 | Contact by email | name, email, message | steps before a contract, or legitimate interest | [period] |
 
 Stripe handles card details. We neither receive nor store them. We do not ask for WordPress, hosting, FTP or database passwords.

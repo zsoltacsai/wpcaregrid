@@ -41,6 +41,7 @@ All mail goes through the one configured mailer (`MAIL_*`). "Q" = queued (`defau
 | Owner settings test mail | Owner → Settings → mail test | the address entered by the Owner | English | now | live |
 | `ScheduledBackupExhausted` | scheduled backup retries used up (`backup.schedule_exhausted`) | the website's own customer, if active | `mailLocale()` | Q | **new, off by default** |
 | `ScheduledBackupExhaustedOwner` | same event | verified Owner logins | English | Q | **new, off by default** |
+| `WithdrawalReceipt`, `WithdrawalReceivedOwner` | consumer sends `/withdrawal` | the typed address / verified Owner logins | page language / English | Q | closed until the portal opens (docs/PUBLIC_PURCHASE.md) |
 | `OwnerPaymentReceived` | billing email outbox, every paid subscription invoice above zero | verified Owner logins | English | now (outbox job, idempotent) | off by default (`MAIL_OWNER_PAYMENT_NOTICES_ENABLED`, docs/PUBLIC_PURCHASE.md) |
 
 Safeguards that already exist: `StagingMailGuard` cancels mail on staging-next unless a sink mailer or an allowlist confines it;

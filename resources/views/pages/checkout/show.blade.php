@@ -43,6 +43,7 @@
                     lockedCurrency: @js($lockedCurrency),
                     prices: @js($priceMatrix),
                     purchasable: @js($purchasableCountries),
+                    customerType: @js($account ? ($account->customer_type ?? 'individual') : old('customer_type', 'individual')),
                     submitting: false,
                     promotionPreview: null,
                     promotionPreviewKey: null,
@@ -186,7 +187,7 @@
                                     <p><span class="text-muted">{{ __('checkout.fields.postal_code') }} / {{ __('checkout.fields.city') }}:</span> {{ trim(($accountAddress['postal_code'] ?? '').' '.($accountAddress['city'] ?? '')) }}</p>
                                 </div>
                             @else
-                                <div x-data="{ customerType: @js(old('customer_type', 'individual')) }">
+                                <div>
                                     <x-form.select name="customer_type" :label="__('checkout.fields.customer_type')" :options="__('account.profile.customer_types')" :selected="old('customer_type', 'individual')" x-model="customerType" required />
                                     <div x-show="customerType === 'company'" @if(old('customer_type', 'individual') !== 'company') x-cloak @endif class="mt-5 grid gap-5 sm:grid-cols-2">
                                         <x-form.field name="company_name" :label="__('checkout.fields.company_name')" :value="old('company_name')" autocomplete="organization" maxlength="150" />
@@ -259,6 +260,12 @@
                             <input type="hidden" name="terms_content_sha256" value="{{ $termsDocument->content_sha256 }}">
                             <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="terms_accepted" value="1" required @checked(old('terms_accepted'))><span>{{ __('checkout.legal.accept_terms') }} <a class="text-link underline" href="{{ route('legal.terms') }}" target="_blank" rel="noopener noreferrer">{{ $termsDocument->title }} · v{{ $termsDocument->version }}</a></span></label>
                             @error('terms_accepted')<p role="alert" class="text-sm text-danger-ink">{{ $message }}</p>@enderror
+                        @endif
+                        @if ($earlyStartRequired)
+                            <div x-show="customerType !== 'company'">
+                                <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="early_start" value="1" @checked(old('early_start'))><span>{{ __('checkout.legal.early_start') }}</span></label>
+                                @error('early_start')<p role="alert" class="mt-1 text-sm text-danger-ink">{{ $message }}</p>@enderror
+                            </div>
                         @endif
                         @if ($privacyDocument)
                             <p class="text-sm text-muted">{{ __('checkout.legal.privacy') }} <a class="text-link underline" href="{{ route('legal.privacy') }}" target="_blank" rel="noopener noreferrer">{{ $privacyDocument->title }}</a></p>

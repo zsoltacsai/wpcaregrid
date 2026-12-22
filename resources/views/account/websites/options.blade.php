@@ -27,6 +27,7 @@
         </x-account.panel>
     @endif
 
+    @if (app(\App\Release\ProductionPilot::class)->showsAction('account.websites.purchase'))
     <h2 class="mb-4 text-xl font-semibold text-primary">{{ __('account.websites.buy_subscription') }}</h2>
     <p class="mb-5 text-sm text-muted">{{ __('account.websites.billing_currency', ['country' => $billingCountry, 'currency' => $currency ?? __('account.subscription.not_available')]) }}</p>
     <div class="grid gap-5 lg:grid-cols-3">
@@ -60,4 +61,7 @@
             <x-account.notice>{{ __('account.websites.no_available_prices') }}</x-account.notice>
         @endforelse
     </div>
+    @else
+        <x-account.notice>{{ __('account.websites.no_available_prices') }}</x-account.notice>
+    @endif
 </x-layouts.account>

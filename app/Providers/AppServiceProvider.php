@@ -343,6 +343,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(30)->by($request->ip()),
         ]);
 
+        // Every statement sends an e-mail to the typed address: limited per sender and per address.
+        RateLimiter::for('withdrawal', fn (Request $request) => [
+            Limit::perMinute(5)->by('withdrawal-ip:'.$request->ip()),
+            Limit::perHour(20)->by('withdrawal-ip:'.$request->ip()),
+            Limit::perHour(5)->by('withdrawal-email:'.hash('sha256', is_string($request->input('email')) ? mb_strtolower(trim($request->input('email'))) : '')),
+        ]);
+
         RateLimiter::for('checkout-preview', fn (Request $request) => [
             Limit::perMinute(30)->by($request->ip()),
             Limit::perHour(120)->by($request->ip()),

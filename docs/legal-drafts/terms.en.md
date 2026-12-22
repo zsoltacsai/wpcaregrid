@@ -97,7 +97,7 @@ after separate confirmation, for a short time, can be revoked, and is logged.
 
 ## 8. Third-party licences
 
-Licences for plugins and themes are the Customer's responsibility. We send a notice about an expired licence if the system can detect it. We do not renew licences on the Customer's behalf.
+Licences for plugins and themes are the Customer's responsibility. We show an expired licence in the Customer's account if the system can detect it. We do not renew licences on the Customer's behalf.
 
 ## 9. The Consumer's right of withdrawal and termination
 
@@ -106,18 +106,18 @@ A Consumer may **withdraw from the contract within 14 days** of its conclusion w
 **If the Consumer asks for the service to begin before the 14 days have passed,** they must state this expressly when ordering. Once the service has begun, they may terminate the contract within the 14 days without giving a reason,
 but must pay a fee in proportion to the service provided until termination. The right can no longer be exercised once the whole service has been performed.
 
-**How to exercise it:** with the online withdrawal form ([link]), by email or by post, with a clear statement. The form below may be used but is not required. The deadline is met if the statement is sent by the end of the 14th day.
+**How to exercise it:** with the online withdrawal form (https://wpcaregrid.com/withdrawal), by email or by post, with a clear statement. The form below may be used but is not required. The deadline is met if the statement is sent by the end of the 14th day.
 We confirm receipt of an online statement by email without delay, with its content and the time of receipt.
 
 **Refund:** we refund the amount due within 14 days of receiving the statement, using the original means of payment and at no charge.
 
-> **Model withdrawal / termination form**
-> To: [name, postal address, email]
-> I hereby give notice that I withdraw from / terminate my contract for the following service: [plan, website]
-> Date of the contract:
-> Name of the consumer:
-> Address of the consumer:
-> Signature (only if on paper):
+> **Model withdrawal / termination form**\
+> To: [name, postal address, email]\
+> I hereby give notice that I withdraw from / terminate my contract for the following service: [plan, website]\
+> Date of the contract:\
+> Name of the consumer:\
+> Address of the consumer:\
+> Signature (only if on paper):\
 > Date:
 
 ## 10. Term, cancellation, end of the contract

@@ -1,3 +1,10 @@
+## Update — 2026-12-22, later (public purchase built closed; not released)
+
+- PR #654 and its follow-up build self-service purchase for everyone, **off by default** (`docs/PUBLIC_PURCHASE.md`): sale, portal and foreign-sale switches, customer password reset and cancel, Owner payment notice, consumer withdrawal form, express early-start request. One migration (`withdrawal_statements`, `checkout_intents.early_start_requested_at`).
+- Owner decisions 2026-12-22: Claude drafts the legal texts and a lawyer reviews them (`docs/legal-drafts/`); invoices by hand in Számlázz.hu at first; everyone may buy, abroad only after the accountant's written answer; opening needs a separate GO.
+- Correction: **Stripe has been in live mode since 2026-12-12**, for invited e-mails only. The first real purchase and refund by the Owner is still open.
+- Next: counsel's review, backup deletion after a contract ends, first real purchase, release, then the GO for the switches.
+
 ## Update — 2026-12-22 (production: kernel -48, helper 2.1.43, new homepage live, search indexing on)
 
 - **Live release is `0efac36b`** (PR #649, with #650, #651 and #652 below it), released 2026-12-22 08:23 UTC with helper **2.1.43**, its first release (receipt `deploy-5f8a917a6f419075cae5-8098baa8fa2d`, artifact `946744dc…`, `database_changed=False`, journal COMPLETE). Previous live release `80f3059d`. There is no way back to helper 2.1.42 any more.

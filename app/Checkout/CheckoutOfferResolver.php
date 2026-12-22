@@ -23,7 +23,9 @@ final class CheckoutOfferResolver
     /** @return array{price: Price, promotion: ?Promotion} */
     public function resolve(PriceSelection $selection, string $country, string $email, ?string $currency, ?string $promotionCode, ?Customer $account, bool $preview = false): array
     {
-        if (! $this->publicPurchase->allowsCountry($country)) {
+        // For a known customer their own country counts too, not only the posted one.
+        if (! $this->publicPurchase->allowsCountry($country)
+            || (filled($account?->country_code) && ! $this->publicPurchase->allowsCountry($account->country_code))) {
             throw new MarketNotAvailable;
         }
         $price = $this->catalog->resolve($selection, $country, $currency);

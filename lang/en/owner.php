@@ -966,6 +966,7 @@ return [
             'backup_scheduler_gate' => 'Scheduled backups gate',
             'backup_scheduler_websites' => 'Scheduled backups: listed websites',
             'public_purchase_portal' => 'Customer portal for every customer',
+            'public_purchase_withdrawals' => 'Withdrawal statements, last 30 days',
             'public_purchase_foreign' => 'Sales outside Hungary',
             'operator_console_problems' => 'Closed because',
             'operator_console_surfaces' => 'Open surfaces',
