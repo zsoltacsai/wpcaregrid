@@ -128,7 +128,7 @@ class ProfileController extends Controller
             'country_code' => strtoupper($validated['country_code']),
             'tax_id' => $validated['tax_id'] ?? null,
             'billing_address' => $billingAddress,
-            'locale' => $validated['locale'] ?? (Locales::isSupported($request->user()->locale) ? $request->user()->locale : Locales::default()),
+            'locale' => $validated['locale'] ?? (Locales::isSupported($request->user()->locale) ? $request->user()->locale : app()->getLocale()),
         ];
 
         $rectification = null;
@@ -193,7 +193,8 @@ class ProfileController extends Controller
                 ]);
             }
 
-            $request->user()->update(['name' => $lockedCustomer->fullName(), 'locale' => $nextProfile['locale']]);
+            // `locale` is not mass assignable on User; the value was validated against the supported codes above.
+            $request->user()->forceFill(['name' => $lockedCustomer->fullName(), 'locale' => $nextProfile['locale']])->save();
             if ($lockedRectification && $changedFields !== []) {
                 $privacyRequests->completeRectification($lockedRectification, $lockedCustomer, $request->user(), $changedFields);
             }

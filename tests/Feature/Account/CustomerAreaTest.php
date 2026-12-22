@@ -137,6 +137,19 @@ class CustomerAreaTest extends TestCase
         }
     }
 
+    public function test_the_language_chosen_on_the_profile_page_is_saved_on_the_login(): void
+    {
+        $user = Customer::factory()->withUser()->create()->user;
+        $user->forceFill(['locale' => 'en'])->save();
+        $payload = ['first_name' => 'Anna', 'last_name' => 'Teszt', 'customer_type' => 'individual', 'country_code' => 'HU'];
+
+        $this->actingAs($user)->put(route('account.profile.update'), $payload + ['locale' => 'hu'])->assertSessionHasNoErrors();
+        $this->assertSame('hu', $user->fresh()->locale);
+
+        $this->actingAs($user->fresh())->put(route('account.profile.update'), $payload + ['locale' => 'xx'])->assertSessionHasErrors('locale');
+        $this->assertSame('hu', $user->fresh()->locale);
+    }
+
     public function test_logged_in_checkout_is_linked_to_the_account(): void
     {
         $customer = Customer::factory()->withUser()->create(['email' => 'anna@company.example', 'stripe_customer_id' => 'cus_known']);
