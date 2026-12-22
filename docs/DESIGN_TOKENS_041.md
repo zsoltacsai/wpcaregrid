@@ -1,7 +1,9 @@
 # Direction 04.1 design tokens
 
 Source of truth: `resources/css/tokens/direction-041.css` (values only, on `:root`).
-Component rules live in `resources/css/m16-direction-041.css` and reference tokens by name.
+Component rules live in `resources/css/m16-dashboard-041.css` (Customer Dashboard) and reference tokens by name.
+The homepage layer that first used them (`m16-direction-041.css`) was removed with the 2026-12 homepage redesign; the
+homepage now uses the tokens in `resources/css/app.css` (`DESIGN.md` §10). Its tint and dark-section tokens are unused today.
 
 ## Naming
 
@@ -16,8 +18,7 @@ Component rules live in `resources/css/m16-direction-041.css` and reference toke
 
 ## Rules
 
-- Add a new colour as a token first; no raw hex in `m16-direction-041.css` (enforced by `tests/js/design-tokens.test.js`, except the `#000` mask-alpha stops).
-- Tokens are scope-free, so the Customer Dashboard can consume them without the `body.marketing-home` selectors, which stay homepage-only.
-- Reusable component classes today: `.caregrid-041-panel`, `.caregrid-041-kicker`.
+- Add a new colour as a token first; no raw hex in `m16-dashboard-041.css` (enforced by `tests/js/design-tokens.test.js`).
+- Tokens are scope-free, so any page can consume them.
 - Text pairs verified for WCAG AA: muted on paper 5.48:1, teal on paper 4.98:1, green-ink on paper 6.08:1, on-dark-muted on surface-dark 10.38:1, mint-on-dark on surface-dark 9.68:1.
 - Token values were introduced without changing the rendered homepage (see the PR for the verification method).

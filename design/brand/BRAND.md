@@ -29,6 +29,10 @@ The brand should feel like a technical service run by experienced WordPress deve
 
 Avoid gradients, glassmorphism, neon, decorative blobs, excessive rounded cards, 3D illustrations, stock developer photography, and excessive animation.
 
+**Exception, public homepage only (Owner decision, 2026-12-21):** gradients and soft light, the three credited photos,
+role colours, the Inter typeface, a day/night mode and restrained motion are allowed there as in the approved design
+(`design/previews/homepage-2026-12/`). Everywhere else the rules above apply unchanged. Details: `DESIGN.md` §10.
+
 ## Colors
 
 Primary dark: #17212B
@@ -45,6 +49,7 @@ Danger: #C84735
 
 Primary: IBM Plex Sans
 Secondary: IBM Plex Mono
+Homepage text only: Inter (the logo stays IBM Plex Sans)
 
 IBM Plex Mono is for technical metadata, timestamps, version numbers, IDs and logs only.
 

@@ -1,4 +1,8 @@
 {
+  "_module.esm-DoLHJ0fc.js": {
+    "file": "assets/module.esm-DoLHJ0fc.js",
+    "name": "module.esm"
+  },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff": {
     "file": "assets/ibm-plex-mono-latin-400-normal-VQZwGNOI.woff",
     "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff"
@@ -87,13 +91,13 @@
     "file": "assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2"
   },
-  "resources/css/app.css": {
-    "file": "assets/app-Dhzy8iBd.css",
-    "name": "app",
+  "resources/css/console.css": {
+    "file": "assets/console-zgpevejH.css",
+    "name": "console",
     "names": [
-      "app.css"
+      "console.css"
     ],
-    "src": "resources/css/app.css",
+    "src": "resources/css/console.css",
     "isEntry": true,
     "assets": [
       "assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2",
@@ -120,10 +124,134 @@
       "assets/ibm-plex-mono-latin-ext-500-normal-D1kGTuuX.woff"
     ]
   },
+  "resources/css/home.css": {
+    "file": "assets/home-BKgIWafY.css",
+    "name": "home",
+    "names": [
+      "home.css"
+    ],
+    "src": "resources/css/home.css",
+    "isEntry": true,
+    "assets": [
+      "assets/inter-latin-hu-var-WOBd5lQW.woff2",
+      "assets/ibm-plex-sans-logo-400-DRFdryft.woff2",
+      "assets/ibm-plex-sans-logo-500-ClnnJOL2.woff2",
+      "assets/ibm-plex-sans-logo-700-CF7MZzXI.woff2"
+    ]
+  },
+  "resources/css/marketing.css": {
+    "file": "assets/marketing-Ihh1xR6p.css",
+    "name": "marketing",
+    "names": [
+      "marketing.css"
+    ],
+    "src": "resources/css/marketing.css",
+    "isEntry": true,
+    "assets": [
+      "assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2",
+      "assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff",
+      "assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2",
+      "assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff",
+      "assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2",
+      "assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff",
+      "assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2",
+      "assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff",
+      "assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2",
+      "assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff",
+      "assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2",
+      "assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff",
+      "assets/ibm-plex-sans-latin-700-normal-Bxkt5Cjx.woff2",
+      "assets/ibm-plex-sans-latin-700-normal-Bth3BMcD.woff",
+      "assets/ibm-plex-mono-latin-400-normal-B6RhGwqP.woff2",
+      "assets/ibm-plex-mono-latin-400-normal-VQZwGNOI.woff",
+      "assets/ibm-plex-mono-latin-ext-400-normal-BAy4Vx0-.woff2",
+      "assets/ibm-plex-mono-latin-ext-400-normal-C-AVHoYA.woff",
+      "assets/ibm-plex-mono-latin-500-normal-DCk7SIos.woff2",
+      "assets/ibm-plex-mono-latin-500-normal-DRBRHyJt.woff",
+      "assets/ibm-plex-mono-latin-ext-500-normal-DWtoqVZb.woff2",
+      "assets/ibm-plex-mono-latin-ext-500-normal-D1kGTuuX.woff"
+    ]
+  },
+  "resources/fonts/ibm-plex-sans-logo-400.woff2": {
+    "file": "assets/ibm-plex-sans-logo-400-DRFdryft.woff2",
+    "src": "resources/fonts/ibm-plex-sans-logo-400.woff2"
+  },
+  "resources/fonts/ibm-plex-sans-logo-500.woff2": {
+    "file": "assets/ibm-plex-sans-logo-500-ClnnJOL2.woff2",
+    "src": "resources/fonts/ibm-plex-sans-logo-500.woff2"
+  },
+  "resources/fonts/ibm-plex-sans-logo-700.woff2": {
+    "file": "assets/ibm-plex-sans-logo-700-CF7MZzXI.woff2",
+    "src": "resources/fonts/ibm-plex-sans-logo-700.woff2"
+  },
+  "resources/fonts/inter-latin-hu-var.woff2": {
+    "file": "assets/inter-latin-hu-var-WOBd5lQW.woff2",
+    "src": "resources/fonts/inter-latin-hu-var.woff2"
+  },
+  "resources/images/home/code-screen-1000.webp": {
+    "file": "assets/code-screen-1000-LAor5HPT.webp",
+    "src": "resources/images/home/code-screen-1000.webp"
+  },
+  "resources/images/home/code-screen-480.webp": {
+    "file": "assets/code-screen-480-BwfqkN1B.webp",
+    "src": "resources/images/home/code-screen-480.webp"
+  },
+  "resources/images/home/code-screen-720.jpg": {
+    "file": "assets/code-screen-720-CEz3bSM5.jpg",
+    "src": "resources/images/home/code-screen-720.jpg"
+  },
+  "resources/images/home/code-screen-720.webp": {
+    "file": "assets/code-screen-720-DlGWKn7S.webp",
+    "src": "resources/images/home/code-screen-720.webp"
+  },
+  "resources/images/home/server-racks-1080.webp": {
+    "file": "assets/server-racks-1080-BNJBy-Lg.webp",
+    "src": "resources/images/home/server-racks-1080.webp"
+  },
+  "resources/images/home/server-racks-480.webp": {
+    "file": "assets/server-racks-480-CL_G-Zl9.webp",
+    "src": "resources/images/home/server-racks-480.webp"
+  },
+  "resources/images/home/server-racks-720.jpg": {
+    "file": "assets/server-racks-720-ClbDl8HS.jpg",
+    "src": "resources/images/home/server-racks-720.jpg"
+  },
+  "resources/images/home/server-racks-720.webp": {
+    "file": "assets/server-racks-720-CgRqJyOG.webp",
+    "src": "resources/images/home/server-racks-720.webp"
+  },
+  "resources/images/home/webshop-cart-1000.webp": {
+    "file": "assets/webshop-cart-1000-BS7oUkVr.webp",
+    "src": "resources/images/home/webshop-cart-1000.webp"
+  },
+  "resources/images/home/webshop-cart-480.webp": {
+    "file": "assets/webshop-cart-480-DCLGxiJv.webp",
+    "src": "resources/images/home/webshop-cart-480.webp"
+  },
+  "resources/images/home/webshop-cart-720.jpg": {
+    "file": "assets/webshop-cart-720-CnDRevQ_.jpg",
+    "src": "resources/images/home/webshop-cart-720.jpg"
+  },
+  "resources/images/home/webshop-cart-720.webp": {
+    "file": "assets/webshop-cart-720-Cqq8lPNE.webp",
+    "src": "resources/images/home/webshop-cart-720.webp"
+  },
   "resources/js/app.js": {
-    "file": "assets/app-E18sWo98.js",
+    "file": "assets/app-Bi951Npe.js",
     "name": "app",
     "src": "resources/js/app.js",
-    "isEntry": true
+    "isEntry": true,
+    "imports": [
+      "_module.esm-DoLHJ0fc.js"
+    ]
+  },
+  "resources/js/marketing.js": {
+    "file": "assets/marketing-Bsc4iF2O.js",
+    "name": "marketing",
+    "src": "resources/js/marketing.js",
+    "isEntry": true,
+    "imports": [
+      "_module.esm-DoLHJ0fc.js"
+    ]
   }
 }

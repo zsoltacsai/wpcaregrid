@@ -2,21 +2,15 @@
  * Pricing table state: selected product line (tab) and billing interval.
  *
  * All prices are rendered server-side from the pricing catalogue; this
- * component only toggles which ones are visible. Other components can switch
- * the tab by dispatching `pricing:select` with a product line key.
+ * component only toggles which ones are visible. On the homepage (`stacked`) both
+ * product lines are visible and there are no tabs.
  */
-export default function pricingTable({ productLines, productLine, interval, currency }) {
+export default function pricingTable({ productLines, productLine, interval, currency, stacked = false }) {
     return {
         productLines,
         productLine,
         interval,
         currency,
-
-        init() {
-            window.addEventListener('pricing:select', (event) => {
-                this.selectProductLine(event.detail);
-            });
-        },
 
         selectProductLine(key) {
             if (this.productLines.includes(key)) {
@@ -29,9 +23,12 @@ export default function pricingTable({ productLines, productLine, interval, curr
                 return;
             }
             this.interval = interval;
-            window.dispatchEvent(new CustomEvent('caregrid:billing-cycle-selected', {
-                detail: { product_type: this.productLine, billing_interval: interval },
-            }));
+            // The homepage shows both product lines under one switch, so the choice applies to each.
+            for (const line of stacked ? this.productLines : [this.productLine]) {
+                window.dispatchEvent(new CustomEvent('caregrid:billing-cycle-selected', {
+                    detail: { product_type: line, billing_interval: interval },
+                }));
+            }
         },
 
         /** Arrow/Home/End navigation between tabs, per the WAI-ARIA tabs pattern. */

@@ -1,3 +1,4 @@
+{{-- Closing call to action and the contact section: the plan cards link here (#contact). --}}
 @props(['content'])
 
 @php
@@ -10,18 +11,16 @@
     }
 @endphp
 
-<x-ui.section tone="dark" labelledby="cta-title" class="border-t border-primary" :lang="$content->fallbackLang()">
-    <div class="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+<x-ui.section id="contact" labelledby="cta-title" class="pt-0! sm:pt-0! lg:pt-0!" :lang="$content->fallbackLang()">
+    <div class="hp-band on-dark grid items-center gap-8 rounded-lg px-6 py-10 sm:px-12 sm:py-14 lg:grid-cols-[1fr_auto]" data-reveal>
         <div class="max-w-2xl">
-            <h2 id="cta-title" class="text-[28px] leading-[1.15] font-semibold tracking-[-0.015em] text-on-dark sm:text-[32px] lg:text-[40px]">
-                {{ $content['title'] }}
-            </h2>
-            <p class="mt-4 text-base text-on-dark-muted sm:text-lg">{{ $content['description'] }}</p>
+            <h2 id="cta-title" class="hp-title">{{ $content['title'] }}</h2>
+            <p class="mt-3 text-[17px] leading-relaxed text-on-dark/90">{{ $content['description'] }}</p>
         </div>
 
         <div class="flex flex-col gap-3 sm:flex-row">
-            <x-ui.button :href="app(\App\Localization\MarketingRoutes::class)->localize($content->url('primary_url'))" size="lg" icon="arrow-right">{{ $content['primary_label'] }}</x-ui.button>
-            <x-ui.button :href="app(\App\Localization\MarketingRoutes::class)->localize($secondaryUrl)" variant="inverse-outline" size="lg">{{ $content['secondary_label'] }}</x-ui.button>
+            <a href="{{ app(\App\Localization\MarketingRoutes::class)->localize($secondaryUrl) }}" class="inline-flex h-12 items-center justify-center rounded-sm bg-on-dark px-6 text-[15px] font-semibold text-on-light hover:bg-white">{{ $content['secondary_label'] }}</a>
+            <x-ui.button :href="app(\App\Localization\MarketingRoutes::class)->localize($content->url('primary_url'))" variant="inverse-outline" size="lg">{{ $content['primary_label'] }}</x-ui.button>
         </div>
     </div>
 </x-ui.section>

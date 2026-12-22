@@ -26,7 +26,8 @@ async function chooseLanguage(page: Page, name: 'Magyar' | 'English'): Promise<v
         await toggle.click();
     }
     const group = page.getByRole('group', { name: /^(Language|Nyelv)$/ });
-    const link = group.getByRole('link', { name, exact: true });
+    // The homepage link reads "HU Magyar": the visible code plus the full name for screen readers.
+    const link = group.getByRole('link', { name: new RegExp(`^(HU |EN )?${name}$`) });
     if (await link.count()) {
         await link.first().click();
     } else {

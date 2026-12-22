@@ -1,14 +1,17 @@
 @props(['content', 'steps'])
 
-<x-ui.section id="how-it-works" tone="surface" labelledby="how-title" :lang="$content->fallbackLang()">
-    <x-ui.section-heading id="how-title" :eyebrow="$content['eyebrow']" :title="$content['title']" />
+@php $tones = ['teal', 'green', 'blue']; @endphp
 
-    <ol class="mt-10 grid gap-8 md:grid-cols-3 lg:gap-8">
+<x-ui.section id="how-it-works" tone="surface" labelledby="how-title" :lang="$content->fallbackLang()">
+    <x-sections.heading id="how-title" :eyebrow="$content['eyebrow']" :title="$content['title']" tone="green" />
+
+    <ol class="mt-10 grid gap-10 lg:grid-cols-3 lg:gap-5">
         @foreach ($steps as $step)
-            <li class="border-t-2 border-primary pt-6">
-                <p class="text-sm font-semibold text-accent-ink tabular-nums" aria-hidden="true">{{ $step['number'] }}</p>
-                <h3 class="mt-3 text-lg font-semibold">{{ $step['title'] }}</h3>
-                <p class="mt-2 text-sm leading-relaxed text-muted">{{ $step['text'] }}</p>
+            <li data-reveal @class(['relative', 'hp-'.$tones[$loop->index % 3]])>
+                <span class="hp-step-number" aria-hidden="true">{{ $loop->iteration }}</span>
+                @unless ($loop->last)<span class="hp-step-line hidden lg:block" aria-hidden="true"></span>@endunless
+                <h3 class="mt-5 text-lg font-semibold">{{ $step['title'] }}</h3>
+                <p class="mt-2 max-w-[60ch] text-[15px] leading-relaxed text-muted">{{ $step['text'] }}</p>
             </li>
         @endforeach
     </ol>

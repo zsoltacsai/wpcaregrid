@@ -157,7 +157,7 @@ class HungarianContentTest extends TestCase
         }
 
         $home = $this->get('/hu/')->assertOk()->getContent();
-        $this->assertStringContainsString('<html lang="hu">', $home);
+        $this->assertStringContainsString('<html lang="hu" data-theme="day">', $home);
         // The English button of the language selector is rightly lang="en"; no content section is.
         $this->assertDoesNotMatchRegularExpression('/<section[^>]*lang="en"/', $home, 'No section is marked as English fallback.');
 
@@ -211,7 +211,7 @@ class HungarianContentTest extends TestCase
     {
         $home = $this->get('/en/')->assertOk()->getContent();
 
-        $this->assertStringContainsString('<html lang="en">', $home);
+        $this->assertStringContainsString('<html lang="en" data-theme="day">', $home);
         foreach (['We work in the background. You see it all clearly.', 'What maintenance includes', 'Frequently asked questions', 'Keep your WordPress maintained.', 'Cookie Policy'] as $text) {
             $this->assertStringContainsString($text, $home);
         }

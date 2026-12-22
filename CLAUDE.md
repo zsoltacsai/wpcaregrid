@@ -92,6 +92,8 @@ Avoid:
 - excessive animation
 - generic stock photography
 
+**Homepage-only exception (Owner decision, 2026-12-21).** On the public homepage (`/hu/`, `/en/`), and nowhere else, these are allowed as built in the approved design (`design/previews/homepage-2026-12/`): colour gradients and soft light in the hero and the teal bands, the three credited photos, the role colours teal/amber/blue/rose, the Inter typeface, a day/night switch and heading/hero motion that stops with `prefers-reduced-motion`. Every other page, the portal, the consoles and emails keep the rules above. Details: `DESIGN.md` §10.
+
 Prefer:
 - realistic UI
 - dashboards
@@ -104,24 +106,24 @@ Brand assets are under `design/`. Inspect `design/brand/BRAND.md`, `design/brand
 
 ## 4. Public Homepage
 
-The homepage is already implemented. Do not casually redesign it.
+The homepage is already implemented (redesigned 2026-12 from the approved `design/previews/homepage-2026-12/`). Do not casually redesign it. Its plan buttons lead to the contact section, not to checkout.
 
 Main sections:
 
 1. Header
 2. Hero
 3. Services
-4. Why maintenance
-5. Update verification
-6. Pricing
-7. Dashboard
-8. License management
-9. WooCommerce
-10. Custom development
-11. How it works
+4. How it works
+5. Why maintenance
+6. Update verification
+7. Pricing
+8. Dashboard
+9. License management
+10. WooCommerce
+11. Custom development
 12. Activity log
 13. FAQ
-14. Final CTA
+14. Final CTA (contact, `#contact`)
 15. Footer
 
 Key message:

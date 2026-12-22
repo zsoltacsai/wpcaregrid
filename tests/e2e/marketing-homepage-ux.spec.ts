@@ -49,6 +49,8 @@ for (const locale of ['en', 'hu'] as const) {
                     '.js': 'application/javascript',
                     '.woff': 'font/woff',
                     '.woff2': 'font/woff2',
+                    '.webp': 'image/webp',
+                    '.jpg': 'image/jpeg',
                 };
                 const contentType = contentTypes[path.extname(assetPath).toLowerCase()];
                 if (!contentType) {
@@ -74,9 +76,8 @@ for (const locale of ['en', 'hu'] as const) {
             await page.goto(`/${locale}/`);
 
             await expect(page.locator('html')).toHaveAttribute('lang', locale);
-            await expect(page.locator('h1')).toHaveText(
-                locale === 'en' ? 'We work in the background. You see it all clearly.' : 'A háttérben dolgozunk. Ön tisztán lát.',
-            );
+            // The letters are split for the animation; the full sentence is the accessible name.
+            await expect(page.getByRole('heading', { level: 1, name: locale === 'en' ? 'We work in the background. You see it all clearly.' : 'A háttérben dolgozunk. Ön tisztán lát.' })).toBeVisible();
 
             const hero = page.locator('section[aria-labelledby="hero-title"]');
             const heroLinks = hero.getByRole('link');
@@ -86,10 +87,9 @@ for (const locale of ['en', 'hu'] as const) {
             await expect(heroLinks.nth(1)).toContainText(locale === 'en' ? 'How it works' : 'Hogyan működik');
             await expect(heroLinks.nth(1)).toHaveAttribute('href', /#how-it-works$/);
             await expect(hero.locator('figure')).toHaveCount(0);
-            await expect(hero.locator('[data-graphite-wave]')).toHaveAttribute('aria-hidden', 'true');
             await expect(page.locator('body')).toHaveClass(/marketing-home/);
             await expect(page.locator('header a[aria-label]').first().locator('svg').first()).toBeVisible();
-            await expect(page.locator('body')).toHaveCSS('font-family', /IBM Plex Sans/);
+            await expect(page.locator('body')).toHaveCSS('font-family', /Inter/);
 
             const dashboard = page.locator('section[aria-labelledby="dashboard-title"]');
             await expect(dashboard.locator('figure')).toHaveCount(1);
@@ -152,17 +152,16 @@ for (const locale of ['en', 'hu'] as const) {
 
             if (viewport.width === 1440) {
                 const pricing = page.locator('#pricing');
-                const productTabs = pricing.locator('[role="tablist"] [role="tab"]');
-                await expect(productTabs).toHaveCount(2);
-                await productTabs.nth(1).click();
-                await expect(productTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+                await expect(pricing.locator('[role="tablist"]')).toHaveCount(0);
+                await expect(pricing.locator('article:visible')).toHaveCount(6);
+                for (const link of await pricing.locator('a[data-marketing-plan]').all()) await expect(link).toHaveAttribute('href', '#contact');
 
                 const billingOptions = pricing.locator('[role="group"] button[aria-pressed]');
                 await expect(billingOptions).toHaveCount(2);
                 await billingOptions.nth(1).click();
                 await expect(billingOptions.nth(1)).toHaveAttribute('aria-pressed', 'true');
                 await expect(pricing).toContainText(locale === 'en' ? '2 months free' : '2 hónap ingyenes');
-                await expect(pricing.locator('[data-price="annual"]:visible')).toHaveCount(3);
+                await expect(pricing.locator('[data-price="annual"]:visible')).toHaveCount(6);
                 await expect(pricing.locator('[data-price="monthly"]:visible')).toHaveCount(0);
 
                 const currencySelect = pricing.locator('#display-currency');
@@ -208,49 +207,72 @@ for (const locale of ['en', 'hu'] as const) {
     }
 }
 
-// Decorative hero canvas: motion preference, pause behaviour and layout stability.
-// The layout-shift value is a synthetic, single-run headless measurement on the
-// local test application; it is not a field Core Web Vitals result.
-async function heroCanvasSignature(page: import('@playwright/test').Page) {
-    return page.evaluate(() => {
-        const canvas = document.querySelector<HTMLCanvasElement>('[data-graphite-wave]');
-        if (!canvas) return null;
-        const context = canvas.getContext('2d');
-        if (!context) return null;
-        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        let hash = 0;
-        for (let index = 0; index < data.length; index += 97) hash = (hash * 31 + data[index]) | 0;
-        return hash;
-    });
-}
-
+// Motion preference, day/night switch and layout stability. The layout-shift value is a synthetic,
+// single-run headless measurement on the local test application; it is not a field Core Web Vitals result.
 for (const locale of ['en', 'hu'] as const) {
-    test(`${locale} hero canvas honours reduced motion and animates otherwise`, async ({ browser }) => {
+    test(`${locale} motion: none with reduced motion, and every heading ends up visible otherwise`, async ({ browser }) => {
         const reduced = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
         const reducedPage = await reduced.newPage();
         await reducedPage.goto(`/${locale}/`);
-        await expect(reducedPage.locator('[data-graphite-wave]')).toHaveAttribute('aria-hidden', 'true');
-        const staticFirst = await heroCanvasSignature(reducedPage);
-        await reducedPage.waitForTimeout(700);
-        const staticSecond = await heroCanvasSignature(reducedPage);
-        expect(staticFirst).not.toBeNull();
-        expect(staticSecond).toBe(staticFirst);
+        expect(await reducedPage.evaluate(() => document.getAnimations().length)).toBe(0);
+        const hidden = () => [...document.querySelectorAll('main h1 *, main h2, main h2 *, main h3, main h3 *, main [data-reveal]')]
+            .filter((element) => Number(getComputedStyle(element).opacity) < 1).length;
+        expect(await reducedPage.evaluate(hidden)).toBe(0);
         await reduced.close();
 
         const motion = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
         const motionPage = await motion.newPage();
         await motionPage.goto(`/${locale}/`);
-        const animatedFirst = await heroCanvasSignature(motionPage);
-        await motionPage.waitForTimeout(900);
-        const animatedSecond = await heroCanvasSignature(motionPage);
-        expect(animatedSecond).not.toBe(animatedFirst);
-
-        await motionPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await motionPage.waitForTimeout(300);
-        const pausedFirst = await heroCanvasSignature(motionPage);
-        await motionPage.waitForTimeout(500);
-        expect(await heroCanvasSignature(motionPage)).toBe(pausedFirst);
+        expect(await motionPage.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
+        const height = await motionPage.evaluate(() => document.documentElement.scrollHeight);
+        for (let y = 0; y < height; y += 600) {
+            await motionPage.mouse.wheel(0, 600);
+            await motionPage.waitForTimeout(60);
+        }
+        await expect.poll(() => motionPage.evaluate(hidden)).toBe(0);
         await motion.close();
+    });
+
+    test(`${locale} day/night switch follows the system, remembers the choice and is keyboard operable`, async ({ browser }) => {
+        const context = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1440, height: 900 }, baseURL: localBaseUrl?.origin });
+        const page = await context.newPage();
+        await page.goto(`/${locale}/`);
+        const root = page.locator('html');
+        const button = page.locator('[data-theme-toggle]:visible');
+        await expect(root).toHaveAttribute('data-theme', 'night');
+        await expect(button).toHaveAccessibleName(locale === 'en' ? 'Night mode' : 'Éjszakai mód');
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect(root).toHaveAttribute('data-theme', 'day');
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await page.reload();
+        await expect(root).toHaveAttribute('data-theme', 'day');
+        await page.goto(`/${locale}/pricing`);
+        await expect(root).not.toHaveAttribute('data-theme');
+        await context.close();
+    });
+
+    test(`${locale} links inside the page land on their section although later sections are laid out lazily`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        for (const id of ['contact', 'faq']) {
+            // Once from a click on a page that has just loaded, once from the address.
+            for (const direct of [false, true]) {
+                await page.goto('about:blank');
+                await page.goto(`/${locale}/${direct ? `#${id}` : ''}`);
+                if (!direct) {
+                    await page.evaluate((hash) => {
+                        const link = document.querySelector<HTMLAnchorElement>('header a')!;
+                        link.href = `#${hash}`;
+                        link.click();
+                    }, id);
+                }
+                await expect.poll(() => page.evaluate((target) => {
+                    const top = document.getElementById(target)!.getBoundingClientRect().top;
+                    return top > 0 && top < 130;
+                }, id), { message: `${id} direct=${direct}`, timeout: 15_000 }).toBe(true);
+            }
+        }
     });
 
     test(`${locale} hero introduces no layout shift (synthetic, single headless run)`, async ({ page }, testInfo) => {

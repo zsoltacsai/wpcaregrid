@@ -32,7 +32,7 @@
         <title>{{ __('operator.meta_title', ['page' => $title]) }}</title>
         <meta name="theme-color" content="#17212B">
         <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @vite(['resources/css/console.css', 'resources/js/app.js'])
     </head>
     <body class="min-h-screen bg-canvas">
         <a href="#main" class="sr-only rounded-sm bg-primary px-4 py-2 text-sm font-medium text-white focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60]">

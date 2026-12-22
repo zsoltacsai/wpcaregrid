@@ -9,7 +9,7 @@
     <title>{{ __('owner.invitation.title') }} · WP CareGrid</title>
     <meta name="theme-color" content="#17212B">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
-    @vite(config('marketing_release.profile') === 'production_owner' ? ['resources/css/app.css', 'resources/js/app.js'] : ['resources/css/app.css'])
+    @vite(config('marketing_release.profile') === 'production_owner' ? ['resources/css/console.css', 'resources/js/app.js'] : ['resources/css/console.css'])
 </head>
 <body class="flex min-h-screen flex-col bg-primary px-4 py-10 font-sans text-ink antialiased">
     <main class="m-auto w-full max-w-[420px]">

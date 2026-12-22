@@ -47,7 +47,7 @@ class MarketingSeoFoundationTest extends TestCase
             $titles[] = html_entity_decode($titleMatch[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
             $this->assertMatchesRegularExpression('/<meta name="description" content="[^"]+">/', $html);
-            $this->assertStringContainsString('<html lang="'.$locale.'">', $html);
+            $this->assertMatchesRegularExpression('/<html lang="'.$locale.'"( data-theme="day")?>/', $html);
             $this->assertStringContainsString('<link rel="canonical" href="'.$canonical.'">', $html);
             $this->assertStringContainsString('<meta property="og:url" content="'.$canonical.'">', $html);
             $this->assertStringContainsString('<meta property="og:locale" content="'.($locale === 'hu' ? 'hu_HU' : 'en_US').'">', $html);

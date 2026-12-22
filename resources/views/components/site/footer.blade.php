@@ -1,3 +1,6 @@
+{{-- home: the homepage footer also credits the photos (licence and source: resources/images/home/CREDITS.md). --}}
+@props(['home' => false])
+
 @php
     $marketingRoutes = app(\App\Localization\MarketingRoutes::class);
     $site = \App\Content\HomepageContent::current();
@@ -6,7 +9,7 @@
     $marketingOnly = config('marketing_release.profile', 'marketing_only') === 'marketing_only';
 @endphp
 
-<footer class="on-dark border-t border-dark-line bg-primary text-on-dark" @if ($footer->fallbackLang()) lang="{{ $footer->fallbackLang() }}" @endif>
+<footer @class(['on-dark text-on-dark', 'bg-navy-deep' => $home, 'border-t border-dark-line bg-primary' => ! $home]) @if ($footer->fallbackLang()) lang="{{ $footer->fallbackLang() }}" @endif>
     <x-ui.container class="py-12 lg:py-16">
         <div class="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)] md:gap-8">
             <div>
@@ -41,5 +44,14 @@
             <p>{{ __('home.footer.copyright', ['year' => now()->year]) }}</p>
             <p>{{ $footer['descriptor'] }}</p>
         </div>
+
+        @if ($home)
+            <p class="mt-4 text-xs leading-relaxed text-on-dark-muted">
+                {{ __('home.photos.credits') }}:
+                <a class="underline underline-offset-2 hover:text-white" href="https://commons.wikimedia.org/wiki/File:NOIRLab_HQ_Server_Racks_(6V6A0375-CC).jpg" rel="noopener">NOIRLab/NSF/AURA/T. Slovinský</a>
+                (<a class="underline underline-offset-2 hover:text-white" href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener">CC BY 4.0</a>, {{ __('home.photos.modified') }});
+                Dan Davison, Nataliya Vaitkevich (Pexels).
+            </p>
+        @endif
     </x-ui.container>
 </footer>

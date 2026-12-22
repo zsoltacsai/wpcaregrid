@@ -28,6 +28,21 @@ return [
         'label' => 'Language',
     ],
 
+    // Day/night switch (homepage header).
+    'theme' => [
+        'night' => 'Night mode',
+    ],
+
+    // Homepage photos; sources and licences: resources/images/home/CREDITS.md.
+    'photos' => [
+        'credit' => 'Photo',
+        'credits' => 'Photos',
+        'modified' => 'cropped and resized',
+        'server_racks' => 'Server racks in blue and green light',
+        'webshop_cart' => 'Miniature shopping cart on a laptop keyboard',
+        'code_screen' => 'Source code on a screen',
+    ],
+
     'nav' => [
         'label' => 'Main',
         'mobile_label' => 'Mobile',
@@ -116,7 +131,7 @@ return [
         'title' => 'For stores, we check more.',
         'lead' => 'WooCommerce sites have more moving parts, so our WooCommerce plans include additional checks around the purchasing process.',
         'cta' => 'See WooCommerce plans',
-        'flow_label' => 'Purchase flow checked after updates',
+        'planned' => 'Planned',
         'flow' => [
             'product' => 'Product',
             'cart' => 'Cart',

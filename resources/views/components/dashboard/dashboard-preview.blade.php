@@ -11,6 +11,8 @@
     'updateRun' => null,
     'updates' => [],
     'licenses' => [],
+    'metrics' => [],
+    'note' => null,
 ])
 
 @if ($variant === 'compact')
@@ -79,15 +81,22 @@
     <x-dashboard.frame
         :title="__('dashboard.preview.full_title')"
         :caption="__('dashboard.preview.full_caption')"
-        {{ $attributes->merge(['class' => '[--dashboard-columns:minmax(0,1.7fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_112px]']) }}
+        tone="dark"
+        {{ $attributes->merge(['class' => '[--dashboard-columns:minmax(0,1.5fr)_minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.95fr)_128px]']) }}
     >
+        <ul class="grid grid-cols-2 border-b border-line lg:grid-cols-4 lg:divide-x lg:divide-line" aria-label="{{ __('home.dashboard.metrics_label') }}">
+            @foreach ($metrics as $metric)
+                <li><x-dashboard.metric-card :metric="$metric" /></li>
+            @endforeach
+        </ul>
+
         <div class="lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
-            <div class="hidden bg-primary p-4 lg:block" aria-hidden="true">
+            <div class="hidden bg-navy p-4 lg:block" aria-hidden="true">
                 <ul class="space-y-1">
                     @foreach ($navigation as $key => $icon)
                         <li @class([
                             'flex h-9 items-center gap-3 rounded-sm px-3 text-sm',
-                            'bg-action font-medium text-white' => $loop->first,
+                            'bg-action font-medium text-on-action' => $loop->first,
                             'text-on-dark-muted' => ! $loop->first,
                         ])>
                             <x-ui.icon :name="$icon" class="size-4" />
@@ -117,7 +126,7 @@
                 </ul>
 
                 <div class="grid gap-4 border-t border-line bg-canvas p-4 md:grid-cols-2 md:p-6">
-                    <section aria-label="{{ __('dashboard.pending_updates') }}" class="rounded-md border border-line bg-surface">
+                    <section aria-label="{{ __('dashboard.pending_updates') }}" class="min-w-0 rounded-md border border-line bg-surface">
                         <p class="flex items-center justify-between border-b border-line px-4 py-3 text-sm font-semibold text-primary">
                             {{ __('dashboard.pending_updates') }}
                             <span class="text-xs font-normal text-muted">{{ __('dashboard.shown_count', ['count' => count($updates)]) }}</span>
@@ -135,7 +144,7 @@
                         </ul>
                     </section>
 
-                    <section aria-label="{{ __('dashboard.licenses') }}" class="rounded-md border border-line bg-surface">
+                    <section aria-label="{{ __('dashboard.licenses') }}" class="min-w-0 rounded-md border border-line bg-surface">
                         <p class="flex items-center justify-between border-b border-line px-4 py-3 text-sm font-semibold text-primary">
                             {{ __('dashboard.licenses') }}
                             <span class="text-xs font-normal text-muted">{{ __('dashboard.expired_count', ['count' => count($licenses)]) }}</span>
@@ -155,5 +164,9 @@
                 </div>
             </div>
         </div>
+
+        @if (filled($note))
+            <p class="border-t border-line bg-canvas px-4 py-3 text-xs text-muted sm:px-6">{{ $note }}</p>
+        @endif
     </x-dashboard.frame>
 @endif

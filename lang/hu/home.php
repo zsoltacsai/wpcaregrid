@@ -30,6 +30,21 @@ return [
         'label' => 'Nyelv',
     ],
 
+    // Nappali/éjszakai váltó (a kezdőlap fejléce).
+    'theme' => [
+        'night' => 'Éjszakai mód',
+    ],
+
+    // Fotók a kezdőlapon; források és licencek: resources/images/home/CREDITS.md.
+    'photos' => [
+        'credit' => 'Fotó',
+        'credits' => 'Fotók',
+        'modified' => 'kivágva és átméretezve',
+        'server_racks' => 'Szerverrackek kék és zöld fényben',
+        'webshop_cart' => 'Bevásárlókocsi-modell egy laptop billentyűzetén',
+        'code_screen' => 'Forráskód egy képernyőn',
+    ],
+
     'nav' => [
         'label' => 'Főmenü',
         'mobile_label' => 'Mobilmenü',
@@ -118,7 +133,7 @@ return [
         'title' => 'Webáruházaknál többet ellenőrzünk.',
         'lead' => 'A WooCommerce-oldalak több mozgó alkatrészből állnak, ezért a WooCommerce-csomagjaink a vásárlási folyamat körül további ellenőrzéseket is tartalmaznak.',
         'cta' => 'WooCommerce-csomagok megtekintése',
-        'flow_label' => 'A frissítések után ellenőrzött vásárlási folyamat',
+        'planned' => 'Tervezett',
         'flow' => [
             'product' => 'Termék',
             'cart' => 'Kosár',

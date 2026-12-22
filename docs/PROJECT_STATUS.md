@@ -1,3 +1,13 @@
+## Update — 2026-12-22 (public homepage redesign, branch only, not released)
+
+- Branch `claude/homepage-live-redesign` (from `a34d166b`): the approved mock `design/previews/homepage-2026-12/` is now real Blade components. No migration, no new environment variable. **Not pushed, not deployed.** `public/build` is rebuilt and committed.
+- Homepage-only design exception (gradients, photos, role colours, Inter, day/night, motion) is written into `CLAUDE.md` §3, `DESIGN.md` §10 and `design/brand/BRAND.md`. Other pages keep the old rules.
+- Homepage plan buttons always lead to `#contact`; `/pricing` and checkout behave as before.
+- CSS is split into `console.css`, `marketing.css` and `home.css`; public pages load `marketing.js`.
+- PageSpeed 100 is **not proven**: it needs a deployed URL, and SEO is capped while the site is `noindex` (Owner decision). Numbers and blockers: `docs/HOMEPAGE_REDESIGN_2026_12.md`.
+- Tests: all homepage, language, SEO, pricing and checkout tests pass. On the development laptop 72 tests (Wordfence index permissions, one mail theme test) fail identically on the untouched base commit; CI is authoritative for them.
+- Needs approval: the new English strings (`home.theme`, `home.photos`, `home.woocommerce.planned`, `pricing.annual_note`, `dashboard.activity.details.pages_checked`).
+
 ## Update — 2026-12-21 (production: WordPress 7.2 tested, phpseclib/jmespath advisories, vendor G5, first plugin update)
 
 - **Live release is `a8b79ad3`** (PR #643, merge of #644 below it), released 2026-12-21 12:43 UTC with helper 2.1.42 (receipt `deploy-dd88d8a07a5d67f44ec7-d913c7d0c0d2`, `database_changed=False`, journal COMPLETE). Previous live release `e30e3002`.

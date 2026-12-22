@@ -7,7 +7,7 @@
 
 @php
     $variants = [
-        'primary' => 'bg-action text-white hover:bg-action-hover',
+        'primary' => 'bg-action text-on-action hover:bg-action-hover',
         'secondary' => 'border border-line-strong bg-surface text-primary hover:border-primary',
         'ghost' => 'text-primary hover:bg-subtle',
         // Destructive actions (restore). danger-ink on white text is 6:1.

@@ -1,6 +1,6 @@
 {{--
     Page section with consistent vertical rhythm.
-    tone: canvas | surface | dark
+    tone: canvas | surface; homepage only: navy | band | amber | blue
     spacing: default | compact
 --}}
 @props(['tone' => 'canvas', 'spacing' => 'default', 'labelledby' => null])
@@ -9,7 +9,10 @@
     $tones = [
         'canvas' => 'bg-canvas',
         'surface' => 'bg-surface border-y border-line',
-        'dark' => 'on-dark bg-primary text-on-dark',
+        'navy' => 'on-dark bg-navy text-on-dark',
+        'band' => 'hp-band on-dark',
+        'amber' => 'bg-amber-soft',
+        'blue' => 'bg-blue-soft',
     ];
 
     $spacings = [

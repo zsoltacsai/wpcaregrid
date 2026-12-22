@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Content\DemoDashboard;
 use App\Models\User;
+use App\Pricing\BillingInterval;
 use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
 use Tests\TestCase;
@@ -21,19 +22,131 @@ class HomepageTest extends TestCase
         $this->assertSame(1, substr_count($response->getContent(), '<h1'));
     }
 
-    public function test_direction_041_layer_is_homepage_scoped_and_its_wave_is_decorative(): void
+    public function test_homepage_design_is_scoped_to_the_homepage(): void
     {
-        $this->get('/en/')
-            ->assertOk()
-            ->assertSee('class="min-h-screen marketing-home"', false)
-            ->assertSee('<div class="hero-wave" aria-hidden="true"><canvas data-graphite-wave aria-hidden="true"></canvas></div>', false)
-            ->assertSee('id="pricing"', false)
-            ->assertSee('role="tablist"', false)
-            ->assertSee('name="currency"', false);
+        foreach (['/en/', '/hu/'] as $path) {
+            $this->get($path)
+                ->assertOk()
+                ->assertSee('data-theme="day"', false)
+                ->assertSee('marketing-home', false)
+                ->assertSee('data-theme-toggle', false)
+                ->assertSee('name="currency"', false)
+                ->assertSee('NOIRLab/NSF/AURA/T. Slovinský')
+                ->assertSee('https://creativecommons.org/licenses/by/4.0/', false);
+        }
 
-        $this->get('/en/pricing')
-            ->assertOk()
-            ->assertDontSee('marketing-home');
+        foreach (['/en/pricing', '/hu/pricing', '/login'] as $path) {
+            $this->get($path)
+                ->assertOk()
+                ->assertDontSee('data-theme="', false)
+                ->assertDontSee('data-theme-toggle', false)
+                ->assertDontSee('min-h-screen marketing-home', false)
+                ->assertDontSee('NOIRLab');
+        }
+    }
+
+    public function test_every_plan_button_leads_to_the_contact_section_whatever_the_release_profile(): void
+    {
+        foreach (['marketing_only', 'invitation_beta'] as $profile) {
+            config(['marketing_release.profile' => $profile]);
+
+            foreach (['/en/', '/hu/'] as $path) {
+                $xpath = $this->xpath($this->get($path)->assertOk()->getContent());
+                $links = $xpath->query('//section[@id="pricing"]//article//a');
+
+                $this->assertSame(6, $links->length);
+                foreach ($links as $link) {
+                    $this->assertSame('#contact', $link->getAttribute('href'));
+                    $this->assertStringStartsWith(__('pricing.contact_for_plan', [], trim($path, '/')), trim($link->textContent));
+                }
+                $this->assertSame(1, $xpath->query('//section[@id="contact"]//a[starts-with(@href, "mailto:")]')->length);
+                $this->assertSame(0, $xpath->query('//section[@id="pricing"]//*[contains(@href, "/checkout")]')->length);
+            }
+        }
+    }
+
+    public function test_both_product_lines_and_billing_periods_show_the_catalogue_prices(): void
+    {
+        $xpath = $this->xpath($this->get('/hu/')->getContent());
+        $this->assertSame(0, $xpath->query('//section[@id="pricing"]//*[@role="tablist"]')->length);
+
+        app()->setLocale('hu');
+        foreach (ProductType::cases() as $type) {
+            foreach (app(PricingCatalog::class)->offers($type) as $offer) {
+                $card = $xpath->query('//div[@id="pricing-'.$type->value.'"]//article[@aria-labelledby="plan-'.$offer->plan->id().'"]')->item(0);
+                $this->assertNotNull($card);
+
+                foreach (BillingInterval::cases() as $interval) {
+                    $price = $xpath->query('.//*[@data-price="'.$interval->value.'"]//span', $card)->item(0);
+                    $this->assertSame($offer->price($interval)->money->format(), trim($price->textContent));
+                }
+                // "Ten monthly fees" is a statement about the catalogue, so it is checked against it.
+                $this->assertSame(10 * $offer->price(BillingInterval::Monthly)->money->amount, $offer->price(BillingInterval::Annual)->money->amount);
+                $this->assertStringContainsString('Éves fizetés: tíz havi díj, két hónap ingyen', $card->textContent);
+            }
+        }
+    }
+
+    public function test_checks_that_do_not_run_yet_are_marked_as_planned(): void
+    {
+        foreach (['en' => 'Planned', 'hu' => 'Tervezett'] as $locale => $planned) {
+            $rows = $this->xpath($this->get("/$locale/")->getContent())->query('//section[@aria-labelledby="woocommerce-title"]//dl/div');
+            $this->assertSame(6, $rows->length);
+            foreach (['product', 'cart', 'checkout', 'payment', 'order', 'email'] as $index => $step) {
+                $this->assertStringContainsString(__("home.woocommerce.flow.$step", [], $locale), $rows->item($index)->textContent);
+                $this->assertSame($index >= 2, str_contains($rows->item($index)->textContent, $planned), "$locale $step");
+            }
+        }
+    }
+
+    public function test_homepage_never_claims_total_security_or_uses_ai_wording(): void
+    {
+        foreach (['en', 'hu'] as $locale) {
+            $text = mb_strtolower(strip_tags(preg_replace('#<(style|script)\b.*?</\1>#s', '', $this->get("/$locale/")->getContent())));
+            foreach (['100%', 'ai-powered', 'next-generation', 'revolutionary', 'malware-free', 'garantált védelem', 'guaranteed protection', 'forradalmi'] as $claim) {
+                $this->assertStringNotContainsString($claim, $text, $locale);
+            }
+        }
+    }
+
+    public function test_photos_are_responsive_sized_and_described_and_only_the_hero_photo_loads_eagerly(): void
+    {
+        foreach (['/en/', '/hu/'] as $path) {
+            $xpath = $this->xpath($this->get($path)->getContent());
+            $images = $xpath->query('//main//picture/img');
+            $this->assertSame(3, $images->length);
+            foreach ($images as $index => $image) {
+                foreach (['width', 'height', 'alt'] as $attribute) {
+                    $this->assertNotSame('', $image->getAttribute($attribute), "$path $attribute");
+                }
+                $this->assertSame($index === 0 ? '' : 'lazy', $image->getAttribute('loading'));
+                $this->assertStringContainsString('480w', $xpath->query('../source[@type="image/webp"]', $image)->item(0)->getAttribute('srcset'));
+            }
+        }
+    }
+
+    public function test_homepage_components_take_colours_from_tokens(): void
+    {
+        $files = [
+            resource_path('views/pages/home.blade.php'),
+            ...glob(resource_path('views/components/sections/*.blade.php')),
+            ...glob(resource_path('views/components/{pricing,faq,dashboard,activity}/*.blade.php'), GLOB_BRACE),
+        ];
+        $this->assertNotEmpty($files);
+        foreach ($files as $file) {
+            $this->assertDoesNotMatchRegularExpression('/(?<!&)#[0-9a-f]{6}\b|rgb\(/i', file_get_contents($file), $file);
+        }
+    }
+
+    private function xpath(string $html): \DOMXPath
+    {
+        $document = new \DOMDocument;
+        $previousErrorMode = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousErrorMode);
+
+        return new \DOMXPath($document);
     }
 
     /** config/marketing.php as it is loaded with this environment value. */
@@ -216,7 +329,6 @@ class HomepageTest extends TestCase
     public function test_interactive_controls_expose_their_state(): void
     {
         $this->get('/en/')
-            ->assertSee('role="tablist"', false)
             ->assertSee('aria-controls="mobile-menu"', false)
             ->assertSee('aria-controls="faq-1-panel"', false)
             ->assertSee('aria-pressed="true"', false);
@@ -236,7 +348,7 @@ class HomepageTest extends TestCase
             DemoDashboard::latestUpdateRun(),
             DemoDashboard::pendingUpdates(),
             DemoDashboard::licenses(),
-            DemoDashboard::expiredLicense(),
+            DemoDashboard::licenseStates(),
             DemoDashboard::activity(),
         ]);
         preg_match_all('/"(?:domain|site)":"([^"]+)"/', $demo, $matches);

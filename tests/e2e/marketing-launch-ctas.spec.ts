@@ -44,7 +44,7 @@ for (const { locale, label, viewportName, viewport } of cases) {
         expect(await contactLinks.count()).toBeGreaterThanOrEqual(4);
         await expect(page.locator('a[href="/contact"], a[href="https://wpcaregrid.com/contact"]')).toHaveCount(0);
 
-        const localizedContact = page.getByRole('link', { name: label }).first();
+        const localizedContact = page.getByRole('link', { name: label, exact: true }).first();
         await expect(localizedContact).toHaveAttribute('href', 'mailto:contact@zsoltacsai.com');
         await localizedContact.evaluate(element => element.setAttribute('data-e2e-contact-target', 'true'));
         await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());

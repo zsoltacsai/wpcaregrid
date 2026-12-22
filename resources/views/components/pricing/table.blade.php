@@ -2,9 +2,11 @@
     Pricing table: product-line tabs, billing toggle and plan cards.
     All figures come from App\Pricing\PricingCatalog (config/pricing.php), the same
     source the checkout uses. Shows the display market's prices.
+    stacked: the homepage variant. Both product lines are visible, one switch
+    changes the billing period, and every plan button leads to #contact.
 --}}
 @use('App\Pricing\BillingInterval')
-@props(['catalog'])
+@props(['catalog', 'stacked' => false])
 
 @php
     $productTypes = $catalog->productTypes();
@@ -31,10 +33,12 @@
         'productLine' => $defaultLine,
         'interval' => $defaultInterval->value,
         'currency' => $selectedCurrency,
+        'stacked' => $stacked,
     ]))"
     {{ $attributes }}
 >
     <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        @unless ($stacked)
         <div role="tablist" aria-label="{{ __('pricing.tabs_label') }}" class="grid grid-cols-2 rounded-md border border-line bg-surface p-1 sm:inline-grid sm:w-auto">
             @foreach ($productTypes as $type)
                 @php $isDefault = $type->value === $defaultLine; @endphp
@@ -56,6 +60,7 @@
                 </button>
             @endforeach
         </div>
+        @endunless
 
         <div class="flex flex-col items-start gap-3 md:flex-row md:flex-wrap md:items-center">
             <x-pricing.currency-selector :catalog="$catalog" :locale="$currencyLocale" />
@@ -90,19 +95,27 @@
 
     @foreach ($productTypes as $type)
         <div
-            role="tabpanel"
-            id="pricing-panel-{{ $type->value }}"
-            aria-labelledby="pricing-tab-{{ $type->value }}"
-            x-show="productLine === '{{ $type->value }}'"
-            @if ($type->value !== $defaultLine) x-cloak @endif
-            class="mt-8"
+            @if ($stacked)
+                id="pricing-{{ $type->value }}"
+                class="mt-10 scroll-mt-6"
+            @else
+                role="tabpanel"
+                id="pricing-panel-{{ $type->value }}"
+                aria-labelledby="pricing-tab-{{ $type->value }}"
+                x-show="productLine === '{{ $type->value }}'"
+                @if ($type->value !== $defaultLine) x-cloak @endif
+                class="mt-8"
+            @endif
         >
-            <p class="mb-6 text-sm text-muted">{{ $type->summary() }}</p>
+            @if ($stacked)
+                <h3 class="text-xl font-semibold">{{ $type->label() }}</h3>
+            @endif
+            <p @class(['mb-6 text-sm text-muted', 'mt-1' => $stacked])>{{ $type->summary() }}</p>
 
             <ul class="grid gap-4 md:grid-cols-3 lg:gap-6">
                 @foreach ($catalog->offers($type, $market) as $offer)
                     <li>
-                        <x-pricing.pricing-card :offer="$offer" :default-interval="$defaultInterval" :currency="$selectedCurrency" :free-months-label="$freeMonthsLabel" />
+                        <x-pricing.pricing-card :offer="$offer" :default-interval="$defaultInterval" :currency="$selectedCurrency" :free-months-label="$freeMonthsLabel" :home="$stacked" />
                     </li>
                 @endforeach
             </ul>
