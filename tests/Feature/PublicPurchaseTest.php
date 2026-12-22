@@ -497,7 +497,7 @@ class PublicPurchaseTest extends TestCase
     {
         $this->ready();
         LegalDocumentVersion::query()->where('document_type', 'dpa')->get()->each(fn ($document) => $document->forceFill([
-            'body' => '<h2>Tárgy</h2><table><tr><td>Hetzner</td></tr></table><p><a href="/terms">x</a></p>'])->saveQuietly());
+            'body' => '<h2>Tárgy</h2><table><tr><td>Hetzner</td></tr></table><p><a href="/terms">x</a></p><p><a href="mailto:help@example.com">Írjon</a> <a href="mailto:own@example.com">own@example.com</a></p>'])->saveQuietly());
         $this->order(['early_start' => '1', 'first_name' => '<b>Teszt</b>'])->assertStatus(303);
         $intent = CheckoutIntent::sole();
         foreach (['hu', 'en'] as $locale) {
@@ -511,6 +511,7 @@ class PublicPurchaseTest extends TestCase
             }
             $mail->assertSeeInText('Hetzner');
             $mail->assertSeeInText('x ('.config('app.url').'/terms)');
+            $mail->assertSeeInText('Írjon (help@example.com) own@example.com');
             $mail->assertDontSeeInText('<td>');
         }
         // Stripe may activate the subscription before it reports the checkout as completed: the date is there all the same.
