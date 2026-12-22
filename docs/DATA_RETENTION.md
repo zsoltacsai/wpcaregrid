@@ -5,7 +5,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`; change the notice and the cod
 
 | Data | Promise | Kept by |
 |---|---|---|
-| Contents of Stripe notifications | 30 days | `privacy:expire-short-lived` (`stripe_webhook_inbox`; the event ids stay in `stripe_events`). Exception: a notification that could not be processed stays until a person settles it. |
+| Contents of Stripe notifications | 30 days | `privacy:expire-short-lived` (`stripe_webhook_inbox`; the event ids stay in `stripe_events`). Exception: a notification that could not be processed stays until a person settles it. Only `failed` ones are counted by monitoring. |
 | System e-mails: content / sending data | 30 / 180 days | the same command (`billing_email_outbox`). The text itself is not stored here, only its variables. The mail provider keeps its own copy: check its retention setting. |
 | Failed background tasks (may contain an e-mail address) | 30 days | the same command (`failed_jobs`) |
 | Sessions (IP address, browser) | 2 hours after the last use | unusable after 2 hours; the row goes with the same command, or earlier by Laravel's own clean-up |
@@ -28,7 +28,8 @@ Daily at 03:50, **off unless `PRIVACY_SHORT_RETENTION_ENABLED` is exactly on**, 
 deletes nothing. It removes finished records only: an event or e-mail that still waits for processing stays. Failed events are counted by
 monitoring until they are settled. Failed mails and failed tasks are counted until this command removes them (180 and 30 days), so look
 at them before that. Owner Admin → System shows records that are two days past their time.
-The row of an order confirmation stays with the contract, because it proves that the confirmation was sent. The switch is separate from
+The row of an order confirmation stays with the contract, because it proves that the confirmation was sent. The times are fixed in the
+code: a policy activated under Privacy retention in Owner Admin does not change them. The switch is separate from
 the `M12_*` switches, which guard customer profiles and evidence and stay off. The public sale does not open while it is off.
 
 ## Logs on the server
@@ -53,3 +54,4 @@ Both are missing and both are needed before the privacy notice is published:
 - Platform backups: delete the copies whose expiry date has passed, never the last verified one, and limit the setting to 12 monthly
   copies. Check first whether the bucket has a lifecycle rule or object lock.
 - Unpaid orders: agree on a time (suggestion: 90 days after the checkout ended), add it to the notice in both languages, then delete them.
+- Proof that an order confirmation was sent is kept with the contract, not for 180 days: say so in the notice.
