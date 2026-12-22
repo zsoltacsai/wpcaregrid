@@ -147,6 +147,13 @@ final class ProvisionCustomer
             return;
         }
 
+        if (Customer::normalizeEmail($user->email) !== $email) {
+            // Equal only for the database collation: someone else's login.
+            Log::warning('Customer email matches a lookalike login.', ['customer' => $customer->uuid]);
+
+            return;
+        }
+
         if ($user->customer()->exists()) {
             // The email's login already belongs to another customer; never merge silently.
             Log::warning('Customer email matches a login linked to another customer.', ['customer' => $customer->uuid]);

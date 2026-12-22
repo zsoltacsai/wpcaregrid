@@ -89,9 +89,7 @@ final class PlatformBackupExpiry
     public function freshCopyStored(): bool
     {
         $newest = $this->verified()->first();
-        // The age of the data counts, not verified_at: an old copy can be verified again at any time. A date in the future means a wrong clock.
-        if ($newest === null || $newest->created_for_backup_at->gt(now()->addMinutes(5))
-            || $newest->created_for_backup_at->lt(now()->subHours(PlatformDatabaseBackup::maxVerifiedAgeHours()))) {
+        if (! $newest?->isFresh()) {
             return false;
         }
         try {

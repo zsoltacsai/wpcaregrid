@@ -35,11 +35,11 @@ class PlatformDatabaseBackup extends Model
         return self::query()->where('status', 'verified')->whereNotNull('verified_at')->latest('created_for_backup_at')->latest('id')->first();
     }
 
-    /** Verified, and its data is younger than the threshold. */
+    /** Verified, and its data is younger than the threshold. A date in the future means a wrong clock. */
     public function isFresh(): bool
     {
         return $this->status === 'verified' && $this->verified_at !== null
-            && $this->created_for_backup_at->greaterThan(now()->subHours(self::maxVerifiedAgeHours()));
+            && $this->created_for_backup_at->between(now()->subHours(self::maxVerifiedAgeHours()), now()->addMinutes(5));
     }
 
     public function recoveryHealth(): PlatformRecoveryHealth

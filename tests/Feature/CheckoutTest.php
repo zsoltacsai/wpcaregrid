@@ -131,9 +131,7 @@ class CheckoutTest extends TestCase
         foreach (['amount' => 0, 'stripe_price_id' => 'price_fake', 'stripe_coupon_id' => 'coupon_fake', 'market' => 'HU', 'promotion_id' => 1] as $key => $value) {
             $this->preview([$key => $value])->assertUnprocessable();
         }
-        foreach (["preview@comp\u{e1}ny.example"] as $email) {
-            $this->preview(['email' => $email])->assertJsonValidationErrors(['email' => __('checkout.errors.email_ascii')]);
-        }
+        $this->preview(['email' => "preview@comp\u{e1}ny.example"])->assertJsonValidationErrors(['email' => __('checkout.errors.email_ascii')]);
         $this->preview(['country' => 'HU', 'currency' => 'EUR'])->assertUnprocessable();
         $this->preview(['country' => 'DE', 'currency' => 'HUF'])->assertUnprocessable();
         $this->assertDatabaseCount('checkout_intents', 0);
@@ -173,6 +171,15 @@ class CheckoutTest extends TestCase
 
         $this->preview(['promotion_code' => 'PREVIEW', 'email' => 'customer@company.example'])
             ->assertUnprocessable()->assertJsonPath('message', __('checkout.preview.unavailable'));
+    }
+
+    public function test_a_signed_in_customer_with_an_accented_address_can_preview_a_code(): void
+    {
+        $email = "preview@comp\u{e1}ny.example";
+        $user = User::factory()->create(['email' => $email]);
+        Customer::factory()->create(['email' => $email, 'user_id' => $user->id]);
+        $this->actingAs($user)->preview(['promotion_code' => 'NO_SUCH_CODE', 'email' => $email])
+            ->assertUnprocessable()->assertJsonMissingValidationErrors(['email']);
     }
 
     public function test_checkout_page_contains_read_only_promotion_preview_and_distinct_payment_labels(): void

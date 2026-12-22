@@ -257,6 +257,9 @@ final class MonitoringHeartbeatTest extends TestCase
         $this->platformBackup('verified', now(), now()->subDays(20));
         $this->assertFalse(PlatformDatabaseBackup::newestVerified()->isFresh());
         $this->assertSame(PlatformRecoveryHealth::Stale, PlatformDatabaseBackup::newestVerified()->recoveryHealth());
+        Queue::fake();
+        $this->artisan('monitoring:run')->assertSuccessful();
+        $this->assertSame(HealthStatus::Attention, MonitoringResult::query()->where('check_id', 'platform.backup')->sole()->state);
         $this->assertSame(HeartbeatState::Unhealthy, app(HeartbeatConditions::class)->evaluate(HeartbeatName::PlatformBackup));
 
         $this->platformBackup('verified', now()->subHour());
