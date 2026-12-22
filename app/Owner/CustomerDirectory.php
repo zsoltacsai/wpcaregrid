@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The owner's customer list: search and filters in the database, one page at
- * a time. Search covers email, company and website URL only.
+ * a time. Search covers email (also of the customer's orders), company and website URL only.
  */
 final class CustomerDirectory
 {
@@ -51,6 +51,8 @@ final class CustomerDirectory
             $query->where(fn (Builder $q) => $q
                 ->whereRaw("lower(customers.email) like ? escape '!'", [$like])
                 ->orWhereRaw("lower(customers.company_name) like ? escape '!'", [$like])
+                // The only way to find a closed account, whose own profile is anonymised.
+                ->orWhereHas('checkoutIntents', fn (Builder $c) => $c->whereRaw("lower(checkout_intents.email) like ? escape '!'", [$like]))
                 ->orWhereHas('websites', fn (Builder $w) => $w->whereRaw("lower(websites.url) like ? escape '!'", [$like])));
         }
 

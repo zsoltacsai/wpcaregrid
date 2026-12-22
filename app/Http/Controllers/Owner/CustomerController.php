@@ -63,6 +63,7 @@ class CustomerController extends Controller
 
         return view('owner.customers.show', [
             'customer' => $customer,
+            'closedAccountOrders' => $customer->isAnonymized() ? $customer->checkoutIntents()->latest('id')->limit(10)->get() : null,
             'health' => $customer->websites->mapWithKeys(fn ($website) => [$website->id => $health->for($website)]),
             'events' => WebsiteEvent::with(['website', 'actorUser'])->whereIn('website_id', $customer->websites->pluck('id'))->latest('id')->limit(20)->get(),
             'audit' => AdminAuditEvent::with('actor')->where('subject_type', 'customer')->where('subject_key', $customer->uuid)->latest('id')->limit(10)->get(),

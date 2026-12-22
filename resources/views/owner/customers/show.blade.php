@@ -9,6 +9,17 @@
         </x-slot:actions>
     </x-operator.page-header>
 
+    @if ($closedAccountOrders !== null)
+        <x-operator.section :title="__('owner.system.checks.account_closing')" id="customer-closed-account" class="mb-4">
+            <p class="text-sm text-muted">{{ __('owner.customers.closed_account') }}</p>
+            <ul class="mt-2 divide-y divide-line text-sm">
+                @foreach ($closedAccountOrders as $order)
+                    <li class="break-words py-2">@displayDateTime($order->created_at) · {{ collect([trim($order->first_name.' '.$order->last_name), $order->company_name, $order->email, $order->intended_website_url])->filter()->implode(' · ') }}</li>
+                @endforeach
+            </ul>
+        </x-operator.section>
+    @endif
+
     @php $address = (array) $customer->billing_address; @endphp
 
     <div class="grid gap-4 lg:grid-cols-2">

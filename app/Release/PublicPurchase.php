@@ -5,6 +5,7 @@ namespace App\Release;
 use App\Backups\ServiceEndRetention;
 use App\Legal\LegalDocumentCatalog;
 use App\Platform\DisasterRecovery\PlatformBackupExpiry;
+use App\Privacy\AccountClosing;
 use App\Privacy\ShortRetention;
 use Throwable;
 
@@ -31,6 +32,7 @@ final class PublicPurchase
         private readonly ServiceEndRetention $serviceEnd,
         private readonly ShortRetention $shortRetention,
         private readonly PlatformBackupExpiry $platformBackups,
+        private readonly AccountClosing $accounts,
     ) {}
 
     public function requested(): bool
@@ -98,6 +100,10 @@ final class PublicPurchase
         // The privacy notice names how long technical data is kept.
         if (! $this->shortRetention->enabled()) {
             $problems[] = 'short_data_retention_off';
+        }
+        // It also promises that accounts are closed and anonymised after the contract.
+        if (! $this->accounts->enabled()) {
+            $problems[] = 'account_closing_off';
         }
         // It also promises at most 12 months for the copies of the platform database.
         if (! $this->platformBackups->enabled()) {

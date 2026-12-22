@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Billing\SubscriptionStatus;
 use App\Localization\Locales;
+use App\Privacy\NonDeliverableIdentity;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -78,6 +79,12 @@ class Customer extends Model
     public function fullName(): string
     {
         return trim("{$this->first_name} {$this->last_name}");
+    }
+
+    /** The account was closed and anonymised; the name and address live on only in the order and billing evidence. */
+    public function isAnonymized(): bool
+    {
+        return str_ends_with((string) $this->email, '@'.NonDeliverableIdentity::DOMAIN);
     }
 
     /** New writes use encrypted storage; legacy rows remain readable without backfill. */

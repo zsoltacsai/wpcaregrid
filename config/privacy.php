@@ -9,6 +9,11 @@ return [
         'enabled' => StrictBool::env('PRIVACY_SHORT_RETENTION_ENABLED'),
     ],
 
+    // Closing and anonymising accounts 90 days after the last contract (docs/DATA_RETENTION.md). Irreversible. Also independent of the M12 switches.
+    'account_closing' => [
+        'enabled' => StrictBool::env('PRIVACY_ACCOUNT_CLOSING_ENABLED'),
+    ],
+
     // Absence and false both fail closed. No destructive executor is part of Wave 1.
     'destructive_retention_enabled' => env('M12_DESTRUCTIVE_RETENTION_ENABLED', false),
     // Wave 7 execution capabilities are individually OFF; no scheduler consumes these values.
