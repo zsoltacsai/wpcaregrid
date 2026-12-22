@@ -1,6 +1,7 @@
 <?php
 
 use App\Platform\DisasterRecovery\ReleaseIdentity;
+use App\Support\StrictBool;
 
 return [
     'enabled' => (bool) env('PLATFORM_DB_BACKUP_ENABLED', false),
@@ -28,6 +29,10 @@ return [
         'monthly' => (int) env('PLATFORM_DB_BACKUP_RETAIN_MONTHLY', 12),
     ],
     'retention_days' => ['daily' => 7, 'weekly' => 28, 'monthly' => 365],
+    // Delete copies after their expiry date (App\Platform\DisasterRecovery\PlatformBackupExpiry). Irreversible.
+    'expiry_deletion' => [
+        'enabled' => StrictBool::env('PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED'),
+    ],
     'critical_tables' => ['users', 'customers', 'websites', 'subscriptions', 'connectors', 'backups', 'backup_objects', 'backup_restores', 'website_jobs', 'stripe_events', 'admin_audit_events', 'security_incidents', 'billing_invoices', 'integration_credentials'],
     'encryption' => [
         'current_key_id' => env('PLATFORM_DB_BACKUP_ENCRYPTION_CURRENT_KEY_ID', ''),

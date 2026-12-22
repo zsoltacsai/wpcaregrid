@@ -135,6 +135,8 @@ final class OwnerSettings
                 'backups.primary.region' => ['sometimes', 'required', 'string', 'max:64', 'regex:/\A[a-z0-9][a-z0-9-]*\z/D'],
                 'backups.primary.bucket' => ['sometimes', 'nullable', 'string', 'max:63', 'regex:/\A(?=.{3,63}\z)(?![0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\z)(?!.*\.\.)(?!.*\.-)(?!.*-\.)(?!.*-\z)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\z/D'],
                 'backups.primary.path_style' => ['sometimes', 'required', 'boolean'],
+                // Wider than the form: a stored value outside these limits would drop the whole group. No copy is kept longer than
+                // PlatformBackupExpiry::MAX_DAYS, whatever is stored here.
                 'backups.retention.daily' => ['required', 'integer', 'between:7,365'],
                 'backups.retention.weekly' => ['required', 'integer', 'between:4,104'],
                 'backups.retention.monthly' => ['required', 'integer', 'between:12,120'],

@@ -35,6 +35,14 @@ final class ReconcilePlatformDatabaseBackups extends Command
 
                 PlatformDatabaseBackup::query()->where('storage_disk', $diskName)->with('deliveries')->orderBy('id')->chunkById(100, function ($backups) use ($disk, $cryptography, &$expected, &$anomalies): void {
                     foreach ($backups as $backup) {
+                        if ($backup->status === 'deleted') {
+                            $expected[$backup->object_key] = $expected[$backup->manifest_object_key] = true;
+                            if ($disk->exists($backup->object_key) || $disk->exists($backup->manifest_object_key)) {
+                                $anomalies[] = ['type' => 'deleted_backup_artifact_retained', 'backup_uuid' => $backup->uuid];
+                            }
+
+                            continue;
+                        }
                         $anomalyCountBeforeBackup = count($anomalies);
                         $delivery = $backup->deliveries->firstWhere('destination_key', 'primary');
                         if (! $delivery) {

@@ -216,7 +216,7 @@ class OwnerAccessTest extends TestCase
             }
         });
         $this->asOwner();
-        $site = $this->customerWithWebsite();
+        $site = $this->customerWithWebsite(customer: ['first_name' => 'Anna']); // a random name can be Mallory
         $operator = User::factory()->operator([Permission::WebsitesView])->create();
 
         $this->put(route('owner.customers.update', $site['customer']), ['first_name' => 'Mallory', 'last_name' => 'X', 'customer_type' => 'individual', 'country_code' => 'HU'])->assertStatus(419);
@@ -225,7 +225,7 @@ class OwnerAccessTest extends TestCase
         $this->post(route('owner.pricing.prices.publish', 'wordpress.basic.monthly.hu'), ['confirm' => 1])->assertStatus(419);
         $this->post(route('owner.login.store'), ['email' => 'a@b.test', 'password' => 'x'])->assertStatus(419);
 
-        $this->assertNotSame('Mallory', $site['customer']->refresh()->first_name);
+        $this->assertSame('Anna', $site['customer']->refresh()->first_name);
         $this->assertSame(['websites.view'], $operator->refresh()->operator_permissions);
         $this->assertSame(0, AdminAuditEvent::count());
     }

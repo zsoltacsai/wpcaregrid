@@ -21,7 +21,7 @@ Artisan::command('inspire', function () {
 Schedule::command('connector:update-presence')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 
 // Customer backups: queue due runs and time out stuck work. Platform database
-// backups use their own persisted Owner schedule and never run retention deletes.
+// backups use their own persisted Owner schedule and their own expiry (platform:database-backup-expire).
 // backup:schedule is off unless BACKUP_SCHEDULER_ENABLED and the release gate (BackupSchedulerGate) allow it; the
 // command checks the gate itself (docs/BACKUP_SCHEDULER.md). Every five minutes: a backup needs evidence younger than five minutes, so a
 // due website gets an evidence refresh first and its backup follows (also from the inventory ingest).
@@ -40,6 +40,9 @@ Schedule::command('privacy:expire-short-lived')->dailyAt('03:50')->withoutOverla
 // Owner-managed cadence is evaluated from the database-backed settings on each
 // invocation. A unique UTC slot row bounds catch-up and prevents duplicate dispatch.
 Schedule::command('platform:database-backup-schedule')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+// Copies past their expiry date. Off unless PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED; the command checks it again.
+Schedule::command('platform:database-backup-expire')->dailyAt('04:20')->withoutOverlapping()->onOneServer()
+    ->when(fn () => config('platform_backup.expiry_deletion.enabled') === true);
 
 // Read-only compatibility evidence (GET_INVENTORY + SITE_HEALTH) for connected, serviced websites; off unless
 // COMPATIBILITY_AUTO_REFRESH_ENABLED. The command itself spaces each website by the configured interval.

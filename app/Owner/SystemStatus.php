@@ -15,6 +15,7 @@ use App\Models\SecurityScan;
 use App\Models\Website;
 use App\Models\WithdrawalStatement;
 use App\Operator\ConnectorState;
+use App\Platform\DisasterRecovery\PlatformBackupExpiry;
 use App\Pricing\PricingCatalog;
 use App\Privacy\DestructiveRetentionGate;
 use App\Privacy\PrivacyRestoreSafety;
@@ -67,6 +68,7 @@ final class SystemStatus
             $this->backupStorage(),
             $this->serviceEndDeletion(),
             $this->shortRetention(),
+            $this->platformBackupExpiry(),
             $this->securityScanner(),
             $this->mail(),
             $this->safetySwitches(),
@@ -561,6 +563,28 @@ final class SystemStatus
             ! $on => __('owner.system.summaries.short_retention_off'),
             $overdue > 0 => __('owner.system.summaries.short_retention_overdue', ['count' => $overdue]),
             default => __('owner.system.summaries.short_retention_on'),
+        }, [
+            __('owner.system.details.service_end_deletion_switch') => $this->onOff($on),
+            __('owner.system.details.short_retention_overdue') => $overdue === null ? '—' : (string) $overdue,
+        ]);
+    }
+
+    /** Copies of the platform database past their expiry date (docs/PLATFORM_DISASTER_RECOVERY.md). Counts only. */
+    private function platformBackupExpiry(): StatusCheck
+    {
+        $expiry = app(PlatformBackupExpiry::class);
+        $on = $expiry->enabled();
+        $overdue = $this->safe(fn () => $expiry->overdue());
+
+        return new StatusCheck('platform_backup_expiry', match (true) {
+            $overdue === null => HealthStatus::Unknown,
+            $on && $overdue > 0 => HealthStatus::Attention,
+            default => HealthStatus::Healthy,
+        }, match (true) {
+            $overdue === null => __('owner.system.summaries.short_retention_unknown'),
+            ! $on => __('owner.system.summaries.short_retention_off'),
+            $overdue > 0 => __('owner.system.summaries.platform_backup_expiry_overdue', ['count' => $overdue]),
+            default => __('owner.system.summaries.platform_backup_expiry_on'),
         }, [
             __('owner.system.details.service_end_deletion_switch') => $this->onOff($on),
             __('owner.system.details.short_retention_overdue') => $overdue === null ? '—' : (string) $overdue,

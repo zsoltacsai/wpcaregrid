@@ -4,6 +4,7 @@ namespace App\Release;
 
 use App\Backups\ServiceEndRetention;
 use App\Legal\LegalDocumentCatalog;
+use App\Platform\DisasterRecovery\PlatformBackupExpiry;
 use App\Privacy\ShortRetention;
 use Throwable;
 
@@ -29,6 +30,7 @@ final class PublicPurchase
         private readonly LegalDocumentCatalog $legal,
         private readonly ServiceEndRetention $serviceEnd,
         private readonly ShortRetention $shortRetention,
+        private readonly PlatformBackupExpiry $platformBackups,
     ) {}
 
     public function requested(): bool
@@ -96,6 +98,10 @@ final class PublicPurchase
         // The privacy notice names how long technical data is kept.
         if (! $this->shortRetention->enabled()) {
             $problems[] = 'short_data_retention_off';
+        }
+        // It also promises at most 12 months for the copies of the platform database.
+        if (! $this->platformBackups->enabled()) {
+            $problems[] = 'platform_backup_expiry_off';
         }
         // Invoices are issued by hand for now: the Owner must hear about every payment.
         if (config('mail.notices.owner_payment') !== true) {
