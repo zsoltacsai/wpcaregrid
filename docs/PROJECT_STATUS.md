@@ -1,12 +1,19 @@
 ## Update — 2026-12-22 (public homepage redesign, branch only, not released)
 
-- Branch `claude/homepage-live-redesign` (from `a34d166b`): the approved mock `design/previews/homepage-2026-12/` is now real Blade components. No migration, no new environment variable. **Not pushed, not deployed.** `public/build` is rebuilt and committed.
+- Branch `claude/homepage-live-redesign` (from `a34d166b`): the approved mock `design/previews/homepage-2026-12/` is now real Blade components. No migration, no new environment variable. **Not deployed**; it goes live only after the switch to helper 2.1.43 (no 2.1.42 release before it). `public/build` is rebuilt and committed.
 - Homepage-only design exception (gradients, photos, role colours, Inter, day/night, motion) is written into `CLAUDE.md` §3, `DESIGN.md` §10 and `design/brand/BRAND.md`. Other pages keep the old rules.
 - Homepage plan buttons always lead to `#contact`; `/pricing` and checkout behave as before.
 - CSS is split into `console.css`, `marketing.css` and `home.css`; public pages load `marketing.js`.
-- PageSpeed 100 is **not proven**: it needs a deployed URL, and SEO is capped while the site is `noindex` (Owner decision). Numbers and blockers: `docs/HOMEPAGE_REDESIGN_2026_12.md`.
+- PageSpeed 100 is **not proven**: it needs a deployed URL, and SEO is capped while the site is `noindex`. Owner decision 2026-12-22: turn `SEO_INDEXING_ENABLED` on together with the release of this homepage. The WooCommerce intro text stays as it is (Owner decision). Numbers and blockers: `docs/HOMEPAGE_REDESIGN_2026_12.md`.
 - Tests: all homepage, language, SEO, pricing and checkout tests pass. On the development laptop 72 tests (Wordfence index permissions, one mail theme test) fail identically on the untouched base commit; CI is authoritative for them.
 - Needs approval: the new English strings (`home.theme`, `home.photos`, `home.woocommerce.planned`, `pricing.annual_note`, `dashboard.activity.details.pages_checked`).
+
+## Update — 2026-12-21, late (production: Owner app sign-in fix; confinement renewal prepared)
+
+- **Live release is `80f3059d`** (PR #647), released 2026-12-21 22:31 UTC with helper 2.1.42 (receipt `deploy-a502dfe0ee16bfcee842-4edb7f417194`, `database_changed=False`, journal COMPLETE), workers and scheduler back on. Previous live release `a8b79ad3`; vendor generation unchanged (G5).
+- **PR #647:** after sign-in the Owner mobile app sometimes showed the source of `sw.js`, because the browser's signed-out background fetch was stored as the page to open. `MarkOwnerPwaBackgroundFetch` keeps the service worker, manifest and icons out of the session's intended and previous page; signed out, script and manifest answer 401. Confirmed on production by HTTP only, not yet on an iPhone.
+- **Deadline 2027-01-31 23:59:59 UTC:** confinement admission 1.0.2 expires and helper 2.1.42 releases nothing after it, on any kernel. Plan and results: `docs/PRODUCTION_HELPER_2_1_43_DESIGN.md`. The read-only gap check on the host is done (four differences, all in the preparation) and the unchanged collector passed on kernel `7.0.0-48` in a disposable VM. Owner decision: the next admission is valid for 6 months.
+- **Measurement tool ready:** `deploy/php-fpm-confinement/measurement/1.0.0/` (temporary fixture release, exact way back, independent guard) passed its VM rehearsal on -48, including two forced interruptions. **Next:** run `host-steps.sh prepare`, `measure`, `finish` on the host (downtime, two reboots; Owner GO given 2026-12-21, one root card per step).
 
 ## Update — 2026-12-21 (production: WordPress 7.2 tested, phpseclib/jmespath advisories, vendor G5, first plugin update)
 
