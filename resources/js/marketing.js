@@ -5,6 +5,7 @@
 import { mountPrivateAuthFragment } from './private-auth-fragment';
 import Alpine from 'alpinejs';
 import pricingTable from './components/pricing-table';
+import { startAlpine } from './components/staged-alpine';
 import { mountMarketingAnalytics } from './marketing-analytics';
 import { mountThemeToggle } from './components/theme-toggle';
 import { mountDeferredSections } from './components/deferred-sections';
@@ -16,7 +17,7 @@ mountPrivateAuthFragment();
 Alpine.data('pricingTable', pricingTable);
 
 window.Alpine = Alpine;
-Alpine.start();
+startAlpine(Alpine);
 
 mountMarketingAnalytics();
 mountThemeToggle();

@@ -4,6 +4,8 @@
 - Homepage-only design exception (gradients, photos, role colours, Inter, day/night, motion) is written into `CLAUDE.md` §3, `DESIGN.md` §10 and `design/brand/BRAND.md`. Other pages keep the old rules.
 - Homepage plan buttons always lead to `#contact`; `/pricing` and checkout behave as before.
 - CSS is split into `console.css`, `marketing.css` and `home.css`; public pages load `marketing.js`.
+- PR #649 is open. Main-thread work reduced without a visible change (staged Alpine start on the homepage, one hero background). Local performance medians over 7 runs: mobile 100, desktop 99.
+- Portal, Operator Console and Owner Admin compared with the PR base in the browser (54 pages, two widths): no difference caused by the change. Existing bug, not part of this PR: `/account/profile` logs three Alpine expression errors.
 - PageSpeed 100 is **not proven**: it needs a deployed URL, and SEO is capped while the site is `noindex`. Owner decision 2026-12-22: turn `SEO_INDEXING_ENABLED` on together with the release of this homepage. The WooCommerce intro text stays as it is (Owner decision). Numbers and blockers: `docs/HOMEPAGE_REDESIGN_2026_12.md`.
 - Tests: all homepage, language, SEO, pricing and checkout tests pass. On the development laptop 72 tests (Wordfence index permissions, one mail theme test) fail identically on the untouched base commit; CI is authoritative for them.
 - Needs approval: the new English strings (`home.theme`, `home.photos`, `home.woocommerce.planned`, `pricing.annual_note`, `dashboard.activity.details.pages_checked`).

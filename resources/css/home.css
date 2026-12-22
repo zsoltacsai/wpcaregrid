@@ -153,38 +153,32 @@
     }
 
     /* Hero */
+
+    /*
+     * Light and grid in one background: the same picture as separate masked layers, but cheaper to paint.
+     * From the top: green light (centre 88% 8%), teal light (centre 6% 100%), navy that fades the grid
+     * out, then the grid. Each light's box ends where it turns transparent (70% of the radius), and the
+     * pixel offsets put the box centre on that point.
+     */
     .hp-hero {
+        --glow: 1;
+
         position: relative;
         isolation: isolate;
         overflow: hidden;
-        background: var(--color-navy);
+        background:
+            radial-gradient(640px 420px, color-mix(in srgb, var(--color-green) calc(33% * var(--glow)), transparent), transparent 70%)
+                calc(88% + 340.48px) calc(8% - 246.96px) / 896px 588px no-repeat,
+            radial-gradient(560px 460px, color-mix(in srgb, var(--color-teal) calc(42% * var(--glow)), transparent), transparent 70%)
+                calc(6% - 344.96px) calc(100% + 322px) / 784px 644px no-repeat,
+            radial-gradient(70% 80% at 75% 30%, transparent, var(--color-navy) 78%),
+            linear-gradient(to right, rgb(246 246 242 / 0.06) 1px, transparent 1px) 0 0 / 48px 48px,
+            linear-gradient(to bottom, rgb(246 246 242 / 0.06) 1px, transparent 1px) 0 0 / 48px 48px,
+            var(--color-navy);
         color: var(--color-on-dark);
     }
 
-    .hp-hero::before,
-    .hp-hero::after {
-        position: absolute;
-        z-index: -1;
-        inset: 0;
-        pointer-events: none;
-        content: '';
-    }
-
-    .hp-hero::before {
-        background-image:
-            linear-gradient(to right, rgb(246 246 242 / 0.06) 1px, transparent 1px),
-            linear-gradient(to bottom, rgb(246 246 242 / 0.06) 1px, transparent 1px);
-        background-size: 48px 48px;
-        mask-image: radial-gradient(70% 80% at 75% 30%, #000, transparent 78%);
-    }
-
-    .hp-hero::after {
-        background:
-            radial-gradient(640px 420px at 88% 8%, color-mix(in srgb, var(--color-green) 33%, transparent), transparent 70%),
-            radial-gradient(560px 460px at 6% 100%, color-mix(in srgb, var(--color-teal) 42%, transparent), transparent 70%);
-    }
-
-    html[data-theme='night'] .hp-hero::after { opacity: 0.6; }
+    html[data-theme='night'] .hp-hero { --glow: 0.6; }
 
     .hp-hero h1 {
         color: var(--color-on-dark);

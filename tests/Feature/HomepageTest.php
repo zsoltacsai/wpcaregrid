@@ -113,14 +113,15 @@ class HomepageTest extends TestCase
     {
         foreach (['/en/', '/hu/'] as $path) {
             $xpath = $this->xpath($this->get($path)->getContent());
-            $images = $xpath->query('//main//picture/img');
+            // Older libxml2 does not know <source> as a void element and nests the <img> inside it: accept both trees.
+            $images = $xpath->query('//main//picture//img');
             $this->assertSame(3, $images->length);
             foreach ($images as $index => $image) {
                 foreach (['width', 'height', 'alt'] as $attribute) {
                     $this->assertNotSame('', $image->getAttribute($attribute), "$path $attribute");
                 }
                 $this->assertSame($index === 0 ? '' : 'lazy', $image->getAttribute('loading'));
-                $this->assertStringContainsString('480w', $xpath->query('../source[@type="image/webp"]', $image)->item(0)->getAttribute('srcset'));
+                $this->assertStringContainsString('480w', $xpath->query('ancestor::picture//source[@type="image/webp"]', $image)->item(0)->getAttribute('srcset'));
             }
         }
     }

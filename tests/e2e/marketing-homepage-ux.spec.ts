@@ -275,6 +275,24 @@ for (const locale of ['en', 'hu'] as const) {
         }
     });
 
+    test(`${locale} price switch and FAQ answer the first click even before they are near the screen`, async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 700 });
+        await page.goto(`/${locale}/`);
+        // The header has started; dispatched clicks do not scroll, so the widgets below have not.
+        const started = (selector: string) => page.locator(selector).first()
+            .evaluate((element) => '_x_dataStack' in element);
+        await expect.poll(() => started('header[x-data]')).toBe(true);
+        expect(await started('#faq [x-data]')).toBe(false);
+
+        const annual = page.locator('#pricing button[aria-pressed]').nth(1);
+        await annual.dispatchEvent('click');
+        await expect(annual).toHaveAttribute('aria-pressed', 'true');
+
+        const question = page.locator('#faq button[aria-expanded]').first();
+        await question.dispatchEvent('click');
+        await expect(question).toHaveAttribute('aria-expanded', 'true');
+    });
+
     test(`${locale} hero introduces no layout shift (synthetic, single headless run)`, async ({ page }, testInfo) => {
         await page.addInitScript(() => {
             (window as unknown as { __cls: number }).__cls = 0;

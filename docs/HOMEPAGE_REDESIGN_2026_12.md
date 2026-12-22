@@ -4,12 +4,12 @@ Approved design: `design/previews/homepage-2026-12/`. Design rules: `DESIGN.md` 
 
 ## Status of the PageSpeed 100 goal
 
-**Not proven yet.** The new version is not deployed, so there is no measurement on a deployed URL, and only that counts.
-The numbers below are local and only show direction.
+**Not proven yet on a deployed URL, and only that counts.** Locally the homepage's performance median is 100 on mobile and 99 on
+desktop (next section), with CPU multiplier 1; PageSpeed Insights slows the CPU 4x for mobile, which this laptop cannot reproduce.
 
 | Blocker | Effect | Who |
 |---|---|---|
-| Live site is `noindex, nofollow` (`SEO_INDEXING_ENABLED` not active, `docs/SEO_INDEXING.md`) | SEO cannot reach 100 on any page; `is-crawlable` is the only failing SEO audit | Owner decision, env |
+| Live site is `noindex, nofollow` (`SEO_INDEXING_ENABLED` not active, `docs/SEO_INDEXING.md`) | SEO cannot reach 100 on any page; `is-crawlable` is the only failing SEO audit | Owner decision 2026-12-22: turn indexing on together with the release of this homepage |
 | `/login` is `noindex` by design | Its SEO score stays below 100 even after indexing is opened | Accept, or change the rule |
 | nginx serves CSS and JS uncompressed and without `Cache-Control`; responses were HTTP/1.1 | Slower scripts on mobile | Server configuration |
 | Analytics consent panel appears only after JavaScript runs | It is the largest contentful paint on `/login` | Separate decision |
@@ -17,7 +17,54 @@ The numbers below are local and only show direction.
 `/hu/privacy` and the other legal pages answer 404 until their texts are published, so they were not measured. The FAQ is a
 homepage section, not a page of its own.
 
-## Measurements, 2026-12-22
+## Main-thread time: before and after, 2026-12-22
+
+Before = `7724606f`, after = the commit that adds this section. Lighthouse 13.9.1, performance only, 7 runs each, one at a time, before and
+after alternating, medians; no run was left out. Rendered pages from a static server (gzip for HTML only, like production). Mobile
+runs with CPU multiplier 1, desktop runs with the desktop preset. Chromium ran with `--disable-renderer-accessibility` (see below).
+
+| Page | Device | Version | Performance (all runs) | TBT | TBT range | FCP | LCP | CLS | BenchmarkIndex |
+|---|---|---|---|---|---|---|---|---|---|
+| `/hu/` | mobile | before | 100 (100 100 100 99 100 99 89) | 82 ms | 78–442 | 0.8 s | 1.4 s | 0 | 426 |
+| `/hu/` | mobile | after | 100 (100 100 93 84 100 100 96) | 90 ms | 56–624 | 0.9 s | 1.5 s | 0 | 427 |
+| `/hu/` | desktop | before | 95 (96 95 96 98 81 67 92) | 179 ms | 122–929 | 0.3 s | 0.4 s | 0 | 399 |
+| `/hu/` | desktop | after | 99 (99 92 96 100 88 100 100) | 102 ms | 74–278 | 0.3 s | 0.4 s | 0 | 427 |
+| `/en/` | mobile | before | 99 (99 99 97 99 100 100 94) | 119 ms | 78–285 | 0.9 s | 1.4 s | 0 | 434.5 |
+| `/en/` | mobile | after | 100 (100 99 100 100 96 100 100) | 62 ms | 50–242 | 0.9 s | 1.4 s | 0 | 429 |
+| `/en/` | desktop | before | 95 (96 95 75 98 97 83 94) | 180 ms | 131–606 | 0.3 s | 0.4 s | 0 | 431.5 |
+| `/en/` | desktop | after | 99 (100 100 99 100 99 70 95) | 103 ms | 73–682 | 0.4 s | 0.4 s | 0 | 405.5 |
+
+`/hu/` on mobile shows no measurable gain. The high outliers come from other load on the laptop. The longest script task, median over all
+runs, fell from 144 to 73 ms on mobile and from 153 to 80 ms on desktop.
+
+What the profile showed, largest first:
+
+1. **A measuring error, not the page:** this desktop session sets `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`, so Chromium built the accessibility
+   tree inside the first commit, about 250 ms on the main thread. The high TBT values in the older table below include it.
+2. **Alpine start** (one task of 145 to 200 ms, with a forced layout). Now the header starts in its own task without a forced layout, and
+   the price table and the FAQ start when they come near the screen or are first used (`components/staged-alpine.js`).
+3. **Hero light and grid** (masked layers). Now one background; about a third less raster work.
+4. **First layout and style** (roughly 100 ms each in the variant runs). Not changed. The letter-by-letter headline is not a cause: removing its
+   animation did not help.
+
+The look did not change: full-page pixel comparison of `/hu/` at 1440 and 390 px, day and night, differs only inside the hero and by at
+most 3 of 255 per colour channel. The motion rules were not touched. What is left could only be cut visibly (a simpler hero or fewer elements in the
+first view), so it was not done.
+
+## Customer portal, Operator Console and Owner Admin with `console.css`
+
+Compared in the browser with the PR base `d0714687`, signed in, same synthetic database: 54 pages at 1440 and 390 px, plus the
+opened mobile menus. No difference caused by this change. What did show up: the free disk space figure on `/owner/system` (two
+copies in different folders) and a 1 px text offset in two select labels in one full-page capture, where all 298 elements have identical computed styles
+and boxes. Not opened: the DNS/Cloudflare pages (they call an outside service).
+
+Existing bug, also on the base and not changed here: `/account/profile` logs `__ is not defined`, `$address is not defined` and
+`$continueCheckout is not defined` in the browser console.
+
+## Earlier measurements, 2026-12-22
+
+These include the accessibility-tree error described above, so their TBT and performance values are too bad.
+
 
 Lighthouse 13.9.1, one run each, one at a time. Host: a dual-core i5-4210U laptop with BenchmarkIndex about 200 to 430 (Lighthouse's 4x
 mobile throttling assumes about 1500), so mobile runs used CPU multiplier 1. **Total blocking time and the performance score
@@ -54,4 +101,4 @@ and 67 (EN).
 ## After the deploy
 
 Measure `/hu/`, `/en/`, `/hu/pricing`, `/en/pricing` and `/login` with PageSpeed Insights, mobile and desktop, at least three runs each,
-and record the median here. If the homepage is still below 100 on mobile, the remaining cost is first layout and the Alpine start.
+and record the median here. If the homepage is still below 100 on mobile, the remaining cost is first layout and style.

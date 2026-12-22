@@ -13,7 +13,7 @@
 
 <header
     x-data="{ open: false, scrolled: false }"
-    x-init="scrolled = window.scrollY > 8"
+    x-init="requestAnimationFrame(() => scrolled = window.scrollY > 8)"
     @scroll.window.passive="scrolled = window.scrollY > 8"
     @keydown.escape.window="if (open) { open = false; $refs.menuButton.focus() }"
     @resize.window.debounce.150ms="if (window.innerWidth >= 1024) open = false"
