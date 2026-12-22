@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\LegalDocumentAcceptance;
 use App\Models\LegalDocumentVersion;
 use App\Models\User;
+use App\Owner\AdminAudit;
 use App\Tax\BillingIdentityCompleteness;
 use App\Tax\CustomerBillingIdentityService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -169,8 +170,16 @@ final class ProvisionCustomer
         }
 
         $user = $customer->user;
+        if (! $user) {
+            // The login was deliberately not linked (ensureUser). The payment must still be recorded, or every Stripe retry
+            // would fail; the acceptance evidence stays on the checkout intent.
+            Log::error('Paid checkout has no customer login; the Owner must resolve it.', ['customer' => $customer->uuid, 'checkout_intent' => $intent->uuid]);
+            AdminAudit::record(null, 'customer.login_not_linked', 'customer', $customer->uuid, ['checkout_intent' => $intent->uuid]);
+
+            return;
+        }
         $document = LegalDocumentVersion::query()->find($intent->legal_document_version_id);
-        if (! $user || ! $document || $document->document_type !== 'terms_of_service'
+        if (! $document || $document->document_type !== 'terms_of_service'
             || $document->acceptance_mode !== 'acceptance_required_before_checkout'
             || ! hash_equals((string) $document->content_sha256, (string) $intent->legal_document_sha256)) {
             throw new UnexpectedValueException('Checkout legal acceptance evidence does not match its immutable document version.');

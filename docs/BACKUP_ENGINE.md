@@ -263,10 +263,12 @@ A restore always names one verified, unexpired backup of the same website, and a
 - **Deletion after the service ends** (`backup:delete-after-service-end`, hourly, **off unless `BACKUP_SERVICE_END_DELETION_ENABLED` is exactly on**; `ServiceEndRetention`, `BackupDeletion::removeAfterServiceEnd()`):
   - Due: the website's subscription is `canceled` or `incomplete_expired` and its `ended_at` is at least 30 days old. An active RET-04 policy or the Owner's "post-service days" (Owner Admin → Backup policies) can only lengthen this. Past due, unpaid and paused subscriptions, and ended ones without an end date, are never deleted.
   - It removes every stored backup, the last verified one too. Switch, end and time are checked again under lock for each backup; platform recovery mode stops it.
-  - At most 25 backups per run; it stops after three storage failures and the next run continues. Nothing is marked deleted before the objects are read back as absent.
+  - A returning customer keeps them: buying or assigning a plan for the same address moves the website to the new subscription (`ReattachWebsite`). While the customer has a running subscription without a website, nothing of theirs is deleted and System asks for attention.
+  - At most 25 backups per run; it stops after three failures, and the next run starts with those not tried yet, so failing ones cannot block the rest. Nothing is marked deleted before the objects are read back as absent.
   - A customer asks for the backups in the 30 days: raise the post-service days, then hand them over with the operator download.
   - Owner Admin → System, "Backups of ended subscriptions", asks for attention when something is more than two days late, also while the switch is off.
-  - Absence is checked on the live keys only. If the bucket keeps versions or has Object Lock, old versions remain: check both before switching it on.
+  - An object must be seen in storage once before its first deletion. If it is missing (another bucket or prefix is configured), the backup is not marked deleted and System asks for attention.
+  - Absence is checked on the live keys only. Parts of an interrupted large upload are not seen either: the bucket needs a rule that aborts incomplete uploads. If the bucket keeps versions or has Object Lock, old versions remain: check both before switching it on.
   - Not covered: a website without a subscription; a subscription that stays unpaid without ending (set Stripe to cancel it); GFS cleanup during a running subscription.
 - **Audit log** (`website_events`):
   - backup events: requested, started, uploaded, verified, failed, corrupt, expired, deleted;
@@ -328,6 +330,7 @@ Staff runbook for restoring by hand from these objects, rehearsed on a local fix
 | `backup:admin retry {backup}` | Replace a failed or corrupt backup |
 | `backup:admin verify {backup}` | Re-check the stored objects |
 | `backup:admin delete {backup}` | Remove the stored objects, keep the record |
+| `backup:admin hold {backup}` / `release {backup}` | Keep a backup from every deletion (dispute, legal request), and end that |
 | `backup:delete-after-service-end [--dry-run] [--limit=25]` | Delete what is due after the service ended; `--dry-run` only lists it and works while the switch is off |
 
 Run the scheduler (`php artisan schedule:work`, or cron with `schedule:run`) and two queue workers: `php artisan queue:work database --queue=default` and `php artisan queue:work backups --queue=backups --timeout=3660` (docs/DEPLOYMENT.md).

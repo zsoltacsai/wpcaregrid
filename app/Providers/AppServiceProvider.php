@@ -343,12 +343,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(30)->by($request->ip()),
         ]);
 
-        // Every statement sends an e-mail to the typed address: limited per sender and per address.
-        RateLimiter::for('withdrawal', fn (Request $request) => [
-            Limit::perMinute(5)->by('withdrawal-ip:'.$request->ip()),
-            Limit::perHour(20)->by('withdrawal-ip:'.$request->ip()),
-            Limit::perHour(5)->by('withdrawal-email:'.hash('sha256', is_string($request->input('email')) ? mb_strtolower(trim($request->input('email'))) : '')),
-        ]);
+        // Per sender only: a statutory statement is always stored; WithdrawalController limits the e-mails. One IPv6 customer
+        // usually holds a whole /64, so that is the sender there.
+        RateLimiter::for('withdrawal', function (Request $request): array {
+            $address = @inet_pton((string) $request->ip());
+            $sender = 'withdrawal:'.($address !== false && strlen($address) === 16 ? bin2hex(substr($address, 0, 8)) : $request->ip());
+
+            return [Limit::perMinute(5)->by($sender), Limit::perHour(20)->by($sender)];
+        });
 
         RateLimiter::for('checkout-preview', fn (Request $request) => [
             Limit::perMinute(30)->by($request->ip()),

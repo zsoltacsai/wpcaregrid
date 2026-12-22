@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 final class AssignWebsiteToSubscription
 {
-    public function __construct(private readonly NormalizeWebsiteUrl $normalize) {}
+    public function __construct(private readonly NormalizeWebsiteUrl $normalize, private readonly ReattachWebsite $reattach) {}
 
     public function __invoke(Customer $customer, string $subscriptionUuid, WebsitePurchaseTarget $target): Website
     {
@@ -24,8 +24,14 @@ final class AssignWebsiteToSubscription
                 throw ValidationException::withMessages(['subscription' => __('account.websites.slot_unavailable')]);
             }
 
+            $url = $this->normalize->__invoke($target->url);
+            $existing = $customer->websites()->where('url', $url)->first();
+            if ($existing !== null && $this->reattach->attempt($existing, $subscription, $target->type)) {
+                return $existing->refresh();
+            }
+
             return $customer->websites()->create([
-                'url' => $this->normalize->__invoke($target->url),
+                'url' => $url,
                 'type' => $target->type,
                 'subscription_id' => $subscription->id,
                 'status' => WebsiteStatus::Pending,

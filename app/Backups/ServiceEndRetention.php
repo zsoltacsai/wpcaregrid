@@ -22,6 +22,9 @@ final class ServiceEndRetention
 {
     private const POLICY = 'RET-04';
 
+    /** The Owner form's own bound; a larger stored value is not believed (date arithmetic would overflow into the past). */
+    private const MAX_DAYS = 36500;
+
     /** Backups that may still hold data in storage; one in progress is first finished or failed by backup:monitor. */
     private const STORED = [BackupStatus::Verified, BackupStatus::Corrupt, BackupStatus::Failed];
 
@@ -41,7 +44,7 @@ final class ServiceEndRetention
         return $default === null || $active === null ? null : max($default, $active);
     }
 
-    /** The moment from which the backups must be deleted, or null when they must be kept. */
+    /** The end of the promised retention time, or null when there is none to count from. */
     public function dueAt(Subscription $subscription): ?CarbonInterface
     {
         $minimum = $this->minimumDays();
@@ -54,7 +57,23 @@ final class ServiceEndRetention
 
     public function isDue(Subscription $subscription, ?CarbonInterface $now = null): bool
     {
-        return $this->dueAt($subscription)?->lte($now ?? now()) === true;
+        return $this->dueAt($subscription)?->lte($now ?? now()) === true && ! $this->customerCameBack($subscription);
+    }
+
+    /**
+     * The customer has a running subscription that no website uses yet: it may be meant for this website, so its backups stay
+     * until that is settled. Owner Admin → System reports it as overdue.
+     */
+    private function customerCameBack(Subscription $subscription): bool
+    {
+        return $subscription->customer_id !== null && Subscription::query()->where('customer_id', $subscription->customer_id)
+            ->whereNotIn('status', $this->ended())->whereDoesntHave('website')->exists();
+    }
+
+    /** @return list<SubscriptionStatus> */
+    private function ended(): array
+    {
+        return array_values(array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status) => $status->hasEnded()));
     }
 
     /**
@@ -65,7 +84,7 @@ final class ServiceEndRetention
     public function endedWithStoredBackups(): Builder
     {
         return Subscription::query()
-            ->whereIn('status', array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status) => $status->hasEnded()))
+            ->whereIn('status', $this->ended())
             ->whereHas('website.backups', fn (Builder $query) => $this->stored($query))
             ->with(['website', 'backupOwnerPolicy'])
             ->orderBy('ended_at')->orderBy('id');
@@ -89,13 +108,13 @@ final class ServiceEndRetention
     public function overdue(int $graceDays = 2): int
     {
         return $this->endedWithStoredBackups()->get()
-            ->filter(fn (Subscription $subscription) => $subscription->ended_at === null || $this->isDue($subscription, now()->subDays($graceDays)))
+            ->filter(fn (Subscription $subscription) => $subscription->ended_at === null || $this->dueAt($subscription)?->lte(now()->subDays($graceDays)) === true)
             ->count();
     }
 
     private function days(mixed $value): ?int
     {
-        return is_array($value) && is_int($value['value'] ?? null) && $value['value'] >= 0 && ($value['unit'] ?? null) === 'days'
+        return is_array($value) && is_int($value['value'] ?? null) && $value['value'] >= 0 && $value['value'] <= self::MAX_DAYS && ($value['unit'] ?? null) === 'days'
             ? $value['value'] : null;
     }
 }

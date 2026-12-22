@@ -13,11 +13,17 @@ use App\Backups\Storage\StorageManager;
 use App\Billing\SubscriptionStatus;
 use App\Models\Backup;
 use App\Models\BackupOwnerPolicy;
+use App\Models\Customer;
 use App\Models\PrivacyRetentionPolicy;
+use App\Models\Subscription;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
 use App\Owner\SystemStatus;
+use App\Websites\AssignWebsiteToSubscription;
+use App\Websites\ReattachWebsite;
+use App\Websites\WebsitePurchaseTarget;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesBackups;
@@ -159,8 +165,10 @@ class ServiceEndDeletionTest extends TestCase
         $policy(['value' => 90, 'unit' => 'days']);
         $this->assertSame(90, $retention->minimumDays());
         $this->assertSame('SERVICE_NOT_ENDED', $this->refusal($backup));
-        $policy(['value' => 1, 'unit' => 'years']);
-        $this->assertNull($retention->minimumDays(), 'an unreadable policy deletes nothing');
+        foreach ([['value' => PHP_INT_MAX, 'unit' => 'days'], ['value' => 1, 'unit' => 'years']] as $unreadable) {
+            $policy($unreadable);
+            $this->assertNull($retention->minimumDays(), 'an unreadable policy deletes nothing');
+        }
         $this->assertSame('SERVICE_NOT_ENDED', $this->refusal($backup));
         $this->assertKept($backup);
     }
@@ -205,6 +213,78 @@ class ServiceEndDeletionTest extends TestCase
         $this->artisan('backup:delete-after-service-end')->assertSuccessful()->expectsOutputToContain('Deleted 3');
         $this->assertGone(...$backups);
         $this->assertSame('healthy', $this->systemState());
+    }
+
+    public function test_backups_missing_before_the_first_delete_are_never_confirmed_and_do_not_block_others(): void
+    {
+        $website = $this->site(40);
+        $lost = [];
+        foreach (range(1, 3) as $i) {
+            $lost[] = $this->verifiedBackup($website, at: now()->subDays(60 + $i));
+        }
+        $good = $this->verifiedBackup($website, at: now()->subDays(41));
+        // Another bucket or prefix: the recorded keys are not there.
+        foreach ($lost as $backup) {
+            File::deleteDirectory($this->storageRoot.'/'.$backup->storage_path);
+        }
+
+        $this->artisan('backup:delete-after-service-end')->assertFailed()->expectsOutputToContain('Deleted 0, waiting 0, failed 3');
+        $this->artisan('backup:delete-after-service-end')->assertFailed()->expectsOutputToContain('Deleted 1, waiting 0, failed 3');
+        $this->assertGone($good);
+        foreach ($lost as $backup) {
+            $this->assertSame(BackupStatus::Verified, $backup->refresh()->status);
+            $this->assertNull($backup->objects_deleted_at);
+            $this->assertSame(['missing_before_delete'], $backup->objectDeletions()->distinct()->pluck('last_error_code')->all());
+        }
+        $this->assertSame('attention', $this->systemState());
+    }
+
+    public function test_a_customer_who_came_back_keeps_the_backups_until_the_new_plan_has_a_website(): void
+    {
+        $website = $this->site(45);
+        $backup = $this->verifiedBackup($website);
+        $new = Subscription::factory()->for($website->customer)->create(['product_type' => $website->type]);
+
+        $this->artisan('backup:delete-after-service-end')->assertSuccessful()->expectsOutputToContain('Deleted 0');
+        $this->assertSame('SERVICE_NOT_ENDED', $this->refusal($backup));
+        $this->assertSame('attention', $this->systemState());
+
+        $moved = app(AssignWebsiteToSubscription::class)($website->customer, $new->uuid, new WebsitePurchaseTarget($website->url, $website->type));
+        $this->assertTrue($moved->is($website));
+        $this->assertSame($new->id, $moved->subscription_id);
+        $this->artisan('backup:delete-after-service-end')->assertSuccessful()->expectsOutputToContain('Deleted 0');
+        $this->assertKept($backup);
+        $this->assertSame('healthy', $this->systemState());
+    }
+
+    public function test_the_same_address_can_be_added_again_only_after_its_subscription_ended(): void
+    {
+        $website = $this->site(5);
+        $this->actingAs($website->customer->user);
+        $draft = ['url' => $website->url, 'type' => 'woocommerce'];
+        $this->post(route('account.websites.store'), $draft)->assertRedirect(route('account.websites.options'));
+
+        foreach ([SubscriptionStatus::Active, SubscriptionStatus::PastDue, SubscriptionStatus::Unpaid] as $status) {
+            $website->subscription->forceFill(['status' => $status])->save();
+            $this->post(route('account.websites.store'), $draft)->assertSessionHasErrors('url');
+            $new = Subscription::factory()->for($website->customer)->create(['product_type' => $website->type]);
+            $this->assertFalse(app(ReattachWebsite::class)->attempt($website, $new, $website->type));
+            $new->delete();
+        }
+        $website->subscription->forceFill(['status' => SubscriptionStatus::Canceled])->save();
+        $foreign = Subscription::factory()->for(Customer::factory())->create();
+        $this->assertFalse(app(ReattachWebsite::class)->attempt($website, $foreign, $website->type), 'never to another customer');
+    }
+
+    public function test_an_operator_can_hold_and_release_a_backup(): void
+    {
+        $backup = $this->verifiedBackup($this->site());
+        $this->artisan('backup:admin', ['action' => 'hold', 'uuid' => $backup->uuid])->assertSuccessful();
+        $this->artisan('backup:admin', ['action' => 'hold', 'uuid' => $backup->uuid])->assertSuccessful();
+        $this->assertSame(1, $backup->protectionHolds()->count());
+        $this->assertSame('BACKUP_HELD', $this->refusal($backup));
+        $this->artisan('backup:admin', ['action' => 'release', 'uuid' => $backup->uuid])->assertSuccessful();
+        $this->assertSame('deleted', $this->refusal($backup));
     }
 
     public function test_an_ended_subscription_without_an_end_date_is_reported_to_the_owner(): void

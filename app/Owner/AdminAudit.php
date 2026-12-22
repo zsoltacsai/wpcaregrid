@@ -19,7 +19,7 @@ final class AdminAudit
         'owner.signed_in', 'owner.mfa_enrolled', 'owner.mfa_recovery_used', 'owner.mfa_reset',
         'content.created', 'content.updated', 'content.published', 'content.unpublished', 'content.draft_discarded',
         'price.created', 'price.updated', 'price.published', 'price.draft_discarded',
-        'customer.updated', 'customer.vat_rechecked', 'customer.vat_review_resolved',
+        'customer.updated', 'customer.login_not_linked', 'website.subscription_reattached', 'customer.vat_rechecked', 'customer.vat_review_resolved',
         'synthetic_fixture.provisioned',
         'm14_security_scan_window.opened', 'm14_security_scan_window.scan_bound', 'm14_security_scan_window.closed',
         'monitoring.maintenance_created',

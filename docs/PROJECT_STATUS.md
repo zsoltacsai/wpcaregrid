@@ -5,7 +5,7 @@
 - Correction: **Stripe has been in live mode since 2026-12-12**, for invited e-mails only. The first real purchase and refund by the Owner is still open.
 - Backup deletion after a subscription ends is built, **off by default** (`BACKUP_SERVICE_END_DELETION_ENABLED`, docs/BACKUP_ENGINE.md); no migration. The sale cannot open without it.
 - Owner decision 2026-12-22: the monthly report, priority support and malware removal of the Secure plan are delivered **by hand**; they stay on the price list.
-- Known gap: a returning customer who buys again for the same URL gets no website binding (`BindCheckoutWebsite` logs a conflict); bind it by hand until this is solved.
+- A returning customer who buys again for the same address gets the same website back, with its backups and history (`ReattachWebsite`).
 - Next: counsel's review, first real purchase, release, then the GO for the switches.
 
 ## Update — 2026-12-22 (production: kernel -48, helper 2.1.43, new homepage live, search indexing on)

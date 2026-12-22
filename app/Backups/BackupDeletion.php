@@ -6,10 +6,13 @@ use App\Backups\Storage\InspectableBackupStorage;
 use App\Backups\Storage\ObjectPresence;
 use App\Backups\Storage\StorageManager;
 use App\Models\Backup;
+use App\Models\BackupObject;
 use App\Models\BackupObjectDeletion;
 use App\Models\BackupRestore;
+use App\Models\SecurityRemediation;
 use App\Models\Subscription;
 use App\Models\Website;
+use App\Security\RemediationStatus;
 use App\Websites\AuditLog;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -82,6 +85,8 @@ class BackupDeletion
                 $subscription = Subscription::query()
                     ->whereHas('website', fn ($query) => $query->whereKey($backup->website_id))
                     ->lockForUpdate()->first();
+                // A longer time the Owner has just saved must be seen.
+                $subscription?->setRelation('backupOwnerPolicy', $subscription->backupOwnerPolicy()->lockForUpdate()->first());
                 if ($subscription === null || ! $this->serviceEnd->isDue($subscription)) {
                     throw new BackupRefused('SERVICE_NOT_ENDED', 'The service has not ended, or its retention time is not over.');
                 }
@@ -90,6 +95,9 @@ class BackupDeletion
             // Match RestoreService's website → backup lock order. A restore cannot
             // race between its eligibility check and the deletion intent.
             $website = Website::query()->whereKey($backup->website_id)->lockForUpdate()->firstOrFail();
+            if ($afterServiceEnd && $website->subscription_id !== $subscription->id) {
+                throw new BackupRefused('SERVICE_NOT_ENDED', 'The website has just moved to another subscription.');
+            }
             $locked = Backup::query()->whereKey($backup->id)->where('website_id', $website->id)->lockForUpdate()->firstOrFail();
 
             $completedObjects = $locked->objectDeletions()->where('state', 'provider_confirmed')->whereNotNull('verified_absent_at')->count();
@@ -125,6 +133,12 @@ class BackupDeletion
                 ->where(fn ($query) => $query->where('backup_id', $locked->id)->orWhere('safety_backup_id', $locked->id))->exists();
             if ($inUse) {
                 throw new BackupRefused('BACKUP_IN_USE', 'A restore or compensation depends on this backup.');
+            }
+
+            $activeRemediation = SecurityRemediation::query()->where('backup_id', $locked->id)
+                ->whereIn('status', array_filter(RemediationStatus::cases(), fn (RemediationStatus $status) => $status->isActive()))->exists();
+            if ($activeRemediation) {
+                throw new BackupRefused('BACKUP_IN_USE', 'A security remediation depends on this backup.');
             }
 
             $activeUpdate = $website->jobs()->where('backup_id', $locked->id)->whereIn('status', ['queued', 'waiting', 'delivered'])->exists();
@@ -166,10 +180,34 @@ class BackupDeletion
             throw new BackupRefused('DELETION_RECONCILIATION_REQUIRED', 'Storage has no safe read-after-delete capability.');
         }
 
+        // Storage settings may have changed since the backup was made (another bucket or prefix). "Absent" would then prove
+        // nothing, so an object recorded as stored must be seen once before its first deletion.
+        $expected = $backup->status === BackupStatus::Verified
+            ? $backup->objects()->where('status', BackupObject::VERIFIED)->pluck('name')->all() : [];
+
         foreach ($tasks as $task) {
             $task = BackupObjectDeletion::query()->whereKey($task->id)->firstOrFail();
             if ($task->state === 'provider_confirmed' && $task->verified_absent_at !== null) {
                 continue;
+            }
+
+            if ($task->attempts === 0 && in_array($task->object_name, $expected, true)) {
+                try {
+                    $seen = $storage->presence($task->object_key);
+                } catch (Throwable) {
+                    $seen = null;
+                }
+                if ($seen !== ObjectPresence::Present) {
+                    $task->forceFill([
+                        'state' => 'reconciliation_required',
+                        'verification_state' => 'unknown',
+                        'last_error_code' => $seen === ObjectPresence::Absent ? 'missing_before_delete' : 'presence_unknown',
+                    ])->save();
+                    // Moves it behind the others in the hourly run.
+                    $task->touch();
+
+                    continue;
+                }
             }
 
             $task->forceFill([

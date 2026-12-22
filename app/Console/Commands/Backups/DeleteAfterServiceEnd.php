@@ -31,32 +31,34 @@ class DeleteAfterServiceEnd extends Command
         $limit = max(1, min(200, (int) $this->option('limit')));
         $deleted = $waiting = $failed = 0;
 
+        $websiteIds = [];
         foreach ($retention->endedWithStoredBackups()->get() as $subscription) {
             if (! $retention->isDue($subscription)) {
                 continue;
             }
-
-            $backups = $retention->stored(Backup::query()->where('website_id', $subscription->website->id));
+            $websiteIds[] = $subscription->website->id;
             if ($dryRun) {
-                $this->components->twoColumnDetail('Website '.$subscription->website->uuid, $backups->count().' backup(s), due since '.$retention->dueAt($subscription)->toDateString());
-
-                continue;
+                $count = $retention->stored(Backup::query()->where('website_id', $subscription->website->id))->count();
+                $this->components->twoColumnDetail('Website '.$subscription->website->uuid, $count.' backup(s), due since '.$retention->dueAt($subscription)->toDateString());
             }
+        }
 
-            foreach ($backups->orderBy('id')->limit($limit)->get() as $backup) {
-                if ($deleted + $failed >= $limit || $failed >= self::MAX_FAILURES) {
-                    break 2;
-                }
-                try {
-                    $deletion->removeAfterServiceEnd($backup);
-                    $deleted++;
-                } catch (BackupRefused $refused) {
-                    $refused->errorCode === 'DELETION_RECONCILIATION_REQUIRED' ? $failed++ : $waiting++;
-                    $this->components->warn("Backup {$backup->uuid}: {$refused->errorCode}");
-                } catch (Throwable $exception) {
-                    report($exception);
-                    $failed++;
-                }
+        // Never tried first, then the longest untried: a few backups that keep failing cannot block the others.
+        $backups = $dryRun ? collect() : $retention->stored(Backup::query()->whereIn('website_id', $websiteIds))
+            ->withMax('objectDeletions as last_tried_at', 'updated_at')->orderBy('last_tried_at')->orderBy('id')->get();
+        foreach ($backups as $backup) {
+            if ($deleted + $failed >= $limit || $failed >= self::MAX_FAILURES) {
+                break;
+            }
+            try {
+                $deletion->removeAfterServiceEnd($backup);
+                $deleted++;
+            } catch (BackupRefused $refused) {
+                $refused->errorCode === 'DELETION_RECONCILIATION_REQUIRED' ? $failed++ : $waiting++;
+                $this->components->warn("Backup {$backup->uuid}: {$refused->errorCode}");
+            } catch (Throwable $exception) {
+                report($exception);
+                $failed++;
             }
         }
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Billing\ProvisionCustomer;
 use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutOfferResolver;
 use App\Http\Middleware\EnsureInvitedPilotCustomer;
@@ -270,9 +271,43 @@ class PublicPurchaseTest extends TestCase
         $html = (new WithdrawalReceipt($statement))->render();
         $this->assertStringContainsString('Teszt Elek', $html);
         $this->assertStringContainsString($statement->receivedAtLabel(), $html);
-        $this->assertStringNotContainsString('href="https://evil.example', $html, 'A typed link must stay plain text.');
+        $this->assertStringNotContainsString('evil.example', $html, 'A mail program must not turn a typed address into a link.');
         $this->post('/withdrawal', ['name' => ['a'], 'email' => 'x', 'contract_reference' => ''])->assertSessionHasErrors(['name', 'email', 'contract_reference']);
         $this->assertSame(1, WithdrawalStatement::count());
+    }
+
+    public function test_the_withdrawal_form_stores_every_statement_but_cannot_flood_an_address_or_the_owner(): void
+    {
+        $this->ready();
+        Mail::fake();
+        User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        $send = fn (string $email, string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->post('/withdrawal', ['name' => 'Teszt', 'email' => $email, 'contract_reference' => 'x']);
+        foreach (range(1, 5) as $i) {
+            $send($i % 2 ? 'Buyer@example.com' : 'buyer@example.com', '192.0.2.'.$i)->assertSessionHas('withdrawal_received');
+        }
+        Mail::assertQueued(WithdrawalReceipt::class, 3);
+        foreach (range(6, 40) as $i) {
+            $send("b{$i}@example.com", '192.0.2.'.$i)->assertSessionHas('withdrawal_received');
+        }
+        $this->assertSame(40, WithdrawalStatement::count());
+        Mail::assertQueued(WithdrawalReceipt::class, 30);
+        Mail::assertQueued(WithdrawalReceivedOwner::class, 30);
+        // One IPv6 network is one sender.
+        foreach (range(1, 6) as $i) {
+            $last = $send("c{$i}@example.com", '2001:db8:1:2::'.$i);
+        }
+        $last->assertStatus(429);
+    }
+
+    public function test_a_payment_is_recorded_when_the_address_became_a_staff_login_after_the_order(): void
+    {
+        $this->ready();
+        $this->order(['early_start' => '1'])->assertStatus(303);
+        User::factory()->create(['email' => 'buyer@example.com', 'role' => User::ROLE_OPERATOR, 'email_verified_at' => now()]);
+        $customer = app(ProvisionCustomer::class)->forIntent(CheckoutIntent::sole(), 'cus_synthetic');
+        $this->assertNull($customer->fresh()->user_id);
+        $this->assertDatabaseHas('admin_audit_events', ['event' => 'customer.login_not_linked', 'subject_key' => $customer->uuid]);
     }
 
     public function test_the_withdrawal_form_follows_the_portal_and_outlives_a_paused_sale(): void
