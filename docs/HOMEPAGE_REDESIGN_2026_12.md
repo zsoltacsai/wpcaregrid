@@ -105,15 +105,16 @@ and record the median here. If the homepage is still below 100 on mobile, the re
 
 ### First check on the live site, 2026-12-22
 
-Lighthouse 13.9.1 from the same laptop, same method (mobile with CPU multiplier 1), **one or two runs each, so not the three-run median yet**;
+Lighthouse 13.6.0 from the same laptop, same method (mobile with CPU multiplier 1), **one or two runs each, so not the three-run median yet**;
 the keyless PageSpeed Insights API still answered 429.
 
 | Page | Device | Performance | Accessibility | Best Practices | SEO | LCP |
 |---|---|---|---|---|---|---|
 | `/hu/` | mobile | 96, 98 | 100 | 100 | 100 | 2.2 s, 2.1 s |
 | `/hu/` | desktop | 100 | 100 | 100 | 100 | 0.6 s |
+| `/en/` | mobile | 92 | 100 | 100 | 100 | 2.2 s |
 | `/en/` | desktop | 99 | 100 | 100 | 100 | 0.6 s |
 | `/hu/pricing` | mobile | 100 | 100 | 100 | 100 | 1.1 s |
 | `/login` | mobile | 97 | 100 | 100 | 66 (`noindex` on purpose) | 2.5 s |
 
-The `/en/` mobile run gave no score and was not repeated.
+The first `/en/` mobile run gave no performance score (Lighthouse trace error `NO_NAVSTART`); the table shows the repeat.
