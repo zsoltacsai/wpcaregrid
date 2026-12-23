@@ -41,7 +41,7 @@ A megrendeléshez és a számlázáshoz szükséges adatok nélkül nem tudjuk m
 | KBOSS.hu Kft. (Számlázz.hu), 1031 Budapest, Záhony utca 7. | számlázás | Magyarország | nincs ilyen továbbítás |
 | Plus Five Five, Inc. (Resend), 2261 Market Street #5039, San Francisco, CA 94114, USA | rendszerlevelek küldése | küldés: Írország; a levelek küldési adatai és naplója: USA | EU–USA adatvédelmi keret, illetve általános szerződési feltételek |
 | Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA | domain névszerver; a weboldal forgalma nem megy át rajta | világszerte | EU–USA adatvédelmi keret, illetve általános szerződési feltételek |
-| [KÖNYVELŐ NEVE, CÍME] | könyvelés | Magyarország | nincs ilyen továbbítás |
+| könyvelési szolgáltató (a nevét kérésre megadjuk) | könyvelés | Magyarország | nincs ilyen továbbítás |
 
 Az EU–USA adatvédelmi keretet az (EU) 2023/1795 bizottsági határozat, az általános szerződési feltételeket az (EU) 2021/914 bizottsági határozat szabályozza. A feltételek másolatát kérésre elküldjük.
 
