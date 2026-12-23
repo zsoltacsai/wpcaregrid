@@ -94,6 +94,8 @@ Schedule::command('offers:expire')->hourly()->withoutOverlapping()->onOneServer(
 Schedule::command('stripe:webhooks:drain')->everyMinute()->timezone('UTC')->withoutOverlapping()->onOneServer();
 Schedule::command('billing:emails:drain')->everyMinute()->timezone('UTC')->withoutOverlapping()->onOneServer();
 Schedule::command('stripe:subscriptions:reconcile --limit=100')->everyFifteenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+// Refunds and disputes arrive without their invoice; Stripe is asked for it (docs/BILLING_RECONCILIATION_MARKERS.md).
+Schedule::command('stripe:markers:link --limit=100')->everyFifteenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
 Schedule::command('billing:subscriptions:expire-grace')->hourly()->timezone('UTC')->withoutOverlapping()->onOneServer();
 
 // Platform Update Intelligence: a daily, read-only advisory check (off unless PLATFORM_UPDATES_ENABLED). It reports;

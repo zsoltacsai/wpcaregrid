@@ -332,9 +332,10 @@ final class InvoiceIntentWorkflow
         });
     }
 
-    public function markRefundReviewRequired(string $paymentIntentId, ?string $stripeEventId): void
+    /** The invoice is named when it is already known; an invoice paid by several payments stores only one of them. */
+    public function markRefundReviewRequired(string $paymentIntentId, ?string $stripeEventId, ?int $billingInvoiceId = null): void
     {
-        DB::transaction(function () use ($paymentIntentId, $stripeEventId) {
+        DB::transaction(function () use ($paymentIntentId, $stripeEventId, $billingInvoiceId) {
             if ($stripeEventId) {
                 InvoiceIntentFollowUpMarker::query()->firstOrCreate([
                     'stripe_event_id' => $stripeEventId,
@@ -344,7 +345,9 @@ final class InvoiceIntentWorkflow
                     'created_at' => now(),
                 ]);
             }
-            $invoice = BillingInvoice::query()->where('stripe_payment_intent_id', $paymentIntentId)->lockForUpdate()->first();
+            $invoice = BillingInvoice::query()
+                ->when($billingInvoiceId, fn ($query) => $query->whereKey($billingInvoiceId), fn ($query) => $query->where('stripe_payment_intent_id', $paymentIntentId))
+                ->lockForUpdate()->first();
             if (! $invoice) {
                 return;
             }

@@ -20,7 +20,9 @@ Signature, five-minute tolerance, `livemode` and mode checks (`AcceptStripeWebho
 
 One row per refunded charge or dispute, unique on `(kind, stripe_object_id)`; the creating event ID (`stripe_event_id`) is unique as well, so a replay or a concurrent delivery can never create a second row. Stripe identifiers, integer minor-unit amounts, a 3-letter currency, Stripe's dispute status and reason code, and the Owner workflow (`status`: `open` -> `acknowledged` -> `resolved`, with who and when). No customer names, e-mail addresses or card data are copied; customer details are shown through the link to the existing customer.
 
-Links (`customer_id`, `subscription_id`, `billing_invoice_id`) are set only when Stripe's identifiers resolve unambiguously and agree: the payment intent matches exactly one stored `billing_invoices` row, and the Stripe customer (when sent) maps to the same customer. Anything else (no payment intent, an invoice not stored yet, two candidates, a conflict) leaves the marker **unlinked**; nothing is guessed. An unlinked marker only fills its links later from a further event for the same object, never replaces them. A refund that arrives before its paid invoice therefore stays unlinked until another event for that charge; the Owner finds it in the list and matches it by the payment intent in Stripe.
+Links (`customer_id`, `subscription_id`, `billing_invoice_id`) are set only when Stripe's identifiers resolve unambiguously and agree: the payment intent matches exactly one stored `billing_invoices` row, and the Stripe customer (when sent) maps to the same customer. Anything else (no payment intent, an invoice not stored yet, two candidates, a conflict) leaves the marker **unlinked**; nothing is guessed. An unlinked marker fills its links later from a further event for the same object or from the lookup below; links are never replaced. The payment of a one-off recovery offer has no invoice; the marker is then linked to the offer's customer only.
+
+**Finding the invoice.** The pinned Stripe API no longer names the payment intent on the invoice, so on live events the webhook usually finds no invoice. `stripe:markers:link` (every 15 minutes, `App\Billing\LinkReconciliationMarkers`) asks Stripe which invoice the payment intent paid (`GET /v1/invoice_payments`, read-only) and fills the links when the invoice is stored here, has a customer and does not contradict the marker's customer. It also stores the payment intent on the invoice and puts the invoice intent of a refund under review. The marker is recorded by the webhook at once and never waits for this. It retries for 7 days; two invoices, an invoice not stored here or a conflicting customer leave the marker as it is, and the Owner matches it by the payment intent in Stripe. Needs the live check with the first real purchase and refund.
 
 ## Delivery order
 
@@ -35,7 +37,7 @@ Links (`customer_id`, `subscription_id`, `billing_invoice_id`) are set only when
 - Dashboard: **Open refunds and disputes** count.
 - Billing area: `Owner > Invoice intents` links to **Refunds and disputes** (`/owner/billing/markers`, filter open / acknowledged / resolved / all, 25 per page).
 - Customer page: a **Refunds and disputes (Stripe)** section when the customer has linked markers.
-- Acknowledge / Mark resolved: POST, CSRF, `throttle:owner-sensitive`, ability `owner.billing.invoices.view`. Audit events `billing_marker.recorded` (system), `billing_marker.updated` (system), `billing_marker.acknowledged`, `billing_marker.resolved` (owner), subject `billing_marker:{uuid}`.
+- Acknowledge / Mark resolved: POST, CSRF, `throttle:owner-sensitive`, ability `owner.billing.invoices.view`. Audit events `billing_marker.recorded` (system), `billing_marker.updated` (system), `billing_marker.linked` (system), `billing_marker.acknowledged`, `billing_marker.resolved` (owner), subject `billing_marker:{uuid}`.
 - The monitoring engine and its in-app alerts work on websites and incidents, so counting these markers there is not a small reuse and was not done; the dashboard count and the list are the surface.
 
 ## Customers
@@ -48,7 +50,7 @@ On the `production_owner` profile nothing is open until named: the marker list i
 
 ## Not covered
 
-- No automatic customer or accounting action, no correction invoice (the existing invoice-intent follow-up marker for `charge.refunded` is separate and unchanged).
+- No automatic customer or accounting action, no correction invoice (the invoice-intent follow-up for a refund only asks for a human review).
 - Marker rows are not yet part of the privacy retention scanner or export inventory (they hold Stripe identifiers and amounts only, customer FKs are `nullOnDelete`).
 - Disputes are not matched to charges beyond the payment intent.
 - A refund that later fails lowers Stripe's `amount_refunded`, but the marker keeps the earlier, higher amount (it only grows) and may still say "Fully refunded"; `charge.refund.updated` is not subscribed. Check the charge in Stripe before acting on a marker.

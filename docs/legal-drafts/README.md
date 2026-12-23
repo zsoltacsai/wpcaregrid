@@ -1,6 +1,6 @@
 # Jogi szövegek: tervezetek jóváhagyásra
 
-**Állapot: tervezet, nem hatályos, nem publikált.** Az Owner 2026-12-22-én kérte. Az ügyvéd 2026-12-22-én mind a 16 pontot módosítás nélkül jóváhagyta; az Owner adatai és a könyvelő válaszai hiányoznak. Ügyvédi átnézés és az Owner írásos jóváhagyása nélkül egyik szöveg sem kerülhet az oldalra.
+**Állapot: tervezet, nem hatályos, nem publikált.** Az Owner 2026-12-22-én kérte. Az ügyvéd 2026-12-22-én mind a 16 pontot módosítás nélkül jóváhagyta; a könyvelő ugyanaznap válaszolt mind a 10 pontra; az Owner adatai hiányoznak. Ügyvédi átnézés és az Owner írásos jóváhagyása nélkül egyik szöveg sem kerülhet az oldalra.
 
 | Szöveg | Magyar | Angol | Oldal |
 |---|---|---|---|

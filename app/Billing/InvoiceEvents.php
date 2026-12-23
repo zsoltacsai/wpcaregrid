@@ -372,6 +372,8 @@ final class InvoiceEvents
         }
 
         if ($row->exists && $row->wasRecentlyCreated === false && $row->getKey()) {
+            // Found from the payment (LinkReconciliationMarkers); an event without it must not erase it.
+            $attributes['stripe_payment_intent_id'] ??= $row->stripe_payment_intent_id;
             $row->fill($attributes);
             $row->billing_identity_id ??= $subscription?->billing_identity_id;
             $row->save();
