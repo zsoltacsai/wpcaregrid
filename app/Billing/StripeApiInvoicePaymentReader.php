@@ -23,9 +23,9 @@ final class StripeApiInvoicePaymentReader implements InvoicePaymentReader
             throw new RuntimeException('Stripe payment intent identity is invalid.');
         }
 
+        // No status filter: a refunded or disputed payment was paid, whatever its record says now.
         $payments = StripeClientFactory::make($this->secret)->invoicePayments->all([
             'payment' => ['type' => 'payment_intent', 'payment_intent' => $paymentIntentId],
-            'status' => 'paid',
             'limit' => 10,
         ]);
 

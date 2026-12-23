@@ -54,7 +54,6 @@ class StripeApiInvoicePaymentReaderTest extends TestCase
         $this->assertSame('GET', $method);
         $this->assertStringEndsWith('/v1/invoice_payments', $url);
         $this->assertSame(['type' => 'payment_intent', 'payment_intent' => 'pi_1'], $params['payment']);
-        $this->assertSame('paid', $params['status']);
     }
 
     public function test_several_invoices_stay_several(): void

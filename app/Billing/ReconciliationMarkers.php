@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\Log;
  * Records Stripe refunds and disputes as human reconciliation markers
  * (docs/BILLING_RECONCILIATION_MARKERS.md).
  *
- * Visibility only. It never touches a subscription, entitlement, invoice,
- * invoice intent or customer e-mail, and it never decides what a refund or
+ * Visibility only. It never touches a subscription, entitlement, invoice
+ * amount or status, invoice intent or customer e-mail (linkToInvoice only
+ * stores the payment intent on the invoice), and it never decides what a refund or
  * dispute means commercially. Called from StripeWebhookHandler inside the
  * transaction that also records the Stripe event ID, so a replay is skipped
  * before it reaches here; the unique (kind, object) key is the second guard.
@@ -134,22 +135,43 @@ final class ReconciliationMarkers
             }
 
             $links = $this->linksOf($invoice, $marker->customer_id, $marker->customer?->stripe_customer_id);
-            if ($links['billing_invoice_id'] === null) {
+            // No customer yet (its subscription event is still on the way), or a conflict: the next run tries again.
+            if ($links['billing_invoice_id'] === null || $links['customer_id'] === null) {
                 return false;
             }
 
             if ($invoice->stripe_payment_intent_id === null) {
                 $invoice->forceFill(['stripe_payment_intent_id' => $marker->stripe_payment_intent_id])->save();
             }
-            $marker->fill($links)->save();
-
-            AdminAudit::record(null, 'billing_marker.linked', 'billing_marker', $marker->uuid, [
-                'kind' => $marker->kind,
-                'customer_linked' => $marker->customer_id !== null,
-            ]);
+            $this->saveLinks($marker, $links);
 
             return true;
         });
+    }
+
+    /** The customer of a recovery offer whose payment event arrived after the refund or dispute. */
+    public function linkToOffer(int $markerId, RecoveryOffer $offer): bool
+    {
+        return DB::transaction(function () use ($markerId, $offer): bool {
+            $marker = Marker::query()->lockForUpdate()->find($markerId);
+            if (! $marker || $marker->customer_id !== null || $marker->billing_invoice_id !== null) {
+                return false;
+            }
+            $this->saveLinks($marker, ['customer_id' => $offer->customer_id]);
+
+            return true;
+        });
+    }
+
+    /** @param  array<string, int|null>  $links */
+    private function saveLinks(Marker $marker, array $links): void
+    {
+        $marker->fill($links)->save();
+
+        AdminAudit::record(null, 'billing_marker.linked', 'billing_marker', $marker->uuid, [
+            'kind' => $marker->kind,
+            'customer_linked' => $marker->customer_id !== null,
+        ]);
     }
 
     /** @param  array<string, mixed>  $facts */

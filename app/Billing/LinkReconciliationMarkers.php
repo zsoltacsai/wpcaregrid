@@ -5,6 +5,7 @@ namespace App\Billing;
 use App\Invoicing\InvoiceIntentWorkflow;
 use App\Models\BillingReconciliationMarker as Marker;
 use App\Models\RecoveryOffer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -34,8 +35,9 @@ final class LinkReconciliationMarkers
             ->whereNull('billing_invoice_id')
             ->whereNotNull('stripe_payment_intent_id')
             ->where('created_at', '>', now()->subDays(self::DAYS))
-            // The payment of a recovery offer has no invoice.
-            ->whereNotIn('stripe_payment_intent_id', RecoveryOffer::query()->whereNotNull('stripe_payment_intent_id')->select('stripe_payment_intent_id'))
+            // The payment of a recovery offer has no invoice; its marker is complete with the customer.
+            ->where(fn (Builder $query) => $query->whereNull('customer_id')
+                ->orWhereNotIn('stripe_payment_intent_id', RecoveryOffer::query()->whereNotNull('stripe_payment_intent_id')->select('stripe_payment_intent_id')))
             ->orderByDesc('id')
             ->limit(max(1, $limit))
             ->get();
@@ -43,8 +45,7 @@ final class LinkReconciliationMarkers
         foreach ($markers as $marker) {
             $result['checked']++;
             try {
-                $invoices = $this->payments->invoicesPaidBy($marker->stripe_payment_intent_id);
-                if (count($invoices) === 1 && $this->link($marker, $invoices[0])) {
+                if ($this->link($marker)) {
                     $result['linked']++;
                 }
             } catch (Throwable $exception) {
@@ -59,18 +60,29 @@ final class LinkReconciliationMarkers
         return $result;
     }
 
-    private function link(Marker $marker, string $stripeInvoiceId): bool
+    private function link(Marker $marker): bool
     {
-        return DB::transaction(function () use ($marker, $stripeInvoiceId): bool {
-            if (! $this->markers->linkToInvoice($marker->id, $stripeInvoiceId)) {
+        $offer = RecoveryOffer::query()->where('stripe_payment_intent_id', $marker->stripe_payment_intent_id)->first();
+        if ($offer) {
+            return $this->markers->linkToOffer($marker->id, $offer);
+        }
+
+        $invoices = $this->payments->invoicesPaidBy($marker->stripe_payment_intent_id);
+        if (count($invoices) !== 1) {
+            return false;
+        }
+
+        // Retried as a whole: an invoice event of the same customer locks these rows in another order.
+        return DB::transaction(function () use ($marker, $invoices): bool {
+            if (! $this->markers->linkToInvoice($marker->id, $invoices[0])) {
                 return false;
             }
             if ($marker->isRefund()) {
                 // The refund event could not find the invoice either; the same human review as when it can.
-                $this->invoiceIntents->markRefundReviewRequired($marker->stripe_payment_intent_id, null);
+                $this->invoiceIntents->markRefundReviewRequired($marker->stripe_payment_intent_id, null, $marker->fresh()->billing_invoice_id);
             }
 
             return true;
-        });
+        }, attempts: 3);
     }
 }

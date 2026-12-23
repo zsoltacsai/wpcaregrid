@@ -187,18 +187,70 @@ class LinkReconciliationMarkersTest extends TestCase
 
     public function test_a_disputed_recovery_offer_is_linked_to_its_customer_and_never_looked_up(): void
     {
-        $customer = Customer::factory()->withUser()->create();
-        $website = Website::factory()->for($customer)->create();
-        (new RecoveryOffer)->forceFill([
-            'uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'website_id' => $website->id,
-            'title' => 'Cleanup', 'scope' => 'Cleanup', 'amount' => 1899000, 'currency' => 'HUF',
-            'valid_until' => now()->addDay(), 'status' => 'paid', 'stripe_payment_intent_id' => 'pi_offer',
-        ])->save();
+        $offer = $this->paidOffer('pi_offer');
 
         $marker = $this->disputed('offer');
 
-        $this->assertSame($customer->id, $marker->customer_id);
+        $this->assertSame($offer->customer_id, $marker->customer_id);
         $this->artisan('stripe:markers:link')->expectsOutput('Checked: 0, linked: 0, failed: 0')->assertSuccessful();
         $this->assertSame([], $this->asked);
+    }
+
+    public function test_an_offer_paid_after_its_dispute_event_still_gives_the_customer(): void
+    {
+        $marker = $this->disputed('late');
+        $this->assertNull($marker->customer_id);
+        $offer = $this->paidOffer('pi_late');
+
+        $this->artisan('stripe:markers:link')->expectsOutput('Checked: 1, linked: 1, failed: 0')->assertSuccessful();
+        $this->assertSame($offer->customer_id, $marker->fresh()->customer_id);
+        $this->assertSame([], $this->asked);
+    }
+
+    public function test_an_invoice_that_arrives_later_is_linked_by_a_later_run(): void
+    {
+        $marker = $this->refunded('early', 'cus_early');
+        $this->paid['pi_early'] = ['in_early'];
+        $this->artisan('stripe:markers:link')->expectsOutput('Checked: 1, linked: 0, failed: 0')->assertSuccessful();
+
+        $paid = $this->paidCustomer('early');
+        $paid['invoice']->update(['customer_id' => null, 'subscription_id' => null]);
+        $this->artisan('stripe:markers:link')->expectsOutput('Checked: 1, linked: 0, failed: 0')->assertSuccessful();
+
+        $paid['invoice']->update(['customer_id' => $paid['customer']->id, 'subscription_id' => $paid['subscription']->id]);
+        $this->artisan('stripe:markers:link')->expectsOutput('Checked: 1, linked: 1, failed: 0')->assertSuccessful();
+        $this->assertSame($paid['invoice']->id, $marker->fresh()->billing_invoice_id);
+
+        // The paid event comes last: its intent starts under review.
+        $intent = app(InvoiceIntentWorkflow::class)->recordPaidInvoice($paid['invoice']->fresh(), 'evt_paid_early');
+        $this->assertSame('refund_review_required', $intent->fresh()->blocked_reason);
+    }
+
+    public function test_an_invoice_paid_by_two_payments_is_reviewed_and_keeps_the_first(): void
+    {
+        $paid = $this->paidCustomer('multi');
+        $paid['invoice']->update(['stripe_payment_intent_id' => 'pi_first']);
+        $intent = app(InvoiceIntentWorkflow::class)->recordPaidInvoice($paid['invoice'], 'evt_paid_multi');
+        $marker = $this->refunded('second', 'cus_multi');
+        $this->paid['pi_second'] = ['in_multi'];
+
+        $this->artisan('stripe:markers:link')->assertSuccessful();
+
+        $this->assertSame($paid['invoice']->id, $marker->fresh()->billing_invoice_id);
+        $this->assertSame('pi_first', $paid['invoice']->fresh()->stripe_payment_intent_id);
+        $this->assertSame('refund_review_required', $intent->fresh()->blocked_reason);
+    }
+
+    private function paidOffer(string $paymentIntentId): RecoveryOffer
+    {
+        $customer = Customer::factory()->withUser()->create();
+        $offer = (new RecoveryOffer)->forceFill([
+            'uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'website_id' => Website::factory()->for($customer)->create()->id,
+            'title' => 'Cleanup', 'scope' => 'Cleanup', 'amount' => 1899000, 'currency' => 'HUF',
+            'valid_until' => now()->addDay(), 'status' => 'paid', 'stripe_payment_intent_id' => $paymentIntentId,
+        ]);
+        $offer->save();
+
+        return $offer;
     }
 }
