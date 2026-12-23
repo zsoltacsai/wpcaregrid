@@ -643,4 +643,49 @@ class PublicPurchaseTest extends TestCase
             'product_type' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly', 'market' => 'HU', 'currency' => 'HUF', 'amount' => 899000,
             'tax_treatment' => 'final_price_no_vat_added', 'stripe_price_id' => 'price_x']);
     }
+
+    public function test_the_homepage_texts_about_ordering_follow_the_sale(): void
+    {
+        $texts = function (string $locale): array {
+            $open = (array) __('home.purchase_open', [], $locale);
+
+            return [[...array_column($open['steps'], 'text'), ...array_values($open['faq']), $open['cta_text']], [
+                ...array_column((array) __('home.how.steps', [], $locale), 'text'), __('home.cta.text', [], $locale),
+                ...array_map(fn (string $key) => __("home.faq.items.{$key}.answer", [], $locale), array_keys($open['faq'])),
+            ]];
+        };
+
+        $this->ready(['marketing_release.production_public_checkout_enabled' => false]);
+        foreach (['hu', 'en'] as $locale) {
+            [$open, $closed] = $texts($locale);
+            $page = $this->get("/{$locale}/")->assertOk();
+            array_map(fn (string $text) => $page->assertSee($text), $closed);
+            array_map(fn (string $text) => $page->assertDontSee($text), $open);
+        }
+
+        config(['marketing_release.production_public_checkout_enabled' => true]);
+        $this->assertSame([], app(PublicPurchase::class)->problems());
+        foreach (['hu', 'en'] as $locale) {
+            [$open, $closed] = $texts($locale);
+            $page = $this->get("/{$locale}/")->assertOk();
+            array_map(fn (string $text) => $page->assertSee($text), $open);
+            array_map(fn (string $text) => $page->assertDontSee($text), $closed);
+        }
+
+        // Requested, but a precondition is missing: the page keeps the closed texts.
+        config(['mail.notices.owner_payment' => false]);
+        $this->get('/hu/')->assertOk()->assertSee(__('home.faq.items.start.answer', [], 'hu'))->assertDontSee(__('home.purchase_open.faq.start', [], 'hu'));
+    }
+
+    public function test_the_open_sale_texts_fit_the_owner_editor(): void
+    {
+        foreach (['hu', 'en'] as $locale) {
+            $this->assertSame(['plan', 'agree', 'maintain'], array_keys((array) __('home.purchase_open.steps', [], $locale)));
+            foreach ((array) __('home.purchase_open.steps', [], $locale) as $step) {
+                $this->assertLessThanOrEqual(60, mb_strlen($step['title']));
+                $this->assertLessThanOrEqual(160, mb_strlen($step['text']));
+            }
+            $this->assertSame([], array_diff_key((array) __('home.purchase_open.faq', [], $locale), (array) __('home.faq.items', [], $locale)));
+        }
+    }
 }

@@ -5,7 +5,10 @@
 - **Switched on** (Owner GO, after a dry run): `BACKUP_SERVICE_END_DELETION_ENABLED`, `PRIVACY_SHORT_RETENTION_ENABLED`, `PRIVACY_ACCOUNT_CLOSING_ENABLED`, `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED` and `PRODUCTION_CUSTOMER_PORTAL_OPEN` (the terms name the withdrawal form, which needs the portal). Due at that moment: 47 expired sessions, 26 platform database copies, no customer backup, no account. **Check after 2026-12-24 04:20 UTC** that the copies went and the delete permission of the storage key works.
 - Old lines were cut from the log files rotated on 2026-12-22, so no visitor log gets older than 30 days.
 - **The sale stays closed** (`PRODUCTION_PUBLIC_CHECKOUT_ENABLED` off). `PublicPurchase::problems()` names two more: scheduled backups for every website and the Owner payment notice.
-- Next: card-change page in the new Stripe account, homepage texts that say the service starts with getting in touch, first real purchase and refund, then the GO for the sale (Hungary first).
+- **Card-change page live** (14:13 UTC, environment only): a Stripe portal configuration in the new account that allows changing the payment method and nothing else, set in `STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`. The application's own gateway opened a session with an empty check customer, which was removed again.
+- **Homepage texts for the open sale** are built (`home.purchase_open`, both languages, wording approved by the Owner). They appear only while the sale is open; until then the page is unchanged. Not released yet.
+- **Owner decision:** the sale will not open for Hungary only. Needed first: decisions on foreign businesses and buyers outside the EU (sheets for the accountant and the lawyer are being prepared), version 2 of the terms (version 1 accepts only Hungarian billing addresses and names forints), and watching the EU threshold.
+- Next: release, first real purchase and refund, then the GO for the sale.
 
 ## Update — 2026-12-23, later (WP CareGrid has its own Stripe account)
 

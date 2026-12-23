@@ -43,7 +43,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 
 ## Before opening
 
-Done on 2026-12-23: 1 to 4 and the portal switch. Open: 5 to 8.
+Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a release) and 8.
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
@@ -51,7 +51,9 @@ Done on 2026-12-23: 1 to 4 and the portal switch. Open: 5 to 8.
 4. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages. Publish the terms before the data processing agreement: the checkout asks for whatever is published, also from invited buyers.
 5. The Owner's first real purchase and refund, followed end to end (docs/STRIPE_LIVE_SWITCH.md).
 6. Stripe card-change page configured in live mode (`STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`); without it that button answers "unavailable".
-7. Homepage texts that say the service starts with getting in touch (FAQ, "How it works", final CTA) updated.
+7. Homepage texts that say the service starts with getting in touch: "How it works", three FAQ answers and the final CTA have a second wording
+   (`home.purchase_open` in `lang/*/home.php`) that appears only while the sale is open and goes away when it closes. Texts published in Owner Admin → Content
+   win over both, so check there that `home.how`, `home.faq` and `home.final_cta` are not published with the old wording.
 8. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
 ## Acceptance and order confirmation

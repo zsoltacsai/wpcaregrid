@@ -223,6 +223,21 @@ return [
         'secondary' => 'Contact us',
     ],
 
+    // Shown only while the purchase is open to everyone (App\Release\PublicPurchase).
+    'purchase_open' => [
+        'steps' => [
+            'plan' => ['title' => 'Choose a plan', 'text' => 'Pick the plan that fits your website and pay by card. We email you a link to activate your account.'],
+            'agree' => ['title' => 'Connect your website', 'text' => 'Install the WP CareGrid Connector plugin and link it to your account with a one-time code. We never ask for a password.'],
+            'maintain' => ['title' => 'Ongoing maintenance', 'text' => 'We handle updates, backups and checks as your plan and website setup support. You can follow the results in your account.'],
+        ],
+        'faq' => [
+            'start' => 'Choose a plan and pay by card. We then email you a link to activate your account, where you can connect your website with our plugin. We never ask for your WordPress, hosting or database password. If you are not sure which plan fits, write to us before you buy.',
+            'tracking' => 'Every plan includes an activity log that shows the recorded results of supported backups, updates and checks. You can follow it in your customer account. The Secure plan also includes a monthly maintenance report.',
+            'cancellation' => 'With monthly billing there is no long-term contract. You can cancel in your account at any time, and the subscription stays active until the end of the period you have already paid for. The details are set out in the terms.',
+        ],
+        'cta_text' => 'Choose a plan, or write to us if you have a question about your website.',
+    ],
+
     'footer' => [
         'columns' => [
             'product' => 'Product',
