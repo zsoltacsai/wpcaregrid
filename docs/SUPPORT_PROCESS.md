@@ -28,7 +28,7 @@ practice, not a customer promise.
 | Channel | State today | Decision |
 |---|---|---|
 | E-mail reply to a system message | Customer e-mails say "Questions? Reply to this email." (`lang/en/emails.php`) and are sent from `MAIL_FROM_ADDRESS` (`hello@wpcaregrid.com` per the readiness review) | **OWNER DECISION:** confirm that mailbox exists and is read; otherwise that line promises a channel nobody watches |
-| Public "Contact us" link | `config('marketing.links.contact')`, a `mailto:` link | **OWNER DECISION:** the address a paying customer should use |
+| Public "Contact us" link | `config('marketing.links.contact')`, a `mailto:` link | `contact@vendolum.com` (Owner decision 2026-12-23), the same address as in the legal texts |
 | Owner → Settings → "Support contact email" (`general.support_email`) | A stored setting, nullable. The repository shows no view or mail that reads it (only the settings page) | **OWNER DECISION:** set it and decide where it is shown |
 | Customer portal ticket system | does not exist | not planned here; do not promise one |
 | Phone, chat, status page | none | **OWNER DECISION** if ever wanted |
