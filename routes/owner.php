@@ -29,6 +29,7 @@ use App\Http\Controllers\Owner\PrivacyExecutionPlanController;
 use App\Http\Controllers\Owner\PrivacyRequestController;
 use App\Http\Controllers\Owner\PrivacyRetentionController;
 use App\Http\Controllers\Owner\RecoveryOfferController;
+use App\Http\Controllers\Owner\RevenueWatchController;
 use App\Http\Controllers\Owner\SellerTaxProfileController;
 use App\Http\Controllers\Owner\SeoController;
 use App\Http\Controllers\Owner\StripeCatalogueController;
@@ -234,6 +235,7 @@ Route::prefix('owner')->name('owner.')->group(function () {
         Route::post('/billing/invoice-intents/{invoiceIntent}/reconcile', [InvoiceIntentController::class, 'reconcile'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.invoice-intents.reconcile');
         // Refund and dispute markers (docs/BILLING_RECONCILIATION_MARKERS.md): visibility and a human workflow only.
         Route::get('/billing/markers', [BillingMarkerController::class, 'index'])->middleware('can:owner.billing.invoices.view')->name('billing.markers.index');
+        Route::get('/billing/revenue-watch', [RevenueWatchController::class, '__invoke'])->middleware('can:owner.billing.invoices.view')->name('billing.revenue-watch');
         Route::post('/billing/markers/{marker}/acknowledge', [BillingMarkerController::class, 'acknowledge'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.markers.acknowledge');
         Route::post('/billing/markers/{marker}/resolve', [BillingMarkerController::class, 'resolve'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.markers.resolve');
         Route::get('/billing/m11-lifecycle-validation', [M11LifecycleValidationController::class, 'index'])->middleware('can:owner.billing.lifecycle_validation.manage')->name('billing.m11-lifecycle-validation.index');

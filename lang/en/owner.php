@@ -866,6 +866,7 @@ return [
         'lead' => 'Whether each part is configured and working. Secret values are never shown.',
         'note' => 'This page reads configuration and stored data only, except Cloudflare DNS which is checked read-only when configured. It never changes DNS.',
         'checks' => [
+            'revenue_watch' => 'Revenue watch',
             'application' => 'Application',
             'database' => 'Database',
             'queue' => 'Queue',
@@ -919,6 +920,7 @@ return [
             'plugin_deactivation' => 'Plugin deactivation',
         ],
         'summaries' => [
+            'revenue_watch_attention' => 'Revenue watch has reached 80% of a configured limit or more.',
             'running' => 'Running (:env).',
             'app_key_missing' => 'APP_KEY is not set.',
             'app_url_local' => 'APP_URL points to a local address in production; links in emails would not work.',

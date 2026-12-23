@@ -87,3 +87,7 @@ tell the accountant that it rests on self-declaration.
 A staff e-mail address cannot be used to buy: it gets the same answer as an existing customer.
 
 To close: `PRODUCTION_PUBLIC_CHECKOUT_ENABLED=false` and rebuild the config cache. Then check the three homepage sections above in Owner Admin → Content. Open Stripe Checkout pages can still be paid until they expire.
+
+## Revenue watch
+
+Owner Admin has a read-only annual invoice revenue view; see [REVENUE_WATCH.md](REVENUE_WATCH.md).

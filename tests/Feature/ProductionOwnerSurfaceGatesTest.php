@@ -30,7 +30,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         'pricing_read' => ['owner/pricing', 'owner/pricing/prices/{price}', 'owner/pricing/stripe-catalogue', 'owner/pricing/stripe-catalogue/{operation}'],
         'coupons_read' => ['owner/coupons', 'owner/coupons/create', 'owner/coupons/{coupon}'],
         'offers_read' => ['owner/offers', 'owner/offers/create', 'owner/offers/{offer}'],
-        'billing_read' => ['owner/billing/invoice-intents', 'owner/billing/invoice-intents/{invoiceIntent}', 'owner/billing/markers'],
+        'billing_read' => ['owner/billing/invoice-intents', 'owner/billing/invoice-intents/{invoiceIntent}', 'owner/billing/markers', 'owner/billing/revenue-watch'],
         'content_read' => ['owner/content', 'owner/content/{section}/{locale}', 'owner/preview/{locale}'],
         'seo_read' => ['owner/seo', 'owner/seo/{section}/{locale}'],
         'system_read' => ['owner/system'],

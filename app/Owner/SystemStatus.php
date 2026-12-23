@@ -5,6 +5,7 @@ namespace App\Owner;
 use App\Backups\BackupStatus;
 use App\Backups\ServiceEndRetention;
 use App\Backups\Storage\StorageManager;
+use App\Billing\RevenueWatch;
 use App\Cloudflare\CloudflareDnsException;
 use App\Cloudflare\CloudflareDnsService;
 use App\Connector\HealthStatus;
@@ -82,6 +83,12 @@ final class SystemStatus
             $this->privacyRestoreSafety(),
             $this->privacyExports(),
         ];
+
+        $revenue = app(RevenueWatch::class)->indicators((int) now('Europe/Budapest')->year);
+        if (in_array($revenue['aam']['level'], ['80', '95', 'over'], true)
+            || in_array($revenue['eu_private']['level'], ['80', '95', 'over'], true)) {
+            $checks[] = new StatusCheck('revenue_watch', HealthStatus::Attention, __('owner.system.summaries.revenue_watch_attention'));
+        }
 
         // Only on a deployment that identifies itself as staging-next; nothing changes elsewhere.
         if (StagingActiveProfile::isStagingNextEnvironment()) {

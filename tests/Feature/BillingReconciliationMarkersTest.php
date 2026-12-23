@@ -359,6 +359,7 @@ class BillingReconciliationMarkersTest extends TestCase
 
         // The Owner routes are not reachable with a customer (or operator) login.
         $this->actingAs($a['customer']->user, 'owner')->get(route('owner.billing.markers.index'))->assertRedirect(route('owner.login'));
+        $this->actingAs($a['customer']->user, 'owner')->get(route('owner.billing.revenue-watch'))->assertRedirect(route('owner.login'));
         $this->actingAs($a['customer']->user, 'owner')->post(route('owner.billing.markers.resolve', $marker))->assertRedirect(route('owner.login'));
         $operator = User::factory()->operator()->create();
         $this->actingAs($operator, 'owner')->post(route('owner.billing.markers.acknowledge', $marker))->assertRedirect(route('owner.login'));
@@ -367,7 +368,7 @@ class BillingReconciliationMarkersTest extends TestCase
 
     public function test_every_new_owner_route_names_an_ability(): void
     {
-        foreach (['billing.markers.index', 'billing.markers.acknowledge', 'billing.markers.resolve'] as $name) {
+        foreach (['billing.markers.index', 'billing.markers.acknowledge', 'billing.markers.resolve', 'billing.revenue-watch'] as $name) {
             $route = app('router')->getRoutes()->getByName('owner.'.$name);
             $this->assertContains('can:owner.billing.invoices.view', $route->gatherMiddleware(), $name);
         }
