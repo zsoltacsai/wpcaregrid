@@ -2,6 +2,7 @@
 
 namespace App\Content\Schema;
 
+use App\Pricing\DisplayCurrency;
 use App\Pricing\PlanTier;
 use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
@@ -68,8 +69,17 @@ final class ContentSchema
     private static function build(): array
     {
         $contact = fn () => (string) config('marketing.links.contact');
-        // Built-in texts about ordering follow the sale itself, so the page never promises a purchase that is closed.
-        $purchaseOpen = fn (): bool => app(PublicPurchase::class)->open();
+        // Built-in texts about ordering follow the plan buttons. Asked once per request: the answer reads the legal
+        // documents, and one homepage view builds these sections many times.
+        $purchaseOpen = function (): bool {
+            $seen = request()->attributes;
+            if (! $seen->has('content.purchase_open')) {
+                $purchase = app(PublicPurchase::class);
+                $seen->set('content.purchase_open', $purchase->requested() && $purchase->openInCurrency(app(DisplayCurrency::class)->onPublicPage()));
+            }
+
+            return $seen->get('content.purchase_open');
+        };
         $sections = [
             self::make('home.hero', 'homepage', [
                 Field::text('eyebrow', max: 80),

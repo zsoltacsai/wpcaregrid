@@ -229,7 +229,7 @@ return [
     'purchase_open' => [
         'steps' => [
             'plan' => ['title' => 'Csomag kiválasztása', 'text' => 'Válassza ki a webhelyéhez illő csomagot, és fizessen bankkártyával. A fiókja aktiválásához e-mailben küldünk hivatkozást.'],
-            'agree' => ['title' => 'Webhely csatlakoztatása', 'text' => 'Telepítse a WP CareGrid Connector bővítményt, és kösse össze a fiókjával egy egyszer használható kóddal. Jelszót nem kérünk.'],
+            'agree' => ['title' => 'Webhely csatlakoztatása', 'text' => 'Telepítse a WP CareGrid Connector bővítményt, és kösse össze a fiókjával egy egyszer használható kóddal. WordPress-jelszót nem kérünk.'],
             'maintain' => ['title' => 'Folyamatos karbantartás', 'text' => 'A frissítéseket, mentéseket és ellenőrzéseket a csomag és a webhely beállítása szerint végezzük. Az eredményeket a fiókjában követheti.'],
         ],
         'faq' => [

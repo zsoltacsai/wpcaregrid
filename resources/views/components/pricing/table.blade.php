@@ -14,13 +14,8 @@
     $defaultLine = $catalog->defaultProductType->value;
     $defaultInterval = $catalog->defaultInterval;
     $displayCurrency = app(\App\Pricing\DisplayCurrency::class);
-    // The Hungarian marketing route is the stronger display hint. On English
-    // routes keep the established browser-region suggestion (for example,
-    // en-GB → GBP and en-US → USD). An explicit session selection still wins.
-    $currencyLocale = app()->getLocale() === 'hu'
-        ? app()->getLocale()
-        : (request()->getLanguages()[0] ?? app()->getLocale());
-    $selectedCurrency = $displayCurrency->selected($currencyLocale);
+    $currencyLocale = $displayCurrency::publicPageLocale();
+    $selectedCurrency = $displayCurrency->onPublicPage();
     $market = $catalog->marketForCurrency($selectedCurrency)
         ?? $catalog->market(config('pricing.display_market'));
     $freeMonths = $catalog->annualFreeMonths($market);
@@ -29,7 +24,7 @@
     $publicPurchase = app(\App\Release\PublicPurchase::class);
     $selfService = match (config('marketing_release.profile', 'marketing_only')) {
         'invitation_beta' => ! $stacked,
-        'production_owner' => $publicPurchase->open() && ($selectedCurrency === 'HUF' || $publicPurchase->allowsForeignBuyers()),
+        'production_owner' => $publicPurchase->openInCurrency($selectedCurrency),
         default => false,
     };
     $taxNote = __('pricing.tax_notes.'.$market->taxTreatment->value);

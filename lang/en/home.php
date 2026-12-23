@@ -227,7 +227,7 @@ return [
     'purchase_open' => [
         'steps' => [
             'plan' => ['title' => 'Choose a plan', 'text' => 'Pick the plan that fits your website and pay by card. We email you a link to activate your account.'],
-            'agree' => ['title' => 'Connect your website', 'text' => 'Install the WP CareGrid Connector plugin and link it to your account with a one-time code. We never ask for a password.'],
+            'agree' => ['title' => 'Connect your website', 'text' => 'Install the WP CareGrid Connector plugin and link it to your account with a one-time code. We never ask for your WordPress password.'],
             'maintain' => ['title' => 'Ongoing maintenance', 'text' => 'We handle updates, backups and checks as your plan and website setup support. You can follow the results in your account.'],
         ],
         'faq' => [

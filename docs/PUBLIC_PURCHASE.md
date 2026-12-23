@@ -43,7 +43,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 
 ## Before opening
 
-Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a release) and 8.
+Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a release), 8 and 9.
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
@@ -54,7 +54,11 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
 7. Homepage texts that say the service starts with getting in touch: "How it works", three FAQ answers and the final CTA have a second wording
    (`home.purchase_open` in `lang/*/home.php`) that appears only while the sale is open and goes away when it closes. Texts published in Owner Admin → Content
    win over both, so check there that `home.how`, `home.faq` and `home.final_cta` are not published with the old wording.
-8. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
+   The same the other way: a section published while the sale is open keeps the open wording after the sale closes.
+   The texts and the plan buttons share one decision (`PublicPurchase::openInCurrency()`): while foreign sales are off, visitors who see another currency than HUF get the contact wording and contact buttons.
+8. Owner decision 2026-12-23: the sale does not open for Hungary only. So also before opening: the accountant's and the lawyer's approval for foreign businesses and buyers
+   outside the EU, version 2 of the terms (version 1 accepts only Hungarian billing addresses and names forints), and something that watches the EU threshold.
+9. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
 ## Acceptance and order confirmation
 
@@ -82,4 +86,4 @@ tell the accountant that it rests on self-declaration.
 
 A staff e-mail address cannot be used to buy: it gets the same answer as an existing customer.
 
-To close: `PRODUCTION_PUBLIC_CHECKOUT_ENABLED=false` and rebuild the config cache. Open Stripe Checkout pages can still be paid until they expire.
+To close: `PRODUCTION_PUBLIC_CHECKOUT_ENABLED=false` and rebuild the config cache. Then check the three homepage sections above in Owner Admin → Content. Open Stripe Checkout pages can still be paid until they expire.

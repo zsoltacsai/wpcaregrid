@@ -46,6 +46,12 @@ final class PublicPurchase
         return $this->requested() && $this->problems() === [];
     }
 
+    /** Is the purchase open to someone who sees prices in this currency? Decides the plan buttons and the texts next to them. */
+    public function openInCurrency(string $currency): bool
+    {
+        return $this->open() && ($currency === 'HUF' || $this->allowsForeignBuyers());
+    }
+
     public function portalOpen(): bool
     {
         return config('marketing_release.production_customer_portal_open') === true && $this->pilot->enabled();

@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -663,7 +664,8 @@ class PublicPurchaseTest extends TestCase
             array_map(fn (string $text) => $page->assertDontSee($text), $open);
         }
 
-        config(['marketing_release.production_public_checkout_enabled' => true]);
+        // The English page shows a foreign currency here, so it follows only when foreign sales are open too.
+        config(['marketing_release.production_public_checkout_enabled' => true, 'marketing_release.production_foreign_sales_enabled' => true]);
         $this->assertSame([], app(PublicPurchase::class)->problems());
         foreach (['hu', 'en'] as $locale) {
             [$open, $closed] = $texts($locale);
@@ -672,9 +674,34 @@ class PublicPurchaseTest extends TestCase
             array_map(fn (string $text) => $page->assertDontSee($text), $closed);
         }
 
+        // The texts ask about the sale once per page, the pricing table once more: 8 legal documents each.
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries) {
+            $queries += (int) str_contains($query->sql, 'legal_document_versions');
+        });
+        $this->get('/hu/')->assertOk();
+        $this->assertLessThanOrEqual(24, $queries);
+
         // Requested, but a precondition is missing: the page keeps the closed texts.
         config(['mail.notices.owner_payment' => false]);
         $this->get('/hu/')->assertOk()->assertSee(__('home.faq.items.start.answer', [], 'hu'))->assertDontSee(__('home.purchase_open.faq.start', [], 'hu'));
+    }
+
+    public function test_the_texts_and_the_plan_buttons_agree_for_a_foreign_currency(): void
+    {
+        $this->ready();
+        foreach (array_keys(config('pricing.prices')) as $i) {
+            config(["pricing.prices.{$i}.stripe_price_id" => 'price_'.$i]);
+        }
+        app()->forgetInstance(PricingCatalog::class);
+        $page = fn () => $this->withHeader('Accept-Language', 'de-DE,de;q=0.9')->get('/en/')->assertOk()->assertSee('€');
+
+        $page()->assertSee(__('pricing.contact_for_plan', [], 'en'))->assertSee(__('home.faq.items.start.answer', [], 'en'))
+            ->assertDontSee(__('home.purchase_open.faq.start', [], 'en'))->assertDontSee('/checkout?', false);
+
+        config(['marketing_release.production_foreign_sales_enabled' => true]);
+        $page()->assertDontSee(__('pricing.contact_for_plan', [], 'en'))->assertDontSee(__('home.faq.items.start.answer', [], 'en'))
+            ->assertSee(__('home.purchase_open.faq.start', [], 'en'))->assertSee('/checkout?', false);
     }
 
     public function test_the_open_sale_texts_fit_the_owner_editor(): void
