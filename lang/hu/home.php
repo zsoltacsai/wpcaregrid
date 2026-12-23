@@ -225,6 +225,21 @@ return [
         'secondary' => 'Kapcsolatfelvétel',
     ],
 
+    // Csak akkor jelennek meg, amikor a vásárlás mindenki számára nyitva van (App\Release\PublicPurchase).
+    'purchase_open' => [
+        'steps' => [
+            'plan' => ['title' => 'Csomag kiválasztása', 'text' => 'Válassza ki a webhelyéhez illő csomagot, és fizessen bankkártyával. A fiókja aktiválásához e-mailben küldünk hivatkozást.'],
+            'agree' => ['title' => 'Webhely csatlakoztatása', 'text' => 'Telepítse a WP CareGrid Connector bővítményt, és kösse össze a fiókjával egy egyszer használható kóddal. WordPress-jelszót nem kérünk.'],
+            'maintain' => ['title' => 'Folyamatos karbantartás', 'text' => 'A frissítéseket, mentéseket és ellenőrzéseket a csomag és a webhely beállítása szerint végezzük. Az eredményeket a fiókjában követheti.'],
+        ],
+        'faq' => [
+            'start' => 'Válaszd ki a csomagot, és fizess bankkártyával. Ezután e-mailben kapsz hivatkozást a fiókod aktiválásához, ahol csatlakoztathatod a weboldaladat a bővítményünkkel. A WordPress-, a tárhely- és az adatbázisjelszavadat soha nem kérjük el. Ha nem tudod, melyik csomag illik hozzád, írj nekünk vásárlás előtt.',
+            'tracking' => 'Minden csomag része a tevékenységnapló, amely a támogatott biztonsági mentések, frissítések és ellenőrzések rögzített eredményeit mutatja. Ezt az ügyfélfiókodban követheted. A Secure csomagban havi karbantartási jelentés is jár.',
+            'cancellation' => 'Havi számlázásnál nincs hűségidő. Az előfizetést a fiókodban bármikor lemondhatod, és a már kifizetett időszak végéig aktív marad. A részleteket a szerződési feltételek tartalmazzák.',
+        ],
+        'cta_text' => 'Válassza ki a csomagot, vagy írjon nekünk, ha kérdése van a webhelyéről.',
+    ],
+
     'footer' => [
         'columns' => [
             'product' => 'Termék',

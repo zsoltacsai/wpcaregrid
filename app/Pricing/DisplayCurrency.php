@@ -52,6 +52,20 @@ final class DisplayCurrency
         return $this->catalog()->defaultInternationalCurrency() ?? ($available[0] ?? 'HUF');
     }
 
+    /**
+     * The currency of the public price list on this page. The Hungarian marketing route is the stronger hint; other
+     * routes keep the browser-region suggestion (en-GB → GBP, en-US → USD). An explicit session selection still wins.
+     */
+    public function onPublicPage(): string
+    {
+        return $this->selected(self::publicPageLocale());
+    }
+
+    public static function publicPageLocale(): string
+    {
+        return app()->getLocale() === 'hu' ? 'hu' : (request()->getLanguages()[0] ?? app()->getLocale());
+    }
+
     /** The market whose price list is displayed in the selected currency. */
     public function market(): Market
     {

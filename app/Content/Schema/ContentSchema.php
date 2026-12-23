@@ -2,9 +2,12 @@
 
 namespace App\Content\Schema;
 
+use App\Pricing\DisplayCurrency;
 use App\Pricing\PlanTier;
 use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
+use App\Release\PublicPurchase;
+use Closure;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -66,6 +69,17 @@ final class ContentSchema
     private static function build(): array
     {
         $contact = fn () => (string) config('marketing.links.contact');
+        // Built-in texts about ordering follow the plan buttons. Asked once per request: the answer reads the legal
+        // documents, and one homepage view builds these sections many times.
+        $purchaseOpen = function (): bool {
+            $seen = request()->attributes;
+            if (! $seen->has('content.purchase_open')) {
+                $purchase = app(PublicPurchase::class);
+                $seen->set('content.purchase_open', $purchase->requested() && $purchase->openInCurrency(app(DisplayCurrency::class)->onPublicPage()));
+            }
+
+            return $seen->get('content.purchase_open');
+        };
         $sections = [
             self::make('home.hero', 'homepage', [
                 Field::text('eyebrow', max: 80),
@@ -186,7 +200,7 @@ final class ContentSchema
             ], 'home', fn ($t) => [
                 'eyebrow' => $t('home.how.eyebrow'),
                 'title' => $t('home.how.title'),
-                'steps' => (array) $t('home.how.steps'),
+                'steps' => (array) $t($purchaseOpen() ? 'home.purchase_open.steps' : 'home.how.steps'),
             ]),
             self::make('home.activity', 'homepage', [
                 Field::text('eyebrow', max: 60),
@@ -219,8 +233,8 @@ final class ContentSchema
                 'contact_url' => $contact(),
                 'items' => array_map(
                     fn (array $item, int $index) => ['question' => $item['question'], 'answer' => e($item['answer']), 'enabled' => true, 'position' => $index + 1],
-                    array_values((array) $t('home.faq.items')),
-                    array_keys(array_values((array) $t('home.faq.items'))),
+                    $faqs = array_values(self::faqItems($t, $purchaseOpen())),
+                    array_keys($faqs),
                 ),
             ]),
             self::make('home.final_cta', 'homepage', [
@@ -232,7 +246,7 @@ final class ContentSchema
                 Field::url('secondary_url', false),
             ], 'home', fn ($t) => [
                 'title' => $t('home.cta.title'),
-                'description' => $t('home.cta.text'),
+                'description' => $t($purchaseOpen() ? 'home.purchase_open.cta_text' : 'home.cta.text'),
                 'primary_label' => $t('home.cta.primary'),
                 'primary_url' => '#pricing',
                 'secondary_label' => $t('home.cta.secondary'),
@@ -353,5 +367,16 @@ final class ContentSchema
     private static function enabled(array $items): array
     {
         return array_map(fn (array $item) => $item + ['enabled' => true], $items);
+    }
+
+    /** @return array<string, array{question: string, answer: string}> Questions in page order; three answers depend on the sale. */
+    private static function faqItems(Closure $t, bool $purchaseOpen): array
+    {
+        $items = (array) $t('home.faq.items');
+        foreach ($purchaseOpen ? (array) $t('home.purchase_open.faq') : [] as $key => $answer) {
+            $items[$key]['answer'] = $answer;
+        }
+
+        return $items;
     }
 }
