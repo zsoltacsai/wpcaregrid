@@ -956,7 +956,7 @@ return [
             'public_purchase_refused' => 'Switched on but closed: :codes. Only invited e-mails can start a checkout until this is fixed.',
             'public_purchase_open' => 'Open: anyone can buy a plan.',
             'revenue_watch_ok' => 'Income is below :percent% of both tax limits, as far as it is known here.',
-            'revenue_watch_unknown' => 'Not known: a payment has no forint total or invoice data yet, or this year has no limit. See Revenue watch.',
+            'revenue_watch_unknown' => 'Not known: a payment has no forint total or invoice data yet, or the year has no limit. See Revenue watch.',
             'revenue_watch_attention' => 'Income has reached :percent% of a tax limit. Tell the accountant; see Revenue watch.',
             'owner_mutations_off' => 'Closed (default): PRODUCTION_OWNER_MUTATIONS is empty; owner changes answer 404 on production.',
             'owner_mutations_refused' => 'Named but closed: :codes. Every owner change answers 404 until this is fixed.',
@@ -1467,7 +1467,7 @@ return [
     'revenue_watch' => [
         'title' => 'Revenue watch',
         'lead' => 'Income of the year against the tax limits. Only payments of WP CareGrid: other income of the business is not in it. A signal only; nothing is changed.',
-        'year' => 'Year', 'empty' => 'No payments in this year.', 'no_limit' => 'No limit is configured for this year.', 'of_limit' => ':percent% of :limit', 'tell_accountant' => 'Tell the accountant',
+        'year' => 'Year', 'empty' => 'No payments in this year.', 'no_limit' => 'No limit is configured for this year.', 'of_limit' => ':percent% of :limit', 'tell_accountant' => 'Tell the accountant', 'not_known' => 'Not known',
         'indicators' => ['exemption' => 'Hungarian VAT exemption', 'eu_private' => 'Private buyers in other EU countries'],
         'notes' => [
             'exemption' => 'Hungarian buyers and private buyers in other EU countries, also companies not invoiced with reverse charge. The limit is for the whole business.',

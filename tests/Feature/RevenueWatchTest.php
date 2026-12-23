@@ -112,14 +112,21 @@ class RevenueWatchTest extends TestCase
     public function test_missing_data_is_unknown_after_the_days_of_an_invoice(): void
     {
         $invoice = $this->paid('AT', 'individual', 4_900, 'EUR', at: '2027-05-25 10:00:00');
-        $this->assertSame(HealthStatus::Healthy, $this->watch()->status(2027));
+        $this->assertSame(HealthStatus::Healthy, $this->watch()->status(2027)['status']);
         $this->travelTo('2027-06-03 10:00:00');
-        $this->assertSame(HealthStatus::Unknown, $this->watch()->status(2027));
+        $this->assertSame(HealthStatus::Unknown, $this->watch()->status(2027)['status']);
 
         InvoiceTaxNote::query()->update(['huf_amount' => 19_000]);
-        $this->assertSame(HealthStatus::Healthy, $this->watch()->status(2027));
+        $this->assertSame(HealthStatus::Healthy, $this->watch()->status(2027)['status']);
         $invoice->replicate()->fill(['stripe_invoice_id' => 'in_without_note'])->save();
-        $this->assertSame([1, HealthStatus::Unknown], [$this->watch()->year(2027)['without_note'], $this->watch()->status(2027)]);
+        $this->assertSame([1, HealthStatus::Unknown], [$this->watch()->year(2027)['without_note'], $this->watch()->status(2027)['status']]);
+
+        // An older one is opened on request.
+        $this->travel(60)->days();
+        $this->artisan('billing:invoice-data:check')->assertSuccessful();
+        $this->assertSame(1, $this->watch()->year(2027)['without_note']);
+        $this->artisan('billing:invoice-data:check', ['--days' => 400])->assertSuccessful();
+        $this->assertSame(0, $this->watch()->year(2027)['without_note']);
     }
 
     public function test_an_eu_company_counts_as_private_until_it_is_invoiced_with_reverse_charge(): void
@@ -144,11 +151,13 @@ class RevenueWatchTest extends TestCase
     {
         $this->paid('AT', 'individual', 800_000, 'EUR', 3_000_000, at: '2026-05-01 10:00:00');
         $this->assertFalse($this->watch()->year(2027)['eu_private']['attention']);
-        $this->assertSame([HealthStatus::Attention, HealthStatus::Healthy], [$this->watch()->status(2027), $this->watch()->status(2028)]);
+        $this->assertSame([HealthStatus::Attention, HealthStatus::Healthy], [$this->watch()->status(2027)['status'], $this->watch()->status(2028)['status']]);
+        $check = collect(app(SystemStatus::class)->checks())->firstWhere('key', 'revenue_watch');
+        $this->assertSame(['2026: Private buyers in other EU countries' => 'Tell the accountant'], $check->details);
         // No limit configured: not known, whatever the income.
-        $this->assertSame(HealthStatus::Unknown, $this->watch()->status(2029));
+        $this->assertSame(HealthStatus::Unknown, $this->watch()->status(2029)['status']);
         config(['revenue_watch.eu_private_limit' => 0]);
-        $this->assertSame(HealthStatus::Unknown, $this->watch()->status(2028));
+        $this->assertSame(HealthStatus::Unknown, $this->watch()->status(2028)['status']);
         $this->assertSame([null, false], [$this->watch()->year(2035)['exemption']['percent'], $this->watch()->year(2035)['exemption']['attention']]);
     }
 

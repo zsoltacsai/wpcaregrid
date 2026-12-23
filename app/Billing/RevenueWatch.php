@@ -45,21 +45,32 @@ final class RevenueWatch
             'eu_private' => $this->indicator($groups, 'eu_private', config('revenue_watch.eu_private_limit'), $without)];
     }
 
-    /** For the system page: a reached share wins, then anything that keeps it from being known. Last year counts too, so nothing disappears at New Year. */
-    public function status(int $year): HealthStatus
+    /**
+     * For the system page: a reached share wins, then anything that keeps it from being known. Last year counts too, so nothing disappears at New Year.
+     *
+     * @return array{status: HealthStatus, causes: list<array{year: int, limit: string, attention: bool}>}
+     */
+    public function status(int $year): array
     {
-        $now = $this->year($year);
-        $before = $this->year($year - 1);
-        $all = [$now['exemption'], $now['eu_private'], $before['eu_private']];
-        if ($before['exemption']['limit'] !== null) {
-            $all[] = $before['exemption']; // years before the first configured one are not asked for
+        $causes = [];
+        foreach ([$year, $year - 1] as $asked) {
+            $data = $this->year($asked);
+            foreach (['exemption', 'eu_private'] as $limit) {
+                $indicator = $data[$limit];
+                if ($asked !== $year && $limit === 'exemption' && $indicator['limit'] === null) {
+                    continue; // years before the first configured one are not asked for
+                }
+                if ($indicator['attention'] || ! $indicator['known']) {
+                    $causes[] = ['year' => $asked, 'limit' => $limit, 'attention' => $indicator['attention']];
+                }
+            }
         }
 
-        return match (true) {
-            in_array(true, array_column($all, 'attention'), true) => HealthStatus::Attention,
-            in_array(false, array_column($all, 'known'), true) => HealthStatus::Unknown,
+        return ['causes' => $causes, 'status' => match (true) {
+            in_array(true, array_column($causes, 'attention'), true) => HealthStatus::Attention,
+            $causes !== [] => HealthStatus::Unknown,
             default => HealthStatus::Healthy,
-        };
+        }];
     }
 
     /** Refunds that could not be tied to a payment: their amount is missing from the totals above. */

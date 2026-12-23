@@ -797,14 +797,19 @@ final class SystemStatus
     /** Income near a tax limit (docs/REVENUE_WATCH.md): the Owner tells the accountant. Amounts are on the Owner's page only. */
     private function revenueWatch(): StatusCheck
     {
-        $status = $this->safe(fn () => app(RevenueWatch::class)->status((int) now('Europe/Budapest')->year));
+        $watch = $this->safe(fn () => app(RevenueWatch::class)->status((int) now('Europe/Budapest')->year));
+        $status = $watch['status'] ?? null;
+        $details = [];
+        foreach ($watch['causes'] ?? [] as $cause) {
+            $details[$cause['year'].': '.__('owner.revenue_watch.indicators.'.$cause['limit'])] = __('owner.revenue_watch.'.($cause['attention'] ? 'tell_accountant' : 'not_known'));
+        }
 
         return new StatusCheck('revenue_watch', $status ?? HealthStatus::Unknown, __('owner.system.summaries.'.match ($status) {
             null => 'not_readable',
             HealthStatus::Attention => 'revenue_watch_attention',
             HealthStatus::Unknown => 'revenue_watch_unknown',
             default => 'revenue_watch_ok',
-        }, ['percent' => config('revenue_watch.attention_percent')]));
+        }, ['percent' => config('revenue_watch.attention_percent')]), $details);
     }
 
     /**
