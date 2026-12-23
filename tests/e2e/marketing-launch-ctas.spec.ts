@@ -39,13 +39,13 @@ for (const { locale, label, viewportName, viewport } of cases) {
         await page.setViewportSize(viewport);
         await page.goto(`/${locale}/`);
 
-        const contactLinks = page.locator('a[href="mailto:contact@zsoltacsai.com"]');
+        const contactLinks = page.locator('a[href="mailto:contact@vendolum.com"]');
         await expect(contactLinks.first()).toBeVisible();
         expect(await contactLinks.count()).toBeGreaterThanOrEqual(4);
         await expect(page.locator('a[href="/contact"], a[href="https://wpcaregrid.com/contact"]')).toHaveCount(0);
 
         const localizedContact = page.getByRole('link', { name: label }).first();
-        await expect(localizedContact).toHaveAttribute('href', 'mailto:contact@zsoltacsai.com');
+        await expect(localizedContact).toHaveAttribute('href', 'mailto:contact@vendolum.com');
         await localizedContact.evaluate(element => element.setAttribute('data-e2e-contact-target', 'true'));
         await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
         let targetFocused = false;
@@ -61,7 +61,7 @@ for (const { locale, label, viewportName, viewport } of cases) {
         });
         expect(focusVisible).toBeTruthy();
         await page.keyboard.press('Enter');
-        await expect(page.locator('html')).toHaveAttribute('data-mailto-activated', 'mailto:contact@zsoltacsai.com');
+        await expect(page.locator('html')).toHaveAttribute('data-mailto-activated', 'mailto:contact@vendolum.com');
 
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
         expect(overflow).toBeFalsy();
@@ -105,7 +105,7 @@ for (const { locale, label, viewportName, viewport } of cases) {
         await expect(pricing).toBeVisible();
         const planActions = pricing.locator('a[data-marketing-plan]');
         expect(await planActions.count()).toBeGreaterThan(0);
-        await expect(planActions.first()).toHaveAttribute('href', 'mailto:contact@zsoltacsai.com');
+        await expect(planActions.first()).toHaveAttribute('href', 'mailto:contact@vendolum.com');
         const checkoutAttributeReferences = await pricing.evaluate(element => {
             const nodes = [element, ...Array.from(element.querySelectorAll('*'))];
             return nodes.flatMap(node => Array.from(node.attributes)
@@ -135,7 +135,7 @@ for (const { locale, label, viewportName, viewport } of cases) {
         await expect(planActions.first()).toBeFocused();
         expect(await planActions.first().evaluate(element => element.matches(':focus-visible'))).toBe(true);
         await page.keyboard.press('Enter');
-        await expect(page.locator('html')).toHaveAttribute('data-mailto-activated', 'mailto:contact@zsoltacsai.com');
+        await expect(page.locator('html')).toHaveAttribute('data-mailto-activated', 'mailto:contact@vendolum.com');
 
         if (viewport.width < 1024) {
             const menuButton = page.locator('header button[x-ref="menuButton"]');
