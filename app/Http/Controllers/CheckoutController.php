@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Checkout\BillingIdentityIncomplete;
+use App\Checkout\BuyerNotEligible;
 use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutInProgress;
 use App\Checkout\CheckoutOfferResolver;
@@ -28,6 +29,7 @@ use App\Pricing\Exceptions\PricingException;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
+use App\Release\BuyerEligibility;
 use App\Release\PublicPurchase;
 use App\Tax\BillingIdentityCompleteness;
 use App\Websites\WebsitePurchaseTarget;
@@ -136,14 +138,17 @@ class CheckoutController extends Controller
             'defaultInternationalCurrency' => $pricing->defaultInternationalCurrency(),
             'priceMatrix' => $priceMatrix,
             'freeMonths' => $offer->freeMonthsOnAnnual(),
-            'countries' => __('countries'),
+            'countries' => app(BuyerEligibility::class)->applies()
+                ? array_filter((array) __('countries'), fn (string $country) => app(BuyerEligibility::class)->allowsCountry($country), ARRAY_FILTER_USE_KEY)
+                : __('countries'),
+            'foreignCompaniesOnly' => app(BuyerEligibility::class)->companiesOnly('XX'),
             'account' => $account,
             // Countries whose market has prices; the page warns about the rest
             // before submitting. The server checks again.
             'purchasableCountries' => collect(array_keys(__('countries')))
                 ->filter(fn (string $country) => strtoupper($country) === 'HU'
                     ? in_array('HUF', $display->available(), true)
-                    : $pricing->defaultInternationalCurrency() !== null && app(PublicPurchase::class)->allowsCountry($country))
+                    : $pricing->defaultInternationalCurrency() !== null && app(BuyerEligibility::class)->allowsCountry($country))
                 ->values(),
             'agreements' => $legalDocuments->requiredAtCheckout(app()->getLocale()),
             'earlyStartRequired' => app(PublicPurchase::class)->requested(),
@@ -197,6 +202,8 @@ class CheckoutController extends Controller
             return back()->withInput()->withErrors(['email' => __('checkout.errors.existing_customer_login_required')]);
         } catch (CheckoutInProgress) {
             return redirect()->route('account.subscription')->with('status', __('account.websites.checkout_pending'));
+        } catch (BuyerNotEligible $e) {
+            return back()->withInput()->withErrors([$e->field => $e->customerMessage()]);
         } catch (MarketNotAvailable $e) {
             return back()->withInput()->withErrors(['country' => $e->customerMessage()]);
         } catch (PricingException $e) {

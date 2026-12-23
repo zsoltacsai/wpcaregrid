@@ -27,8 +27,10 @@ final class VatNumberNormalization
             $value = substr($value, 2);
         }
 
-        // A second country prefix is almost always a country/number mismatch.
-        if ($value === '' || preg_match('/^[A-Z]{2}/', $value) || ! preg_match('/^[A-Z0-9]{2,20}$/', $value)) {
+        // A second country prefix is almost always a country/number mismatch. A French number may start with a two-letter key; VIES tells
+        // whether that number exists, and it is always asked as a French one.
+        $frenchKey = $viesCountry === 'FR' && preg_match('/^[A-HJ-NP-Z]{2}\d{9}$/', $value);
+        if ($value === '' || (preg_match('/^[A-Z]{2}/', $value) && ! $frenchKey) || ! preg_match('/^[A-Z0-9]{2,20}$/', $value)) {
             throw new InvalidArgumentException('Malformed VAT identifier.');
         }
 

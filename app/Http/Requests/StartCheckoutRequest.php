@@ -28,6 +28,8 @@ class StartCheckoutRequest extends FormRequest
             'interval' => ['required', Rule::enum(BillingInterval::class)],
             'currency' => ['required', 'string', Rule::in(array_keys((array) config('pricing.currencies')))],
             'promotion_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+            // Companies abroad only; whether it is needed is decided with the country (ForeignBuyerCheck).
+            'business_purpose' => ['nullable', 'boolean'],
         ];
 
         // One tick accepts the Terms and the data processing agreement; the exact version of each is submitted and checked.
@@ -125,6 +127,7 @@ class StartCheckoutRequest extends FormRequest
                 companyName: $account->company_name,
                 taxId: $account->taxIdentifier(),
                 billingAddress: $account->billing_address,
+                businessDeclared: $this->boolean('business_purpose'),
             );
         }
 
@@ -142,6 +145,7 @@ class StartCheckoutRequest extends FormRequest
                 'postal_code' => $this->validated('postal_code'),
                 'city' => $this->validated('city'),
             ],
+            businessDeclared: $this->boolean('business_purpose'),
         );
     }
 }

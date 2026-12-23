@@ -70,6 +70,21 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
 - If it does not go out, Owner Admin → System asks for attention. After fixing the cause: `php artisan billing:emails:drain --retry-order-confirmations`.
 - Legal documents may contain h2–h4 headings and tables (`HtmlSanitizer::cleanDocument()`); other owner content may not.
 
+## Foreign buyers
+
+Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Closed: `PRODUCTION_FOREIGN_SALES_ENABLED` is off.
+
+- **Who may order** is one list, `config/foreign_sales.php`, read by `App\Release\BuyerEligibility`: Hungary anyone; the other 26 EU member states and Switzerland companies only;
+  every other country closed. It always binds the production Owner profile, invited buyers included; elsewhere only with `FOREIGN_SALES_RULES_ENFORCED=true`.
+- **A company from abroad** ticks that it orders for its business (`checkout_intents.business_purpose_declared_at`) and gives an identifier. `App\Checkout\ForeignBuyerCheck` decides
+  before a coupon is reserved or anything is created at Stripe.
+- **EU VAT number:** confirmed by VIES at the order. Not valid: refused. No answer, or too many questions: the order waits and the buyer is told to try later; an unchecked number never
+  passes. The confirmation (`vat_validations`, encrypted, unchangeable) is linked to the order. A direct answer not older than 15 minutes is used again.
+  VIES may return no name or address, or a name that differs from the company name: the order goes on, and a person must look at it before the invoice.
+  `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks, and the seller has none yet.
+- **Swiss companies:** the form and the check digit of the UID. The register (uid.admin.ch) is checked by a person before the first invoice.
+- **Signed-in customers** are checked with the type, company name, number and country in their profile; the country of the order must be the same.
+
 ## Private buyers (45/2014. (II. 26.) Korm. rendelet)
 
 - **Withdrawal form** `/withdrawal`, linked in the footer and on the subscription page, no sign-in. It opens with the portal and stays open when the

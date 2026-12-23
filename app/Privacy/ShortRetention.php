@@ -95,6 +95,10 @@ final class ShortRetention
                 ->where(fn (Builder $query) => $query->whereNull('stripe_payment_status')->orWhere('stripe_payment_status', 'unpaid'))
                 ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('subscriptions')->whereColumn('subscriptions.checkout_intent_id', 'checkout_intents.id'))
                 ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('stripe_webhook_inbox')->where('status', '<>', 'processed')), $delete, 'id'],
+            // VAT number checks of orders that never led to a payment, refused ones included. After the orders: a check an order still names stays.
+            'unpaid_order_vat_checks' => [fn (): Builder => DB::table('vat_validations')->whereNull('customer_billing_identity_id')
+                ->where('created_at', '<=', $now->copy()->subDays(self::UNPAID_ORDER_DAYS)->toDateTimeString())
+                ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('checkout_intents')->whereColumn('checkout_intents.vat_validation_id', 'vat_validations.id')), $delete, 'id'],
         ];
     }
 }

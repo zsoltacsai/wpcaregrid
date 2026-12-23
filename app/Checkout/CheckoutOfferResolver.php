@@ -9,7 +9,7 @@ use App\Pricing\Exceptions\MarketNotAvailable;
 use App\Pricing\Price;
 use App\Pricing\PriceSelection;
 use App\Pricing\PricingCatalog;
-use App\Release\PublicPurchase;
+use App\Release\BuyerEligibility;
 
 /** The read-only price and promotion checks shared by preview and checkout. */
 final class CheckoutOfferResolver
@@ -17,15 +17,15 @@ final class CheckoutOfferResolver
     public function __construct(
         private readonly PricingCatalog $catalog,
         private readonly ExistingCustomerCurrencyLock $currencyLock,
-        private readonly PublicPurchase $publicPurchase,
+        private readonly BuyerEligibility $buyers,
     ) {}
 
     /** @return array{price: Price, promotion: ?Promotion} */
     public function resolve(PriceSelection $selection, string $country, string $email, ?string $currency, ?string $promotionCode, ?Customer $account, bool $preview = false): array
     {
         // For a known customer their own country counts too, not only the posted one.
-        if (! $this->publicPurchase->allowsCountry($country)
-            || (filled($account?->country_code) && ! $this->publicPurchase->allowsCountry($account->country_code))) {
+        if (! $this->buyers->allowsCountry($country)
+            || (filled($account?->country_code) && ! $this->buyers->allowsCountry($account->country_code))) {
             throw new MarketNotAvailable;
         }
         $price = $this->catalog->resolve($selection, $country, $currency);
