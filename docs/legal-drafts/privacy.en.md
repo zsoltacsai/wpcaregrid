@@ -41,7 +41,7 @@ Without the order and billing data we cannot conclude or perform the contract. W
 | KBOSS.hu Kft. (Számlázz.hu), 1031 Budapest, Záhony utca 7., Hungary | invoicing | Hungary | no such transfer |
 | Plus Five Five, Inc. (Resend), 2261 Market Street #5039, San Francisco, CA 94114, USA | sending system email | sending: Ireland; sending data and logs: USA | EU–US Data Privacy Framework or standard contractual clauses |
 | Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA | domain name server; website traffic does not pass through it | worldwide | EU–US Data Privacy Framework or standard contractual clauses |
-| [ACCOUNTANT NAME, ADDRESS] | accounting | Hungary | no such transfer |
+| accounting service provider (named on request) | accounting | Hungary | no such transfer |
 
 Commission Decision (EU) 2023/1795 governs the EU–US Data Privacy Framework, and Commission Decision (EU) 2021/914 the standard contractual clauses. We send a copy of the clauses on request.
 

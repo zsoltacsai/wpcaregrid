@@ -13,7 +13,7 @@ A magyar szöveg az irányadó, az angol a fordítása. A döntéseket két lap 
 
 ## Amit az Ownernek kell megadnia
 
-Csak a nagybetűs `[…]` helyek üresek: név, székhely (postai cím), nyilvántartási szám és nyilvántartó, adószám, telefonszám, ügyfélszolgálati e-mail, a könyvelő neve és címe, a hatálybalépés napja.
+Csak a nagybetűs `[…]` helyek üresek: név, székhely (postai cím), nyilvántartási szám és nyilvántartó, adószám, telefonszám, ügyfélszolgálati e-mail, a hatálybalépés napja.
 A telefonszám kötelező (45/2014. Korm. r. 11. § (1) c)).
 
 ## Amit az Ownernek kell elintéznie
@@ -34,6 +34,7 @@ Elkészült: visszaigazoló e-mail az elfogadott szövegekkel, az adatfeldolgoz�
 
 ## Egyéb megjegyzés
 
+- **A könyvelő és az ügyvéd neve, címe és más adata nem kerülhet az oldalra** (Owner, 2026-12-23). A tájékoztató a könyvelőt címzettként, kategóriával említi (GDPR 13. cikk (1) e)), név nélkül. Ha egy érintett a saját adatairól kér tájékoztatást, a nevet neki meg kell adni (GDPR 15. cikk (1) c)). Ez a sor az ügyvéd 2026-12-22-i jóváhagyása után változott, ezért közzététel előtt neki is jelezni kell.
 - A „Havi karbantartási jelentés”, az „Elsőbbségi támogatás” és a „Malware-eltávolítás” a Secure csomag része. Az Owner 2026-12-22-én úgy döntött, hogy ezeket kézzel teljesíti.
 - A WooCommerce-csomagok két ellenőrzése „tervezett” megjelölésű. Az ÁSZF ezeket nem ígéri.
 - Ha a sütik, a szolgáltatók, a mentések 30 napja vagy a műszaki követelmények változnak, a szövegeket is frissíteni kell. A süti lista 2026-12-22-i élő mérésből készült.
