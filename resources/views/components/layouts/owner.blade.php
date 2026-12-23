@@ -17,6 +17,7 @@
         ['route' => 'owner.offers.index', 'active' => 'owner.offers.*', 'label' => __('owner.nav.offers'), 'icon' => 'shield'],
         ['route' => 'owner.billing.invoice-intents.index', 'active' => 'owner.billing.invoice-intents.*', 'label' => __('owner.nav.billing_invoices'), 'icon' => 'receipt'],
         ['route' => 'owner.billing.invoice-data.index', 'active' => ['owner.billing.invoice-data.*', 'owner.billing.eu-sales.*'], 'label' => __('owner.nav.invoice_data'), 'icon' => 'receipt'],
+        ['route' => 'owner.billing.revenue-watch', 'active' => 'owner.billing.revenue-watch', 'label' => __('owner.nav.revenue_watch'), 'icon' => 'activity'],
         ['route' => 'owner.content.index', 'active' => 'owner.content.*', 'label' => __('owner.nav.content'), 'icon' => 'list'],
         ['route' => 'owner.seo.index', 'active' => 'owner.seo.*', 'label' => __('owner.nav.seo'), 'icon' => 'search'],
         ['route' => 'owner.system', 'active' => 'owner.system', 'label' => __('owner.nav.system'), 'icon' => 'cog'],

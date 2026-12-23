@@ -30,6 +30,7 @@ use App\Http\Controllers\Owner\PrivacyExecutionPlanController;
 use App\Http\Controllers\Owner\PrivacyRequestController;
 use App\Http\Controllers\Owner\PrivacyRetentionController;
 use App\Http\Controllers\Owner\RecoveryOfferController;
+use App\Http\Controllers\Owner\RevenueWatchController;
 use App\Http\Controllers\Owner\SellerTaxProfileController;
 use App\Http\Controllers\Owner\SeoController;
 use App\Http\Controllers\Owner\StripeCatalogueController;
@@ -239,6 +240,8 @@ Route::prefix('owner')->name('owner.')->group(function () {
         Route::post('/billing/invoice-data/{note}/decision', [InvoiceDataController::class, 'decide'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.invoice-data.decide');
         Route::post('/billing/invoice-data/{note}/recheck', [InvoiceDataController::class, 'recheck'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-vies'])->name('billing.invoice-data.recheck');
         Route::post('/billing/invoice-data/{note}/invoice', [InvoiceDataController::class, 'record'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.invoice-data.record');
+        // Income of the year against the tax limits (docs/REVENUE_WATCH.md).
+        Route::get('/billing/revenue-watch', RevenueWatchController::class)->middleware('can:owner.billing.invoices.view')->name('billing.revenue-watch');
         // Refund and dispute markers (docs/BILLING_RECONCILIATION_MARKERS.md): visibility and a human workflow only.
         Route::get('/billing/markers', [BillingMarkerController::class, 'index'])->middleware('can:owner.billing.invoices.view')->name('billing.markers.index');
         Route::post('/billing/markers/{marker}/acknowledge', [BillingMarkerController::class, 'acknowledge'])->middleware(['can:owner.billing.invoices.view', 'throttle:owner-sensitive'])->name('billing.markers.acknowledge');

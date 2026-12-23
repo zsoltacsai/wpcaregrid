@@ -38,6 +38,7 @@ return [
         'offers' => 'Recovery offers',
         'billing_invoices' => 'Invoice intents',
         'invoice_data' => 'Invoice data',
+        'revenue_watch' => 'Revenue watch',
         'content' => 'Content',
         'seo' => 'SEO',
         'system' => 'System',
@@ -885,6 +886,7 @@ return [
             'operator_console' => 'Operator console (production)',
             'public_purchase' => 'Public purchase (production)',
             'invoice_data' => 'Invoice data',
+            'revenue_watch' => 'Income and tax limits',
             'owner_mutations' => 'Owner changes (production)',
             'compatibility_refresh' => 'Compatibility refresh',
             'privacy_retention' => 'Privacy retention safety',
@@ -952,6 +954,8 @@ return [
             'public_purchase_off' => 'Closed (default): only invited e-mails can start a checkout.',
             'public_purchase_refused' => 'Switched on but closed: :codes. Only invited e-mails can start a checkout until this is fixed.',
             'public_purchase_open' => 'Open: anyone can buy a plan.',
+            'revenue_watch_ok' => 'Income is below :percent% of both tax limits, as far as it is known here.',
+            'revenue_watch_attention' => 'Income has reached :percent% of a tax limit. Tell the accountant; see Revenue watch.',
             'owner_mutations_off' => 'Closed (default): PRODUCTION_OWNER_MUTATIONS is empty; owner changes answer 404 on production.',
             'owner_mutations_refused' => 'Named but closed: :codes. Every owner change answers 404 until this is fixed.',
             'owner_mutations_open' => 'Open on production: :names.',
@@ -1456,6 +1460,22 @@ return [
             'invoice_data_treatment_refused' => 'This treatment is not possible for this buyer.',
             'invoice_data_not_ready' => 'The invoice data of this payment is not decided yet.',
         ],
+    ],
+
+    'revenue_watch' => [
+        'title' => 'Revenue watch',
+        'lead' => 'Income of the year against the tax limits. Only payments of WP CareGrid: other income of the business is not in it. A signal only; nothing is changed.',
+        'year' => 'Year', 'empty' => 'No payments in this year.', 'no_limit' => 'No limit is configured for this year.', 'of_limit' => ':percent% of :limit', 'tell_accountant' => 'Tell the accountant',
+        'indicators' => ['exemption' => 'Hungarian VAT exemption', 'eu_private' => 'Private buyers in other EU countries'],
+        'notes' => [
+            'exemption' => 'Hungarian buyers and private buyers in other EU countries. The limit is for the whole business.',
+            'eu_private' => 'One limit for all EU countries together. The previous year counts as well.',
+        ],
+        'unknown' => '{1} :count payment in a foreign currency is missing: record its invoice with the forint total.|[2,*] :count payments in a foreign currency are missing: record their invoices with the forint total.',
+        'unlinked_refunds' => '{1} :count refund could not be tied to a payment and is not taken off.|[2,*] :count refunds could not be tied to a payment and are not taken off.',
+        'columns' => ['country' => 'Country', 'buyer' => 'Buyer', 'count' => 'Payments', 'paid' => 'Paid', 'refunded' => 'Refunded', 'huf' => 'In HUF after refunds', 'counts' => 'Counts in'],
+        'buyers' => ['individual' => 'Private', 'company' => 'Company', 'unknown' => 'Not known'],
+        'counts' => ['exemption' => 'exemption', 'eu_private' => 'EU private'],
     ],
 
     'eu_sales' => [

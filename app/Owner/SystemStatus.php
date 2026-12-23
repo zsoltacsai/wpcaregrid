@@ -5,6 +5,7 @@ namespace App\Owner;
 use App\Backups\BackupStatus;
 use App\Backups\ServiceEndRetention;
 use App\Backups\Storage\StorageManager;
+use App\Billing\RevenueWatch;
 use App\Cloudflare\CloudflareDnsException;
 use App\Cloudflare\CloudflareDnsService;
 use App\Connector\HealthStatus;
@@ -78,6 +79,7 @@ final class SystemStatus
             $this->operatorConsole(),
             $this->publicPurchase(),
             $this->invoiceData(),
+            $this->revenueWatch(),
             $this->ownerMutations(),
             $this->compatibilityRefresh(),
             $this->privacyRetentionGate(),
@@ -786,6 +788,14 @@ final class SystemStatus
         return $problems === []
             ? new StatusCheck('public_purchase', HealthStatus::Healthy, __('owner.system.summaries.public_purchase_open'), $details)
             : new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.public_purchase_refused', ['codes' => implode(', ', $problems)]), $details);
+    }
+
+    /** Income near a tax limit (docs/REVENUE_WATCH.md): the Owner tells the accountant. Amounts are on the Owner's page only. */
+    private function revenueWatch(): StatusCheck
+    {
+        $attention = app(RevenueWatch::class)->needsAttention((int) now('Europe/Budapest')->year);
+
+        return new StatusCheck('revenue_watch', $attention ? HealthStatus::Attention : HealthStatus::Healthy, __('owner.system.summaries.'.($attention ? 'revenue_watch_attention' : 'revenue_watch_ok'), ['percent' => config('revenue_watch.attention_percent')]));
     }
 
     /**
