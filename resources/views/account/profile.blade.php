@@ -12,8 +12,8 @@
 
     @if ($continueCheckout)
         <x-account.panel class="mb-4">
-            <p role="status" class="text-sm text-primary">{{ __('account.profile.checkout_required') }}</p>
-            <p class="mt-2 text-sm text-muted">{{ __('account.profile.checkout_missing', ['fields' => collect($missingBillingFields)->map(fn ($field) => __('checkout.fields.'.$field))->join(', ')]) }}</p>
+            <p role="status" class="text-sm text-primary">{{ __($missingBillingFields === [] ? 'account.profile.checkout_return' : 'account.profile.checkout_required') }}</p>
+            @if ($missingBillingFields !== [])<p class="mt-2 text-sm text-muted">{{ __('account.profile.checkout_missing', ['fields' => collect($missingBillingFields)->map(fn ($field) => __('checkout.fields.'.$field))->join(', ')]) }}</p>@endif
         </x-account.panel>
     @elseif ($missingBillingFields !== [])
         <x-account.panel class="mb-4">
@@ -58,7 +58,7 @@
 
             <div x-show="type === 'company'" @if (old('customer_type', $customer->customer_type) !== 'company') x-cloak @endif class="grid gap-5 sm:grid-cols-2">
                 <x-form.field name="company_name" :label="__('account.profile.company_name')" :value="$customer->company_name" autocomplete="organization" maxlength="150" />
-                <x-form.field name="tax_id" :label="__('account.profile.tax_id')" :value="$customer->taxIdentifier()" optional maxlength="50" />
+                <x-form.field name="tax_id" :label="__('account.profile.tax_id')" :value="$customer->taxIdentifier()" :hint="$identifierRequired ? __('checkout.fields.business_tax_id').'. '.__('checkout.fields.business_tax_id_hint') : null" :optional="! $identifierRequired" maxlength="50" />
             </div>
 
             <x-form.select name="country_code" :label="__('account.profile.country')" :hint="__('account.profile.country_hint')" :options="__('countries')" :selected="$customer->country_code" autocomplete="country" class="sm:max-w-md" />

@@ -4,16 +4,19 @@ namespace App\Tax;
 
 use App\Models\CheckoutIntent;
 use App\Models\Customer;
+use App\Release\BuyerEligibility;
 
 /** The shared, derived completeness contract for a billing identity before payment. */
 final class BillingIdentityCompleteness
 {
+    public function __construct(private readonly BuyerEligibility $buyers) {}
+
     /** @return list<string> Field keys suitable for localized profile guidance. */
     public function missingForCustomer(Customer $customer): array
     {
         $address = is_array($customer->billing_address) ? $customer->billing_address : [];
 
-        return $this->missing([
+        $missing = $this->missing([
             'first_name' => $customer->first_name,
             'last_name' => $customer->last_name,
             'customer_type' => $customer->customer_type,
@@ -23,6 +26,17 @@ final class BillingIdentityCompleteness
             'postal_code' => $address['postal_code'] ?? null,
             'city' => $address['city'] ?? null,
         ]);
+        if ($this->needsBusinessIdentifier((string) $customer->customer_type, (string) $customer->country_code) && ! filled($customer->taxIdentifier())) {
+            $missing[] = 'business_tax_id';
+        }
+
+        return $missing;
+    }
+
+    /** A company from abroad cannot order without the identifier its country uses. */
+    public function needsBusinessIdentifier(string $customerType, string $country): bool
+    {
+        return $customerType === 'company' && ($this->buyers->needsVatNumber($country) || $this->buyers->needsSwissUid($country));
     }
 
     /** @return list<string> */

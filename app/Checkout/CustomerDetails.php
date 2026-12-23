@@ -15,5 +15,14 @@ final readonly class CustomerDetails
         public ?string $companyName = null,
         public ?string $taxId = null,
         public ?array $billingAddress = null,
+        public bool $businessDeclared = false,
+        public ?int $vatValidationId = null,
     ) {}
+
+    /** The same buyer with the outcome of ForeignBuyerCheck. */
+    public function checked(bool $businessDeclared, ?int $vatValidationId): self
+    {
+        return new self($this->email, $this->firstName, $this->lastName, $this->country, $this->customerType, $this->companyName,
+            $this->taxId, $this->billingAddress, $businessDeclared, $vatValidationId);
+    }
 }

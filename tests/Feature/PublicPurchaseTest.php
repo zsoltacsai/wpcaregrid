@@ -30,6 +30,8 @@ use App\Pricing\PricingCatalog;
 use App\Release\BackupSchedulerGate;
 use App\Release\ProductionPilot;
 use App\Release\PublicPurchase;
+use App\Tax\Vat\VatNumberProvider;
+use App\Tax\Vat\VatProviderResult;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -495,6 +497,26 @@ class PublicPurchaseTest extends TestCase
         $this->assertNotNull(CheckoutIntent::sole()->early_start_requested_at);
         $this->order(['email' => 'firm@example.com', 'customer_type' => 'company', 'company_name' => 'Synthetic Kft.', 'early_start' => '1'])->assertStatus(303);
         $this->assertNull(CheckoutIntent::query()->where('email', 'firm@example.com')->sole()->early_start_requested_at);
+    }
+
+    public function test_a_company_from_abroad_orders_on_production_only_with_the_foreign_switch(): void
+    {
+        $this->app->instance(VatNumberProvider::class, new class implements VatNumberProvider
+        {
+            public function validate(string $countryCode, string $number): VatProviderResult
+            {
+                return new VatProviderResult(true, null, null, 'Beispiel GmbH', null);
+            }
+        });
+        $order = fn () => $this->order(['email' => 'firma@example.com', 'customer_type' => 'company', 'company_name' => 'Beispiel GmbH', 'country' => 'DE', 'currency' => 'EUR',
+            'tax_id' => 'DE123456789', 'business_purpose' => '1']);
+        $this->ready();
+        $order()->assertSessionHasErrors('country');
+        $this->get('/checkout?product=wordpress&plan=basic&interval=monthly')->assertOk()->assertDontSee(__('checkout.fields.business_tax_id_hint'));
+        $this->assertSame(0, CheckoutIntent::count());
+        config(['marketing_release.production_foreign_sales_enabled' => true]);
+        $order()->assertStatus(303);
+        $this->assertNotNull(CheckoutIntent::sole()->vat_validation_id);
     }
 
     public function test_one_tick_accepts_the_exact_terms_and_data_processing_agreement(): void

@@ -39,6 +39,7 @@ final class StartCheckout
         private readonly CheckoutOfferResolver $offers,
         private readonly BillingIdentityCompleteness $billingIdentity,
         private readonly NormalizeWebsiteUrl $normalizeWebsiteUrl,
+        private readonly ForeignBuyerCheck $foreignBuyer,
     ) {}
 
     /**
@@ -46,6 +47,7 @@ final class StartCheckout
      *
      * @throws PricingException when the selection cannot be sold to this country
      * @throws PromotionRejected when the code is unknown or not valid for the price
+     * @throws BuyerNotEligible when this kind of buyer cannot order from this country
      * @throws CheckoutUnavailable when Stripe cannot be used
      */
     public function handle(PriceSelection $selection, CustomerDetails $customer, ?string $promotionCode, string $browserSessionId, ?Customer $account = null, ?string $currency = null, ?LegalDocumentVersion $legalDocument = null, bool $legalAccepted = false, ?WebsitePurchaseTarget $websiteTarget = null, bool $earlyStart = false, ?LegalDocumentVersion $dpaDocument = null): CheckoutIntent
@@ -80,6 +82,7 @@ final class StartCheckout
                 companyName: $account->company_name,
                 taxId: $account->taxIdentifier(),
                 billingAddress: $account->billing_address,
+                businessDeclared: $customer->businessDeclared,
             );
         }
         $missingIdentity = $this->billingIdentity->missingForCheckoutDetails([
@@ -104,6 +107,7 @@ final class StartCheckout
             companyName: $customer->companyName,
             taxId: $customer->taxId,
             billingAddress: $customer->billingAddress,
+            businessDeclared: $customer->businessDeclared,
         );
 
         // The database takes accented and plain letters for equal, so it can find someone else's account for a lookalike address.
@@ -126,6 +130,7 @@ final class StartCheckout
         $offer = $this->offers->resolve($selection, $customer->country, $customer->email, $currency, $promotionCode, $account);
         $price = $offer['price'];
         $promotion = $offer['promotion'];
+        $customer = $this->foreignBuyer->handle($customer, $account);
         $market = $this->catalog->market($price->market);
 
         $sessionHash = CheckoutIntent::hashBrowserSession($browserSessionId);
@@ -191,6 +196,8 @@ final class StartCheckout
                     'tax_id' => null,
                     'tax_identifier_encrypted' => $customer->taxId,
                     'billing_address' => $customer->billingAddress,
+                    'business_purpose_declared_at' => $customer->businessDeclared ? now('UTC') : null,
+                    'vat_validation_id' => $customer->vatValidationId,
                     'product_type' => $price->productType,
                     'plan' => $price->tier,
                     'interval' => $price->interval,
@@ -275,6 +282,8 @@ final class StartCheckout
             && $intent->customer_type === $customer->customerType
             && $intent->company_name === $customer->companyName
             && $intent->taxIdentifier() === $customer->taxId
+            && ($intent->business_purpose_declared_at !== null) === $customer->businessDeclared
+            && ($intent->vat_validation_id !== null) === ($customer->vatValidationId !== null)
             && $this->canonicalBillingAddress($intent->billing_address) === $this->canonicalBillingAddress($customer->billingAddress);
     }
 

@@ -60,7 +60,7 @@ class ShortRetentionTest extends TestCase
         }
 
         $expected = ['stripe_event_contents' => 1, 'mail_contents' => 7, 'mail_records' => 4, 'failed_tasks' => 1, 'expired_sessions' => 1, 'expired_password_links' => 1,
-            'expired_staff_invitations' => 1, 'unpaid_orders' => 0];
+            'expired_staff_invitations' => 1, 'unpaid_orders' => 0, 'unpaid_order_vat_checks' => 0];
         $this->assertSame($expected, app(ShortRetention::class)->due());
         $this->artisan('privacy:expire-short-lived --dry-run')->assertSuccessful();
         $this->assertSame($expected, app(ShortRetention::class)->due(), 'A dry run deletes nothing.');

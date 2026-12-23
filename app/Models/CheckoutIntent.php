@@ -53,6 +53,7 @@ class CheckoutIntent extends Model
             'intended_website_type' => ProductType::class,
             'legal_accepted_at' => 'datetime',
             'early_start_requested_at' => 'datetime',
+            'business_purpose_declared_at' => 'datetime',
         ];
     }
 
@@ -64,6 +65,12 @@ class CheckoutIntent extends Model
     public function billingIdentity(): BelongsTo
     {
         return $this->belongsTo(CustomerBillingIdentity::class, 'billing_identity_id');
+    }
+
+    /** The VIES confirmation this order was accepted with; companies from other EU countries only. */
+    public function vatValidation(): BelongsTo
+    {
+        return $this->belongsTo(VatValidation::class);
     }
 
     public function subscription(): HasOne

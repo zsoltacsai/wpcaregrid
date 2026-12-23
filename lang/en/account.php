@@ -203,6 +203,7 @@ return [
         'complete' => 'Your billing profile is complete and ready for checkout.',
         'incomplete' => 'Billing details missing: :fields. Add them before starting a paid checkout.',
         'checkout_required' => 'Add the missing billing details to continue with your selected plan.',
+        'checkout_return' => 'Change your details if needed. After saving you return to your order.',
         'checkout_missing' => 'Required details: :fields.',
         'first_name' => 'First name',
         'last_name' => 'Last name',
