@@ -1,0 +1,38 @@
+# Invoice data
+
+Invoices are issued by hand in Számlázz.hu. For every paid subscription invoice this tells the Owner what the invoice must say, or that a person has to decide first.
+Nothing here issues an invoice, changes a price or a subscription, or files a report. Built on the accountant sheet of 2026-12-23; **adjust after the accountant's answer**.
+
+## What happens at a payment
+
+`invoice.paid` opens one row in `invoice_tax_notes` (`App\Invoicing\InvoiceTaxNotes`), in the same transaction. A queued job then works it out from the customer's current billing details:
+
+| Buyer | Invoice text | Számlázz.hu code |
+|---|---|---|
+| Hungary | alanyi adómentes | AAM |
+| EU company, number confirmed by VIES at this payment | fordított adózás / reverse charge | EUFAD37 |
+| Swiss company | Áfa tv. területi hatályán kívül | HO |
+| Anything else, or a doubt | a person decides | |
+
+The codes come from our own registry; check them with a test invoice in Számlázz.hu before the first real foreign invoice.
+
+- **VIES is asked at every payment**, the first and each renewal. Not valid: the invoice waits, the Owner is told, the service continues. No answer: asked again every hour, after 24 hours the Owner decides or checks again.
+- **A person has to look** when VIES returns no name or address or a different one (the name is compared without case, accents and punctuation; of the address only the postal code and the city),
+  when the postal code may be in an EU territory outside the VAT area (`config/invoice_tax.php`), when the billing country changed since the order, and once for every Swiss company (the register at www.uid.admin.ch).
+- **A decision is used again** for later payments while the billing details, the number, the name and the address in VIES are the same. A number that is not valid is never covered by an earlier decision.
+- Reverse charge cannot be chosen without a number VIES confirmed for that payment.
+- `INVOICE_SELLER_VAT_EXEMPT=false` (when the exemption ends) makes every Hungarian invoice wait for a decision.
+
+The Owner's payment notice (`MAIL_OWNER_PAYMENT_NOTICES_ENABLED`) goes out once this is known and carries the text and the code, never the buyer's data.
+
+## Owner pages
+
+- `/owner/billing/invoice-data`: the text, the code, the buyer's details, the VIES answer, the decision, and the number and date of the issued invoice (for foreign currency also its HUF total).
+- `/owner/billing/eu-sales`: reverse-charge invoices of a month by invoice date, with a CSV for the accountant. It says how many EU payments have no recorded invoice and marks refunds and disputes; a correction in the A60 is the accountant's work.
+- A reminder goes to the Owner once a month, from the 3rd, when the list is not empty (due by the 20th). Same switch as the payment notice.
+
+On the `production_owner` profile the pages belong to the surface `billing_read`; the forms need `invoice_data_manage` in `PRODUCTION_OWNER_MUTATIONS`.
+
+## Data
+
+`invoice_tax_notes` and the VIES checks it names are accounting evidence: rows cannot be deleted, 8 years like the invoices. The checks (`vat_validations`) are encrypted and never change. Decisions and recorded invoices are in the Owner audit log, without the buyer's name or number.

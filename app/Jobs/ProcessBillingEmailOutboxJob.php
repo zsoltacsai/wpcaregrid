@@ -166,8 +166,7 @@ class ProcessBillingEmailOutboxJob implements ShouldBeUnique, ShouldQueue
     /** @return list<string> verified Owner logins, in one message */
     private function ownerRecipients(): array
     {
-        $owners = User::query()->where('role', User::ROLE_OWNER)->whereNotNull('email_verified_at')
-            ->whereDoesntHave('customer')->orderBy('id')->pluck('email')->all();
+        $owners = User::verifiedOwnerEmails();
 
         return $owners !== [] ? $owners : throw new \RuntimeException('No verified Owner login can receive the payment notice.');
     }

@@ -2,7 +2,8 @@
 
 - Owner decision: the Hungarian and the foreign sale open together; development does not wait for the accountant's and the lawyer's answers.
 - Built (branch `claude/foreign-checkout`, one migration, nothing switched on): who may order from which country, the business declaration, the EU VAT number confirmed by VIES before payment, the Swiss UID, the evidence and its retention. See "Foreign buyers" in [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md).
-- Next: VAT number check at every renewal, tax treatment and invoice wording for the Owner, special EU territories, monthly list for the A60 report, revenue watch, version 2 of the terms after the lawyer's answer.
+- Built (branch `claude/foreign-invoicing`, one migration): invoice data for every payment, with a new VIES check each time, decisions by the Owner, special EU territories, the recorded invoice, the monthly EU list for the A60 report and its reminder. See [INVOICE_DATA.md](INVOICE_DATA.md). On production the forms need the new name `invoice_data_manage` in `PRODUCTION_OWNER_MUTATIONS` (separate Owner approval).
+- Next: revenue watch, version 2 of the terms after the lawyer's answer.
 
 ## Update — 2026-12-23, evening (legal texts published, deletions on, customer portal open)
 

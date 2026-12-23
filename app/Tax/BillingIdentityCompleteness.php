@@ -36,7 +36,7 @@ final class BillingIdentityCompleteness
     /** A company from abroad cannot order without the identifier its country uses. */
     public function needsBusinessIdentifier(string $customerType, string $country): bool
     {
-        return $customerType === 'company' && ($this->buyers->needsVatNumber($country) || $this->buyers->needsSwissUid($country));
+        return $customerType === 'company' && $this->buyers->allowsCountry($country) && ($this->buyers->needsVatNumber($country) || $this->buyers->needsSwissUid($country));
     }
 
     /** @return list<string> */

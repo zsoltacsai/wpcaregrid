@@ -72,11 +72,20 @@ return [
         'action' => 'Open website',
     ],
 
+    'eu_sales_list_due' => [
+        'subject' => 'EU sales list for the A60 report: :month',
+        'intro' => 'The list of reverse-charge invoices for :month has :count invoice(s). The A60 report and the VAT return are due by the 20th of this month. Please send the list to the accountant.',
+        'missing' => 'Payments from the EU without a recorded invoice: :count. They may be missing from the list.',
+        'action' => 'Open the list',
+    ],
     'owner_payment_received' => [
         'subject' => 'Payment received: issue the invoice',
         'intro' => 'Stripe confirmed a payment of :amount for :plan.',
         'invoice' => 'Invoices are issued by hand for now. Please issue the invoice for this payment in Számlázz.hu.',
         'detail' => 'Stripe invoice: :invoice.',
+        'decision' => 'Do not issue the invoice yet. A decision is needed first:',
+        'text' => 'Text on the invoice: :text. Számlázz.hu VAT code: :code.',
+        'action_invoice' => 'Open invoice data',
         'action' => 'Open customer',
     ],
 

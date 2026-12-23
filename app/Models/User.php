@@ -77,6 +77,12 @@ class User extends Authenticatable implements MustVerifyEmail
         $this->notify(new CustomerPasswordReset($token, $locale));
     }
 
+    /** @return list<string> verified Owner logins, the only addresses Owner notices go to */
+    public static function verifiedOwnerEmails(): array
+    {
+        return self::query()->where('role', self::ROLE_OWNER)->whereNotNull('email_verified_at')->whereDoesntHave('customer')->orderBy('id')->pluck('email')->all();
+    }
+
     public function legalDocumentAcceptances(): HasMany
     {
         return $this->hasMany(LegalDocumentAcceptance::class);

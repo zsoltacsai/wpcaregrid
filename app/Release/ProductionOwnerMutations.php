@@ -120,6 +120,13 @@ final class ProductionOwnerMutations
             ],
             'PUT' => [],
         ],
+        // Invoice data of a payment: the decision, the issued invoice's number and date, and a new check, which asks VIES (docs/INVOICE_DATA.md).
+        'invoice_data_manage' => [
+            'POST' => [
+                '~^/owner/billing/invoice-data/'.self::UUID.'/(?:decision|recheck|invoice)$~D',
+            ],
+            'PUT' => [],
+        ],
         'content_manage' => [
             'POST' => [
                 '~^/owner/content/'.self::SECTION.'/'.self::LOCALE.'/unpublish$~D',

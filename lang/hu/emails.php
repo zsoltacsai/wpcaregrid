@@ -53,11 +53,20 @@ return [
         'action' => 'Open website',
     ],
 
+    'eu_sales_list_due' => [
+        'subject' => 'Uniós értékesítések listája az A60-hoz: :month',
+        'intro' => 'A(z) :month havi fordított adózású számlák listáján :count számla van. Az A60 nyilatkozat és az áfabevallás határideje e hónap 20-a. Küldje el a listát a könyvelőnek.',
+        'missing' => 'Uniós fizetés rögzített számla nélkül: :count. Ezek hiányozhatnak a listáról.',
+        'action' => 'Lista megnyitása',
+    ],
     'owner_payment_received' => [
         'subject' => 'Fizetés érkezett: számlát kell kiállítani',
         'intro' => 'A Stripe megerősítette a fizetést: :amount, csomag: :plan.',
         'invoice' => 'A számlákat egyelőre kézzel állítjuk ki. Állítsa ki a fizetés számláját a Számlázz.hu-ban.',
         'detail' => 'Stripe-számla: :invoice.',
+        'decision' => 'Még ne állítsa ki a számlát. Előbb döntés kell:',
+        'text' => 'A számla szövege: :text. Számlázz.hu áfakód: :code.',
+        'action_invoice' => 'Számlaadatok megnyitása',
         'action' => 'Ügyfél megnyitása',
     ],
 

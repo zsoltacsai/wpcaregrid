@@ -116,7 +116,7 @@ final class RetentionSourceScanner
             $unsupported[] = 'website_audit_evidence';
         }
 
-        $accountingTables = ['billing_invoices', 'invoice_intents', 'invoice_intent_tax_reviews', 'invoice_issuance_attempts', 'billing_tax_configuration_versions', 'customer_billing_identities'];
+        $accountingTables = ['billing_invoices', 'invoice_tax_notes', 'invoice_intents', 'invoice_intent_tax_reviews', 'invoice_issuance_attempts', 'billing_tax_configuration_versions', 'customer_billing_identities'];
         $accountingCounts = [];
         foreach ($accountingTables as $table) {
             if (Schema::hasTable($table)) {
