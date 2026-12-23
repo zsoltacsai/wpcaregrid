@@ -11,6 +11,14 @@
 
 A magyar szöveg az irányadó, az angol a fordítása. A döntéseket két lap kéri: [az ügyvédnek](ugyved-dontesi-lap.hu.md) és [a könyvelőnek](konyvelo-dontesi-lap.hu.md).
 
+## Külföldi értékesítés (2026-12-23, jóváhagyásra vár)
+
+A közzétett 1. változat csak magyar számlázási címről szól. A nyitáshoz 2. változat kell, a kész szövege az ügyvédi lapon van.
+
+- [Döntési lap a könyvelőnek](kulfold-konyvelo-dontesi-lap.hu.md)
+- [Döntési lap az ügyvédnek](kulfold-ugyved-dontesi-lap.hu.md), benne az új mondatok magyarul és angolul
+- [Szoftverteendők](kulfold-szoftver-teendok.md), kód még nem készült
+
 ## Amit az Ownernek kell megadnia
 
 Csak a nagybetűs `[…]` helyek üresek: név, székhely (postai cím), nyilvántartási szám és nyilvántartó, adószám, telefonszám, ügyfélszolgálati e-mail, a hatálybalépés napja.
