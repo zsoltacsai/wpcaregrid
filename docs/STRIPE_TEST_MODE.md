@@ -1,6 +1,6 @@
 # Stripe test mode
 
-How WP CareGrid is connected to Stripe in **test mode** (a Stripe sandbox), how the configuration is checked, and how the real end-to-end purchase is tested. Live mode is a separate, later decision (`STRIPE_ALLOW_LIVE_MODE` stays `false`). Server setup in general: [DEPLOYMENT.md](DEPLOYMENT.md). No keys, signing secrets or customer data belong in this file or in the repository.
+How WP CareGrid is connected to Stripe in **test mode** (a Stripe sandbox), how the configuration is checked, and how the real end-to-end purchase is tested. Production has been in live mode since 2026-12-12 ([STRIPE_LIVE_SWITCH.md](STRIPE_LIVE_SWITCH.md)); every other environment keeps `STRIPE_ALLOW_LIVE_MODE=false`. Server setup in general: [DEPLOYMENT.md](DEPLOYMENT.md). No keys, signing secrets or customer data belong in this file or in the repository.
 
 ## What Stripe holds and what the application holds
 

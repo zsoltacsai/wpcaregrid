@@ -43,6 +43,8 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 
 ## Before opening
 
+Done on 2026-12-23: 1 to 4 and the portal switch. Open: 5 to 8.
+
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
 3. `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED` on, after checking the bucket and a `platform:database-backup-expire --dry-run` ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)).

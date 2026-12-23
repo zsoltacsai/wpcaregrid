@@ -45,7 +45,7 @@ Set up on the production server on 2026-12-22 (`logrotate` 3.22, `logrotate.time
 | auditd | rotates itself by size (5 files of 8 MB, about one day on 2026-12-22) |
 
 - nginx uses `copytruncate` **on purpose**. The usual reopen signal hands the log file to `www-data`; the confined nginx master has no `dac_override`, so it could not open the file at the next reload or boot. Do not change this back.
-- The first rotation on 2026-12-22 holds older lines too (nginx and application log). Those files are deleted by about 2027-01-06, `fail2ban`/`btmp`/`wtmp` by about 2027-01-20. Check this before the privacy notice is published.
+- The first rotation on 2026-12-22 holds older lines too (nginx and application log). Those files are deleted by about 2027-01-06, `fail2ban`/`btmp`/`wtmp` by about 2027-01-20. The lines that would have become older than 30 days were cut on 2026-12-23, before the privacy notice was published.
 - Not limited by time: the MySQL error logs and package manager logs. They are not visitor logs.
 - The rules from before the change are in `/root/logrotate-before-20261222`.
 

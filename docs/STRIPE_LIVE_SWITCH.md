@@ -5,7 +5,7 @@ WP CareGrid alone. The first real purchase and refund (step 10) are open. The ch
 
 **One account, one business.** Never point this application at a Stripe account another business uses: every invoice, refund
 and dispute of the account reaches the webhook, and an unlinked dispute blocks account closing. Changing the account means new
-keys, a new endpoint and new Price IDs together, and the Price IDs of the old account must be cleared first, because the
+keys, a new endpoint, new Products and new Price IDs together, and the stored Product and Price links of the old account must be cleared first, because the
 catalogue manager never replaces one.
 
 ## What the code does
@@ -67,7 +67,7 @@ and `system:check`.
 - Back to test mode: also restore the saved test values (`STRIPE_*`, mode, `STRIPE_ALLOW_LIVE_MODE=false`). **A value stored in Owner > Integrations is stronger than `.env` and production cannot clear it:** restoring `.env` leaves the stored live key active and the pilot stays closed (`stripe_secret_not_test`) until the test keys are typed again in Owner > Integrations (secret, publishable and webhook secret; set `STRIPE_MODE=test` first and rebuild the configuration cache, otherwise the form still sees `live` and refuses the test keys), then run `php artisan queue:restart`. Do not rely on the `.env` rollback alone while any Owner-stored Stripe value exists.
 - **Live subscriptions stay in Stripe.** Decide the customer handling (cancel and refund, or keep) before the first real customer exists. Owner decision, open.
 
-## Open items before a live GO
+## Open items noted before the live switch
 
 - The webhook secret is only checked for presence: a test `whsec_` with live keys would pass the gate and live events would then be rejected by signature. `pricing:verify-stripe` and the real purchase in step 10 are the proof.
 - Release helper: confirm the production release helper's environment checks accept the live set (it validated test-mode values until now). Check on a rehearsal release, not on the day.

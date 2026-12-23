@@ -1,3 +1,12 @@
+## Update — 2026-12-23, evening (legal texts published, deletions on, customer portal open)
+
+- **Live release is `10593757`** (#668, #669, #670), released 2026-12-23 14:00 UTC with helper 2.1.43 (receipt `deploy-805795f07a87818b18dc-d160b37a3812`, artifact `9b3f282d…`, no migration, vendor G7 kept). The public contact address is contact@vendolum.com on every public page.
+- **Published, Hungarian and English, version 1, effective 2026-12-23:** terms, data processing agreement (both accepted at checkout), privacy notice, cookie notice. The lawyer accepted the changed accountant line, the Owner approved publishing and confirmed the processing agreements with Hetzner and RackForest. The filled texts are not in this public repository: `docs/legal-drafts/` keeps the placeholders. A published version cannot be edited; a change needs a new version in both languages.
+- **Switched on** (Owner GO, after a dry run): `BACKUP_SERVICE_END_DELETION_ENABLED`, `PRIVACY_SHORT_RETENTION_ENABLED`, `PRIVACY_ACCOUNT_CLOSING_ENABLED`, `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED` and `PRODUCTION_CUSTOMER_PORTAL_OPEN` (the terms name the withdrawal form, which needs the portal). Due at that moment: 47 expired sessions, 26 platform database copies, no customer backup, no account. **Check after 2026-12-24 04:20 UTC** that the copies went and the delete permission of the storage key works.
+- Old lines were cut from the log files rotated on 2026-12-22, so no visitor log gets older than 30 days.
+- **The sale stays closed** (`PRODUCTION_PUBLIC_CHECKOUT_ENABLED` off). `PublicPurchase::problems()` names two more: scheduled backups for every website and the Owner payment notice.
+- Next: card-change page in the new Stripe account, homepage texts that say the service starts with getting in touch, first real purchase and refund, then the GO for the sale (Hungary first).
+
 ## Update — 2026-12-23, later (WP CareGrid has its own Stripe account)
 
 - Until today the live keys belonged to a Stripe account shared with the Owner's other business: this site would have received that business's invoices, refunds and disputes. The Owner opened a **separate live account** and approved the switch.
@@ -5,8 +14,8 @@
 - In the shared account only two things changed: the endpoint for this site is disabled and our two Products are archived. It never had a WP CareGrid subscription or payment.
 - The stored values from before are on the host in `/root/stripe-switch-20261223T125811Z` (credentials encrypted with `APP_KEY`).
 - **Stripe test data removed** (Owner approved, 2026-12-23 13:12 UTC): 17 test subscriptions with their backup entitlements, 33 test invoices with 17 internal invoice intents (a one-time exception to their append-only rule; none had reached an invoice provider), one test order, two sent e-mail records and 106 test-mode events; customer 2 no longer has a test-mode Stripe ID. Backup of the rows, with personal data: `/root/stripe-testdata-20261223T131231Z`, to be deleted after the first real purchase with the Owner's approval.
-- **Before the first real purchase:** subscription 14 (pilot website, customer 1) is still a test-mode one and keeps that website's service running. End it locally and clear customer 1's test-mode Stripe ID right before the Owner buys for the same website, so that `ReattachWebsite` moves the website with its backups. Its period ends 2027-01-05. The card-change page must be configured in the new account.
-- Merged, not released: #668, #669 (public contact address).
+- **Before the first real purchase:** subscription 14 (pilot website, customer 1) is still a test-mode one and keeps that website's service running. End it locally and clear customer 1's test-mode Stripe ID right before the Owner buys for the same website, signed in as that customer, so that `ReattachWebsite` moves the website with its backups. Its period ends 2027-01-05. The card-change page must be configured in the new account.
+- #668 and #669 (public contact address) went live later that day, see above.
 
 ## Update — 2026-12-23 (production: purchase parts live but closed, Laravel 13.49.0, vendor G7)
 
