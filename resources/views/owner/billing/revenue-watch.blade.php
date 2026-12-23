@@ -26,6 +26,9 @@
         @endforeach
     </div>
 
+    @if ($withoutNote > 0)
+        <p role="status" class="mt-4 rounded-md border border-warning/40 bg-warning-soft p-4 text-sm text-warning-ink">{{ trans_choice('owner.revenue_watch.without_note', $withoutNote, ['count' => $withoutNote]) }}</p>
+    @endif
     @if ($unlinkedRefunds > 0)
         <p role="status" class="mt-4 rounded-md border border-warning/40 bg-warning-soft p-4 text-sm text-warning-ink">{{ trans_choice('owner.revenue_watch.unlinked_refunds', $unlinkedRefunds, ['count' => $unlinkedRefunds]) }} <a class="underline" href="{{ route('owner.billing.markers.index', ['status' => 'all']) }}">{{ __('owner.billing_markers.title') }}</a></p>
     @endif
@@ -51,5 +54,6 @@
                 </tbody>
             </table>
         </div>
+        @if (array_sum(array_column($groups, 'refunded')) > 0)<p class="mt-2 text-xs text-muted">{{ __('owner.revenue_watch.refund_note') }}</p>@endif
     @endif
 </x-layouts.owner>

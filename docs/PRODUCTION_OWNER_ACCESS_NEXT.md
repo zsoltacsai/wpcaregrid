@@ -64,7 +64,7 @@ are not surfaces.
 | `pricing_read` | `/owner/pricing`, `/owner/pricing/prices/{price key}`, `/owner/pricing/stripe-catalogue`, `/owner/pricing/stripe-catalogue/{ulid}` |
 | `coupons_read` | `/owner/coupons`, `/owner/coupons/create`, `/owner/coupons/{code}` |
 | `offers_read` | `/owner/offers`, `/owner/offers/create`, `/owner/offers/{uuid}` |
-| `billing_read` | `/owner/billing/invoice-intents`, `/owner/billing/invoice-intents/{id}`, `/owner/billing/markers` |
+| `billing_read` | `/owner/billing/invoice-intents`, `/owner/billing/invoice-intents/{id}`, `/owner/billing/markers`, `/owner/billing/invoice-data`, `/owner/billing/eu-sales`, `/owner/billing/revenue-watch` |
 | `content_read` | `/owner/content`, `/owner/content/{section}/{locale}`, `/owner/preview/{locale}` (signed draft preview) |
 | `seo_read` | `/owner/seo`, `/owner/seo/{section}/{locale}` |
 | `system_read` | `/owner/system` |

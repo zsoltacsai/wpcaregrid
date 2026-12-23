@@ -2,10 +2,13 @@
 
 namespace App\Billing;
 
+use App\Connector\HealthStatus;
 use App\Invoicing\InvoiceTreatment;
+use App\Models\BillingInvoice;
 use App\Models\BillingReconciliationMarker;
 use App\Models\InvoiceTaxNote;
 use App\Models\RecoveryOffer;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -15,46 +18,48 @@ use Illuminate\Support\Collection;
  */
 final class RevenueWatch
 {
-    /** @return list<array{country: string, buyer: string, currency: string, count: int, paid: int, refunded: int, huf: int, huf_unknown: int, exemption: bool, eu_private: bool}> amounts in hundredths, huf in forints */
-    public function groups(int $year): array
+    /** @return array{groups: list<array<string, mixed>>, exemption: array<string, mixed>, eu_private: array<string, mixed>, without_note: int} amounts in hundredths, huf in forints */
+    public function year(int $year): array
     {
         $groups = [];
         foreach ($this->payments($year) as $payment) {
             $key = implode('|', [$payment['country'], $payment['buyer'], $payment['currency'], (int) $payment['exemption'], (int) $payment['eu_private']]);
-            $group = $groups[$key] ?? ['count' => 0, 'paid' => 0, 'refunded' => 0, 'huf' => 0, 'huf_unknown' => 0] + $payment;
+            $group = $groups[$key] ?? ['count' => 0, 'paid' => 0, 'refunded' => 0, 'huf' => 0, 'huf_unknown' => 0, 'huf_overdue' => 0] + $payment;
             $group['count']++;
             $group['paid'] += $payment['amount'];
             $group['refunded'] += $payment['refund'];
-            if ($payment['forints'] === null) {
-                $group['huf_unknown']++;
-            } else {
-                $group['huf'] += $payment['forints'];
-            }
-            unset($group['amount'], $group['refund'], $group['forints']);
+            $group['huf'] += $payment['forints'] ?? 0;
+            $group['huf_unknown'] += (int) ($payment['forints'] === null);
+            $group['huf_overdue'] += (int) ($payment['forints'] === null && $payment['overdue']);
+            unset($group['amount'], $group['refund'], $group['forints'], $group['overdue']);
             $groups[$key] = $group;
         }
         ksort($groups);
+        $groups = array_values($groups);
+        // Paid, but without invoice data: in neither total. Given a few days like an invoice.
+        $without = BillingInvoice::query()->where('invoice_status', 'paid')->where('amount_paid', '>', 0)->where($this->within($year))->where('paid_at', '<=', $this->due())
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('invoice_tax_notes')->whereColumn('invoice_tax_notes.billing_invoice_id', 'billing_invoices.id'))->count();
 
-        return array_values($groups);
+        return ['groups' => $groups, 'without_note' => $without,
+            'exemption' => $this->indicator($groups, 'exemption', config("revenue_watch.exemption_limits.{$year}"), $without),
+            'eu_private' => $this->indicator($groups, 'eu_private', config('revenue_watch.eu_private_limit'), $without)];
     }
 
-    /** @return array{exemption: array<string, mixed>, eu_private: array<string, mixed>} */
-    public function indicators(int $year): array
+    /** For the system page: a reached share wins, then anything that keeps it from being known. Last year counts too, so nothing disappears at New Year. */
+    public function status(int $year): HealthStatus
     {
-        $limit = config("revenue_watch.exemption_limits.{$year}");
+        $now = $this->year($year);
+        $before = $this->year($year - 1);
+        $all = [$now['exemption'], $now['eu_private'], $before['eu_private']];
+        if ($before['exemption']['limit'] !== null) {
+            $all[] = $before['exemption']; // years before the first configured one are not asked for
+        }
 
-        return [
-            'exemption' => $this->indicator($this->groups($year), 'exemption', is_int($limit) ? $limit : null),
-            'eu_private' => $this->indicator($this->groups($year), 'eu_private', (int) config('revenue_watch.eu_private_limit')),
-        ];
-    }
-
-    /** Has this year, or last year for the EU limit, which counts both, reached the share that needs a person? */
-    public function needsAttention(int $year): bool
-    {
-        $now = $this->indicators($year);
-
-        return $now['exemption']['attention'] || $now['eu_private']['attention'] || $this->indicators($year - 1)['eu_private']['attention'];
+        return match (true) {
+            in_array(true, array_column($all, 'attention'), true) => HealthStatus::Attention,
+            in_array(false, array_column($all, 'known'), true) => HealthStatus::Unknown,
+            default => HealthStatus::Healthy,
+        };
     }
 
     /** Refunds that could not be tied to a payment: their amount is missing from the totals above. */
@@ -67,25 +72,38 @@ final class RevenueWatch
 
     /**
      * @param  list<array<string, mixed>>  $groups
-     * @return array{huf: int, limit: ?int, percent: ?int, unknown: int, attention: bool}
+     * @return array{huf: int, limit: ?int, percent: ?int, unknown: int, attention: bool, known: bool}
      */
-    private function indicator(array $groups, string $counts, ?int $limit): array
+    private function indicator(array $groups, string $counts, mixed $limit, int $without): array
     {
         $groups = array_filter($groups, fn (array $group) => $group[$counts]);
+        $limit = is_int($limit) && $limit > 0 ? $limit : null;
         $huf = array_sum(array_column($groups, 'huf'));
         $percent = $limit ? intdiv($huf * 100, $limit) : null;
 
         return ['huf' => $huf, 'limit' => $limit, 'percent' => $percent, 'unknown' => array_sum(array_column($groups, 'huf_unknown')),
-            'attention' => $percent !== null && $percent >= (int) config('revenue_watch.attention_percent')];
+            'attention' => $percent !== null && $percent >= (int) config('revenue_watch.attention_percent'),
+            'known' => $limit !== null && $without === 0 && array_sum(array_column($groups, 'huf_overdue')) === 0];
+    }
+
+    /** Payments before this should have a recorded invoice. */
+    private function due(): Carbon
+    {
+        return now()->subDays((int) config('revenue_watch.invoice_days'));
+    }
+
+    /** Payment times are stored in UTC; the year is the Hungarian one. */
+    private function within(int $year): Closure
+    {
+        [$from, $to] = [Carbon::create($year, 1, 1, 0, 0, 0, 'Europe/Budapest')->utc(), Carbon::create($year + 1, 1, 1, 0, 0, 0, 'Europe/Budapest')->utc()];
+
+        return fn ($query) => $query->where('paid_at', '>=', $from)->where('paid_at', '<', $to);
     }
 
     /** @return Collection<int, array<string, mixed>> */
     private function payments(int $year): Collection
     {
-        // Payment times are stored in UTC; the year is the Hungarian one.
-        $range = [Carbon::create($year, 1, 1, 0, 0, 0, 'Europe/Budapest')->utc(), Carbon::create($year + 1, 1, 1, 0, 0, 0, 'Europe/Budapest')->utc()];
-        $within = fn ($query) => $query->where('paid_at', '>=', $range[0])->where('paid_at', '<', $range[1]);
-
+        $within = $this->within($year);
         $notes = InvoiceTaxNote::query()->whereHas('billingInvoice', $within)->with(['billingInvoice', 'billingIdentity'])->get();
         $offers = RecoveryOffer::query()->whereNotNull('paid_at')->where($within)->with('customer')->get();
         $refunds = BillingReconciliationMarker::query()->where('kind', BillingReconciliationMarker::KIND_REFUND);
@@ -94,28 +112,29 @@ final class RevenueWatch
 
         return $notes->toBase()->map(fn (InvoiceTaxNote $note) => $this->payment(
             $note->country_code, $note->billingIdentity?->customer_type, $note->treatment, (int) $note->billingInvoice->amount_paid,
-            (string) $note->billingInvoice->currency, $note->huf_amount, $byInvoice->get($note->billing_invoice_id),
+            (string) $note->billingInvoice->currency, $note->huf_amount, $byInvoice->get($note->billing_invoice_id), $note->billingInvoice->paid_at,
         ))->concat($offers->toBase()->map(fn (RecoveryOffer $offer) => $this->payment(
             // Offers are sold to Hungarian customers only.
             'HU', $offer->customer?->customer_type, InvoiceTreatment::HungarianExempt, (int) ($offer->paid_amount ?? $offer->amount),
-            (string) $offer->currency, null, $offer->stripe_payment_intent_id ? $byIntent->get($offer->stripe_payment_intent_id) : null,
+            (string) $offer->currency, null, $offer->stripe_payment_intent_id ? $byIntent->get($offer->stripe_payment_intent_id) : null, $offer->paid_at,
         )));
     }
 
     /** @return array<string, mixed> */
-    private function payment(?string $country, ?string $buyer, ?InvoiceTreatment $treatment, int $amount, string $currency, ?int $hufOnInvoice, ?Collection $refunds): array
+    private function payment(?string $country, ?string $buyer, ?InvoiceTreatment $treatment, int $amount, string $currency, ?int $hufOnInvoice, ?Collection $refunds, Carbon $paidAt): array
     {
         // Stripe reports the whole refunded amount of a charge each time, one marker per charge.
         $refund = min($amount, (int) $refunds?->where('currency', $currency)->sum('amount'));
         $forints = $currency === 'HUF' ? intdiv($amount + 50, 100) : $hufOnInvoice;
         $otherEu = in_array($country, (array) config('foreign_sales.eu_company_countries'), true);
-        // A company without a valid VAT number that is invoiced as exempt is treated as a private buyer.
-        $euPrivate = $otherEu && ($buyer !== 'company' || $treatment === InvoiceTreatment::HungarianExempt);
+        // Only a company invoiced with reverse charge is surely not a private sale; everything else counts until it is.
+        $euPrivate = $otherEu && ($buyer !== 'company' || $treatment !== InvoiceTreatment::EuReverseCharge);
 
         return [
             'country' => $country ?? '?', 'buyer' => in_array($buyer, ['individual', 'company'], true) ? $buyer : 'unknown', 'currency' => $currency,
             'amount' => $amount, 'refund' => $refund,
             'forints' => $forints === null || $amount === 0 ? $forints : (int) round($forints * ($amount - $refund) / $amount),
+            'overdue' => $paidAt->lte($this->due()),
             'exemption' => $country === 'HU' || $country === null || $euPrivate, 'eu_private' => $euPrivate,
         ];
     }

@@ -13,4 +13,7 @@ return [
 
     // From this share the system page asks for attention; the accountant is told.
     'attention_percent' => 80,
+
+    // A payment this old without its forint total or invoice data makes the state unknown.
+    'invoice_days' => 8,
 ];
