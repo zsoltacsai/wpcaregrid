@@ -84,6 +84,8 @@ return [
         'invoice' => 'Invoices are issued by hand for now. Please issue the invoice for this payment in Számlázz.hu.',
         'detail' => 'Stripe invoice: :invoice.',
         'decision' => 'Do not issue the invoice yet. A decision is needed first:',
+        'checking' => 'Do not issue the invoice yet. The VAT number is being checked again; the page shows the result.',
+        'text_other' => 'Text on the invoice: as the accountant said.',
         'text' => 'Text on the invoice: :text. Számlázz.hu VAT code: :code.',
         'action_invoice' => 'Open invoice data',
         'action' => 'Open customer',

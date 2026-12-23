@@ -58,6 +58,7 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
    The texts and the plan buttons share one decision (`PublicPurchase::openInCurrency()`): while foreign sales are off, visitors who see another currency than HUF get the contact wording and contact buttons.
 8. Owner decision 2026-12-23: the sale does not open for Hungary only. So also before opening: the accountant's and the lawyer's approval for foreign businesses and buyers
    outside the EU, version 2 of the terms (version 1 accepts only Hungarian billing addresses and names forints), and something that watches the EU threshold.
+   `invoice_data_manage` must be in `PRODUCTION_OWNER_MUTATIONS` (own Owner approval): without it no foreign invoice can be decided or recorded ([INVOICE_DATA.md](INVOICE_DATA.md)).
 9. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
 ## Acceptance and order confirmation

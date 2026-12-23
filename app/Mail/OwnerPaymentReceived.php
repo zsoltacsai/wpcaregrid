@@ -39,7 +39,7 @@ class OwnerPaymentReceived extends Mailable
             'stripeInvoice' => (string) $this->invoice->stripe_invoice_id,
             'note' => $note,
             'reasons' => array_map(fn (string $reason) => __('owner.invoice_data.reasons.'.$reason, [], 'en'), (array) $note?->reasons),
-            'url' => $note ? route('owner.billing.invoice-data.index') : route('owner.customers.show', $this->subscription->customer),
+            'url' => $note ? route('owner.billing.invoice-data.index', ['note' => $note->uuid]) : route('owner.customers.show', $this->subscription->customer),
         ]);
     }
 }

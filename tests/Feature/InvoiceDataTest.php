@@ -19,6 +19,7 @@ use App\Tax\Vat\VatNumberProvider;
 use App\Tax\Vat\VatProviderResult;
 use App\Tax\Vat\VatProviderUnavailable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use LogicException;
@@ -147,7 +148,7 @@ class InvoiceDataTest extends TestCase
 
         // Reverse charge is not offered and not accepted; after the correction the new check opens it.
         $this->asOwner()->get(route('owner.billing.invoice-data.index', ['filter' => 'decision']))->assertOk()->assertDontSee('value="eu_reverse_charge"', false);
-        $this->post(route('owner.billing.invoice-data.decide', $second), ['treatment' => 'eu_reverse_charge'])->assertSessionHas('owner_error');
+        $this->post(route('owner.billing.invoice-data.decide', $second), ['treatment' => 'eu_reverse_charge', 'seen' => $second->seen()])->assertSessionHas('owner_error');
         $this->post(route('owner.billing.invoice-data.record', $second), ['invoice_number' => 'X-1', 'invoice_date' => '2027-02-10', 'huf_amount' => 19000])->assertSessionHas('owner_error');
         $this->vies->answer = new VatProviderResult(true, null, null, 'Beispiel GmbH', 'Musterstr. 1, 10115 Berlin');
         $this->post(route('owner.billing.invoice-data.recheck', $second))->assertSessionHas('status');
@@ -181,6 +182,8 @@ class InvoiceDataTest extends TestCase
             'other name' => [[], ['Other GmbH', '10115 Berlin'], 'decision', $rc, ['name_differs']],
             'other address' => [[], ['Beispiel GmbH', '80331 München'], 'decision', $rc, ['address_differs']],
             'accents and case' => [['company_name' => 'Müller & Söhne', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '80331', 'city' => 'München']], ['MUELLER & SOEHNE', '80331 MUENCHEN'], 'ready', $rc, []],
+            'postal code only inside other numbers' => [['billing_address' => ['line1' => 'A 1', 'postal_code' => '1010', 'city' => 'Berlin']], ['Beispiel GmbH', 'Gasse 110, 1020 Berlin'], 'decision', $rc, ['address_differs']],
+            'postal code written apart' => [['country' => 'NL', 'tax_id' => 'NL123456789B01', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '1234AB', 'city' => 'Den Haag']], ['Beispiel GmbH', "A 1\n1234 AB DEN HAAG"], 'ready', $rc, []],
             'Canary Islands' => [['country' => 'ES', 'tax_id' => 'ESB12345678', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '35001', 'city' => 'Las Palmas']], ['Beispiel GmbH', '35001 Las Palmas'], 'decision', $rc, ['special_territory']],
             'Swiss company' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.788'], null, 'decision', InvoiceTreatment::OutsideScope, ['swiss_register']],
             'Swiss company, wrong UID' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.789'], null, 'decision', null, ['swiss_uid_invalid']],
@@ -205,7 +208,7 @@ class InvoiceDataTest extends TestCase
         $this->vies->answer = new VatProviderResult(true, null, null, null, null);
         $intent = $this->order();
         $first = $this->pay($intent);
-        $this->asOwner()->post(route('owner.billing.invoice-data.decide', $first), ['treatment' => 'eu_reverse_charge'])->assertSessionHas('status');
+        $this->asOwner()->post(route('owner.billing.invoice-data.decide', $first), ['treatment' => 'eu_reverse_charge', 'seen' => $first->seen()])->assertSessionHas('status');
         $this->assertSame($this->owner->id, $first->refresh()->decided_by);
 
         $second = $this->pay($intent, 'in_2');
@@ -222,6 +225,110 @@ class InvoiceDataTest extends TestCase
         $moved = $this->pay($intent, 'in_4');
         $this->assertNote($moved, 'decision', InvoiceTreatment::EuReverseCharge, ['country_changed', 'name_missing', 'address_missing']);
         $this->assertSame('Neue GmbH', $moved->billingIdentity->legal_name);
+    }
+
+    public function test_a_decision_can_be_changed_and_later_payments_follow_the_last_one(): void
+    {
+        $decide = fn (InvoiceTaxNote $note, string $treatment) => $this->asOwner()->post(route('owner.billing.invoice-data.decide', $note), ['treatment' => $treatment, 'seen' => $note->refresh()->seen()]);
+        $intent = $this->order(['country' => 'CH', 'tax_id' => 'CHE-123.456.788']);
+        $first = $this->pay($intent);
+        $decide($first, 'outside_scope')->assertSessionHas('status');
+        $this->post(route('owner.billing.invoice-data.record', $first), ['invoice_number' => 'W-1', 'invoice_date' => '2027-01-10', 'huf_amount' => 19000]);
+
+        // Asking again withdraws: the earlier decision is not used, here or for the next payment, until a person decides.
+        $this->travel(1)->minutes();
+        $second = $this->pay($intent, 'in_2');
+        $this->assertSame($first->id, $second->same_as_note_id);
+        $this->post(route('owner.billing.invoice-data.recheck', $second));
+        $this->assertNote($second->refresh(), 'decision', InvoiceTreatment::OutsideScope, ['swiss_register']);
+        $this->assertSame('decision', $this->pay($intent, 'in_3')->state);
+        $this->travel(1)->minutes();
+        $decide($second, 'other')->assertSessionHas('status');
+        $this->assertNote($this->pay($intent, 'in_4'), 'decision', InvoiceTreatment::OutsideScope, ['decided_differently', 'swiss_register']);
+
+        // An invoiced payment too, with a trace; a decision on something no longer shown is refused.
+        $this->travel(1)->minutes();
+        $old = $first->refresh()->seen();
+        $decide($first, 'other')->assertSessionHas('status');
+        $this->assertSame([InvoiceTreatment::Other, 'W-1'], [$first->refresh()->treatment, $first->invoice_number]);
+        $this->assertSame('outside_scope', AdminAuditEvent::query()->where('event', 'billing_tax.invoice_data_decided')->latest('id')->first()->data['treatment_before']);
+        $this->post(route('owner.billing.invoice-data.decide', $first), ['treatment' => 'outside_scope', 'seen' => $old])->assertSessionHas('owner_error', __('owner.invoice_data.errors.invoice_data_changed'));
+    }
+
+    public function test_a_confirmed_number_does_not_overrule_a_different_decision(): void
+    {
+        $intent = $this->order();
+        $note = $this->pay($intent);
+        $this->asOwner()->post(route('owner.billing.invoice-data.decide', $note), ['treatment' => 'other', 'seen' => $note->seen()])->assertSessionHas('status');
+        $this->assertNote($this->pay($intent, 'in_2'), 'decision', InvoiceTreatment::EuReverseCharge, ['decided_differently']);
+    }
+
+    public function test_a_check_the_owner_asked_for_is_announced_when_it_ends_later(): void
+    {
+        $this->vies->answer = new VatProviderResult(true, null, null, null, null);
+        $note = $this->pay($this->order());
+        $this->vies->answer = new VatProviderUnavailable('down');
+        $this->asOwner()->post(route('owner.billing.invoice-data.recheck', $note));
+        $this->assertSame('checking', $note->refresh()->state);
+        $this->assertStringContainsString('Do not issue the invoice yet', (new OwnerPaymentReceived(Subscription::sole(), $note->billingInvoice))->render());
+        Mail::assertSent(OwnerPaymentReceived::class, 1);
+        $this->vies->answer = new VatProviderResult(true, null, null, 'Beispiel GmbH', '10115 Berlin');
+        $this->travel(61)->minutes();
+        $this->artisan('billing:invoice-data:check')->assertSuccessful();
+        $this->assertSame('ready', $note->refresh()->state);
+        Mail::assertSent(OwnerPaymentReceived::class, 2);
+    }
+
+    public function test_a_check_that_breaks_waits_and_then_goes_to_the_owner(): void
+    {
+        $this->vies->answer = new \RuntimeException('broken');
+        $note = $this->pay($this->order());
+        $this->assertSame('checking', $note->state);
+        $this->assertTrue($note->next_check_at->gt(now()->addMinutes(50)));
+        $this->travel(25)->hours();
+        $this->artisan('billing:invoice-data:check')->assertSuccessful();
+        $this->assertContains($note->refresh()->reasons, [['check_failed'], ['vat_check_unavailable']]);
+        Mail::assertSent(OwnerPaymentReceived::class, 1);
+    }
+
+    public function test_a_payment_without_invoice_data_gets_it_from_the_scheduled_run(): void
+    {
+        $note = $this->pay($this->order());
+        DB::table('invoice_tax_notes')->delete();
+        DB::table('billing_invoices')->update(['customer_id' => null]);
+        DB::table('billing_email_outbox')->delete();
+        Mail::fake();
+        $this->artisan('billing:invoice-data:check')->assertSuccessful();
+        $this->assertSame(0, InvoiceTaxNote::count());
+        $this->travel(20)->minutes();
+        $this->artisan('billing:invoice-data:check')->assertSuccessful();
+        $this->assertNote(InvoiceTaxNote::sole(), 'ready', InvoiceTreatment::EuReverseCharge, []);
+        Mail::assertSent(OwnerPaymentReceived::class, 1);
+    }
+
+    public function test_the_page_opens_one_payment_and_says_when_changes_are_closed(): void
+    {
+        $intent = $this->order();
+        [$first, $second] = [$this->pay($intent), $this->pay($intent, 'in_2')];
+        $this->asOwner()->get(route('owner.billing.invoice-data.index', ['note' => $first->uuid]))->assertOk()->assertSee($first->uuid)->assertDontSee($second->uuid)->assertDontSee(__('owner.invoice_data.closed'));
+        $this->get(route('owner.billing.eu-sales.index', ['month' => ['x']]))->assertOk();
+    }
+
+    public function test_half_forints_are_rounded_as_shown(): void
+    {
+        $note = $this->pay($this->order(['country' => 'HU', 'tax_id' => null, 'currency' => 'HUF', 'market' => 'hu']), amount: 764150, currency: 'huf');
+        $this->asOwner()->post(route('owner.billing.invoice-data.record', $note), ['invoice_number' => 'W-1', 'invoice_date' => '2027-01-10']);
+        $this->assertSame(7642, $note->refresh()->huf_amount);
+    }
+
+    public function test_payments_count_in_the_hungarian_month(): void
+    {
+        $intent = $this->order();
+        $this->travelTo('2027-01-31 22:59:59');
+        $this->pay($intent);
+        $this->travelTo('2027-01-31 23:00:00');
+        $this->pay($intent, 'in_2');
+        $this->assertSame([1, 2], [app(EuSalesList::class)->missing(Carbon::parse('2027-01-01')), app(EuSalesList::class)->missing(Carbon::parse('2027-02-01'))]);
     }
 
     public function test_the_monthly_list_holds_the_issued_reverse_charge_invoices_of_the_month(): void
@@ -263,7 +370,6 @@ class InvoiceDataTest extends TestCase
         $this->travelTo('2027-02-05 07:10:00');
         $this->artisan('billing:eu-sales:remind')->assertSuccessful();
         Mail::assertNotSent(EuSalesListDue::class);
-        // The month ends at Hungarian midnight.
         $this->assertSame('2027-01', EuSalesList::dueMonth()->format('Y-m'));
     }
 
@@ -300,6 +406,16 @@ class InvoiceDataTest extends TestCase
         $note = $this->pay($intent);
         $this->assertNote($note, 'decision', null, ['billing_details_missing']);
         $this->asOwner()->get(route('owner.billing.invoice-data.index'))->assertOk()->assertSee(__('owner.invoice_data.no_details'));
+    }
+
+    public function test_an_incomplete_address_waits_for_a_person_each_time(): void
+    {
+        $intent = $this->order(['country' => 'HU', 'tax_id' => null]);
+        app(CustomerBillingIdentityService::class)->snapshotProfile(Customer::sole(), ['customer_type' => 'individual', 'first_name' => 'Anna', 'last_name' => 'Minta', 'country_code' => 'HU', 'billing_address' => ['line1' => 'A 1', 'city' => 'Pécs']]);
+        $note = $this->pay($intent);
+        $this->assertNote($note, 'decision', InvoiceTreatment::HungarianExempt, ['address_incomplete']);
+        $this->asOwner()->post(route('owner.billing.invoice-data.decide', $note), ['treatment' => 'hu_exempt', 'seen' => $note->seen()])->assertSessionHas('status');
+        $this->assertSame('decision', $this->pay($intent, 'in_2')->state);
     }
 
     public function test_a_free_invoice_needs_no_invoice_data(): void

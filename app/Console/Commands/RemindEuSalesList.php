@@ -4,10 +4,11 @@ namespace App\Console\Commands;
 
 use App\Invoicing\EuSalesList;
 use App\Mail\EuSalesListDue;
+use App\Models\AdminAuditEvent;
 use App\Models\User;
+use App\Owner\AdminAudit;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 
 final class RemindEuSalesList extends Command
@@ -26,16 +27,13 @@ final class RemindEuSalesList extends Command
         $month = EuSalesList::dueMonth();
         [$invoices, $missing] = [$list->invoices($month)->count(), $list->missing($month)];
         $owners = User::verifiedOwnerEmails();
-        $key = 'eu-sales-reminder:'.$month->format('Y-m');
-        if ($invoices + $missing === 0 || $owners === [] || ! Cache::add($key, true, now()->addDays(60))) {
+        $sent = AdminAuditEvent::query()->where('event', 'billing_tax.eu_sales_reminded')->where('subject_key', $month->format('Y-m'))->exists();
+        if ($invoices + $missing === 0 || $owners === [] || $sent) {
             return self::SUCCESS;
         }
-        try {
-            Mail::to($owners)->send(new EuSalesListDue($month->format('Y-m'), $invoices, $missing));
-        } catch (\Throwable $e) {
-            Cache::forget($key); // tomorrow again
-            throw $e;
-        }
+        // Noted after sending: a failed or killed run is repeated the next day.
+        Mail::to($owners)->send(new EuSalesListDue($month->format('Y-m'), $invoices, $missing));
+        AdminAudit::record(null, 'billing_tax.eu_sales_reminded', 'eu_sales_list', $month->format('Y-m'));
 
         return self::SUCCESS;
     }

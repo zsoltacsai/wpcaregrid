@@ -1422,6 +1422,9 @@ return [
         'issued' => 'Invoice', 'reasons_open' => 'Do not issue the invoice before you decide:', 'reasons_same' => 'Decided earlier for the same details:', 'reasons_decided' => 'Decided by the Owner:',
         'reasons' => [
             'billing_details_missing' => 'The customer has no billing details.',
+            'address_incomplete' => 'The billing address is not complete.',
+            'decided_differently' => 'Your last decision for the same billing details was different.',
+            'check_failed' => 'The check could not be finished for a day. Check again; if it stays like this, the logs have the error.',
             'seller_not_exempt' => 'The VAT exemption of the seller has ended. Ask the accountant.',
             'country_not_on_sale' => 'The billing country is not one we sell to.',
             'private_buyer_abroad' => 'The buyer abroad is a private individual. Ask the accountant.',
@@ -1440,10 +1443,11 @@ return [
             'hu_exempt' => 'Exempt seller (alanyi adómentes)', 'eu_reverse_charge' => 'EU reverse charge (fordított adózás)',
             'outside_scope' => 'Outside the scope of Hungarian VAT', 'other' => 'Something else, as the accountant said',
         ],
-        'decide_label' => 'I checked it. Invoice as', 'choose' => 'Choose', 'decide' => 'Save decision', 'recheck' => 'Check again',
+        'decide_label' => 'I checked it. Invoice as', 'choose' => 'Choose', 'decide' => 'Save decision', 'change' => 'Change the treatment', 'closed' => 'Changes are closed on this server (invoice_data_manage), so nothing can be decided or recorded here.', 'refunded' => 'Refund or dispute reported', 'recheck' => 'Check again',
         'invoice_number' => 'Invoice number', 'invoice_date' => 'Invoice date', 'huf_amount' => 'Total on the invoice in HUF', 'record' => 'Mark as invoiced', 'correct' => 'Correct',
         'saved' => 'Saved.',
         'errors' => [
+            'invoice_data_changed' => 'The data changed since you opened the page. Look at it again.',
             'invoice_data_closed' => 'This payment is already invoiced or being checked.',
             'invoice_data_treatment_refused' => 'This treatment is not possible for this buyer.',
             'invoice_data_not_ready' => 'The invoice data of this payment is not decided yet.',

@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /** What the hand-made invoice of each payment must say, and the monthly list of EU sales (docs/INVOICE_DATA.md). */
@@ -21,10 +22,12 @@ final class InvoiceDataController extends Controller
 {
     public const FILTERS = ['todo', 'decision', 'recorded', 'all'];
 
-    public function index(Request $request, InvoiceTaxNotes $notes): View
+    public function index(Request $request, InvoiceTaxNotes $notes, EuSalesList $list): View
     {
-        $filter = in_array($request->query('filter'), self::FILTERS, true) ? $request->query('filter') : 'todo';
-        $query = InvoiceTaxNote::query()->with(['billingInvoice.customer', 'billingIdentity', 'vatValidation', 'decidedBy']);
+        $only = is_string($request->query('note')) && Str::isUuid($request->query('note')) ? $request->query('note') : null;
+        $filter = in_array($request->query('filter'), self::FILTERS, true) ? $request->query('filter') : ($only ? 'all' : 'todo');
+        $query = InvoiceTaxNote::query()->with(['billingInvoice.customer', 'billingInvoice.subscription.customer', 'billingIdentity', 'vatValidation', 'decidedBy']);
+        $query->when($only, fn ($query) => $query->where('uuid', $only));
         match ($filter) {
             'todo' => $query->toDo(),
             'decision' => $query->where('state', InvoiceTaxNote::DECISION),
@@ -32,8 +35,11 @@ final class InvoiceDataController extends Controller
             default => null,
         };
 
+        $page = $query->latest('id')->paginate(25)->withQueryString();
+
         return view('owner.billing.invoice-data', [
-            'notes' => $query->latest('id')->paginate(25)->withQueryString(),
+            'notes' => $page,
+            'refunded' => $list->refunded($page->getCollection()),
             'filter' => $filter,
             'choices' => fn (InvoiceTaxNote $note): array => $notes->choices($note),
             'canChange' => $this->changesOpen(),
@@ -42,9 +48,9 @@ final class InvoiceDataController extends Controller
 
     public function decide(Request $request, InvoiceTaxNote $note, InvoiceTaxNotes $notes): RedirectResponse
     {
-        $data = $request->validate(['treatment' => ['required', Rule::enum(InvoiceTreatment::class)]]);
+        $data = $request->validate(['treatment' => ['required', Rule::enum(InvoiceTreatment::class)], 'seen' => ['required', 'string', 'max:16']]);
 
-        return $this->done(fn () => $notes->decide($note, InvoiceTreatment::from($data['treatment']), $request->user('owner')));
+        return $this->done(fn () => $notes->decide($note, InvoiceTreatment::from($data['treatment']), $data['seen'], $request->user('owner')));
     }
 
     public function recheck(Request $request, InvoiceTaxNote $note, InvoiceTaxNotes $notes): RedirectResponse
@@ -61,14 +67,14 @@ final class InvoiceDataController extends Controller
             'huf_amount' => $forint ? ['exclude'] : ['required', 'integer', 'min:1', 'max:1000000000'],
         ]);
         // Forints are stored in hundredths, like every other currency; the invoice has whole forints.
-        $huf = $forint ? intdiv((int) $note->billingInvoice->amount_paid, 100) : (int) $data['huf_amount'];
+        $huf = $forint ? intdiv((int) $note->billingInvoice->amount_paid + 50, 100) : (int) $data['huf_amount'];
 
         return $this->done(fn () => $notes->record($note, $data['invoice_number'], Carbon::createFromFormat('!Y-m-d', $data['invoice_date']), $huf, $request->user('owner')));
     }
 
     public function euSales(Request $request, EuSalesList $list): View|Response
     {
-        $value = (string) $request->query('month');
+        $value = is_string($request->query('month')) ? $request->query('month') : '';
         $month = preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $value) === 1 ? Carbon::createFromFormat('!Y-m', $value) : EuSalesList::dueMonth();
         if ($request->query('format') === 'csv') {
             $handle = fopen('php://temp', 'r+');

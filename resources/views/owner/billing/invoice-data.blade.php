@@ -12,6 +12,10 @@
         <p role="alert" class="mb-4 rounded-md border border-danger/40 bg-surface p-4 text-sm text-danger-ink">{{ $errors->first() }}</p>
     @endif
 
+    @if (! $canChange)
+        <p role="status" class="mb-4 rounded-md border border-warning/40 bg-warning-soft p-4 text-sm text-warning-ink">{{ __('owner.invoice_data.closed') }}</p>
+    @endif
+
     @forelse ($notes as $note)
         @php
             $invoice = $note->billingInvoice;
@@ -35,8 +39,8 @@
                 @endif
                 <dt class="text-muted">{{ __('owner.invoice_data.paid') }}</dt><dd>@displayDateTime($invoice->paid_at)</dd>
                 <dt class="text-muted">{{ __('owner.invoice_data.stripe_invoice') }}</dt><dd class="font-mono break-all">{{ $invoice->stripe_invoice_id }}</dd>
-                @if ($invoice->customer)
-                    <dt class="text-muted">{{ __('owner.invoice_data.customer') }}</dt><dd><a class="text-primary underline" href="{{ route('owner.customers.show', $invoice->customer) }}">{{ $invoice->customer->fullName() }}</a></dd>
+                @if ($customer = $note->customer())
+                    <dt class="text-muted">{{ __('owner.invoice_data.customer') }}</dt><dd><a class="text-primary underline" href="{{ route('owner.customers.show', $customer) }}">{{ $customer->fullName() }}</a></dd>
                 @endif
                 @if ($identity)
                     <dt class="text-muted">{{ __('owner.invoice_data.address') }}</dt>
@@ -49,6 +53,9 @@
                         {{ __('owner.invoice_data.vies_name') }}: {{ $check->provider_name ?: __('owner.invoice_data.vies_nothing') }}<br>
                         {{ __('owner.invoice_data.vies_address') }}: {{ $check->provider_address ?: __('owner.invoice_data.vies_nothing') }}</dd>
                 @endif
+                @if (in_array($note->billing_invoice_id, $refunded, true))
+                    <dt class="text-muted">{{ __('owner.eu_sales.columns.refund') }}</dt><dd><a class="underline" href="{{ route('owner.billing.markers.index', ['status' => 'all']) }}">{{ __('owner.invoice_data.refunded') }}</a></dd>
+                @endif
                 @if ($note->recorded())
                     <dt class="text-muted">{{ __('owner.invoice_data.issued') }}</dt><dd>{{ $note->invoice_number }} · {{ $note->invoice_date->toDateString() }} · {{ number_format($note->huf_amount, 0, '.', ' ') }} HUF</dd>
                 @endif
@@ -56,7 +63,7 @@
 
             @if ($note->reasons)
                 <div class="mt-3 text-sm">
-                    <p class="font-medium text-primary">{{ __($note->state === 'decision' ? 'owner.invoice_data.reasons_open' : ($note->same_as_note_id ? 'owner.invoice_data.reasons_same' : 'owner.invoice_data.reasons_decided')) }}</p>
+                    <p class="font-medium text-primary">{{ __($note->state === 'decision' ? 'owner.invoice_data.reasons_open' : ($note->decided_at ? 'owner.invoice_data.reasons_decided' : 'owner.invoice_data.reasons_same')) }}</p>
                     <ul class="mt-1 list-disc pl-5">
                         @foreach ($note->reasons as $reason)<li>{{ __('owner.invoice_data.reasons.'.$reason) }}</li>@endforeach
                     </ul>
@@ -65,9 +72,11 @@
 
             @if ($canChange)
                 <div class="mt-3 flex flex-wrap items-end gap-3 border-t border-line pt-3">
-                    @if ($note->state === 'decision')
+                    @if ($note->state !== 'checking')
+                        @if ($note->state === 'ready')<details class="w-full"><summary class="cursor-pointer text-sm underline">{{ __('owner.invoice_data.change') }}</summary>@endif
                         <form method="POST" action="{{ route('owner.billing.invoice-data.decide', $note) }}" class="flex flex-wrap items-end gap-2">
                             @csrf
+                            <input type="hidden" name="seen" value="{{ $note->seen() }}">
                             <label class="text-sm">{{ __('owner.invoice_data.decide_label') }}
                                 <select name="treatment" required class="mt-1 block h-10 rounded-sm border border-line-strong bg-surface px-3 text-sm">
                                     <option value="">{{ __('owner.invoice_data.choose') }}</option>
@@ -76,6 +85,7 @@
                             </label>
                             <x-ui.button type="submit" size="sm">{{ __('owner.invoice_data.decide') }}</x-ui.button>
                         </form>
+                        @if ($note->state === 'ready')</details>@endif
                     @endif
                     @if ($note->state === 'ready')
                         <form method="POST" action="{{ route('owner.billing.invoice-data.record', $note) }}" class="flex flex-wrap items-end gap-2">

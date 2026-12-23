@@ -6,7 +6,8 @@
 */
 return [
     // The seller is exempt from Hungarian VAT (alanyi adómentes). Turn this off when that ends: Hungarian invoices then need a decision each.
-    'seller_vat_exempt' => (bool) env('INVOICE_SELLER_VAT_EXEMPT', true),
+    // Anything but a clear yes counts as not exempt.
+    'seller_vat_exempt' => filter_var(env('INVOICE_SELLER_VAT_EXEMPT', true), FILTER_VALIDATE_BOOL),
 
     // A number VIES could not answer for this long goes to the Owner; until then it is asked again every hour.
     'vat_check_give_up_hours' => 24,

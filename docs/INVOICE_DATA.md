@@ -20,8 +20,11 @@ The codes come from our own registry; check them with a test invoice in Számlá
 - **A person has to look** when VIES returns no name or address or a different one (the name is compared without case, accents and punctuation; of the address only the postal code and the city),
   when the postal code may be in an EU territory outside the VAT area (`config/invoice_tax.php`), when the billing country changed since the order, and once for every Swiss company (the register at www.uid.admin.ch).
 - **A decision is used again** for later payments while the billing details, the number, the name and the address in VIES are the same. A number that is not valid is never covered by an earlier decision.
+  The last decision counts: "Change the treatment" is also there on payments that are ready or invoiced, and the next payment then waits for a decision when it would come out differently. "Check again" withdraws the decision of that payment and uses no earlier one.
 - Reverse charge cannot be chosen without a number VIES confirmed for that payment.
-- `INVOICE_SELLER_VAT_EXEMPT=false` (when the exemption ends) makes every Hungarian invoice wait for a decision.
+- `INVOICE_SELLER_VAT_EXEMPT=false` (when the exemption ends) makes every Hungarian invoice wait for a decision. Anything but a clear yes counts as false.
+- **Refunded before the invoice was issued:** the page shows the refund. Ask the accountant what to issue; choose "Something else" so that it is not expected on the EU list, and record what was issued.
+- A check that ends with an error is repeated every hour and goes to the Owner after 24 hours. A paid invoice of the last 30 days without a row gets one from `billing:invoice-data:check`.
 
 The Owner's payment notice (`MAIL_OWNER_PAYMENT_NOTICES_ENABLED`) goes out once this is known and carries the text and the code, never the buyer's data.
 

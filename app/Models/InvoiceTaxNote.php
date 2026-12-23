@@ -38,6 +38,7 @@ class InvoiceTaxNote extends Model
             'reasons' => 'array',
             'next_check_at' => 'datetime',
             'decided_at' => 'datetime',
+            'reopened_at' => 'datetime',
             'invoice_date' => 'date',
             'huf_amount' => 'integer',
             'recorded_at' => 'datetime',
@@ -67,6 +68,18 @@ class InvoiceTaxNote extends Model
     public function decidedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    /** The invoice row may have been written before its subscription got a customer. */
+    public function customer(): ?Customer
+    {
+        return $this->billingInvoice->customer ?? $this->billingInvoice->subscription?->customer;
+    }
+
+    /** What the Owner sees when deciding. A decision about something else is refused. */
+    public function seen(): string
+    {
+        return substr(hash('sha256', json_encode([$this->state, $this->treatment?->value, $this->reasons, $this->billing_identity_id, $this->vat_validation_id])), 0, 16);
     }
 
     /** Payments whose invoice is not recorded yet. */

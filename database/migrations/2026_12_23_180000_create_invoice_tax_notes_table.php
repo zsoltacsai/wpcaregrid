@@ -22,6 +22,7 @@ return new class extends Migration
             $table->timestamp('next_check_at')->nullable()->index();
             $table->foreignId('decided_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('decided_at')->nullable();
+            $table->timestamp('reopened_at')->nullable()->comment('the Owner asked for a new look; earlier decisions are not used while it is open');
             $table->string('invoice_number', 64)->nullable();
             $table->date('invoice_date')->nullable()->index();
             $table->unsignedBigInteger('huf_amount')->nullable()->comment('whole forints, as on the invoice');

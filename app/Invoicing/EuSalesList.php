@@ -7,6 +7,7 @@ use App\Models\InvoiceTaxNote;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection as SupportCollection;
 
 /** The month's reverse-charge invoices for the A60 summary report, by invoice date (docs/INVOICE_DATA.md). The accountant files it. */
 final class EuSalesList
@@ -38,7 +39,7 @@ final class EuSalesList
     }
 
     /** @return list<int> billing invoices on the list with a refund or dispute, which may change the report */
-    public function refunded(Collection $notes): array
+    public function refunded(SupportCollection $notes): array
     {
         return BillingReconciliationMarker::query()->whereIn('billing_invoice_id', $notes->pluck('billing_invoice_id'))->pluck('billing_invoice_id')->unique()->values()->all();
     }

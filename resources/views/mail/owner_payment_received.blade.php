@@ -7,11 +7,13 @@
 @foreach ($reasons as $reason)
 - {{ $reason }}
 @endforeach
+@elseif ($note?->state === 'checking')
+{{ __('emails.owner_payment_received.checking') }}
 @else
 {{ __('emails.owner_payment_received.invoice') }}
-@if ($note?->state === 'ready' && $note->treatment?->invoiceText())
+@if ($note)
 
-{{ __('emails.owner_payment_received.text', ['text' => $note->treatment->invoiceText(), 'code' => $note->treatment->szamlazzCode()]) }}
+{{ $note->treatment?->invoiceText() ? __('emails.owner_payment_received.text', ['text' => $note->treatment->invoiceText(), 'code' => $note->treatment->szamlazzCode()]) : __('emails.owner_payment_received.text_other') }}
 @endif
 @endif
 
