@@ -326,6 +326,7 @@ request past the release gate. Methods are exact: POST, or PUT as the browser fo
 | | PUT (form) | `/owner/offers/{uuid}` | `owner.offers.manage` |
 | `billing_manage` | POST | `/owner/billing/invoice-intents/{id}/tax-review`, `.../tax-review/{id}/approve`, `.../local-dry-run`, `.../refresh-tax-snapshot` | `owner.billing.invoices.view` |
 | `billing_markers_manage` | POST | `/owner/billing/markers/{uuid}/acknowledge`, `/owner/billing/markers/{uuid}/resolve` | `owner.billing.invoices.view` |
+| `invoice_data_manage` | POST | `/owner/billing/invoice-data/{uuid}/decision`, `/invoice`, and `/recheck` (asks VIES, a third party) | `owner.billing.invoices.view` |
 | `content_manage` | PUT (form) | `/owner/content/{section}/{locale}` (save draft or publish) | `owner.content.manage` |
 | | POST | `/owner/content/{section}/{locale}/unpublish`, `/discard` | `owner.content.manage` |
 | `seo_manage` | PUT (form), POST | the same three under `/owner/seo/{section}/{locale}` | `owner.seo.manage` |

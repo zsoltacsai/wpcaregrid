@@ -67,6 +67,9 @@ final class StagingSchedulePolicy
         'stripe:subscriptions:reconcile' => self::STRIPE,
         'stripe:markers:link' => self::STRIPE,
         'billing:subscriptions:expire-grace' => self::LOCAL,
+        // Asks VIES about the VAT number of paid invoices.
+        'billing:invoice-data:check' => self::EXTERNAL,
+        'billing:eu-sales:remind' => self::MAIL,
         'platform:updates:check' => self::EXTERNAL,
         'platform:updates:digest' => self::MAIL,
     ];

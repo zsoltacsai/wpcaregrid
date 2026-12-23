@@ -5,6 +5,7 @@ namespace App\Billing;
 use App\Checkout\CheckoutStatus;
 use App\Checkout\PromotionReservations;
 use App\Invoicing\InvoiceIntentWorkflow;
+use App\Invoicing\InvoiceTaxNotes;
 use App\Models\BillingInvoice;
 use App\Models\Customer;
 use App\Models\Subscription;
@@ -29,6 +30,7 @@ final class InvoiceEvents
         private readonly InvoiceIntentWorkflow $invoiceIntents,
         private readonly SubscriptionPlanChangeConfirmation $planChanges,
         private readonly QueueBillingEmail $billingEmails,
+        private readonly InvoiceTaxNotes $taxNotes,
     ) {}
 
     public function paid(object $invoice, int $eventCreated = 0, ?string $eventId = null): void
@@ -140,16 +142,8 @@ final class InvoiceEvents
                 $subscription,
                 $snapshot,
             );
-            // Invoices are issued by hand for now, so every payment is also reported to the Owner.
-            if (config('mail.notices.owner_payment') === true) {
-                $this->billingEmails->enqueue(
-                    'invoice:'.$snapshot->stripe_invoice_id.':owner-payment-received',
-                    'owner_payment_received',
-                    $customer,
-                    $subscription,
-                    $snapshot,
-                );
-            }
+            // Invoices are issued by hand for now: the Owner gets what each must say, and with it the notice of the payment.
+            $this->taxNotes->open($snapshot);
         }
     }
 

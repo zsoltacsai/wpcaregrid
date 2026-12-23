@@ -96,6 +96,9 @@ Schedule::command('billing:emails:drain')->everyMinute()->timezone('UTC')->witho
 Schedule::command('stripe:subscriptions:reconcile --limit=100')->everyFifteenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
 // Refunds and disputes arrive without their invoice; Stripe is asked for it (docs/BILLING_RECONCILIATION_MARKERS.md).
 Schedule::command('stripe:markers:link --limit=100')->everyFifteenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+// Invoice data of payments whose VAT number VIES could not confirm yet, and the monthly reminder of the EU sales list (docs/INVOICE_DATA.md).
+Schedule::command('billing:invoice-data:check')->everyTenMinutes()->timezone('UTC')->withoutOverlapping()->onOneServer();
+Schedule::command('billing:eu-sales:remind')->dailyAt('07:10')->timezone('UTC')->withoutOverlapping()->onOneServer();
 Schedule::command('billing:subscriptions:expire-grace')->hourly()->timezone('UTC')->withoutOverlapping()->onOneServer();
 
 // Platform Update Intelligence: a daily, read-only advisory check (off unless PLATFORM_UPDATES_ENABLED). It reports;

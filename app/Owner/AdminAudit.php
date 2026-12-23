@@ -54,6 +54,8 @@ final class AdminAudit
         'billing_tax.synthetic_test_issued', 'billing_tax.synthetic_test_rejected',
         'billing_tax.synthetic_test_ambiguous', 'billing_tax.synthetic_test_reconciled',
         'billing_tax.synthetic_test_cancelled',
+        'billing_tax.invoice_data_stopped', 'billing_tax.invoice_data_decided', 'billing_tax.invoice_data_rechecked', 'billing_tax.invoice_data_recorded',
+        'billing_tax.eu_sales_reminded',
         'owner_setting.updated', 'owner_settings.mail_test_sent', 'owner_settings.mail_test_failed',
         'dns.record.create_requested', 'dns.record.update_requested', 'dns.record.delete_requested',
         'dns.record.created', 'dns.record.updated', 'dns.record.deleted', 'dns.record.failed',

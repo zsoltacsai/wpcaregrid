@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\BillingInvoice;
+use App\Models\InvoiceTaxNote;
 use App\Models\Subscription;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -12,7 +13,7 @@ use Illuminate\Queue\SerializesModels;
 
 /**
  * Owner notice for every paid subscription invoice while invoices are issued by hand (docs/PUBLIC_PURCHASE.md).
- * Always English (Owner area). It links to the customer in Owner Admin and never carries the customer's contact or billing data.
+ * Always English (Owner area). It says what the invoice must carry, or that a person has to decide first, links to Owner Admin and never carries the customer's contact or billing data.
  */
 class OwnerPaymentReceived extends Mailable
 {
@@ -30,11 +31,15 @@ class OwnerPaymentReceived extends Mailable
 
     public function content(): Content
     {
+        $note = InvoiceTaxNote::query()->where('billing_invoice_id', $this->invoice->id)->first();
+
         return new Content(markdown: 'mail.owner_payment_received', with: [
             'amount' => $this->invoice->money('amount_paid')?->format() ?? '',
             'plan' => $this->subscription->product_type->label().' '.$this->subscription->planName(),
             'stripeInvoice' => (string) $this->invoice->stripe_invoice_id,
-            'url' => route('owner.customers.show', $this->subscription->customer),
+            'note' => $note,
+            'reasons' => array_map(fn (string $reason) => __('owner.invoice_data.reasons.'.$reason, [], 'en'), (array) $note?->reasons),
+            'url' => $note ? route('owner.billing.invoice-data.index', ['note' => $note->uuid]) : route('owner.customers.show', $this->subscription->customer),
         ]);
     }
 }

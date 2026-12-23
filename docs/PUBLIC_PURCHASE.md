@@ -58,6 +58,7 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
    The texts and the plan buttons share one decision (`PublicPurchase::openInCurrency()`): while foreign sales are off, visitors who see another currency than HUF get the contact wording and contact buttons.
 8. Owner decision 2026-12-23: the sale does not open for Hungary only. So also before opening: the accountant's and the lawyer's approval for foreign businesses and buyers
    outside the EU, version 2 of the terms (version 1 accepts only Hungarian billing addresses and names forints), and something that watches the EU threshold.
+   `invoice_data_manage` must be in `PRODUCTION_OWNER_MUTATIONS` (own Owner approval): without it no foreign invoice can be decided or recorded ([INVOICE_DATA.md](INVOICE_DATA.md)).
 9. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
 ## Acceptance and order confirmation
@@ -80,8 +81,7 @@ Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust a
   before a coupon is reserved or anything is created at Stripe.
 - **EU VAT number:** confirmed by VIES at the order. Not valid: refused. No answer, or too many questions: the order waits and the buyer is told to try later; an unchecked number never
   passes. The confirmation (`vat_validations`, encrypted, unchangeable) is linked to the order. A direct answer not older than 15 minutes is used again.
-  VIES may return no name or address, or a name that differs from the company name: the order goes on, and a person must look at it before the invoice. **Not built yet, needed before the switch:** the Owner page that shows the returned name and address
-  beside the order; until then the evidence is only in the database.
+  VIES may return no name or address, or a name that differs from the company name: the order goes on, and a person must look at it before the invoice. The invoice data page shows it and holds the payment back until the Owner decides ([INVOICE_DATA.md](INVOICE_DATA.md)).
   `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks, and the seller has none yet.
 - **Swiss companies:** the form and the check digit of the UID. The register (uid.admin.ch) is checked by a person before the first invoice.
 - **Signed-in customers** are checked with the type, company name, number and country in their profile; the country of the order must be the same.
