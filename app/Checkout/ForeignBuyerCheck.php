@@ -5,6 +5,7 @@ namespace App\Checkout;
 use App\Models\Customer;
 use App\Models\VatValidation;
 use App\Release\BuyerEligibility;
+use App\Support\Sender;
 use App\Tax\SwissUid;
 use App\Tax\Vat\VatNumberNormalization;
 use App\Tax\Vat\VatNumberValidator;
@@ -48,6 +49,9 @@ final class ForeignBuyerCheck
         if (! filled($customer->taxId) && $account) {
             throw new BillingIdentityIncomplete(['tax_id']);
         }
+        if (! filled($customer->taxId)) {
+            throw new BuyerNotEligible('tax_id', 'business_tax_id_required');
+        }
         if ($this->eligibility->needsSwissUid($customer->country)) {
             if (SwissUid::normalize($customer->taxId) === null) {
                 throw new BuyerNotEligible('tax_id', 'swiss_uid_invalid');
@@ -70,16 +74,18 @@ final class ForeignBuyerCheck
             throw new BuyerNotEligible('tax_id', 'vat_number_invalid');
         }
 
-        // Only a direct answer of VIES counts: it carries the name and address that belong to the number.
+        // Only a direct answer of VIES counts: it carries the name and address that belong to the number. A check made for a customer's own
+        // billing identity was compared with that customer's name, so it is not evidence for this order.
         $recent = VatValidation::query()->where('vat_identifier_hash', $vat->fingerprint)->where('status', VatValidationStatus::Valid)
-            ->where('message_code', 'provider_result')->where('checked_at', '>=', now()->subMinutes((int) config('foreign_sales.vies_reuse_minutes')))
+            ->whereNull('customer_billing_identity_id')->where('message_code', 'provider_result')->where('checked_at', '>=', now()->subMinutes((int) config('foreign_sales.vies_reuse_minutes')))
             ->latest('id')->value('id');
         if ($recent !== null) {
             return $recent;
         }
 
-        // The checkout route already limits each visitor; this one protects VIES, and us from being blocked there, from many at once.
-        if (! RateLimiter::attempt('vies:checkout', (int) config('foreign_sales.vies_per_minute'), fn () => true)) {
+        // First each visitor, so that a few cannot use up the questions of everyone; then all together: a slow VIES must not hold every worker.
+        if (! RateLimiter::attempt('vies:checkout:'.Sender::key(request()->ip()), (int) config('foreign_sales.vies_per_visitor'), fn () => true, 600)
+            || ! RateLimiter::attempt('vies:checkout', (int) config('foreign_sales.vies_per_minute'), fn () => true)) {
             throw new BuyerNotEligible('tax_id', 'vat_check_unavailable');
         }
 

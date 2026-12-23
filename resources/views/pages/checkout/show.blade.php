@@ -194,8 +194,7 @@
                                     <div x-show="customerType === 'company'" @if(old('customer_type', 'individual') !== 'company') x-cloak @endif class="mt-5 grid gap-5 sm:grid-cols-2">
                                         <x-form.field name="company_name" :label="__('checkout.fields.company_name')" :value="old('company_name')" autocomplete="organization" maxlength="150" />
                                         <div>
-                                            <x-form.field name="tax_id" :label="$foreignCompaniesOnly ? __('checkout.fields.tax_id_any') : __('checkout.fields.tax_id')" :value="old('tax_id')" maxlength="50" autocomplete="off" />
-                                            <p x-show="foreignCompany" x-cloak class="mt-2 text-xs text-muted">{{ __('checkout.fields.business_tax_id') }}. {{ __('checkout.fields.business_tax_id_hint') }}</p>
+                                            <x-form.field name="tax_id" :label="$foreignCompaniesOnly ? __('checkout.fields.tax_id_any') : __('checkout.fields.tax_id')" :hint="$foreignCompaniesOnly ? __('checkout.fields.business_tax_id').'. '.__('checkout.fields.business_tax_id_hint') : null" :value="old('tax_id')" maxlength="50" autocomplete="off" />
                                         </div>
                                     </div>
                                 </div>
@@ -238,11 +237,13 @@
                             </div>
 
                             @if ($account)
-                                @error('tax_id')<p role="alert" class="text-sm text-danger-ink">{{ $message }} <a class="text-link underline" href="{{ route('account.profile') }}">{{ __('account.profile.title') }}</a></p>@enderror
+                                @if ($errors->hasAny(['tax_id', 'country']))
+                                    <p role="alert" class="text-sm text-danger-ink">{{ $errors->first('tax_id') }} <a class="text-link underline" href="{{ route('account.profile', ['continue_checkout' => 1, 'product' => $selection->productType->value, 'plan' => $selection->tier->value, 'interval' => $selection->interval->value]) }}">{{ __('checkout.identity.change_profile') }}</a></p>
+                                @endif
                             @endif
                             @if ($foreignCompaniesOnly)
                                 <p x-show="foreignCompany && customerType !== 'company'" x-cloak role="status" class="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-ink">{{ __('checkout.errors.foreign_companies_only') }}</p>
-                                <div x-show="foreignCompany && customerType === 'company'" x-cloak>
+                                <div x-show="foreignCompany && customerType === 'company'" @if ($country === 'HU' || ($account?->customer_type ?? old('customer_type', 'individual')) !== 'company') x-cloak @endif>
                                     <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="business_purpose" value="1" @checked(old('business_purpose'))><span>{{ __('checkout.legal.business_purpose') }}</span></label>
                                     @error('business_purpose')<p role="alert" class="mt-1 text-sm text-danger-ink">{{ $message }}</p>@enderror
                                 </div>

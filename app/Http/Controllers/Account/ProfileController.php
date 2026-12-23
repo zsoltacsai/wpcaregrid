@@ -68,8 +68,9 @@ class ProfileController extends Controller
         }
 
         $locales = Locales::supported();
+        $identifierRequired = $completeness->needsBusinessIdentifier((string) old('customer_type', $customer->customer_type), (string) old('country_code', $customer->country_code));
 
-        return view('account.profile', compact('customer', 'identity', 'history', 'lastSuccessful', 'countries', 'continueCheckout', 'checkoutSelection', 'missingBillingFields', 'rectificationRequest', 'locales'));
+        return view('account.profile', compact('customer', 'identity', 'history', 'lastSuccessful', 'countries', 'continueCheckout', 'checkoutSelection', 'missingBillingFields', 'rectificationRequest', 'locales', 'identifierRequired'));
     }
 
     public function update(Request $request, CustomerBillingIdentityService $identities, BillingIdentityCompleteness $completeness, PrivacyRequestService $privacyRequests): RedirectResponse
@@ -90,6 +91,7 @@ class ProfileController extends Controller
         if (is_string($request->input('tax_id'))) {
             $request->merge(['tax_id' => trim($request->input('tax_id'))]);
         }
+        $identifierRequired = $continueCheckout && $completeness->needsBusinessIdentifier((string) $request->string('customer_type'), (string) $request->string('country_code'));
         $rules = [
             'privacy_request' => ['sometimes', 'nullable', 'uuid'],
             'locale' => ['sometimes', 'string', Rule::in(Locales::codes())],
@@ -98,7 +100,7 @@ class ProfileController extends Controller
             'customer_type' => ['required', Rule::in(['individual', 'company'])],
             'company_name' => ['nullable', 'required_if:customer_type,company', 'string', 'max:150'],
             'country_code' => ['required', 'string', Rule::in(array_keys(__('countries')))],
-            'tax_id' => ['nullable', 'string', 'max:50'],
+            'tax_id' => [$identifierRequired ? 'required' : 'nullable', 'string', 'max:50'],
             'address_line1' => [$continueCheckout ? 'required' : 'nullable', 'string', 'max:150'],
             'address_line2' => ['nullable', 'string', 'max:150'],
             'postal_code' => [$continueCheckout ? 'required' : 'nullable', 'string', 'max:20'],
@@ -111,7 +113,7 @@ class ProfileController extends Controller
                 'interval' => ['required', Rule::enum(BillingInterval::class)],
             ];
         }
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, ['tax_id.required' => __('checkout.errors.business_tax_id_required')]);
 
         $billingAddress = array_filter([
             'line1' => $validated['address_line1'] ?? null,

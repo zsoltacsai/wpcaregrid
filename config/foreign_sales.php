@@ -20,6 +20,8 @@ return [
     // A confirmation of the same VAT number this recent is used again, so a repeated submit does not ask VIES twice.
     'vies_reuse_minutes' => 15,
 
-    // VIES questions from the order form in one minute, all visitors together. Above it the buyer is asked to try again later.
-    'vies_per_minute' => 60,
+    // VIES questions from the order form: one visitor in ten minutes, and all visitors together in one minute. Above either the buyer is
+    // asked to try again later. A question can hold a web worker for about eight seconds, so the common limit is low.
+    'vies_per_visitor' => 5,
+    'vies_per_minute' => 20,
 ];

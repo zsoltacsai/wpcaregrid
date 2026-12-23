@@ -16,6 +16,7 @@ return [
     'title' => 'Rendelés véglegesítése',
     'lead' => 'Erősítse meg a csomagot és az adatait. A fizetést a Stripe kezeli.',
     'identity' => [
+        'change_profile' => 'Adatok módosítása a profilban',
         'required' => 'A fizetés előtt adja meg a számlázási adatait.',
         'incomplete' => 'A fizetés folytatásához adja meg a kötelező számlázási adatokat.',
     ],
@@ -110,6 +111,7 @@ return [
         'customer_currency_ambiguous' => 'Nem tudjuk megerősíteni a fiók számlázási pénznemét. Új előfizetés előtt kérjük, lépjen kapcsolatba az ügyfélszolgálattal.',
         'foreign_companies_only' => 'Más országból jelenleg csak vállalkozás rendelhet. Magánszemélyként magyarországi számlázási címmel tud rendelni.',
         'business_purpose_required' => 'Kérjük, erősítse meg, hogy a szolgáltatást a gazdasági tevékenységéhez rendeli.',
+        'business_tax_id_required' => 'Kérjük, adja meg a közösségi adószámát, svájci vállalkozásnál a cégazonosítót (UID). Külföldi vállalkozásnál kötelező.',
         'vat_number_invalid' => 'Ez a közösségi adószám nem érvényes ehhez az országhoz. Kérjük, ellenőrizze. Ha új, az adóhatóság nyilvántartásában néhány nap múlva jelenik meg.',
         'vat_check_unavailable' => 'Az adószámot most nem tudjuk ellenőrizni, mert az uniós nyilvántartás nem elérhető. Kérjük, próbálja újra később. Fizetés nem történt.',
         'swiss_uid_invalid' => 'Kérjük, adja meg a svájci cégazonosítót (UID) CHE-123.456.788 formában.',

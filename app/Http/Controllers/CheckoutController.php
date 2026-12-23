@@ -141,7 +141,9 @@ class CheckoutController extends Controller
             'countries' => app(BuyerEligibility::class)->applies()
                 ? array_filter((array) __('countries'), fn (string $country) => app(BuyerEligibility::class)->allowsCountry($country), ARRAY_FILTER_USE_KEY)
                 : __('countries'),
-            'foreignCompaniesOnly' => app(BuyerEligibility::class)->companiesOnly('XX'),
+            // Only while a country abroad is on offer; until then nothing about foreign companies is shown.
+            'foreignCompaniesOnly' => app(BuyerEligibility::class)->companiesOnly('XX')
+                && collect(array_keys((array) __('countries')))->contains(fn (string $country) => $country !== 'HU' && app(BuyerEligibility::class)->allowsCountry($country)),
             'account' => $account,
             // Countries whose market has prices; the page warns about the rest
             // before submitting. The server checks again.

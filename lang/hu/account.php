@@ -215,6 +215,7 @@ return [
         'complete' => 'A számlázási profil teljes, a fizetéshez használható.',
         'incomplete' => 'Hiányzó számlázási adatok: :fields. Fizetős rendelés előtt pótolja őket.',
         'checkout_required' => 'A kiválasztott csomag folytatásához adja meg a hiányzó számlázási adatokat.',
+        'checkout_return' => 'Módosítsa az adatait, ha szükséges. Mentés után visszatérhet a megrendeléshez.',
         'checkout_missing' => 'Kötelező adatok: :fields.',
         'first_name' => 'Keresztnév',
         'last_name' => 'Vezetéknév',

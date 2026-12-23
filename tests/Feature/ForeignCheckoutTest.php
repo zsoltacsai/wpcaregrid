@@ -149,7 +149,7 @@ class ForeignCheckoutTest extends TestCase
 
     public function test_a_number_that_is_missing_malformed_or_not_valid_stops_the_order(): void
     {
-        foreach ([null, 'x', 'FR12345678901', '!!'] as $number) {
+        foreach (['x', 'FR12345678901', '!!'] as $number) {
             $this->assertRefused($this->submit(['tax_id' => $number]), 'tax_id', 'vat_number_invalid');
         }
         $this->assertSame([], $this->vies->asked);
@@ -224,14 +224,27 @@ class ForeignCheckoutTest extends TestCase
         $this->actingAs($customer->user);
 
         // No number on file: to the profile, where it can be entered. A number in the request is not used.
-        $this->submit()->assertRedirectContains(route('account.profile'));
-        $this->get(route('account.profile'))->assertOk()->assertSee('name="tax_id"', false);
+        $profile = $this->submit()->assertRedirectContains(route('account.profile'))->headers->get('Location');
+        $this->get($profile)->assertOk()
+            ->assertSee(__('account.profile.checkout_missing', ['fields' => __('checkout.fields.business_tax_id')]))
+            ->assertSee(__('checkout.fields.business_tax_id_hint'))
+            ->assertDontSee(__('account.profile.tax_id').' <span', false);
         $this->assertSame([], $this->vies->asked);
 
-        $customer->update(['tax_identifier_encrypted' => 'DE111111111']);
+        // Saving without it names the field; saving with it leads back to the order.
+        $save = fn (?string $number) => $this->from($profile)->put(route('account.profile.update'), ['continue_checkout' => '1', 'product' => 'wordpress', 'plan' => 'business',
+            'interval' => 'monthly', 'first_name' => 'Anna', 'last_name' => 'Beispiel', 'customer_type' => 'company', 'company_name' => 'Beispiel GmbH', 'country_code' => 'DE',
+            'tax_id' => $number, 'address_line1' => 'Musterstr. 1', 'postal_code' => '10115', 'city' => 'Berlin']);
+        $save('')->assertRedirect($profile)->assertSessionHasErrors(['tax_id' => __('checkout.errors.business_tax_id_required')]);
+        $save('DE111111111')->assertRedirectContains(route('checkout.show'));
+        $customer->refresh();
         $this->actingAs($customer->user->fresh());
         $this->submit(['business_purpose' => null])->assertSessionHasErrors('business_purpose');
         $this->submit(['country' => 'HU', 'currency' => 'HUF'])->assertSessionHasErrors(['country' => __('checkout.errors.country_differs_from_profile')]);
+        // The error page leads to the profile and from there back to this order, and the profile then has nothing to miss.
+        $this->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'business', 'interval' => 'monthly']))->assertOk()
+            ->assertSee('continue_checkout=1', false)->assertSee(__('checkout.identity.change_profile'));
+        $this->get($profile)->assertOk()->assertSee(__('account.profile.checkout_return'));
         $this->submit()->assertRedirectContains('checkout.stripe.com');
         $this->assertSame(['DE111111111'], $this->vies->asked);
         $this->assertSame($customer->id, CheckoutIntent::sole()->customer_id);
@@ -242,6 +255,38 @@ class ForeignCheckoutTest extends TestCase
         $this->actingAs($private->user);
         $this->submit()->assertSessionHasErrors(['country' => __('checkout.errors.foreign_companies_only')]);
         $this->assertSame(1, CheckoutIntent::count());
+    }
+
+    public function test_the_identifier_is_asked_for_by_name_and_the_declaration_is_visible_after_an_error(): void
+    {
+        $this->assertRefused($this->submit(['tax_id' => '']), 'tax_id', 'business_tax_id_required');
+        $this->submit(['business_purpose' => null])->assertSessionHasErrors('business_purpose');
+        // Without JavaScript nothing removes x-cloak, so the box must not carry it once it is needed.
+        $html = $this->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'business', 'interval' => 'monthly']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<div x-show="foreignCompany && customerType === \'company\'"\s*>/', html_entity_decode($html));
+    }
+
+    public function test_a_check_made_for_another_customer_is_not_evidence_for_this_order(): void
+    {
+        $this->submit()->assertRedirect();
+        $identity = Customer::factory()->create()->id;
+        $other = DB::table('customer_billing_identities')->insertGetId(['customer_id' => $identity, 'version' => 1, 'customer_type' => 'company', 'legal_name' => 'Other GmbH',
+            'country_code' => 'DE', 'source' => 'profile', 'verification_status' => 'not_required', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('vat_validations')->update(['customer_billing_identity_id' => $other]);
+        $this->submit(['email' => 'second@company.example'])->assertRedirectContains('checkout.stripe.com');
+        $this->assertCount(2, $this->vies->asked);
+    }
+
+    public function test_one_visitor_cannot_use_up_the_questions_of_everyone(): void
+    {
+        config(['foreign_sales.vies_per_visitor' => 2]);
+        $this->vies->answer = new VatProviderResult(false);
+        foreach (['DE100000001', 'DE100000002'] as $number) {
+            $this->submit(['tax_id' => $number])->assertSessionHasErrors(['tax_id' => __('checkout.errors.vat_number_invalid')]);
+        }
+        $this->submit(['tax_id' => 'DE100000003'])->assertSessionHasErrors(['tax_id' => __('checkout.errors.vat_check_unavailable')]);
+        $this->vies->answer = new VatProviderResult(true);
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->submit()->assertRedirectContains('checkout.stripe.com');
     }
 
     public function test_the_production_profile_always_follows_the_rules_and_the_main_switch_stays_the_lock(): void
