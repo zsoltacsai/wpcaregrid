@@ -57,7 +57,7 @@ final class ProductionOwnerSurfaces
             'patterns' => ['~^/owner/offers/'.self::UUID.'$~D'],
         ],
         'billing_read' => [
-            'paths' => ['/owner/billing/invoice-intents', '/owner/billing/markers', '/owner/billing/invoice-data', '/owner/billing/eu-sales'],
+            'paths' => ['/owner/billing/invoice-intents', '/owner/billing/markers', '/owner/billing/invoice-data', '/owner/billing/eu-sales', '/owner/billing/revenue-watch'],
             'patterns' => ['~^/owner/billing/invoice-intents/'.self::ID.'$~D'],
         ],
         'content_read' => [

@@ -50,10 +50,10 @@ final class InvoiceTaxNotes
     }
 
     /** Payments whose event could not open a note, for example because it arrived before the subscription. */
-    public function openMissing(): int
+    public function openMissing(int $days = 30): int
     {
         $invoices = BillingInvoice::query()->where('invoice_status', 'paid')->where('amount_paid', '>', 0)
-            ->whereBetween('paid_at', [now()->subDays(30), now()->subMinutes(15)])
+            ->whereBetween('paid_at', [now()->subDays($days), now()->subMinutes(15)])
             ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('invoice_tax_notes')->whereColumn('invoice_tax_notes.billing_invoice_id', 'billing_invoices.id'))
             ->orderBy('id')->limit(50)->pluck('id');
         $invoices->each(fn (int $id) => DB::transaction(fn () => $this->open(BillingInvoice::query()->lockForUpdate()->findOrFail($id))));

@@ -5,6 +5,7 @@ namespace App\Owner;
 use App\Backups\BackupStatus;
 use App\Backups\ServiceEndRetention;
 use App\Backups\Storage\StorageManager;
+use App\Billing\RevenueWatch;
 use App\Cloudflare\CloudflareDnsException;
 use App\Cloudflare\CloudflareDnsService;
 use App\Connector\HealthStatus;
@@ -78,6 +79,7 @@ final class SystemStatus
             $this->operatorConsole(),
             $this->publicPurchase(),
             $this->invoiceData(),
+            $this->revenueWatch(),
             $this->ownerMutations(),
             $this->compatibilityRefresh(),
             $this->privacyRetentionGate(),
@@ -745,8 +747,12 @@ final class SystemStatus
     {
         // Two hours more than the limit after which a check hands over to a person: one still open then keeps failing.
         $stuck = now()->subHours((int) config('invoice_tax.vat_check_give_up_hours') + 2);
-        $waiting = $this->safeCount(fn () => InvoiceTaxNote::query()->where('state', InvoiceTaxNote::DECISION)
+        $waiting = $this->safe(fn () => InvoiceTaxNote::query()->where('state', InvoiceTaxNote::DECISION)
             ->orWhere(fn ($query) => $query->where('state', InvoiceTaxNote::CHECKING)->where('created_at', '<=', $stuck)->where(fn ($open) => $open->whereNull('reopened_at')->orWhere('reopened_at', '<=', now()->subHours(2))))->count());
+
+        if ($waiting === null) {
+            return new StatusCheck('invoice_data', HealthStatus::Unknown, __('owner.system.summaries.not_readable'));
+        }
 
         return new StatusCheck('invoice_data', $waiting > 0 ? HealthStatus::Attention : HealthStatus::Healthy, __('owner.system.summaries.'.($waiting > 0 ? 'invoice_data_waiting' : 'invoice_data_ok'), ['count' => $waiting]));
     }
@@ -786,6 +792,24 @@ final class SystemStatus
         return $problems === []
             ? new StatusCheck('public_purchase', HealthStatus::Healthy, __('owner.system.summaries.public_purchase_open'), $details)
             : new StatusCheck('public_purchase', HealthStatus::Attention, __('owner.system.summaries.public_purchase_refused', ['codes' => implode(', ', $problems)]), $details);
+    }
+
+    /** Income near a tax limit (docs/REVENUE_WATCH.md): the Owner tells the accountant. Amounts are on the Owner's page only. */
+    private function revenueWatch(): StatusCheck
+    {
+        $watch = $this->safe(fn () => app(RevenueWatch::class)->status((int) now('Europe/Budapest')->year));
+        $status = $watch['status'] ?? null;
+        $details = [];
+        foreach ($watch['causes'] ?? [] as $cause) {
+            $details[$cause['year'].': '.__('owner.revenue_watch.indicators.'.$cause['limit'])] = __('owner.revenue_watch.'.($cause['attention'] ? 'tell_accountant' : 'not_known'));
+        }
+
+        return new StatusCheck('revenue_watch', $status ?? HealthStatus::Unknown, __('owner.system.summaries.'.match ($status) {
+            null => 'not_readable',
+            HealthStatus::Attention => 'revenue_watch_attention',
+            HealthStatus::Unknown => 'revenue_watch_unknown',
+            default => 'revenue_watch_ok',
+        }, ['percent' => config('revenue_watch.attention_percent')]), $details);
     }
 
     /**

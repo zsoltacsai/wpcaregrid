@@ -13,7 +13,7 @@
 {{ __('emails.owner_payment_received.invoice') }}
 @if ($note)
 
-{{ $note->treatment?->invoiceText() ? __('emails.owner_payment_received.text', ['text' => $note->treatment->invoiceText(), 'code' => $note->treatment->szamlazzCode()]) : __('emails.owner_payment_received.text_other') }}
+{{ $note->treatment?->invoiceText() ? __('emails.owner_payment_received.text', ['text' => $note->treatment->invoiceText(), 'code' => $note->treatment->vatCode()]) : __('emails.owner_payment_received.text_other') }}
 @endif
 @endif
 

@@ -1,26 +1,26 @@
 # Invoice data
 
-Invoices are issued by hand in Számlázz.hu. For every paid subscription invoice this tells the Owner what the invoice must say, or that a person has to decide first.
+Invoices are issued by hand in Vendolum, our own invoicing system (Owner decision 2026-12-23: no Számlázz.hu connection). For every paid subscription invoice this tells the Owner what the invoice must say, or that a person has to decide first.
 Nothing here issues an invoice, changes a price or a subscription, or files a report. Built on the accountant sheet of 2026-12-23; **adjust after the accountant's answer**.
 
 ## What happens at a payment
 
 `invoice.paid` opens one row in `invoice_tax_notes` (`App\Invoicing\InvoiceTaxNotes`), in the same transaction. A queued job then works it out from the customer's current billing details:
 
-| Buyer | Invoice text | Számlázz.hu code |
+| Buyer | Invoice text | VAT code |
 |---|---|---|
 | Hungary | alanyi adómentes | AAM |
 | EU company, number confirmed by VIES at this payment | fordított adózás / reverse charge | EUFAD37 |
 | Swiss company | Áfa tv. területi hatályán kívül | HO |
 | Anything else, or a doubt | a person decides | |
 
-The codes come from our own registry; check them with a test invoice in Számlázz.hu before the first real foreign invoice.
+Vendolum has the same codes (NAV names them), the currency and the MNB rate of the day. Its foreign codes are switched off until the accountant confirms them, and a VAT-exempt seller cannot use them yet: both are needed before the first foreign invoice.
 
 - **VIES is asked at every payment**, the first and each renewal. Not valid: the invoice waits, the Owner is told, the service continues. No answer: asked again every hour, after 24 hours the Owner decides or checks again.
 - **A person has to look** when VIES returns no name or address or a different one (the name is compared without case, accents and punctuation; of the address only the postal code and the city),
   when the postal code may be in an EU territory outside the VAT area (`config/invoice_tax.php`), when the billing country changed since the order, and once for every Swiss company (the register at www.uid.admin.ch).
 - **A decision is used again** for later payments while the billing details, the number, the name and the address in VIES are the same. A number that is not valid is never covered by an earlier decision.
-  The last decision counts: "Change the treatment" is also there on payments that are ready or invoiced, and the next payment then waits for a decision when it would come out differently. "Check again" withdraws the decision of that payment and uses no earlier one; until it is decided, the next payment waits too. The system page counts payments that wait.
+  The last decision counts: "Change the treatment" is also there on payments that are ready or invoiced, and the next payment then waits for a decision when it would come out differently. "Check again" withdraws the decision of that payment and uses no earlier one; until it is decided, the next payment waits too, and then needs its own decision or "Check again". The system page counts payments that wait.
 - Reverse charge cannot be chosen without a number VIES confirmed for that payment.
 - `INVOICE_SELLER_VAT_EXEMPT=false` (when the exemption ends) makes every Hungarian invoice wait for a decision. Anything but a clear yes counts as false.
 - **Refunded before the invoice was issued:** the page shows the refund. Ask the accountant what to issue; choose "Something else" so that it is not expected on the EU list, and record what was issued. That is then the last decision, so the customer's next payment waits once.

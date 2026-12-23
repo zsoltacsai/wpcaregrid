@@ -2,7 +2,7 @@
 
 namespace App\Invoicing;
 
-/** How a hand-made invoice treats VAT. Texts and Számlázz.hu codes: accountant sheet of 2026-12-23 (docs/INVOICE_DATA.md). */
+/** How a hand-made invoice treats VAT. Texts and VAT codes (the ones NAV uses): accountant sheet of 2026-12-23 (docs/INVOICE_DATA.md). */
 enum InvoiceTreatment: string
 {
     case HungarianExempt = 'hu_exempt';
@@ -23,7 +23,7 @@ enum InvoiceTreatment: string
         };
     }
 
-    public function szamlazzCode(): ?string
+    public function vatCode(): ?string
     {
         return match ($this) {
             self::HungarianExempt => 'AAM',

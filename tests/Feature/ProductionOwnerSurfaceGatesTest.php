@@ -30,7 +30,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         'pricing_read' => ['owner/pricing', 'owner/pricing/prices/{price}', 'owner/pricing/stripe-catalogue', 'owner/pricing/stripe-catalogue/{operation}'],
         'coupons_read' => ['owner/coupons', 'owner/coupons/create', 'owner/coupons/{coupon}'],
         'offers_read' => ['owner/offers', 'owner/offers/create', 'owner/offers/{offer}'],
-        'billing_read' => ['owner/billing/invoice-intents', 'owner/billing/invoice-intents/{invoiceIntent}', 'owner/billing/markers', 'owner/billing/invoice-data', 'owner/billing/eu-sales'],
+        'billing_read' => ['owner/billing/invoice-intents', 'owner/billing/invoice-intents/{invoiceIntent}', 'owner/billing/markers', 'owner/billing/invoice-data', 'owner/billing/eu-sales', 'owner/billing/revenue-watch'],
         'content_read' => ['owner/content', 'owner/content/{section}/{locale}', 'owner/preview/{locale}'],
         'seo_read' => ['owner/seo', 'owner/seo/{section}/{locale}'],
         'system_read' => ['owner/system'],
@@ -598,7 +598,7 @@ class ProductionOwnerSurfaceGatesTest extends TestCase
         $links = [
             'owner.dashboard' => 'dashboard', 'owner.customers.index' => 'customers_read', 'owner.withdrawals.index' => 'customers_read', 'owner.websites.index' => 'websites_read', 'owner.operators.index' => 'operators_read',
             'owner.pricing.index' => 'pricing_read', 'owner.coupons.index' => 'coupons_read', 'owner.offers.index' => 'offers_read', 'owner.billing.invoice-intents.index' => 'billing_read',
-            'owner.billing.markers.index' => 'billing_read', 'owner.billing.invoice-data.index' => 'billing_read', 'owner.billing.eu-sales.index' => 'billing_read', 'owner.content.index' => 'content_read', 'owner.seo.index' => 'seo_read', 'owner.system' => 'system_read',
+            'owner.billing.markers.index' => 'billing_read', 'owner.billing.invoice-data.index' => 'billing_read', 'owner.billing.eu-sales.index' => 'billing_read', 'owner.billing.revenue-watch' => 'billing_read', 'owner.content.index' => 'content_read', 'owner.seo.index' => 'seo_read', 'owner.system' => 'system_read',
             'owner.platform-updates.index' => 'platform_updates_read', 'owner.privacy-requests.index' => 'privacy_read', 'owner.privacy-retention.index' => 'privacy_read',
             'owner.legal-documents.index' => 'legal_read', 'owner.monitoring.index' => 'monitoring_read', 'owner.settings.index' => 'settings_read', 'owner.integrations.index' => 'integrations_read',
         ];
