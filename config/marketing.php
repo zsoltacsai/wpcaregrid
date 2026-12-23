@@ -17,7 +17,7 @@ return [
 
     'links' => [
         'login' => $link('MARKETING_LOGIN_URL', '/login'),
-        'contact' => 'mailto:contact@zsoltacsai.com',
+        'contact' => 'mailto:contact@vendolum.com',
         'terms' => $link('MARKETING_TERMS_URL', '/terms'),
         'privacy' => $link('MARKETING_PRIVACY_URL', '/privacy'),
         'cookies' => $link('MARKETING_COOKIES_URL', '/cookie-policy'),

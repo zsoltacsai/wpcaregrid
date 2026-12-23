@@ -1229,7 +1229,7 @@ class CheckoutTest extends TestCase
     public function test_pricing_page_plan_buttons_use_contact_only_actions_in_marketing_only_mode(): void
     {
         config([
-            'marketing.links.contact' => 'mailto:contact@zsoltacsai.com',
+            'marketing.links.contact' => 'mailto:contact@vendolum.com',
             'marketing_release.profile' => 'marketing_only',
         ]);
 
@@ -1257,7 +1257,7 @@ class CheckoutTest extends TestCase
 
         foreach ($actions as $action) {
             $this->assertInstanceOf(\DOMElement::class, $action);
-            $this->assertSame('mailto:contact@zsoltacsai.com', $action->getAttribute('href'));
+            $this->assertSame('mailto:contact@vendolum.com', $action->getAttribute('href'));
             $this->assertFalse($action->hasAttribute('x-bind:href'), 'Marketing-only actions must not carry hidden checkout URLs.');
         }
 

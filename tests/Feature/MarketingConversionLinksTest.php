@@ -15,22 +15,22 @@ class MarketingConversionLinksTest extends TestCase
 
     public function test_hungarian_and_english_marketing_pages_use_the_approved_contact_email(): void
     {
-        config(['marketing.links.contact' => 'mailto:contact@zsoltacsai.com']);
+        config(['marketing.links.contact' => 'mailto:contact@vendolum.com']);
 
         foreach (['en', 'hu'] as $locale) {
             $home = $this->get('/'.$locale.'/')->assertOk()->getContent();
             $pricing = $this->get('/'.$locale.'/pricing')->assertOk()->getContent();
 
-            $this->assertStringContainsString('mailto:contact@zsoltacsai.com', $home, $locale.' homepage contact');
+            $this->assertStringContainsString('mailto:contact@vendolum.com', $home, $locale.' homepage contact');
             $this->assertStringNotContainsString('href="/contact"', $home, $locale.' homepage must not link to a missing contact route');
-            $this->assertStringContainsString('mailto:contact@zsoltacsai.com', $pricing, $locale.' pricing contact');
+            $this->assertStringContainsString('mailto:contact@vendolum.com', $pricing, $locale.' pricing contact');
         }
     }
 
     public function test_marketing_only_pricing_cards_render_contact_links_without_checkout_urls(): void
     {
         config([
-            'marketing.links.contact' => 'mailto:contact@zsoltacsai.com',
+            'marketing.links.contact' => 'mailto:contact@vendolum.com',
             'marketing_release.profile' => 'marketing_only',
         ]);
 
@@ -43,7 +43,7 @@ class MarketingConversionLinksTest extends TestCase
             $this->assertStringNotContainsString('/checkout', $pricingMarkup, $locale.' pricing markup must not contain a checkout URL');
 
             foreach ($links as $link) {
-                $this->assertSame('mailto:contact@zsoltacsai.com', $link->getAttribute('href'));
+                $this->assertSame('mailto:contact@vendolum.com', $link->getAttribute('href'));
                 $this->assertFalse($link->hasAttribute('x-bind:href'), 'Marketing-only plan actions must not carry an Alpine checkout URL.');
                 $this->assertStringContainsString(
                     $locale === 'en' ? 'Contact us about this plan' : 'Érdeklődj a csomagról',
@@ -56,7 +56,7 @@ class MarketingConversionLinksTest extends TestCase
     public function test_invalid_marketing_profile_fails_closed_to_contact_only_pricing_actions(): void
     {
         config([
-            'marketing.links.contact' => 'mailto:contact@zsoltacsai.com',
+            'marketing.links.contact' => 'mailto:contact@vendolum.com',
             'marketing_release.profile' => 'unexpected-profile',
         ]);
 
@@ -65,7 +65,7 @@ class MarketingConversionLinksTest extends TestCase
 
         $this->assertNotEmpty($this->marketingPlanLinks($pricingMarkup));
         $this->assertStringNotContainsString('/checkout', $pricingMarkup);
-        $this->assertStringContainsString('mailto:contact@zsoltacsai.com', $pricingMarkup);
+        $this->assertStringContainsString('mailto:contact@vendolum.com', $pricingMarkup);
     }
 
     public function test_invitation_beta_pricing_keeps_the_existing_server_resolved_checkout_selection(): void
@@ -87,7 +87,7 @@ class MarketingConversionLinksTest extends TestCase
 
     public function test_legacy_published_contact_paths_are_replaced_with_email_without_rewriting_other_cms_links(): void
     {
-        config(['marketing.links.contact' => 'mailto:contact@zsoltacsai.com']);
+        config(['marketing.links.contact' => 'mailto:contact@vendolum.com']);
 
         foreach (['en', 'hu'] as $locale) {
             $faq = ContentSchema::section('home.faq')->builtIn($locale);
@@ -113,7 +113,7 @@ class MarketingConversionLinksTest extends TestCase
         foreach (['en', 'hu'] as $locale) {
             $html = $this->get('/'.$locale.'/')->assertOk()->getContent();
 
-            $this->assertGreaterThanOrEqual(4, substr_count($html, 'mailto:contact@zsoltacsai.com'), $locale.' approved contact links');
+            $this->assertGreaterThanOrEqual(4, substr_count($html, 'mailto:contact@vendolum.com'), $locale.' approved contact links');
             $this->assertStringNotContainsString('href="/contact"', $html, $locale.' stale CMS contact route');
             $this->assertStringNotContainsString('wpcaregrid.com/contact', $html, $locale.' stale absolute CMS contact route');
             $this->assertStringContainsString('href="https://example.test/marketing-contact-regression"', $html, $locale.' unrelated CMS CTA must remain unchanged');

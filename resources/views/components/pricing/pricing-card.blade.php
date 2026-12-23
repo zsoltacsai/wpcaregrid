@@ -89,7 +89,7 @@
         </x-ui.button>
     @else
         <x-ui.button
-            :href="$home ? '#contact' : config('marketing.links.contact', 'mailto:contact@zsoltacsai.com')"
+            :href="$home ? '#contact' : config('marketing.links.contact', 'mailto:contact@vendolum.com')"
             :variant="$plan->highlighted ? 'primary' : 'secondary'"
             size="lg"
             class="mt-6 w-full"

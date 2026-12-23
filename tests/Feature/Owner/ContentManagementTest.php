@@ -266,7 +266,7 @@ class ContentManagementTest extends TestCase
         $this->save('pricing.wordpress.business', 'en', $fields, 'publish')->assertSessionHasNoErrors();
 
         config([
-            'marketing.links.contact' => 'mailto:contact@zsoltacsai.com',
+            'marketing.links.contact' => 'mailto:contact@vendolum.com',
             'marketing_release.profile' => 'marketing_only',
         ]);
 
