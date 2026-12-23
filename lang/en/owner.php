@@ -949,6 +949,7 @@ return [
             'service_end_deletion_unknown' => 'The retention time could not be read, so nothing is deleted.',
             'order_confirmations_unsent' => ':count order confirmation(s) did not reach the customer. The law requires them: fix the mail problem, then run billing:emails:drain --retry-order-confirmations.',
             'withdrawal_mails_waiting' => 'Withdrawal e-mails of :count statement(s) are waiting: the mail limit was reached or no verified Owner login exists. Each statement has a 14-day deadline.',
+            'not_readable' => 'This could not be read from the database.',
             'invoice_data_ok' => 'No payment waits for a decision about its invoice.',
             'invoice_data_waiting' => ':count payment(s) wait for a decision or could not be checked for more than a day. See Invoice data.',
             'public_purchase_off' => 'Closed (default): only invited e-mails can start a checkout.',

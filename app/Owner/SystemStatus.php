@@ -747,8 +747,12 @@ final class SystemStatus
     {
         // Two hours more than the limit after which a check hands over to a person: one still open then keeps failing.
         $stuck = now()->subHours((int) config('invoice_tax.vat_check_give_up_hours') + 2);
-        $waiting = $this->safeCount(fn () => InvoiceTaxNote::query()->where('state', InvoiceTaxNote::DECISION)
+        $waiting = $this->safe(fn () => InvoiceTaxNote::query()->where('state', InvoiceTaxNote::DECISION)
             ->orWhere(fn ($query) => $query->where('state', InvoiceTaxNote::CHECKING)->where('created_at', '<=', $stuck)->where(fn ($open) => $open->whereNull('reopened_at')->orWhere('reopened_at', '<=', now()->subHours(2))))->count());
+
+        if ($waiting === null) {
+            return new StatusCheck('invoice_data', HealthStatus::Unknown, __('owner.system.summaries.not_readable'));
+        }
 
         return new StatusCheck('invoice_data', $waiting > 0 ? HealthStatus::Attention : HealthStatus::Healthy, __('owner.system.summaries.'.($waiting > 0 ? 'invoice_data_waiting' : 'invoice_data_ok'), ['count' => $waiting]));
     }
@@ -793,7 +797,10 @@ final class SystemStatus
     /** Income near a tax limit (docs/REVENUE_WATCH.md): the Owner tells the accountant. Amounts are on the Owner's page only. */
     private function revenueWatch(): StatusCheck
     {
-        $attention = app(RevenueWatch::class)->needsAttention((int) now('Europe/Budapest')->year);
+        $attention = $this->safe(fn () => app(RevenueWatch::class)->needsAttention((int) now('Europe/Budapest')->year));
+        if ($attention === null) {
+            return new StatusCheck('revenue_watch', HealthStatus::Unknown, __('owner.system.summaries.not_readable'));
+        }
 
         return new StatusCheck('revenue_watch', $attention ? HealthStatus::Attention : HealthStatus::Healthy, __('owner.system.summaries.'.($attention ? 'revenue_watch_attention' : 'revenue_watch_ok'), ['percent' => config('revenue_watch.attention_percent')]));
     }

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\Website;
 use App\Owner\SystemStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -105,6 +106,13 @@ class RevenueWatchTest extends TestCase
         $this->assertSame(HealthStatus::Healthy, $status());
         $this->paid('HU', 'individual', 100);
         $this->assertSame(HealthStatus::Attention, $status());
+    }
+
+    public function test_what_cannot_be_read_is_not_healthy(): void
+    {
+        Schema::drop('invoice_tax_notes');
+        $checks = collect(app(SystemStatus::class)->checks())->keyBy('key');
+        $this->assertSame([HealthStatus::Unknown, HealthStatus::Unknown], [$checks['invoice_data']->status, $checks['revenue_watch']->status]);
     }
 
     public function test_last_year_counts_for_the_eu_limit_and_a_year_without_a_limit_is_said_so(): void
