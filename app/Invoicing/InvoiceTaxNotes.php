@@ -217,7 +217,9 @@ final class InvoiceTaxNotes
     private function outcome(InvoiceTaxNote $note, array $columns, array $reasons): array
     {
         $last = $this->lastDecision($note, $columns['billing_identity_id']);
-        if ($last?->decided_at && $last->treatment !== $columns['treatment']) {
+        if ($last && ! $last->decided_at) {
+            $reasons = ['decision_open', ...$reasons];
+        } elseif ($last && $last->treatment !== $columns['treatment']) {
             $reasons = ['decided_differently', ...$reasons];
         }
         $same = $reasons !== [] && $note->reopened_at === null && $last?->decided_at && $this->covers($last, $columns, $reasons);
@@ -273,8 +275,9 @@ final class InvoiceTaxNotes
             $words = static fn (?string $text): array => array_map(fn (string $language) => trim(preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii((string) $text, $language))) ?? ''), ['en', 'de']);
             $addresses = $words($check->provider_address);
             $holds = fn (?string $part, bool $code = false): bool => collect($words($part))->contains(function (string $text) use ($addresses, $code) {
-                // "1234 AB" and "1234AB" are the same postal code.
-                $pattern = $code ? implode(' ?', str_split(str_replace(' ', '', $text))) : $text;
+                // "1234 AB" and "1234AB" are the same postal code; four digits are never written apart.
+                $short = str_replace(' ', '', $text);
+                $pattern = $code && preg_match('/^\d{4}$/', $short) !== 1 ? implode(' ?', str_split($short)) : $text;
 
                 return $text !== '' && collect($addresses)->contains(fn (string $address) => preg_match('/(?<![a-z0-9])'.$pattern.'(?![a-z0-9])/', $address) === 1);
             });

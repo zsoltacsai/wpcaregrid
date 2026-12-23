@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Checkout\CheckoutStatus;
+use App\Connector\HealthStatus;
 use App\Invoicing\EuSalesList;
 use App\Invoicing\InvoiceTreatment;
 use App\Mail\EuSalesListDue;
@@ -14,6 +15,7 @@ use App\Models\Customer;
 use App\Models\InvoiceTaxNote;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Owner\SystemStatus;
 use App\Tax\CustomerBillingIdentityService;
 use App\Tax\Vat\VatNumberProvider;
 use App\Tax\Vat\VatProviderResult;
@@ -182,7 +184,7 @@ class InvoiceDataTest extends TestCase
             'other name' => [[], ['Other GmbH', '10115 Berlin'], 'decision', $rc, ['name_differs']],
             'other address' => [[], ['Beispiel GmbH', '80331 München'], 'decision', $rc, ['address_differs']],
             'accents and case' => [['company_name' => 'Müller & Söhne', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '80331', 'city' => 'München']], ['MUELLER & SOEHNE', '80331 MUENCHEN'], 'ready', $rc, []],
-            'postal code only inside other numbers' => [['billing_address' => ['line1' => 'A 1', 'postal_code' => '1010', 'city' => 'Berlin']], ['Beispiel GmbH', 'Gasse 110, 1020 Berlin'], 'decision', $rc, ['address_differs']],
+            'postal code only inside other numbers' => [['billing_address' => ['line1' => 'A 1', 'postal_code' => '1010', 'city' => 'Berlin']], ['Beispiel GmbH', 'Gasse 10/10, 1020 Berlin'], 'decision', $rc, ['address_differs']],
             'postal code written apart' => [['country' => 'NL', 'tax_id' => 'NL123456789B01', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '1234AB', 'city' => 'Den Haag']], ['Beispiel GmbH', "A 1\n1234 AB DEN HAAG"], 'ready', $rc, []],
             'Canary Islands' => [['country' => 'ES', 'tax_id' => 'ESB12345678', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '35001', 'city' => 'Las Palmas']], ['Beispiel GmbH', '35001 Las Palmas'], 'decision', $rc, ['special_territory']],
             'Swiss company' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.788'], null, 'decision', InvoiceTreatment::OutsideScope, ['swiss_register']],
@@ -260,7 +262,14 @@ class InvoiceDataTest extends TestCase
         $intent = $this->order();
         $note = $this->pay($intent);
         $this->asOwner()->post(route('owner.billing.invoice-data.decide', $note), ['treatment' => 'other', 'seen' => $note->seen()])->assertSessionHas('status');
-        $this->assertNote($this->pay($intent, 'in_2'), 'decision', InvoiceTreatment::EuReverseCharge, ['decided_differently']);
+        $second = $this->pay($intent, 'in_2');
+        $this->assertNote($second, 'decision', InvoiceTreatment::EuReverseCharge, ['decided_differently']);
+        $this->assertSame(HealthStatus::Attention, collect(app(SystemStatus::class)->checks())->firstWhere('key', 'invoice_data')->status);
+
+        // Asked again and left open: the next payment waits as well.
+        $this->travel(1)->minutes();
+        $this->post(route('owner.billing.invoice-data.recheck', $second));
+        $this->assertNote($this->pay($intent, 'in_3'), 'decision', InvoiceTreatment::EuReverseCharge, ['decision_open']);
     }
 
     public function test_a_check_the_owner_asked_for_is_announced_when_it_ends_later(): void
@@ -281,13 +290,13 @@ class InvoiceDataTest extends TestCase
 
     public function test_a_check_that_breaks_waits_and_then_goes_to_the_owner(): void
     {
-        $this->vies->answer = new \RuntimeException('broken');
+        config(['invoice_tax.special_territories.DE' => '/(']); // breaks our own code, not VIES
         $note = $this->pay($this->order());
         $this->assertSame('checking', $note->state);
         $this->assertTrue($note->next_check_at->gt(now()->addMinutes(50)));
         $this->travel(25)->hours();
         $this->artisan('billing:invoice-data:check')->assertSuccessful();
-        $this->assertContains($note->refresh()->reasons, [['check_failed'], ['vat_check_unavailable']]);
+        $this->assertNote($note->refresh(), 'decision', null, ['check_failed']);
         Mail::assertSent(OwnerPaymentReceived::class, 1);
     }
 
@@ -306,7 +315,7 @@ class InvoiceDataTest extends TestCase
         Mail::assertSent(OwnerPaymentReceived::class, 1);
     }
 
-    public function test_the_page_opens_one_payment_and_says_when_changes_are_closed(): void
+    public function test_the_page_opens_one_payment(): void
     {
         $intent = $this->order();
         [$first, $second] = [$this->pay($intent), $this->pay($intent, 'in_2')];

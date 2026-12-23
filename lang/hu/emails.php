@@ -65,6 +65,8 @@ return [
         'invoice' => 'A számlákat egyelőre kézzel állítjuk ki. Állítsa ki a fizetés számláját a Számlázz.hu-ban.',
         'detail' => 'Stripe-számla: :invoice.',
         'decision' => 'Még ne állítsa ki a számlát. Előbb döntés kell:',
+        'checking' => 'Még ne állítsd ki a számlát. Az adószám ellenőrzése újra fut, az eredmény az oldalon látszik.',
+        'text_other' => 'A számlára kerülő szöveg: ahogy a könyvelő mondta.',
         'text' => 'A számla szövege: :text. Számlázz.hu áfakód: :code.',
         'action_invoice' => 'Számlaadatok megnyitása',
         'action' => 'Ügyfél megnyitása',

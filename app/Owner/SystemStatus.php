@@ -11,6 +11,7 @@ use App\Connector\HealthStatus;
 use App\Models\Backup;
 use App\Models\BillingEmailOutbox;
 use App\Models\Connector;
+use App\Models\InvoiceTaxNote;
 use App\Models\SecurityScan;
 use App\Models\Website;
 use App\Models\WithdrawalStatement;
@@ -76,6 +77,7 @@ final class SystemStatus
             $this->safetySwitches(),
             $this->operatorConsole(),
             $this->publicPurchase(),
+            $this->invoiceData(),
             $this->ownerMutations(),
             $this->compatibilityRefresh(),
             $this->privacyRetentionGate(),
@@ -736,6 +738,17 @@ final class SystemStatus
 
         return new StatusCheck('operator_console', HealthStatus::Healthy,
             __('owner.system.summaries.operator_console_open', ['surfaces' => implode(', ', $console->surfaces())]), $details);
+    }
+
+    /** Payments whose invoice waits for the Owner (docs/INVOICE_DATA.md). */
+    private function invoiceData(): StatusCheck
+    {
+        // Two hours more than the limit after which a check hands over to a person: one still open then keeps failing.
+        $stuck = now()->subHours((int) config('invoice_tax.vat_check_give_up_hours') + 2);
+        $waiting = $this->safeCount(fn () => InvoiceTaxNote::query()->where('state', InvoiceTaxNote::DECISION)
+            ->orWhere(fn ($query) => $query->where('state', InvoiceTaxNote::CHECKING)->where('created_at', '<=', $stuck)->where(fn ($open) => $open->whereNull('reopened_at')->orWhere('reopened_at', '<=', now()->subHours(2))))->count());
+
+        return new StatusCheck('invoice_data', $waiting > 0 ? HealthStatus::Attention : HealthStatus::Healthy, __('owner.system.summaries.'.($waiting > 0 ? 'invoice_data_waiting' : 'invoice_data_ok'), ['count' => $waiting]));
     }
 
     /** Public purchase on production (docs/PUBLIC_PURCHASE.md): off by default; fixed reason codes when it stays closed. */
