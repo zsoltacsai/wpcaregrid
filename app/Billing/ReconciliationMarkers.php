@@ -5,6 +5,7 @@ namespace App\Billing;
 use App\Models\BillingInvoice;
 use App\Models\BillingReconciliationMarker as Marker;
 use App\Models\Customer;
+use App\Models\RecoveryOffer;
 use App\Models\User;
 use App\Owner\AdminAudit;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -113,6 +114,38 @@ final class ReconciliationMarkers
             AdminAudit::record($owner, $to === Marker::STATUS_ACKNOWLEDGED ? 'billing_marker.acknowledged' : 'billing_marker.resolved', 'billing_marker', $locked->uuid, [
                 'kind' => $locked->kind,
                 'customer_linked' => $locked->customer_id !== null,
+            ]);
+
+            return true;
+        });
+    }
+
+    /**
+     * Links a marker to the invoice Stripe names for its payment (LinkReconciliationMarkers). The same agreement
+     * rules as in the webhook; the Owner workflow status does not change. False when nothing was linked.
+     */
+    public function linkToInvoice(int $markerId, string $stripeInvoiceId): bool
+    {
+        return DB::transaction(function () use ($markerId, $stripeInvoiceId): bool {
+            $marker = Marker::query()->lockForUpdate()->find($markerId);
+            $invoice = BillingInvoice::query()->where('stripe_invoice_id', $stripeInvoiceId)->lockForUpdate()->first();
+            if (! $marker || ! $invoice || $marker->billing_invoice_id !== null) {
+                return false;
+            }
+
+            $links = $this->linksOf($invoice, $marker->customer_id, $marker->customer?->stripe_customer_id);
+            if ($links['billing_invoice_id'] === null) {
+                return false;
+            }
+
+            if ($invoice->stripe_payment_intent_id === null) {
+                $invoice->forceFill(['stripe_payment_intent_id' => $marker->stripe_payment_intent_id])->save();
+            }
+            $marker->fill($links)->save();
+
+            AdminAudit::record(null, 'billing_marker.linked', 'billing_marker', $marker->uuid, [
+                'kind' => $marker->kind,
+                'customer_linked' => $marker->customer_id !== null,
             ]);
 
             return true;
@@ -251,9 +284,25 @@ final class ReconciliationMarkers
             : null;
 
         if (! $invoice) {
-            return ['customer_id' => $byStripe] + $none;
+            // A one-off recovery offer is paid without an invoice; the offer knows its customer.
+            $byOffer = $paymentIntentId !== null
+                ? RecoveryOffer::query()->where('stripe_payment_intent_id', $paymentIntentId)->value('customer_id')
+                : null;
+            if ($byOffer !== null && $byStripe !== null && (int) $byOffer !== (int) $byStripe) {
+                Log::warning('Stripe refund/dispute resolves to conflicting customers; marker left unlinked.');
+
+                return $none;
+            }
+
+            return ['customer_id' => $byStripe ?? $byOffer] + $none;
         }
 
+        return $this->linksOf($invoice, $byStripe, $stripeCustomerId);
+    }
+
+    /** @return array{customer_id: int|null, subscription_id: int|null, billing_invoice_id: int|null} */
+    private function linksOf(BillingInvoice $invoice, ?int $byStripe, ?string $stripeCustomerId): array
+    {
         $invoiceCustomer = $invoice->customer_id ?? $invoice->subscription?->customer_id;
         $conflict = ($invoiceCustomer !== null && $byStripe !== null && (int) $invoiceCustomer !== (int) $byStripe)
             || ($stripeCustomerId !== null && $invoice->stripe_customer_id !== null && $invoice->stripe_customer_id !== $stripeCustomerId)
@@ -261,7 +310,7 @@ final class ReconciliationMarkers
         if ($conflict) {
             Log::warning('Stripe refund/dispute resolves to conflicting customers; marker left unlinked.', ['invoice' => $invoice->stripe_invoice_id]);
 
-            return $none;
+            return ['customer_id' => null, 'subscription_id' => null, 'billing_invoice_id' => null];
         }
 
         return [

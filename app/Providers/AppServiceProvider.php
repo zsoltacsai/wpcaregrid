@@ -7,7 +7,9 @@ use App\AiProviders\ProviderHealthTransport;
 use App\AiProviders\ProviderRegistry;
 use App\Backups\OperatorDownloads\OperatorBackupDownloads;
 use App\Backups\Storage\StorageManager;
+use App\Billing\InvoicePaymentReader;
 use App\Billing\PaymentMethodPortalGateway;
+use App\Billing\StripeApiInvoicePaymentReader;
 use App\Billing\StripeApiSubscriptionReader;
 use App\Billing\StripePaymentMethodPortalGateway;
 use App\Billing\StripeSubscriptionManagementGateway;
@@ -114,6 +116,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PaymentMethodPortalGateway::class, fn () => new StripePaymentMethodPortalGateway(
             config('services.stripe.secret'),
             config('services.stripe.payment_method_portal_configuration'),
+            (bool) config('services.stripe.allow_live_mode'),
+        ));
+        $this->app->bind(InvoicePaymentReader::class, fn () => new StripeApiInvoicePaymentReader(
+            config('services.stripe.secret'),
             (bool) config('services.stripe.allow_live_mode'),
         ));
         $this->app->bind(StripeSubscriptionReader::class, fn () => new StripeApiSubscriptionReader(

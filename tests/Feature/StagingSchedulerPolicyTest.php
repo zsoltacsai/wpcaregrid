@@ -26,7 +26,7 @@ class StagingSchedulerPolicyTest extends TestCase
         'security:monitor', 'monitoring:run', 'system:scheduler-heartbeat', 'internal-plans:sync', 'billing:subscriptions:expire-grace',
     ];
 
-    private const STRIPE = ['offers:expire', 'stripe:webhooks:drain', 'stripe:subscriptions:reconcile'];
+    private const STRIPE = ['offers:expire', 'stripe:webhooks:drain', 'stripe:subscriptions:reconcile', 'stripe:markers:link'];
 
     private const MAIL = ['monitoring:deliver-alerts', 'billing:emails:drain', 'withdrawals:send-pending', 'platform:updates:digest'];
 
@@ -63,7 +63,7 @@ class StagingSchedulerPolicyTest extends TestCase
         $this->assertSame([], array_diff($scheduled, array_keys(StagingSchedulePolicy::TASKS)), 'a scheduled task without a classification');
         $this->assertSame([], array_diff(array_keys(StagingSchedulePolicy::TASKS), $scheduled), 'a classification for a task that is not scheduled');
         // monitoring:heartbeat is registered once per heartbeat (four), all with the same classification.
-        $this->assertCount(28, array_unique($scheduled));
+        $this->assertCount(29, array_unique($scheduled));
         $this->assertCount(4, array_keys($scheduled, 'monitoring:heartbeat', true));
         $this->assertEqualsCanonicalizing(
             array_merge(self::LOCAL, self::STRIPE, self::MAIL, self::CONNECTOR, self::EXTERNAL),
