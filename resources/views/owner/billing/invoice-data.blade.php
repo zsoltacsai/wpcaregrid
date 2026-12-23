@@ -33,8 +33,8 @@
                 @if ($note->treatment && $note->state === 'ready')
                     <dt class="text-muted">{{ __('owner.invoice_data.text') }}</dt>
                     <dd class="font-semibold text-primary">{{ $note->treatment->invoiceText() ?? __('owner.invoice_data.text_from_accountant') }}</dd>
-                    @if ($note->treatment->szamlazzCode())
-                        <dt class="text-muted">{{ __('owner.invoice_data.code') }}</dt><dd class="font-mono">{{ $note->treatment->szamlazzCode() }}</dd>
+                    @if ($note->treatment->vatCode())
+                        <dt class="text-muted">{{ __('owner.invoice_data.code') }}</dt><dd class="font-mono">{{ $note->treatment->vatCode() }}</dd>
                     @endif
                 @endif
                 <dt class="text-muted">{{ __('owner.invoice_data.paid') }}</dt><dd>@displayDateTime($invoice->paid_at)</dd>

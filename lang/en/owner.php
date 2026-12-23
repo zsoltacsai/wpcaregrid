@@ -1420,11 +1420,11 @@ return [
 
     'invoice_data' => [
         'title' => 'Invoice data',
-        'lead' => 'What the invoice of each payment must say. Invoices are issued by hand in Számlázz.hu; this page issues nothing.',
+        'lead' => 'What the invoice of each payment must say. Invoices are issued by hand in Vendolum, our own invoicing system; this page issues nothing.',
         'filter' => 'Invoice data filter', 'filters' => ['todo' => 'Not invoiced yet', 'decision' => 'Needs a decision', 'recorded' => 'Invoiced', 'all' => 'All'],
         'empty' => 'No payments in this list.', 'no_details' => 'Billing details missing',
         'states' => ['checking' => 'Checking', 'decision' => 'Needs a decision', 'ready' => 'Ready to invoice', 'recorded' => 'Invoiced'],
-        'text' => 'Text on the invoice', 'text_from_accountant' => 'As the accountant said', 'code' => 'Számlázz.hu VAT code',
+        'text' => 'Text on the invoice', 'text_from_accountant' => 'As the accountant said', 'code' => 'VAT code',
         'paid' => 'Paid', 'stripe_invoice' => 'Stripe invoice', 'customer' => 'Customer', 'address' => 'Billing address', 'tax_number' => 'Tax number',
         'vies' => 'VIES check', 'vies_name' => 'Name in VIES', 'vies_address' => 'Address in VIES', 'vies_nothing' => 'not returned',
         'vies_status' => ['valid' => 'Valid', 'invalid' => 'Not valid', 'malformed' => 'Not a VAT number', 'unavailable' => 'No answer', 'pending_verification' => 'No answer', 'manual_review' => 'No answer'],

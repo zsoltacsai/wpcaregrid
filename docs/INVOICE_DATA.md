@@ -1,20 +1,20 @@
 # Invoice data
 
-Invoices are issued by hand in Számlázz.hu. For every paid subscription invoice this tells the Owner what the invoice must say, or that a person has to decide first.
+Invoices are issued by hand in Vendolum, our own invoicing system (Owner decision 2026-12-23: no Számlázz.hu connection). For every paid subscription invoice this tells the Owner what the invoice must say, or that a person has to decide first.
 Nothing here issues an invoice, changes a price or a subscription, or files a report. Built on the accountant sheet of 2026-12-23; **adjust after the accountant's answer**.
 
 ## What happens at a payment
 
 `invoice.paid` opens one row in `invoice_tax_notes` (`App\Invoicing\InvoiceTaxNotes`), in the same transaction. A queued job then works it out from the customer's current billing details:
 
-| Buyer | Invoice text | Számlázz.hu code |
+| Buyer | Invoice text | VAT code |
 |---|---|---|
 | Hungary | alanyi adómentes | AAM |
 | EU company, number confirmed by VIES at this payment | fordított adózás / reverse charge | EUFAD37 |
 | Swiss company | Áfa tv. területi hatályán kívül | HO |
 | Anything else, or a doubt | a person decides | |
 
-The codes come from our own registry; check them with a test invoice in Számlázz.hu before the first real foreign invoice.
+Vendolum has the same codes (NAV names them), the currency and the MNB rate of the day. Its foreign codes are switched off until the accountant confirms them, and a VAT-exempt seller cannot use them yet: both are needed before the first foreign invoice.
 
 - **VIES is asked at every payment**, the first and each renewal. Not valid: the invoice waits, the Owner is told, the service continues. No answer: asked again every hour, after 24 hours the Owner decides or checks again.
 - **A person has to look** when VIES returns no name or address or a different one (the name is compared without case, accents and punctuation; of the address only the postal code and the city),
