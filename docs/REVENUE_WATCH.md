@@ -2,7 +2,8 @@
 
 `/owner/billing/revenue-watch` compares the income of a calendar year with the two limits the accountant named. It is a signal for a person: it never changes a price, a tax, a sale or an invoice, and sends nothing. The system page asks for attention from 80%, which is when the Owner tells the accountant; last year is looked at too.
 It says "unknown", never healthy, when the year has no limit, or when a payment older than 8 days has no forint total or no invoice data. The system page names the year and the limit.
-A payment older than 30 days without invoice data gets it from `php artisan billing:invoice-data:check --days=400` (50 at a time; the Owner is mailed about each while the payment notices are on).
+A payment older than 30 days without invoice data gets it from `php artisan billing:invoice-data:check --days=800` (50 at a time; the Owner is mailed about each while the payment notices are on).
+It uses the billing details and the VIES answer of today: compare each with the time of the payment before relying on it.
 
 | Limit | Amount | What counts |
 |---|---|---|
