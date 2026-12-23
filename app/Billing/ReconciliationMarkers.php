@@ -122,8 +122,8 @@ final class ReconciliationMarkers
     }
 
     /**
-     * Links a marker to the invoice Stripe names for its payment (LinkReconciliationMarkers). The same agreement
-     * rules as in the webhook; the Owner workflow status does not change. False when nothing was linked.
+     * Links a marker to the invoice Stripe names for its payment (LinkReconciliationMarkers). It must not
+     * contradict the marker's customer; the Owner workflow status does not change. False when nothing was linked.
      */
     public function linkToInvoice(int $markerId, string $stripeInvoiceId): bool
     {
