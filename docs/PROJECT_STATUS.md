@@ -1,3 +1,12 @@
+## Update — 2026-12-23, late (invoice data and revenue watch live, pilot coupon)
+
+- **Live release is `ae515f9a`** (#672, #674, #675, #676), released 2026-12-23 16:58 UTC with helper 2.1.43 (receipt `deploy-6c9b2706714e0ca69a1d-784937e4dfda`, artifact `6f7f6dae…`, `database_changed=True`, two migrations, journal COMPLETE, vendor G7 kept). Web requests were paused for 66 seconds. Previous live release `10593757`.
+- `invoice_data_manage` is on in `PRODUCTION_OWNER_MUTATIONS` (Owner approval). The sale and the foreign sale stay closed.
+- **Pilot coupon** created in the live Stripe account (Owner decision): 10%, `forever`, 5 uses, one per customer, every plan. The code is not written down here.
+- **Do not invoice billing invoice 4** (8,990 HUF, 2026-12-05): a Stripe test-mode payment from before live mode, kept with test subscription 14. The invoice data page and the revenue watch count it until that test data is dealt with, before the first real purchase.
+- Owner decisions: foreign-currency invoicing starts with EUR, USD and GBP follow. Pilot invoices are issued by hand. An automatic connection needs a decision first, because this repository is public.
+- Two verified owner logins exist; both belong to the Owner.
+
 ## Update — 2026-12-23, night (orders from abroad, built closed)
 
 - Owner decision: the Hungarian and the foreign sale open together; development does not wait for the accountant's and the lawyer's answers.
