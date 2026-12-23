@@ -1,3 +1,13 @@
+## Update — 2026-12-23, later (WP CareGrid has its own Stripe account)
+
+- Until today the live keys belonged to a Stripe account shared with the Owner's other business: this site would have received that business's invoices, refunds and disputes. The Owner opened a **separate live account** and approved the switch.
+- Done 2026-12-23 12:58 UTC on production: new secret and publishable key, a new webhook endpoint with the twelve events and its signing secret, 2 Products and 48 Prices with unchanged amounts. All 48 answer `ok` in `pricing:verify-stripe`; an unsigned webhook gets 400. A signed live event has not arrived yet: the first real purchase proves it.
+- In the shared account only two things changed: the endpoint for this site is disabled and our two Products are archived. It never had a WP CareGrid subscription or payment.
+- The stored values from before are on the host in `/root/stripe-switch-20261223T125811Z` (credentials encrypted with `APP_KEY`).
+- **Stripe test data removed** (Owner approved, 2026-12-23 13:12 UTC): 17 test subscriptions with their backup entitlements, 33 test invoices with 17 internal invoice intents (a one-time exception to their append-only rule; none had reached an invoice provider), one test order, two sent e-mail records and 106 test-mode events; customer 2 no longer has a test-mode Stripe ID. Backup of the rows, with personal data: `/root/stripe-testdata-20261223T131231Z`, to be deleted after the first real purchase with the Owner's approval.
+- **Before the first real purchase:** subscription 14 (pilot website, customer 1) is still a test-mode one and keeps that website's service running. End it locally and clear customer 1's test-mode Stripe ID right before the Owner buys for the same website, so that `ReattachWebsite` moves the website with its backups. Its period ends 2027-01-05. The card-change page must be configured in the new account.
+- Merged, not released: #668, #669 (public contact address).
+
 ## Update — 2026-12-23 (production: purchase parts live but closed, Laravel 13.49.0, vendor G7)
 
 - **Live release is `cffa6613`** (PRs #654 to #667), released 2026-12-23 11:49 UTC with helper 2.1.43 (receipt `deploy-88bb9b07d26688697250-540cb6882ec2`, artifact `d80018f2…`, `database_changed=True`, two migrations, journal COMPLETE). Previous live release `0efac36b`.

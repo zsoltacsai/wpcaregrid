@@ -1,7 +1,12 @@
 # Stripe live switch (production pilot)
 
-Status 2026-12-08: **code ready, live not enabled.** Production stays in Stripe test mode until the Owner gives an
-explicit GO and completes the checklist below. Nothing here needs a live key to build or test.
+Status 2026-12-23: **live since 2026-12-12** for invited e-mails, and since 2026-12-23 on a Stripe account that belongs to
+WP CareGrid alone. The first real purchase and refund (step 10) are open. The checklist below is kept as the record.
+
+**One account, one business.** Never point this application at a Stripe account another business uses: every invoice, refund
+and dispute of the account reaches the webhook, and an unlinked dispute blocks account closing. Changing the account means new
+keys, a new endpoint and new Price IDs together, and the Price IDs of the old account must be cleared first, because the
+catalogue manager never replaces one.
 
 ## What the code does
 
