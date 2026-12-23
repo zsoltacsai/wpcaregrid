@@ -360,11 +360,12 @@ class AccountClosingTest extends TestCase
         }
         $this->run90();
 
-        $this->assertSame([$open->uuid], MonitoringIncident::query()->where('status', 'open')->pluck('subject_id')->all());
+        $this->assertSame([$open->uuid], MonitoringIncident::query()->where('status', 'open')->whereIn('subject_id', [$website->uuid, $open->uuid])->pluck('subject_id')->all());
         $this->assertSame(['revoked', 'disconnected'], [$website->refresh()->connector_status->value, $website->status->value]);
         $this->artisan('monitoring:run');
-        Queue::assertPushed(RunWebsiteProbe::class, 1);
+        // Only this test's websites: on the shared MySQL of the full suite the total is not this test's to know.
         Queue::assertPushed(RunWebsiteProbe::class, fn (RunWebsiteProbe $job) => $job->websiteId === $open->id);
+        Queue::assertNotPushed(RunWebsiteProbe::class, fn (RunWebsiteProbe $job) => $job->websiteId === $website->id);
     }
 
     public function test_a_closed_account_cannot_be_filled_or_reopened_again(): void
