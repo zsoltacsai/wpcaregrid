@@ -1,3 +1,12 @@
+## Update — 2026-12-26 (dependency updates live, weekly maintenance, reboot)
+
+- **Live release is `f89d9400`** (#682, which includes Dependabot #678 to #681), released 2026-12-25 23:16 UTC with helper 2.1.43 (receipt `deploy-83c814a66e8febd177c9-f15bb43b7948`, artifact `bc518e96…`, no migration, journal COMPLETE). New vendor generation G8 (`5a62f33c…`, 97 packages). Previous live release `ae515f9a`. No switch or environment change; the sale stays closed.
+- In production: `spomky-labs/pki-framework` 1.6.5 (GHSA-p4fv-3wh4-fgcj), `stripe/stripe-php` 24.0.0 (the application still sends its own pinned API version; one read-only call to live Stripe worked after the release), `symfony/console` and `symfony/string` 8.2.2.
+- A Vite update changes the names of the built files: rebuild and commit `public/build` in the same pull request, or the Quality check stops with `file_set_mismatch`.
+- **Follow-up (low, from the security review):** `AppServiceProvider` recognises only the literal `config:cache` and `optimize`. Symfony 8.2 also accepts `config cache`, which would write decrypted service credentials into the cached config. Always type `config:cache`; the check should match the resolved command.
+- **Maintenance 2026-12-25:** glibc and libexpat1 security updates, reboot at 09:32 UTC (site back in 16 seconds, kernel 7.0.0-48), five old releases removed. Kernel -56 is offered and must not be installed before a new measurement.
+- The automatic deletion of expired platform database copies works: 29 deleted, none of their files left, 16 verified copies kept.
+
 ## Update — 2026-12-23, late (invoice data and revenue watch live, pilot coupon)
 
 - **Live release is `ae515f9a`** (#672, #674, #675, #676), released 2026-12-23 16:58 UTC with helper 2.1.43 (receipt `deploy-6c9b2706714e0ca69a1d-784937e4dfda`, artifact `6f7f6dae…`, `database_changed=True`, two migrations, journal COMPLETE, vendor G7 kept). Web requests were paused for 66 seconds. Previous live release `10593757`.
