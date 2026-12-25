@@ -1,6 +1,6 @@
 {
-  "_module.esm-DoLHJ0fc.js": {
-    "file": "assets/module.esm-DoLHJ0fc.js",
+  "_module.esm-BdULjlLh.js": {
+    "file": "assets/module.esm-BdULjlLh.js",
     "name": "module.esm"
   },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff": {
@@ -237,21 +237,21 @@
     "src": "resources/images/home/webshop-cart-720.webp"
   },
   "resources/js/app.js": {
-    "file": "assets/app-Bi951Npe.js",
+    "file": "assets/app-CegT0jXm.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "imports": [
-      "_module.esm-DoLHJ0fc.js"
+      "_module.esm-BdULjlLh.js"
     ]
   },
   "resources/js/marketing.js": {
-    "file": "assets/marketing-D4s1E1oZ.js",
+    "file": "assets/marketing-acHA9XAO.js",
     "name": "marketing",
     "src": "resources/js/marketing.js",
     "isEntry": true,
     "imports": [
-      "_module.esm-DoLHJ0fc.js"
+      "_module.esm-BdULjlLh.js"
     ]
   }
 }
