@@ -168,7 +168,7 @@ class PlatformUpdatesActionsInventoryTest extends TestCase
         $entries = ActionsLockParser::parse((string) file_get_contents($real));
 
         $this->assertNotNull($entries);
-        $this->assertSame(7, count($entries));
+        $this->assertSame(6, count($entries));
         $this->assertContains([
             'name' => 'actions/setup-node',
             'ref' => 'v7.2.0',
