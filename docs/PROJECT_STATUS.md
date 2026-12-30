@@ -1,3 +1,9 @@
+## Update — 2026-12-30 (Laravel 13.50.0 live, certificate renewal needs a fix)
+
+- **Live release is `06e25258`** (#684), released 2026-12-30 10:39 UTC with helper 2.1.43 (receipt `deploy-c333ebd11f22b817b715-8a4c5ca6cbeb`, artifact `bbf71426…`, no migration, journal COMPLETE). New vendor generation G9 (`b5039cda…`, 97 packages). Previous live release `f89d9400`. No switch or environment change; the sale stays closed.
+- In production: `laravel/framework` 13.50.0, and four packages with advisories from 2026-12-26 to 2026-12-28: `egulias/email-validator` 4.0.7 (two high), `league/commonmark` 2.12.2, `nesbot/carbon` 3.17.0, `nette/utils` 4.1.7.
+- **Open: the automatic TLS certificate renewal fails.** The certificate is valid until 2027-01-25 22:08 UTC. Renewal uses the webroot method on port 80, but the production nginx has no port 80 listener. Planned fix, waiting for the Owner's GO: certbot's `standalone` method (it opens port 80 only during the renewal) with an nginx reload afterwards. No nginx or AppArmor change.
+
 ## Update — 2026-12-26 (dependency updates live, weekly maintenance, reboot)
 
 - **Live release is `f89d9400`** (#682, which includes Dependabot #678 to #681), released 2026-12-25 23:16 UTC with helper 2.1.43 (receipt `deploy-83c814a66e8febd177c9-f15bb43b7948`, artifact `bc518e96…`, no migration, journal COMPLETE). New vendor generation G8 (`5a62f33c…`, 97 packages). Previous live release `ae515f9a`. No switch or environment change; the sale stays closed.
