@@ -1,3 +1,10 @@
+## Update — 2026-12-30 (Laravel 13.50.0 live, certificate renewal fixed)
+
+- **Live release is `06e25258`** (#684), released 2026-12-30 10:39 UTC with helper 2.1.43 (receipt `deploy-c333ebd11f22b817b715-8a4c5ca6cbeb`, artifact `bbf71426…`, no migration, journal COMPLETE). New vendor generation G9 (`b5039cda…`, 97 packages). Previous live release `f89d9400`. No switch or environment change; the sale stays closed.
+- In production: `laravel/framework` 13.50.0, and four packages with advisories from 2026-12-26 to 2026-12-28: `egulias/email-validator` 4.0.7 (two high), `league/commonmark` 2.12.2, `nesbot/carbon` 3.17.0, `nette/utils` 4.1.7.
+- **TLS certificate renewal fixed** (Owner GO, 2026-12-30 10:46 UTC). Every automatic renewal since 2026-12-27 had failed with "connection refused": the webroot method needs port 80, and the production nginx has no port 80 listener. Certbot now uses its `standalone` method. New certificate valid until 2027-03-30, the next automatic renewal is due around 2027-02-28.
+- **Plain HTTP and www redirect to `https://wpcaregrid.com`** (Owner GO, 2026-12-30 10:56 UTC). nginx listens on port 80 again: every page answers 301, only `/.well-known/acme-challenge/` goes to certbot on 127.0.0.1:8089 (`http01_port` and `http01_address` in the renewal settings). Keep the two together. The change is in the existing site file, AppArmor is unchanged, and a renewal rehearsal with the saved settings passed.
+
 ## Update — 2026-12-26 (dependency updates live, weekly maintenance, reboot)
 
 - **Live release is `f89d9400`** (#682, which includes Dependabot #678 to #681), released 2026-12-25 23:16 UTC with helper 2.1.43 (receipt `deploy-83c814a66e8febd177c9-f15bb43b7948`, artifact `bc518e96…`, no migration, journal COMPLETE). New vendor generation G8 (`5a62f33c…`, 97 packages). Previous live release `ae515f9a`. No switch or environment change; the sale stays closed.
