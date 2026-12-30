@@ -1,8 +1,9 @@
-## Update — 2026-12-30 (Laravel 13.50.0 live, certificate renewal needs a fix)
+## Update — 2026-12-30 (Laravel 13.50.0 live, certificate renewal fixed)
 
 - **Live release is `06e25258`** (#684), released 2026-12-30 10:39 UTC with helper 2.1.43 (receipt `deploy-c333ebd11f22b817b715-8a4c5ca6cbeb`, artifact `bbf71426…`, no migration, journal COMPLETE). New vendor generation G9 (`b5039cda…`, 97 packages). Previous live release `f89d9400`. No switch or environment change; the sale stays closed.
 - In production: `laravel/framework` 13.50.0, and four packages with advisories from 2026-12-26 to 2026-12-28: `egulias/email-validator` 4.0.7 (two high), `league/commonmark` 2.12.2, `nesbot/carbon` 3.17.0, `nette/utils` 4.1.7.
-- **Open: the automatic TLS certificate renewal fails.** The certificate is valid until 2027-01-25 22:08 UTC. Renewal uses the webroot method on port 80, but the production nginx has no port 80 listener. Planned fix, waiting for the Owner's GO: certbot's `standalone` method (it opens port 80 only during the renewal) with an nginx reload afterwards. No nginx or AppArmor change.
+- **TLS certificate renewal fixed** (Owner GO, 2026-12-30 10:46 UTC). Every automatic renewal since 2026-12-27 had failed with "connection refused": the webroot method needs port 80, and the production nginx has no port 80 listener. Certbot now uses its `standalone` method, which opens port 80 only during the renewal; nginx is reloaded afterwards. New certificate valid until 2027-03-30, the next automatic renewal is due around 2027-02-28. No nginx or AppArmor change. Do not add a port 80 listener to nginx without changing the renewal method back.
+- Open (low): plain `http://` addresses are refused instead of redirected to HTTPS.
 
 ## Update — 2026-12-26 (dependency updates live, weekly maintenance, reboot)
 
