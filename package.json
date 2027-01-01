@@ -16,14 +16,14 @@
         "concurrently": "^10.1.0",
         "laravel-vite-plugin": "^3.2",
         "tailwindcss": "^4.3.5",
-        "vite": "^8.4.5"
+        "vite": "^8.4.6"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.6"
     },
     "dependencies": {
-        "@fontsource/ibm-plex-mono": "^5.3.2",
-        "@fontsource/ibm-plex-sans": "^5.3.1",
+        "@fontsource/ibm-plex-mono": "^6.0.1",
+        "@fontsource/ibm-plex-sans": "^6.0.1",
         "alpinejs": "^3.17.6"
     },
     "overrides": {
