@@ -98,5 +98,5 @@ Right before phase 3, check that -56 is still the newest offered kernel. If not,
 
 1. Time of the first release by 2.1.44.
 2. Length of the 1.0.4 window: 6 months, to 2027-07-02 (decided 2027-01-02).
-3. Kernel policy, open since the 2.1.43 design. Proposal: adopt a new kernel about once a quarter, and earlier only for a
-   vulnerability that matters on this host.
+3. Kernel policy (decided 2027-01-02): a new kernel about once a quarter, and earlier only for a vulnerability that matters
+   on this host. Next one due around the end of March 2027.
