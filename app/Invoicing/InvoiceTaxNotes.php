@@ -29,7 +29,7 @@ use Throwable;
 final class InvoiceTaxNotes
 {
     /** A person confirmed these once for the same billing details and the same VIES answer: not asked again. */
-    private const CONFIRMABLE = ['name_missing', 'name_differs', 'address_missing', 'address_differs', 'special_territory', 'swiss_register', 'country_changed'];
+    private const CONFIRMABLE = ['name_missing', 'name_differs', 'address_missing', 'address_differs', 'special_territory', 'swiss_register', 'country_changed', 'private_or_business'];
 
     public function __construct(private readonly VatNumberValidator $vies, private readonly QueueBillingEmail $emails, private readonly RevenueWatch $revenue) {}
 
@@ -199,10 +199,14 @@ final class InvoiceTaxNotes
             $reasons[] = 'special_territory';
         }
         if ($identity->customer_type !== 'company') {
+            if (filled($identity->tax_identifier) || ($ordered && $ordered->customer_type !== $identity->customer_type)) {
+                $reasons[] = 'private_or_business';
+            }
+
             // Under the common EU limit the place of supply is Hungary, so the exemption applies. Near the limit a person decides each time.
             return match (true) {
                 config('invoice_tax.seller_vat_exempt') !== true => $ask('seller_not_exempt', ...$reasons),
-                ! $this->revenue->euPrivateBelowLimit((int) ($invoice->paid_at ?? now())->copy()->setTimezone('Europe/Budapest')->year) => $ask('eu_private_limit', ...$reasons),
+                ! $this->revenue->euPrivateSurelyBelowLimit((int) ($invoice->paid_at ?? now())->copy()->setTimezone('Europe/Budapest')->year) => $ask('eu_private_limit', ...$reasons),
                 default => $this->outcome($note, [...$empty, 'treatment' => InvoiceTreatment::HungarianExempt], $reasons),
             };
         }

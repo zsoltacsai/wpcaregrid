@@ -1438,6 +1438,7 @@ return [
             'seller_not_exempt' => 'The VAT exemption of the seller has ended. Ask the accountant.',
             'country_not_on_sale' => 'The billing country is not one we sell to.',
             'private_buyer_abroad' => 'The buyer abroad is a private individual. Ask the accountant.',
+            'private_or_business' => 'The buyer is registered as a private individual, but gave a tax number or was a company at the order. Check who the buyer is before you invoice.',
             'eu_private_limit' => 'Sales to private buyers in other EU countries are near the yearly limit of 10,000 EUR, or their total is not known yet (see Revenue watch). Ask the accountant.',
             'country_changed' => 'The billing country changed since the order.',
             'vat_number_invalid' => 'The EU VAT number is not valid now. Ask the customer; no reverse-charge invoice until it is valid. The service continues.',

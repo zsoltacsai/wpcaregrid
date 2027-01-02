@@ -15,8 +15,10 @@ Nothing here issues an invoice, changes a price or a subscription, or files a re
 | Swiss company | Áfa tv. területi hatályán kívül | HO |
 | Anything else, or a doubt | a person decides | |
 
-Vendolum has the same codes (NAV names them), the currency and the MNB rate of the day. Its foreign codes are switched off until the accountant confirms them, and a VAT-exempt seller cannot use them yet: both are needed before the first foreign invoice.
+Vendolum has the same codes (NAV names them), the currency and the MNB rate of the day. Its foreign codes are on (Owner, 2027-01-02).
 
+- **Near the EU limit:** payments without a recorded forint total, the one being assessed included, count at a deliberately high rate (`config/revenue_watch.php`); so record the forint total soon. At 80%, or when something is not known, each such payment waits for a decision.
+- **A private EU buyer who gave a tax number, or was a company at the order,** is looked at by a person.
 - **VIES is asked at every payment**, the first and each renewal. Not valid: the invoice waits, the Owner is told, the service continues. No answer: asked again every hour, after 24 hours the Owner decides or checks again.
 - **A person has to look** when VIES returns no name or address or a different one (the name is compared without case, accents and punctuation; of the address only the postal code and the city),
   when the postal code may be in an EU territory outside the VAT area (`config/invoice_tax.php`), when the billing country changed since the order, and once for every Swiss company (the register at www.uid.admin.ch).

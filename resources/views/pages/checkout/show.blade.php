@@ -9,6 +9,8 @@
     $plan = $offer->plan;
     $interval = old('interval', $selection->interval->value);
     $country = old('country', $account?->country_code ?? 'HU');
+    // Without JavaScript nothing removes x-cloak: what a company from abroad must see is shown by the server.
+    $foreignCompany = $foreignRules && $country !== 'HU' && ($account ? $account->customer_type : old('customer_type', 'individual')) === 'company';
 @endphp
 
 <x-layouts.marketing locale-form="checkout-form" :title="__('checkout.meta.checkout_title')" :description="__('home.meta.description')">
@@ -246,7 +248,7 @@
                             @endif
                             @if ($foreignRules)
                                 <p x-show="privateRefused" x-cloak role="status" class="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-ink">{{ __('checkout.errors.foreign_companies_only') }}</p>
-                                <div x-show="foreignCompany" @if ($country === 'HU' || ($account?->customer_type ?? old('customer_type', 'individual')) !== 'company') x-cloak @endif>
+                                <div x-show="foreignCompany" @if (! $foreignCompany) x-cloak @endif>
                                     <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="business_purpose" value="1" @checked(old('business_purpose'))><span>{{ __('checkout.legal.business_purpose') }}</span></label>
                                     @error('business_purpose')<p role="alert" class="mt-1 text-sm text-danger-ink">{{ $message }}</p>@enderror
                                 </div>
@@ -283,7 +285,7 @@
                             <ul class="grid gap-1 text-sm text-muted">
                                 @foreach (['renewal', 'invoice', 'transfer'] as $point)<li>{{ __('checkout.legal.points.'.$point) }}</li>@endforeach
                                 <li x-show="customerType === 'company'">{{ __('checkout.legal.points.liability') }}</li>
-                                @if ($foreignRules)<li x-show="foreignCompany" @if ($country === 'HU') x-cloak @endif>{{ __('checkout.legal.points.foreign') }}</li>@endif
+                                @if ($foreignRules)<li x-show="foreignCompany" @if (! $foreignCompany) x-cloak @endif>{{ __('checkout.legal.points.foreign') }}</li>@endif
                             </ul>
                             @foreach ($agreements as $prefix => $agreement)
                                 <input type="hidden" name="{{ $prefix }}_document_uuid" value="{{ $agreement->uuid }}">
@@ -350,7 +352,7 @@
                             {{ __('checkout.tax_note') }}
                         </p>
                         @if ($foreignRules)
-                            <p x-show="foreignCompany" @if ($country === 'HU') x-cloak @endif class="mt-4 text-xs text-muted">{{ __('checkout.tax_note_foreign') }}</p>
+                            <p x-show="foreignCompany" @if (! $foreignCompany) x-cloak @endif class="mt-4 text-xs text-muted">{{ __('checkout.tax_note_foreign') }}</p>
                         @endif
                     </div>
 

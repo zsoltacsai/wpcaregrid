@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Billing\RevenueWatch;
 use App\Checkout\CheckoutStatus;
 use App\Connector\HealthStatus;
 use App\Invoicing\EuSalesList;
@@ -190,6 +191,7 @@ class InvoiceDataTest extends TestCase
             'Swiss company' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.788'], null, 'decision', InvoiceTreatment::OutsideScope, ['swiss_register']],
             'Swiss company, wrong UID' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.789'], null, 'decision', null, ['swiss_uid_invalid']],
             'private buyer in the EU' => [['customer_type' => 'individual', 'company_name' => null, 'tax_id' => null], null, 'ready', InvoiceTreatment::HungarianExempt, []],
+            'private buyer with a tax number' => [['customer_type' => 'individual', 'company_name' => null], null, 'decision', InvoiceTreatment::HungarianExempt, ['private_or_business']],
             'private buyer on the Canary Islands' => [['country' => 'ES', 'customer_type' => 'individual', 'company_name' => null, 'tax_id' => null, 'billing_address' => ['line1' => 'A 1', 'postal_code' => '35001', 'city' => 'Las Palmas']], null, 'decision', InvoiceTreatment::HungarianExempt, ['special_territory']],
             'private buyer in Switzerland' => [['country' => 'CH', 'customer_type' => 'individual', 'company_name' => null, 'tax_id' => null], null, 'decision', null, ['private_buyer_abroad']],
             'country not on sale' => [['country' => 'US'], null, 'decision', null, ['country_not_on_sale']],
@@ -213,9 +215,11 @@ class InvoiceDataTest extends TestCase
         $first = $this->pay($intent);
         $this->assertNote($first, 'ready', InvoiceTreatment::HungarianExempt, []);
         $record = fn (int $huf) => $this->asOwner()->post(route('owner.billing.invoice-data.record', $first), ['invoice_number' => 'W-1', 'invoice_date' => now()->toDateString(), 'huf_amount' => $huf])->assertSessionHas('status');
-        $record(2_479_000);
+        // Recorded 2,457,900 and the new payment of 49 EUR at the cautious 450 stay under 80% (2,480,000); one forint more does not.
+        $record(2_457_949);
         $this->assertNote($this->pay($intent, 'in_2'), 'ready', InvoiceTreatment::HungarianExempt, []);
-        $record(2_480_000); // 80% of the limit
+        InvoiceTaxNote::query()->latest('id')->first()->billingInvoice->forceFill(['amount_paid' => 0])->save();
+        $record(2_457_950);
         $this->assertNote($this->pay($intent, 'in_3'), 'decision', null, ['eu_private_limit']);
         $record(19_000);
         $this->assertNote($this->pay($intent, 'in_4'), 'ready', InvoiceTreatment::HungarianExempt, []);
@@ -226,6 +230,24 @@ class InvoiceDataTest extends TestCase
 
         config(['invoice_tax.seller_vat_exempt' => false]);
         $this->assertNote($this->pay($intent, 'in_6'), 'decision', null, ['seller_not_exempt']);
+    }
+
+    public function test_private_eu_payments_without_a_forint_total_count_before_they_are_recorded(): void
+    {
+        $intent = $this->order(['customer_type' => 'individual', 'company_name' => null, 'tax_id' => null]);
+        $states = [];
+        foreach (range(1, 4) as $i) { // 1,590 EUR each: four pass 80% of 10,000 EUR at the cautious rate
+            $states[] = $this->pay($intent, 'in_'.$i, 159000)->state;
+        }
+        $this->assertSame(['ready', 'ready', 'ready', 'decision'], $states);
+
+        // Two at the same time: a note nobody has assessed yet counts for the other.
+        InvoiceTaxNote::query()->whereHas('billingInvoice', fn ($query) => $query->where('stripe_invoice_id', 'in_4'))->sole()
+            ->forceFill(['state' => 'checking', 'country_code' => null, 'treatment' => null, 'reasons' => []])->save();
+        $this->assertNote($this->pay($intent, 'in_5', 100), 'decision', null, ['eu_private_limit']);
+        $this->assertFalse(app(RevenueWatch::class)->euPrivateSurelyBelowLimit((int) now()->year));
+        config(['revenue_watch.cautious_huf_rates' => []]);
+        $this->assertFalse(app(RevenueWatch::class)->euPrivateSurelyBelowLimit((int) now()->year));
     }
 
     public function test_a_decision_is_used_again_only_while_everything_is_the_same(): void

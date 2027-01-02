@@ -45,7 +45,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 
 ## Before opening
 
-Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a release), 8 and 9.
+All done for Hungary, opened 2027-01-02. Open for the foreign sale: 8, then 9 with `PRODUCTION_FOREIGN_SALES_ENABLED`.
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
@@ -59,7 +59,7 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
    The same the other way: a section published while the sale is open keeps the open wording after the sale closes.
    The texts and the plan buttons share one decision (`PublicPurchase::openInCurrency()`): while foreign sales are off, visitors who see another currency than HUF get the contact wording and contact buttons.
 8. Before the foreign sale opens: version 2 of the terms, privacy notice and data processing agreement is published (version 1 accepts only Hungarian billing addresses and names forints).
-   The Owner decided on 2027-01-02 to open Hungary first and not to wait for the accountant's and the lawyer's signatures.
+   The Owner decided on 2027-01-02 to open Hungary first.
    `invoice_data_manage` must be in `PRODUCTION_OWNER_MUTATIONS` (own Owner approval): without it no foreign invoice can be decided or recorded ([INVOICE_DATA.md](INVOICE_DATA.md)).
 9. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
@@ -84,7 +84,7 @@ Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust a
 - **EU VAT number:** confirmed by VIES at the order. Not valid: refused. No answer, or too many questions: the order waits and the buyer is told to try later; an unchecked number never
   passes. The confirmation (`vat_validations`, encrypted, unchangeable) is linked to the order. A direct answer not older than 15 minutes is used again.
   VIES may return no name or address, or a name that differs from the company name: the order goes on, and a person must look at it before the invoice. The invoice data page shows it and holds the payment back until the Owner decides ([INVOICE_DATA.md](INVOICE_DATA.md)).
-  `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks, and the seller has none yet.
+  `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks. The seller has one now; until this is built, a person asks VIES by hand with it before an EU company's invoice.
 - **Swiss companies:** the form and the check digit of the UID. The register (uid.admin.ch) is checked by a person before the first invoice.
 - **What the buyer is told:** the pricing table says who may order from abroad; the order page tells a company from abroad that it pays the tax due in its country and that Hungarian courts decide.
 - **Signed-in customers** are checked with the type, company name, number and country in their profile; the country of the order must be the same.

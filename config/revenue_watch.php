@@ -11,6 +11,10 @@ return [
     // Private buyers in the other EU member states, all together, per calendar year (10,000 EUR).
     'eu_private_limit' => 3_100_000,
 
+    // Forints for one unit, set well above the real rates on purpose: how a private EU payment counts before its forint total is recorded, only to
+    // decide whether a person must look at its invoice. Never an invoice rate. Raise them if a real rate comes near.
+    'cautious_huf_rates' => ['EUR' => 450, 'USD' => 450, 'GBP' => 550],
+
     // From this share the system page asks for attention; the accountant is told.
     'attention_percent' => 80,
 

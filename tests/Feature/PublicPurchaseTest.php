@@ -729,6 +729,8 @@ class PublicPurchaseTest extends TestCase
         $page()->assertDontSee(__('pricing.contact_for_plan', [], 'en'))->assertDontSee(__('home.faq.items.start.answer', [], 'en'))
             ->assertSee(__('home.purchase_open.faq.start', [], 'en'))->assertSee('/checkout?', false)
             ->assertSee(__('pricing.foreign_note', [], 'en'));
+        config(['foreign_sales.eu_private_buyers' => false]);
+        $page()->assertSee(__('pricing.foreign_note_companies', [], 'en'))->assertDontSee(__('pricing.foreign_note', [], 'en'));
     }
 
     public function test_the_open_sale_texts_fit_the_owner_editor(): void

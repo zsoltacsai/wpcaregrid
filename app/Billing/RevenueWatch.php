@@ -73,13 +73,31 @@ final class RevenueWatch
         }];
     }
 
-    /** Is the income from private EU buyers surely under the limit, this year and last year? Near it, or when it is not known: no. */
-    public function euPrivateBelowLimit(int $year): bool
+    /**
+     * Is the income from private EU buyers surely under the warning share, this year and last year? A payment without a recorded forint total
+     * counts at a deliberately high rate, and one that is not assessed yet counts as private: the payment being assessed is among them, and of
+     * two at the same time the later one sees both. When anything is not known: no.
+     */
+    public function euPrivateSurelyBelowLimit(int $year): bool
     {
-        return array_all([$year, $year - 1], function (int $asked) {
+        return array_all([$year, $year - 1], function (int $asked): bool {
             $limit = $this->year($asked)['eu_private'];
+            if (! $limit['known'] || $limit['attention']) {
+                return false;
+            }
+            $most = 0;
+            foreach ($this->payments($asked) as $payment) {
+                if (! $payment['eu_private'] && ! ($payment['country'] === '?' && $payment['currency'] !== 'HUF')) {
+                    continue;
+                }
+                $rate = config('revenue_watch.cautious_huf_rates.'.$payment['currency']);
+                if ($payment['forints'] === null && ! is_int($rate)) {
+                    return false;
+                }
+                $most += $payment['forints'] ?? intdiv(($payment['amount'] - $payment['refund']) * $rate + 99, 100);
+            }
 
-            return $limit['known'] && ! $limit['attention'];
+            return $most * 100 < $limit['limit'] * (int) config('revenue_watch.attention_percent');
         });
     }
 

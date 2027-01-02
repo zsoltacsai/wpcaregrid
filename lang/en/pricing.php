@@ -52,6 +52,7 @@ return [
         'undetermined' => '',
     ],
     'foreign_note' => 'Outside Hungary, anyone in the European Union can currently order; from Switzerland, only businesses can. We add no Hungarian VAT; a business accounts for any tax due in its own country.',
+    'foreign_note_companies' => 'From outside Hungary, only businesses can currently order. We add no Hungarian VAT; the business accounts for any tax due in its own country.',
     'licenses_note' => 'Third-party plugin and theme licenses are not included.',
 
     'product_types' => [
