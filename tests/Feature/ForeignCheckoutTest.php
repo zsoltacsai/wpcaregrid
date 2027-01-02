@@ -107,12 +107,29 @@ class ForeignCheckoutTest extends TestCase
         $this->assertCount(2, $this->vies->asked);
     }
 
-    public function test_private_individuals_from_abroad_are_refused_with_a_clear_message(): void
+    public function test_private_buyers_order_from_the_eu_without_a_number_and_are_refused_elsewhere(): void
     {
-        foreach (['DE', 'CH'] as $country) {
-            $this->assertRefused($this->submit(['customer_type' => 'individual', 'country' => $country]), 'customer_type', 'foreign_companies_only');
+        $private = ['customer_type' => 'individual', 'company_name' => null, 'tax_id' => null, 'business_purpose' => null];
+        $this->assertRefused($this->submit(['country' => 'CH'] + $private), 'customer_type', 'foreign_companies_only');
+
+        // Anything but a clear yes keeps them out of the EU too.
+        foreach ([false, null, 'yes'] as $closed) {
+            config(['foreign_sales.eu_private_buyers' => $closed]);
+            $this->assertRefused($this->submit($private), 'customer_type', 'foreign_companies_only');
         }
+        config(['foreign_sales.eu_private_buyers' => true]);
+
+        // A tick in the form of a private buyer is not a business declaration.
+        $this->submit(['business_purpose' => '1'] + $private)->assertRedirectContains('checkout.stripe.com');
+        $intent = CheckoutIntent::sole();
+        $this->assertSame(['individual', 'DE', 'EUR'], [$intent->customer_type, $intent->country, $intent->currency]);
+        $this->assertNull($intent->business_purpose_declared_at);
+        $this->assertNull($intent->vat_validation_id);
         $this->assertSame([], $this->vies->asked);
+
+        // A company stays bound: no number, no order.
+        $this->submit(['tax_id' => null, 'email' => 'other@company.example'])->assertSessionHasErrors('tax_id');
+        $this->assertSame(1, CheckoutIntent::count());
     }
 
     public function test_countries_outside_the_list_are_closed_for_everyone(): void
@@ -250,12 +267,18 @@ class ForeignCheckoutTest extends TestCase
         $this->assertSame(['DE111111111'], $this->vies->asked);
         $this->assertSame($customer->id, CheckoutIntent::sole()->customer_id);
 
-        // A private account from abroad cannot call itself a company in the request.
+        // A private account from abroad stays private, whatever the request says; where only companies may order it is refused.
         $private = Customer::factory()->withUser()->create(['country_code' => 'DE', 'customer_type' => 'individual',
             'billing_address' => ['line1' => 'Musterstr. 2', 'postal_code' => '10115', 'city' => 'Berlin']]);
         $this->actingAs($private->user);
+        config(['foreign_sales.eu_private_buyers' => false]);
         $this->submit()->assertSessionHasErrors(['country' => __('checkout.errors.foreign_companies_only')]);
         $this->assertSame(1, CheckoutIntent::count());
+        config(['foreign_sales.eu_private_buyers' => true]);
+        $this->submit()->assertRedirectContains('checkout.stripe.com');
+        $order = CheckoutIntent::query()->latest('id')->first();
+        $this->assertSame(['individual', null, null], [$order->customer_type, $order->business_purpose_declared_at, $order->vat_validation_id]);
+        $this->assertSame(['DE111111111'], $this->vies->asked);
     }
 
     public function test_the_identifier_is_asked_for_by_name_and_the_declaration_is_visible_after_an_error(): void
@@ -264,7 +287,7 @@ class ForeignCheckoutTest extends TestCase
         $this->submit(['business_purpose' => null])->assertSessionHasErrors('business_purpose');
         // Without JavaScript nothing removes x-cloak, so the box must not carry it once it is needed.
         $html = $this->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'business', 'interval' => 'monthly']))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<div x-show="foreignCompany && customerType === \'company\'"\s*>/', html_entity_decode($html));
+        $this->assertMatchesRegularExpression('/<div x-show="foreignCompany"\s*>/', html_entity_decode($html));
     }
 
     public function test_a_check_made_for_another_customer_is_not_evidence_for_this_order(): void
@@ -304,7 +327,9 @@ class ForeignCheckoutTest extends TestCase
         $this->assertFalse($buyers()->allowsCountry('DE'));
         config(['marketing_release.production_foreign_sales_enabled' => true]);
         $this->assertTrue($buyers()->allowsCountry('DE'));
-        $this->assertTrue($buyers()->companiesOnly('DE'));
+        $this->assertTrue($buyers()->bindsCompanies('DE'));
+        $this->assertFalse($buyers()->companiesOnly('DE'));
+        $this->assertTrue($buyers()->companiesOnly('CH'));
         $this->assertFalse($buyers()->allowsCountry('US'));
     }
 

@@ -11,6 +11,7 @@ Nothing here issues an invoice, changes a price or a subscription, or files a re
 |---|---|---|
 | Hungary | alanyi adómentes | AAM |
 | EU company, number confirmed by VIES at this payment | fordított adózás / reverse charge | EUFAD37 |
+| Private buyer in another EU country, all such sales surely under 80% of the 10,000 EUR limit (this and last year, [REVENUE_WATCH.md](REVENUE_WATCH.md)) | alanyi adómentes | AAM |
 | Swiss company | Áfa tv. területi hatályán kívül | HO |
 | Anything else, or a doubt | a person decides | |
 

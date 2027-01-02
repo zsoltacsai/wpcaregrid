@@ -723,12 +723,12 @@ class PublicPurchaseTest extends TestCase
         $page = fn () => $this->withHeader('Accept-Language', 'de-DE,de;q=0.9')->get('/en/')->assertOk()->assertSee('€');
 
         $page()->assertSee(__('pricing.contact_for_plan', [], 'en'))->assertSee(__('home.faq.items.start.answer', [], 'en'))
-            ->assertDontSee(__('home.purchase_open.faq.start', [], 'en'))->assertDontSee('/checkout?', false)->assertDontSee(__('pricing.foreign_companies_note', [], 'en'));
+            ->assertDontSee(__('home.purchase_open.faq.start', [], 'en'))->assertDontSee('/checkout?', false)->assertDontSee(__('pricing.foreign_note', [], 'en'));
 
         config(['marketing_release.production_foreign_sales_enabled' => true]);
         $page()->assertDontSee(__('pricing.contact_for_plan', [], 'en'))->assertDontSee(__('home.faq.items.start.answer', [], 'en'))
             ->assertSee(__('home.purchase_open.faq.start', [], 'en'))->assertSee('/checkout?', false)
-            ->assertSee(__('pricing.foreign_companies_note', [], 'en'));
+            ->assertSee(__('pricing.foreign_note', [], 'en'));
     }
 
     public function test_the_open_sale_texts_fit_the_owner_editor(): void

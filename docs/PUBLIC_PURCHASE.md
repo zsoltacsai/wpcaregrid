@@ -73,10 +73,10 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
 
 ## Foreign buyers
 
-Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Closed: `PRODUCTION_FOREIGN_SALES_ENABLED` is off.
+Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Closed: `PRODUCTION_FOREIGN_SALES_ENABLED` is off. It opens only together with version 2 of the terms, which version 1 (Hungarian addresses only) would contradict.
 
-- **Who may order** is one list, `config/foreign_sales.php`, read by `App\Release\BuyerEligibility`: Hungary anyone; the other 26 EU member states and Switzerland companies only;
-  every other country closed. It always binds the production Owner profile, invited buyers included; elsewhere only with `FOREIGN_SALES_RULES_ENFORCED=true`.
+- **Who may order** is one list, `config/foreign_sales.php`, read by `App\Release\BuyerEligibility`: Hungary and the other 26 EU member states anyone; Switzerland companies only;
+  every other country closed. Private EU buyers: Owner decision 2027-01-02, `foreign_sales.eu_private_buyers`; they give no declaration and no number. It always binds the production Owner profile, invited buyers included; elsewhere only with `FOREIGN_SALES_RULES_ENFORCED=true`.
 - **A company from abroad** ticks that it orders for its business (`checkout_intents.business_purpose_declared_at`) and gives an identifier. `App\Checkout\ForeignBuyerCheck` decides
   before a coupon is reserved or anything is created at Stripe.
 - **EU VAT number:** confirmed by VIES at the order. Not valid: refused. No answer, or too many questions: the order waits and the buyer is told to try later; an unchecked number never
@@ -84,6 +84,7 @@ Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust a
   VIES may return no name or address, or a name that differs from the company name: the order goes on, and a person must look at it before the invoice. The invoice data page shows it and holds the payment back until the Owner decides ([INVOICE_DATA.md](INVOICE_DATA.md)).
   `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks, and the seller has none yet.
 - **Swiss companies:** the form and the check digit of the UID. The register (uid.admin.ch) is checked by a person before the first invoice.
+- **What the buyer is told:** the pricing table says who may order from abroad; the order page tells a company from abroad that it pays the tax due in its country and that Hungarian courts decide.
 - **Signed-in customers** are checked with the type, company name, number and country in their profile; the country of the order must be the same.
 
 ## Private buyers (45/2014. (II. 26.) Korm. rendelet)

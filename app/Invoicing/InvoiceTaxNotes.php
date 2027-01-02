@@ -3,6 +3,7 @@
 namespace App\Invoicing;
 
 use App\Billing\QueueBillingEmail;
+use App\Billing\RevenueWatch;
 use App\Jobs\Invoicing\AssessInvoiceTaxNoteJob;
 use App\Models\BillingInvoice;
 use App\Models\CustomerBillingIdentity;
@@ -30,7 +31,7 @@ final class InvoiceTaxNotes
     /** A person confirmed these once for the same billing details and the same VIES answer: not asked again. */
     private const CONFIRMABLE = ['name_missing', 'name_differs', 'address_missing', 'address_differs', 'special_territory', 'swiss_register', 'country_changed'];
 
-    public function __construct(private readonly VatNumberValidator $vies, private readonly QueueBillingEmail $emails) {}
+    public function __construct(private readonly VatNumberValidator $vies, private readonly QueueBillingEmail $emails, private readonly RevenueWatch $revenue) {}
 
     /** Inside the transaction that records the payment. The check itself runs later, on the queue. */
     public function open(BillingInvoice $invoice): ?InvoiceTaxNote
@@ -184,7 +185,7 @@ final class InvoiceTaxNotes
         if (! $eu && ! in_array($country, (array) config('foreign_sales.swiss_company_countries'), true)) {
             return $ask('country_not_on_sale', ...$reasons);
         }
-        if ($identity->customer_type !== 'company') {
+        if ($identity->customer_type !== 'company' && ! $eu) {
             return $ask('private_buyer_abroad', ...$reasons);
         }
         if (! $eu) {
@@ -196,6 +197,14 @@ final class InvoiceTaxNotes
         $pattern = config('invoice_tax.special_territories.'.$country);
         if ($pattern && preg_match($pattern, preg_replace('/\D/', '', (string) $identity->postal_code) ?? '') === 1) {
             $reasons[] = 'special_territory';
+        }
+        if ($identity->customer_type !== 'company') {
+            // Under the common EU limit the place of supply is Hungary, so the exemption applies. Near the limit a person decides each time.
+            return match (true) {
+                config('invoice_tax.seller_vat_exempt') !== true => $ask('seller_not_exempt', ...$reasons),
+                ! $this->revenue->euPrivateBelowLimit((int) ($invoice->paid_at ?? now())->copy()->setTimezone('Europe/Budapest')->year) => $ask('eu_private_limit', ...$reasons),
+                default => $this->outcome($note, [...$empty, 'treatment' => InvoiceTreatment::HungarianExempt], $reasons),
+            };
         }
         $check = $this->vies->validate($country, (string) $identity->tax_identifier, $identity, forceRefresh: true);
         $empty['vat_validation_id'] = $check->evidenceId;

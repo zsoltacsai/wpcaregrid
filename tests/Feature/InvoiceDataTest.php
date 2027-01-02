@@ -189,7 +189,9 @@ class InvoiceDataTest extends TestCase
             'Canary Islands' => [['country' => 'ES', 'tax_id' => 'ESB12345678', 'billing_address' => ['line1' => 'A 1', 'postal_code' => '35001', 'city' => 'Las Palmas']], ['Beispiel GmbH', '35001 Las Palmas'], 'decision', $rc, ['special_territory']],
             'Swiss company' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.788'], null, 'decision', InvoiceTreatment::OutsideScope, ['swiss_register']],
             'Swiss company, wrong UID' => [['country' => 'CH', 'tax_id' => 'CHE-123.456.789'], null, 'decision', null, ['swiss_uid_invalid']],
-            'private buyer abroad' => [['customer_type' => 'individual', 'company_name' => null], null, 'decision', null, ['private_buyer_abroad']],
+            'private buyer in the EU' => [['customer_type' => 'individual', 'company_name' => null, 'tax_id' => null], null, 'ready', InvoiceTreatment::HungarianExempt, []],
+            'private buyer on the Canary Islands' => [['country' => 'ES', 'customer_type' => 'individual', 'company_name' => null, 'tax_id' => null, 'billing_address' => ['line1' => 'A 1', 'postal_code' => '35001', 'city' => 'Las Palmas']], null, 'decision', InvoiceTreatment::HungarianExempt, ['special_territory']],
+            'private buyer in Switzerland' => [['country' => 'CH', 'customer_type' => 'individual', 'company_name' => null, 'tax_id' => null], null, 'decision', null, ['private_buyer_abroad']],
             'country not on sale' => [['country' => 'US'], null, 'decision', null, ['country_not_on_sale']],
             'malformed number' => [['tax_id' => 'x'], null, 'decision', null, ['vat_number_invalid']],
         ];
@@ -203,6 +205,27 @@ class InvoiceDataTest extends TestCase
         }
         $this->assertNote($this->pay($this->order($buyer)), $state, $treatment, $reasons);
         $this->assertSame($register ? 1 : 0, $this->vies->asked);
+    }
+
+    public function test_a_private_eu_buyer_goes_to_a_person_near_the_limit_and_when_the_total_is_not_known(): void
+    {
+        $intent = $this->order(['customer_type' => 'individual', 'company_name' => null, 'tax_id' => null]);
+        $first = $this->pay($intent);
+        $this->assertNote($first, 'ready', InvoiceTreatment::HungarianExempt, []);
+        $record = fn (int $huf) => $this->asOwner()->post(route('owner.billing.invoice-data.record', $first), ['invoice_number' => 'W-1', 'invoice_date' => now()->toDateString(), 'huf_amount' => $huf])->assertSessionHas('status');
+        $record(2_479_000);
+        $this->assertNote($this->pay($intent, 'in_2'), 'ready', InvoiceTreatment::HungarianExempt, []);
+        $record(2_480_000); // 80% of the limit
+        $this->assertNote($this->pay($intent, 'in_3'), 'decision', null, ['eu_private_limit']);
+        $record(19_000);
+        $this->assertNote($this->pay($intent, 'in_4'), 'ready', InvoiceTreatment::HungarianExempt, []);
+
+        // No forint total for more than a week: nobody knows how near the limit is.
+        $this->travel(9)->days();
+        $this->assertNote($this->pay($intent, 'in_5'), 'decision', null, ['eu_private_limit']);
+
+        config(['invoice_tax.seller_vat_exempt' => false]);
+        $this->assertNote($this->pay($intent, 'in_6'), 'decision', null, ['seller_not_exempt']);
     }
 
     public function test_a_decision_is_used_again_only_while_everything_is_the_same(): void

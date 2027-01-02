@@ -73,6 +73,16 @@ final class RevenueWatch
         }];
     }
 
+    /** Is the income from private EU buyers surely under the limit, this year and last year? Near it, or when it is not known: no. */
+    public function euPrivateBelowLimit(int $year): bool
+    {
+        return array_all([$year, $year - 1], function (int $asked) {
+            $limit = $this->year($asked)['eu_private'];
+
+            return $limit['known'] && ! $limit['attention'];
+        });
+    }
+
     /** Refunds that could not be tied to a payment: their amount is missing from the totals above. */
     public function unlinkedRefunds(): int
     {

@@ -111,7 +111,7 @@ return [
         'market_currency_mismatch' => 'Hungarian billing requires HUF. For other billing countries, choose EUR, USD or GBP.',
         'customer_currency_mismatch' => 'This account has active subscriptions in :currency. Choose :currency to continue.',
         'customer_currency_ambiguous' => 'We cannot confirm this account’s billing currency. Please contact support before starting another subscription.',
-        'foreign_companies_only' => 'Only businesses can currently order from other countries. Private individuals can order with a Hungarian billing address.',
+        'foreign_companies_only' => 'Only businesses can currently order from this country.',
         'business_purpose_required' => 'Please confirm that you order the service for your business.',
         'business_tax_id_required' => 'Please enter your EU VAT number, or your business identifier (UID) if you are in Switzerland. It is required for businesses abroad.',
         'vat_number_invalid' => 'This EU VAT number is not valid for this country. Please check it. A new number can take a few days to appear in the tax authority\'s register.',

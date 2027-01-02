@@ -51,7 +51,7 @@ return [
         'final_price_no_vat_added' => 'Prices in Hungarian forint, per website. These are final prices; no VAT is added.',
         'undetermined' => '',
     ],
-    'foreign_companies_note' => 'From outside Hungary, only businesses can currently order. We add no Hungarian VAT; the business accounts for any tax due in its own country.',
+    'foreign_note' => 'Outside Hungary, anyone in the European Union can currently order; from Switzerland, only businesses can. We add no Hungarian VAT; a business accounts for any tax due in its own country.',
     'licenses_note' => 'Third-party plugin and theme licenses are not included.',
 
     'product_types' => [

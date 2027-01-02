@@ -111,7 +111,7 @@ return [
         'market_currency_mismatch' => 'Magyar számlázáshoz HUF szükséges. Más számlázási ország esetén EUR, USD vagy GBP választható.',
         'customer_currency_mismatch' => 'Ehhez a fiókhoz :currency pénznemű aktív előfizetés tartozik. A folytatáshoz válassza a(z) :currency pénznemet.',
         'customer_currency_ambiguous' => 'Nem tudjuk megerősíteni a fiók számlázási pénznemét. Új előfizetés előtt kérjük, lépjen kapcsolatba az ügyfélszolgálattal.',
-        'foreign_companies_only' => 'Más országból jelenleg csak vállalkozás rendelhet. Magánszemélyként magyarországi számlázási címmel tud rendelni.',
+        'foreign_companies_only' => 'Ebből az országból jelenleg csak vállalkozás rendelhet.',
         'business_purpose_required' => 'Kérjük, erősítse meg, hogy a szolgáltatást a gazdasági tevékenységéhez rendeli.',
         'business_tax_id_required' => 'Kérjük, adja meg a közösségi adószámát, svájci vállalkozásnál a cégazonosítót (UID). Külföldi vállalkozásnál kötelező.',
         'vat_number_invalid' => 'Ez a közösségi adószám nem érvényes ehhez az országhoz. Kérjük, ellenőrizze. Ha új, az adóhatóság nyilvántartásában néhány nap múlva jelenik meg.',
