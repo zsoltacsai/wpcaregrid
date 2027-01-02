@@ -774,6 +774,12 @@ When asked to push:
 
 Do not merge into main/master unless explicitly requested.
 
+Pull requests (Owner decision, 2027-01-02; docs/CI_RUNNER_TIME.md):
+- only one open at a time
+- security and Dependabot updates always come first
+- documentation goes with a current pull request, never alone
+- a merge does not repeat the tests its pull request already passed on the same tree
+
 ## 26. Development Method
 
 Use small, isolated milestones.

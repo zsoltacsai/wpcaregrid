@@ -31,8 +31,55 @@ env:
   PHP_EXTENSIONS: mbstring, intl, gd, zip, sodium, pdo_sqlite, sqlite3, pdo_mysql, mysqli, fileinfo, openssl, curl, posix, pcntl, bcmath
 
 jobs:
+  # Decides what this run has to do (scripts/ci_plan.py, docs/CI_RUNNER_TIME.md).
+  # If it fails, every job below runs in full.
+  plan:
+    name: Plan (what this run has to do)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.plan.outputs.reuse }}
+      connector_exclude: ${{ steps.plan.outputs.connector_exclude }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Decide
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB scripts/ci_plan.py
+
+  # A merge whose tree already passed in its pull request: the required checks
+  # report that result under their own names (the release helper looks for them).
+  reused_checks:
+    name: ${{ matrix.check }}
+    needs: plan
+    if: ${{ github.event_name == 'push' && needs.plan.outputs.reuse == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        check:
+          - 'Quality (lint, style, dependencies, build, secrets)'
+          - 'Connector tests in WordPress (PHP 8.4, sqlite)'
+          - 'Connector tests in WordPress (PHP 8.4, mysql)'
+          - 'Connector tests in WordPress (PHP 8.4, mariadb)'
+          - 'Server tests (PHP 8.5, mysql)'
+          - 'Server SQLite regression gate (PHP 8.5)'
+    steps:
+      - name: Not run again, the same tree passed in the pull request
+        run: echo "The plan job names the pull request head whose green run covers this tree."
+
   production_only_confinement_ubuntu26:
     name: Production-only confinement on Ubuntu 26.04 (isolated CI)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -127,7 +174,9 @@ jobs:
           python3 -B scripts/tests/production-activation-installer-1-0-0-test.py
           python3 -B scripts/tests/production-activation-installer-1-0-1-test.py
   quality:
-    name: Quality (lint, style, dependencies, build, secrets)
+    name: ${{ needs.plan.outputs.reuse == 'true' && 'Not run again' || 'Quality (lint, style, dependencies, build, secrets)' }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -321,6 +370,9 @@ jobs:
 
       - name: CI supply-chain policy
         run: python3 scripts/tests/ci-supply-chain-policy-test.py
+
+      - name: CI plan policy (when a run may reuse or reduce work)
+        run: python3 -B scripts/tests/ci-plan-test.py
 
       - name: Gitleaks archive verifier tests
         run: python3 scripts/tests/gitleaks-archive-test.py
@@ -618,6 +670,8 @@ jobs:
 
   server:
     name: Server tests (PHP ${{ matrix.php }}, mysql)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -2840,6 +2894,8 @@ jobs:
 
   vendor_generations_apparmor:
     name: Vendor generations under enforced AppArmor (isolated CI)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -2866,6 +2922,8 @@ jobs:
 
   php85_fpm_compat:
     name: Isolated PHP 8.5 FPM compatibility
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -2893,7 +2951,9 @@ jobs:
         run: bash scripts/tests/php-fpm/run-ci.sh
 
   sqlite_regressions:
-    name: Server SQLite regression gate (PHP 8.5)
+    name: ${{ needs.plan.outputs.reuse == 'true' && 'Not run again' || 'Server SQLite regression gate (PHP 8.5)' }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -2955,6 +3015,8 @@ jobs:
 
   wordpress:
     name: ${{ matrix.legacy_check_name || format('Connector tests (PHP {0}, WordPress {1}, {2})', matrix.php, matrix.wordpress, matrix.database) }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -2963,6 +3025,8 @@ jobs:
         php: ['8.2', '8.3', '8.4', '8.5']
         wordpress: ['6.8', '7.1']
         database: [mysql57, mysql80, mysql, mariadb, mariadb114]
+        # Empty (the full grid) unless a pull request leaves the Connector untouched.
+        exclude: ${{ fromJSON(needs.plan.outputs.connector_exclude || '[]') }}
         include:
           # Preserve the protected primary branch's required legacy connector checks
           # contexts while exercising the same PHP 8.4 / WP 7.1 fixtures.

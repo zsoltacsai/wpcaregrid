@@ -84,7 +84,7 @@ def validate_workflow_controls(workflow):
     assert not re.search(r"(?i)actions/(?:upload|download)-artifact", workflow), "PR artifacts must not become release inputs"
     assert re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", workflow), "workflow token must remain contents: read"
     assert not re.search(r"(?m)^\s+(?:write-all|contents|actions|checks|pull-requests|deployments|id-token):\s*(?:write|write-all)\s*$", workflow), "unexpected token write permission"
-    assert "name: Quality (lint, style, dependencies, build, secrets)" in workflow
+    assert "name: ${{ needs.plan.outputs.reuse == 'true' && 'Not run again' || 'Quality (lint, style, dependencies, build, secrets)' }}" in workflow
     assert "name: Server tests (PHP ${{ matrix.php }}, mysql)" in workflow
     assert "php: ['8.5']" in workflow, "server PHP matrix must run only PHP 8.5"
     assert "PHP_VERSION: '8.5'" in workflow, "Quality runtime must use PHP 8.5"
@@ -141,7 +141,7 @@ def validate_sqlite_regression_gate(workflow):
     assert start is not None, "dedicated fast SQLite regression job missing"
     end = next((index for index in range(start + 1, len(lines)) if lines[index].startswith("  ") and not lines[index].startswith("    ") and lines[index].endswith(":")), len(lines))
     job = "\n".join(lines[start:end])
-    assert "name: Server SQLite regression gate (PHP 8.5)" in job, "SQLite check must identify PHP 8.5"
+    assert "|| 'Server SQLite regression gate (PHP 8.5)' }}" in job, "SQLite check must identify PHP 8.5"
     assert "php-version: '8.5'" in job, "SQLite regression gate must use PHP 8.5"
     assert re.search(r"(?m)^      DB_CONNECTION: sqlite$", job), "SQLite job must select the SQLite connection"
     assert re.search(r"(?m)^      DB_DATABASE: database/ci-sqlite-regressions\.sqlite$", job), "SQLite job must use its isolated disposable database file"
@@ -205,7 +205,7 @@ def main():
     mutations = (
         (workflow + "\npull_request_target:\n", "pull_request_target"),
         (workflow.replace("contents: read", "contents: write", 1), "write token permission"),
-        (workflow.replace("name: Quality (lint, style, dependencies, build, secrets)", "name: quality removed", 1), "missing mandatory job"),
+        (workflow.replace("|| 'Quality (lint, style, dependencies, build, secrets)' }}", "|| 'quality removed' }}", 1), "missing mandatory job"),
         (workflow.replace("Required MySQL process-concurrency gate", "optional MySQL process gate", 1), "missing MySQL process gate"),
         (workflow.replace("      mysql:\n        image: mysql:8.4", "      mysql:\n        image: mariadb:10.11", 1), "wrong Laravel engine"),
         (workflow.replace("CAREGRID_EXPECTED_DATABASE_VERSION=8.4", "CAREGRID_EXPECTED_DATABASE_VERSION=8.0", 1), "wrong MySQL version"),

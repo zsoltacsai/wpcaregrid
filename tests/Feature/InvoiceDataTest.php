@@ -215,7 +215,7 @@ class InvoiceDataTest extends TestCase
         $first = $this->pay($intent);
         $this->assertNote($first, 'ready', InvoiceTreatment::HungarianExempt, []);
         $record = fn (int $huf) => $this->asOwner()->post(route('owner.billing.invoice-data.record', $first), ['invoice_number' => 'W-1', 'invoice_date' => now()->toDateString(), 'huf_amount' => $huf])->assertSessionHas('status');
-        // Recorded 2,457,900 and the new payment of 49 EUR at the cautious 450 stay under 80% (2,480,000); one forint more does not.
+        // Recorded 2,457,949 and the new payment of 49 EUR at the cautious 450 stay under 80% (2,480,000); one forint more does not.
         $record(2_457_949);
         $this->assertNote($this->pay($intent, 'in_2'), 'ready', InvoiceTreatment::HungarianExempt, []);
         InvoiceTaxNote::query()->latest('id')->first()->billingInvoice->forceFill(['amount_paid' => 0])->save();

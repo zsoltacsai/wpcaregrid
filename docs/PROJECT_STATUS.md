@@ -1,3 +1,10 @@
+## Update — 2027-01-02, night (less runner time)
+
+- **Owner decision: less runner time** ([CI_RUNNER_TIME.md](CI_RUNNER_TIME.md)). One open pull request at a time, security and Dependabot updates first, and a merge no longer repeats the tests its pull request passed on the same tree. A pull request that leaves the Connector untouched runs 6 Connector lanes instead of 44. Every missing proof means the full run.
+- 22 old pull requests (#218 to #673) were closed for this; their branches are kept and they can be reopened.
+- Still open for the foreign sale, and by Owner decision no obstacle to it: the lawyer's and the accountant's signature on the prepared sheets, and the data processing agreement of one processor.
+- Known limit: a payment without an invoice-data row is not counted towards the EU limit until the row is repaired.
+
 ## Update — 2027-01-02, evening (the Hungarian sale is open)
 
 - **Anyone with a Hungarian billing address can buy since 2027-01-02 13:28 UTC** (Owner GO). Switched on: `PRODUCTION_PUBLIC_CHECKOUT_ENABLED`, `BACKUP_SCHEDULER_ALL_WEBSITES`, `MAIL_OWNER_PAYMENT_NOTICES_ENABLED`. `PublicPurchase::problems()` is empty. To pause: [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md), last line; leave the portal on.
