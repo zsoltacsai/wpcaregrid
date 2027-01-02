@@ -110,7 +110,7 @@ Every scenario: **detect, contain, fix, verify, tell.** "Tell" refers to the tem
 
 ### 5.2 Failed deploy or release, rollback
 
-Releases go through the gated helper (installed version 2.1.43): `package`, `preflight`, `release`. `preflight` and
+Releases go through the gated helper (installed version 2.1.44): `package`, `preflight`, `release`. `preflight` and
 `release` require the jobs fence closed (`wpcaregrid-production-jobs close`), then `open` afterwards.
 
 - Detect: helper reports HOLD or a failed phase; smoke checks fail; errors after release. HOLD

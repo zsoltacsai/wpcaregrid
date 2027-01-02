@@ -1,6 +1,7 @@
 # Production helper 2.1.44: kernel 7.0.0-56
 
-**Status 2027-01-02: source only, not installed.** Run every helper step in a real root login session (a boot unit is refused
+**Status 2027-01-02: installed and enabled on kernel 7.0.0-56 since 08:48 UTC; no release with it yet.** The steps below are the
+record of the switch. Run every helper step in a real root login session (a boot unit is refused
 with `confinement_helper_not_root_console_session`) and with `umask 022`. Successor of
 [2.1.43](PRODUCTION_HELPER_INSTALL_2_1_43.md), which stays byte-identical. Background and phases:
 [design](PRODUCTION_HELPER_2_1_44_DESIGN.md).
@@ -34,7 +35,7 @@ and review it again. Confirm all three values on the host before the install.
    [disabled-first procedure](PRODUCTION_HELPER_INSTALL_2_1_41.md#install-procedure-disabled-first-separate-owner-go)
    (steps 2 to 5) with 2.1.43 as predecessor. The Phase B policy is disabled only for the installer run and then restored
    byte for byte; 2.1.43 cannot release in between.
-2. **One boot into -56** with `grub-reboot`. The saved default stays -48.
+2. **One boot into -56** with `grub-reboot`. Check first that the kernel, its initrd, modules and boot entry still exist. The saved default stays -48.
 3. **Enable and preflight.** Build the enabled policy from the measured 2.1.43 policy and take exactly **seven** values
    from the disabled 2.1.44 policy: `entrypoint_sha256`, `backend_sha256`, `transaction_module_sha256`,
    `environment_contract_sha256`, `helper_artifact_sha256`, `admission_module_sha256` and `admission_pins_sha256`.
@@ -58,6 +59,9 @@ The workers and the scheduler stay stopped while the fence is closed, so do not 
 
 - Until step 4 any reboot returns to -48. There 2.1.43 can release until 2027-06-21 23:59:59 UTC, but such a release makes
   the predecessor pins above stale.
+- Between step 4 and the first 2.1.44 release a plain reboot stays on -56, where 2.1.43 refuses. To go back then: close the
+  fence, restore the disabled 2.1.44 policy, set the saved default to -48, reboot, run the 2.1.43 preflight, and open the
+  fence only on PASS.
 - -48 stays installed and on hold until the first release by 2.1.44; then
   `apt-mark unhold linux-image-7.0.0-48-generic linux-modules-7.0.0-48-generic`.
 - After the first release by 2.1.44 only 2.1.44 can reconcile the live release. The same holds once a first attempt has
