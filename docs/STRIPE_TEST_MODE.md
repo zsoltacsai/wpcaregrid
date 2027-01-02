@@ -83,6 +83,8 @@ Every event is signature-checked (`STRIPE_WEBHOOK_SECRET`), recorded by event ID
 
 Billing snapshots keep two separate discount meanings. `subscriptions.discount_*` describes a discount currently affecting recurring charges; `subscriptions.initial_discount_*` records the terms confirmed on the paid Checkout Session for the initial invoice. The initial `billing_invoices.applied_discount_*` records those terms on that invoice, while `discount_total`, `total`, and `amount_paid` remain the actual Stripe invoice amounts. A once coupon therefore remains visible as first-invoice history without lowering the confirmed future recurring amount. Checkout Session, Subscription, and Invoice webhooks can arrive in any order; the signed Session event reconciles the initial terms onto an already-created subscription/invoice, and later Subscription events do not erase them.
 
+Stripe's subscription webhooks name a discount only by its ID. The recurring amount of a coupon subscription is therefore empty until the next reconciliation (`stripe:subscriptions:reconcile`, every 15 minutes) reads the discount itself; it is never guessed from the local order.
+
 For a paid checkout whose event processing missed only the promotion snapshot, an operator may run `php artisan billing:reconcile-checkout-discount <checkout-intent-uuid>`. This performs a read-only Stripe TEST/LIVE mode-matched Checkout Session lookup, verifies the session, intent, customer and subscription identifiers, and fills only the initial promotion snapshot on existing linked billing rows. It does not create billing rows, change invoice totals/status, or bypass webhook verification for payment state.
 
 ### Tax (test mode)

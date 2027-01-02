@@ -49,7 +49,7 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
 3. `PLATFORM_DB_BACKUP_EXPIRY_DELETION_ENABLED` on, after checking the bucket and a `platform:database-backup-expire --dry-run` ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)).
 4. Legal texts reviewed by a lawyer, approved and published by the Owner in both languages. Publish the terms before the data processing agreement: the checkout asks for whatever is published, also from invited buyers.
-5. The Owner's first real purchase and refund, followed end to end (docs/STRIPE_LIVE_SWITCH.md).
+5. ~~The Owner's first real purchase and refund, followed end to end~~ (done 2027-01-02, docs/STRIPE_LIVE_SWITCH.md).
 6. Stripe card-change page configured in live mode (`STRIPE_PAYMENT_METHOD_PORTAL_CONFIGURATION`); without it that button answers "unavailable".
 7. Homepage texts that say the service starts with getting in touch: "How it works", three FAQ answers and the final CTA have a second wording
    (`home.purchase_open` in `lang/*/home.php`) that appears only while the sale is open and goes away when it closes. Texts published in Owner Admin → Content

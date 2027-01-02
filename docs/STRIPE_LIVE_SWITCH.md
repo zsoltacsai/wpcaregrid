@@ -1,7 +1,7 @@
 # Stripe live switch (production pilot)
 
 Status 2026-12-23: **live since 2026-12-12** for invited e-mails, and since 2026-12-23 on a Stripe account that belongs to
-WP CareGrid alone. The first real purchase and refund (step 10) are open. The checklist below is kept as the record.
+WP CareGrid alone. The first real purchase and refund (step 10) passed on 2027-01-02 (PROJECT_STATUS.md). The checklist below is kept as the record.
 
 **One account, one business.** Never point this application at a Stripe account another business uses: every invoice, refund
 and dispute of the account reaches the webhook, and an unlinked dispute blocks account closing. Changing the account means new

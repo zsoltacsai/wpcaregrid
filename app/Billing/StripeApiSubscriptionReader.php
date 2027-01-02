@@ -24,7 +24,8 @@ final class StripeApiSubscriptionReader implements StripeSubscriptionReader
         }
 
         return StripeClientFactory::make($this->secret)->subscriptions->retrieve($stripeSubscriptionId, [
-            'expand' => ['latest_invoice', 'latest_invoice.lines.data.price', 'schedule'],
+            // Without `discounts` Stripe sends only the discount IDs (webhooks always do), and the recurring amount of a coupon subscription stays unknown.
+            'expand' => ['latest_invoice', 'latest_invoice.lines.data.price', 'schedule', 'discounts'],
         ]);
     }
 }

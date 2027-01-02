@@ -9,6 +9,7 @@ use App\Events\Platform\PlatformRecoverySignal;
 use App\Models\BillingEmailOutbox;
 use App\Models\BillingInvoice;
 use App\Models\Customer;
+use App\Models\Promotion;
 use App\Models\Subscription;
 use App\Models\SubscriptionOperation;
 use App\Pricing\BillingInterval;
@@ -18,6 +19,8 @@ use App\Pricing\PricingCatalog;
 use App\Pricing\ProductType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Stripe\ApiRequestor;
+use Stripe\HttpClient\ClientInterface;
 use Tests\TestCase;
 
 class StripeSubscriptionReconciliationTest extends TestCase
@@ -43,6 +46,44 @@ class StripeSubscriptionReconciliationTest extends TestCase
         $this->assertSame('healthy', $subscription->fresh()->reconciliation_status);
         $this->assertNotNull($subscription->fresh()->last_reconciled_at);
         $this->assertNull($subscription->fresh()->reconciliation_error_category);
+    }
+
+    /** Found with the first real purchase: the webhook names only the discount ID, and the reconciliation did not ask for more. */
+    public function test_reconciliation_learns_the_recurring_amount_of_a_coupon_that_the_webhook_only_named(): void
+    {
+        config(['services.stripe.secret' => 'sk_test_reader', 'services.stripe.allow_live_mode' => false]);
+        Promotion::create(['code' => 'FOREVER90', 'stripe_coupon_id' => 'co_90', 'stripe_promotion_code_id' => 'promo_90', 'discount_type' => 'percent', 'percent_off' => 90, 'duration' => 'forever']);
+        $subscription = Subscription::factory()->create([
+            'billing_source' => 'stripe', 'plan' => 'basic', 'stripe_subscription_id' => 'sub_coupon', 'stripe_customer_id' => 'cus_coupon', 'stripe_price_id' => 'price_basic_month',
+            'amount' => 899000, 'currency' => 'HUF', 'current_recurring_amount' => null, 'stripe_synced_at' => now()->subHour(),
+        ]);
+        // Like Stripe: an ID unless the caller asks for the object; the coupon inside stays an ID.
+        $http = new class implements ClientInterface
+        {
+            public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
+            {
+                $discount = in_array('discounts', $params['expand'] ?? [], true)
+                    ? ['id' => 'di_90', 'object' => 'discount', 'end' => null, 'promotion_code' => 'promo_90', 'source' => ['type' => 'coupon', 'coupon' => 'co_90']]
+                    : 'di_90';
+
+                return [json_encode(['id' => 'sub_coupon', 'object' => 'subscription', 'customer' => 'cus_coupon', 'status' => 'active', 'cancel_at_period_end' => false, 'metadata' => [],
+                    'discounts' => [$discount], 'latest_invoice' => null, 'schedule' => null,
+                    'items' => ['object' => 'list', 'data' => [['id' => 'si_1', 'object' => 'subscription_item', 'current_period_start' => now()->timestamp, 'current_period_end' => now()->addMonth()->timestamp,
+                        'price' => ['id' => 'price_basic_month', 'object' => 'price', 'unit_amount' => 899000, 'currency' => 'huf']]]]], JSON_THROW_ON_ERROR), 200, []];
+            }
+        };
+        ApiRequestor::setHttpClient($http);
+        try {
+            $result = app(ReconcileStripeSubscriptions::class)->run();
+        } finally {
+            ApiRequestor::setHttpClient(null);
+        }
+
+        $this->assertSame(0, $result['failed']);
+        $subscription->refresh();
+        $this->assertSame(89900, $subscription->current_recurring_amount);
+        $this->assertSame(['90.00', 'forever', 'FOREVER90'], [$subscription->discount_percent, $subscription->discount_duration, $subscription->stripe_promotion_code]);
+        $this->assertSame(899000, $subscription->base_price_amount);
     }
 
     public function test_reconciliation_applies_a_missed_paid_invoice_through_the_invoice_lifecycle(): void

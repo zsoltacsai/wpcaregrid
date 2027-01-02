@@ -1,6 +1,15 @@
+## Update — 2027-01-02, later (first release by helper 2.1.44, first real purchase and refund)
+
+- **Live release is `ce045b75`** (#689 to #692), released 2027-01-02 09:33 UTC, the first by helper 2.1.44, PASS at the first try (receipt `deploy-fc43a047296ec81af320-4ddfc036a3a3`, artifact `8c7ab761…`, no migration, no switch change, vendor G9 reused). Previous live release `06e25258`. Helper 2.1.43 can no longer be used. The hold on kernel -48 can be removed with the next root session.
+- **First real purchase and refund passed end to end** (Owner, invited login, sale still closed): WordPress Basic monthly with a 90% coupon, 899 HUF, paid 12:45 UTC. The signed live webhook completed the order, created the subscription and its backup entitlement, recorded the paid invoice, both legal acceptances and the coupon use, and sent the three e-mails. The pilot website moved from test subscription 14 (ended just before) to the new one with its backups. The full refund arrived as a marker, and `stripe:markers:link` tied it to the invoice. No failed event.
+- The coupon is `forever`, for one use and this plan only, so the pilot website's subscription stays and renews at 899 HUF. A refund does not end a subscription.
+- **Found and fixed with it:** the recurring amount of a coupon subscription stayed empty, because the reconciliation did not ask Stripe for the discount itself. What Stripe charges was never affected. Not released yet; check after the release that the pilot subscription shows 899 HUF.
+- The pilot customer's login still carried an old `owner` role. It opened nothing (the owner area refuses a login with a customer), but it blocked the password reset. Removed with Owner approval; one owner login is left.
+- Billing invoice 4 (test mode, 8,990 HUF) is still there and must not be invoiced.
+
 ## Update — 2027-01-02 (weekly maintenance, test-mode Stripe IDs removed, kernel -56 and helper 2.1.44 in production)
 
-- **No release.** Live stays `06e25258`. #689 (PHPUnit 13.5.7, Vite 8.4.6, Fontsource 6 with rebuilt assets) is merged and goes out with the next release; the runtime packages are unchanged, so vendor generation G9 can be reused.
+- **No release in this step** (live was `06e25258`; see the later update above). #689 (PHPUnit 13.5.7, Vite 8.4.6, Fontsource 6 with rebuilt assets) is merged and goes out with the next release; the runtime packages are unchanged, so vendor generation G9 can be reused.
 - **Maintenance:** no package to install, two old releases removed (`0efac36b`, `80f3059d`), pages, workers and certificate (to 2027-03-30) fine. The Ubuntu MySQL packages stay left out on purpose.
 - **Kernel -56 was installed by `unattended-upgrades` on 2027-01-01** and -44 was removed; admitted and in use since 2027-01-02 (next two points, [design](PRODUCTION_HELPER_2_1_44_DESIGN.md)).
 - **Production measurement on `7.0.0-56` passed** 2027-01-02 08:22 UTC at the first try, with tool 1.0.1 (#690) and one root card for both reboots. The Owner approved evidence `15ca0205…` until 2027-07-02.

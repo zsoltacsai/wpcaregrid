@@ -1,6 +1,6 @@
 # Production helper 2.1.44: kernel 7.0.0-56
 
-**Status 2027-01-02: installed and enabled on kernel 7.0.0-56 since 08:48 UTC; no release with it yet.** The steps below are the
+**Status 2027-01-02: installed and enabled on kernel 7.0.0-56 since 08:48 UTC; first release `ce045b75` the same day, at the first try.** The steps below are the
 record of the switch. Run every helper step in a real root login session (a boot unit is refused
 with `confinement_helper_not_root_console_session`) and with `umask 022`. Successor of
 [2.1.43](PRODUCTION_HELPER_INSTALL_2_1_43.md), which stays byte-identical. Background and phases:
@@ -66,7 +66,7 @@ The workers and the scheduler stay stopped while the fence is closed, so do not 
   `apt-mark unhold linux-image-7.0.0-48-generic linux-modules-7.0.0-48-generic`.
 - After the first release by 2.1.44 only 2.1.44 can reconcile the live release. The same holds once a first attempt has
   published its candidate: only 2.1.44 can resume it.
-- If the first release changes `composer.lock`, install its vendor generation first
+- If a release changes the non-dev packages in `composer.lock`, install its vendor generation first
   ([runbook](PRODUCTION_VENDOR_GENERATIONS_RUNBOOK.md)); otherwise the release stops with `vendor_generation_missing`
   before activation. Keep the old generation, the live release is still checked against it.
 
