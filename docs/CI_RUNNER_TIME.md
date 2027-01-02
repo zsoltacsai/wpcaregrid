@@ -17,11 +17,11 @@ Owner decision of 2027-01-02: use less runner time. Measured on the push run of 
 | Merge (push to the primary branch) with proof | the required checks report the pull request's result |
 | Merge without proof, a re-run of a merge run, manual dispatch | everything |
 
-The proof for a merge, all of it read from GitHub: a merge commit of exactly one merged pull request of this repository; the same git tree as the pull request's head; the head contained the base; the newest `ci.yml` run of that head is completed and green, each required job once and successful; that run started at most 24 hours ago, because the advisory checks depend on the day. Anything missing or unexpected, or an API error, means the full run. If the Plan job itself fails, every job runs.
+The proof for a merge, all of it read from GitHub: a merge commit of exactly one merged pull request of this repository; the same git tree as the pull request's head; the head contained the base; the run was made against the primary branch (the Plan job's name records it, because changing a pull request's base starts no new run); the newest `ci.yml` run of that head is completed and green, each required job once and successful; each of these jobs started at most 24 hours ago, because the advisory checks depend on the day. Anything missing or unexpected, or an API error, means the full run. If the Plan job itself fails, every job runs.
 
 The required checks keep their names, each exactly once in a run, because the release helper and the branch rule look for them. The helper reads the pull request's own run as well, so a release still rests on a complete green run.
 
-**To force a full run on a merge commit:** "Re-run all jobs" on its CI run. The staging controller needs this: `scripts/verify-release-ci.py` also looks for the MySQL concurrency step, which a reused run does not have, and refuses without it.
+**To force a full run on a merge commit:** "Re-run all jobs" on its CI run ("Re-run failed jobs" does not do it). Two tools also look for single steps of the server job, which a reused run does not have, and refuse without them: the staging controller (`scripts/verify-release-ci.py`) and the weekly candidate admission (`scripts/weekly_release_management.py`). Before using either, force the full run.
 
 The marketing browser tests run on pull requests only; the branch rule requires an up-to-date branch, so the merge has the same tree.
 

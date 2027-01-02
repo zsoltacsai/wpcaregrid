@@ -23,7 +23,7 @@ WORKFLOW = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 def evidence():
     run = {"id": 7, "path": ci_plan.WORKFLOW, "head_sha": HEAD, "event": "pull_request", "head_branch": "topic",
            "head_repository": {"full_name": ci_plan.REPOSITORY}, "status": "completed", "conclusion": "success",
-           "created_at": "2027-01-02T10:00:00Z", "run_started_at": "2027-01-02T10:00:00Z"}
+           "created_at": "2027-01-02T10:00:00Z"}
     return {
         "merge": {"parents": [{"sha": BASE}, {"sha": HEAD}], "commit": {"tree": {"sha": TREE}}},
         "head": {"parents": [{"sha": BASE}], "commit": {"tree": {"sha": TREE}}},
@@ -32,8 +32,9 @@ def evidence():
                    "head": {"sha": HEAD, "ref": "topic", "repo": {"full_name": ci_plan.REPOSITORY}}}],
         "compare": {"behind_by": 0},
         "runs": {"total_count": 1, "workflow_runs": [run]},
-        "jobs": {"total_count": 6, "jobs": [{"name": name, "status": "completed", "conclusion": "success"}
-                                             for name in ci_plan.REQUIRED_JOBS]},
+        "jobs": {"total_count": 7, "jobs": [{"name": name, "status": "completed", "conclusion": "success",
+                                              "started_at": "2027-01-02T10:00:00Z"}
+                                             for name in (ci_plan.PLAN_JOB, *ci_plan.REQUIRED_JOBS)]},
     }
 
 
@@ -68,7 +69,7 @@ class Reuse(unittest.TestCase):
         self.assertEqual(decide(), (True, []))
 
     def test_any_missing_proof_is_a_full_run(self):
-        def old(data): data["runs"]["workflow_runs"][0]["run_started_at"] = "2027-01-01T11:59:59Z"
+        def old(data): data["jobs"]["jobs"][1]["started_at"] = "2027-01-01T11:59:59Z"
         def newer_red(data):
             data["runs"]["workflow_runs"].append({**data["runs"]["workflow_runs"][0], "id": 8, "conclusion": "failure",
                                                   "created_at": "2027-01-02T10:30:00Z"})
@@ -90,9 +91,10 @@ class Reuse(unittest.TestCase):
             "other event": lambda d: d["runs"]["workflow_runs"][0].update(event="workflow_dispatch"),
             "runs cut off": lambda d: d["runs"].update(total_count=101),
             "jobs cut off": lambda d: d["jobs"].update(total_count=101),
-            "required job skipped": lambda d: d["jobs"]["jobs"][0].update(conclusion="skipped"),
-            "required job missing": lambda d: (d["jobs"]["jobs"].pop(), d["jobs"].update(total_count=5)),
-            "older than a day": old,
+            "required job skipped": lambda d: d["jobs"]["jobs"][1].update(conclusion="skipped"),
+            "required job missing": lambda d: (d["jobs"]["jobs"].pop(), d["jobs"].update(total_count=6)),
+            "run made against another base": lambda d: d["jobs"]["jobs"][0].update(name="Plan (base topic-x)"),
+            "one job older than a day": old,
             "a newer red run": newer_red,
             "malformed answer": lambda d: d["merge"].clear(),
         }
@@ -115,16 +117,19 @@ class Reuse(unittest.TestCase):
 
 
 class ConnectorGrid(unittest.TestCase):
-    PULL = {**PUSH, "GITHUB_EVENT_NAME": "pull_request"}
+    PULL = {**PUSH, "GITHUB_EVENT_NAME": "pull_request", "GITHUB_BASE_REF": ci_plan.PRIMARY_BRANCH}
 
     def test_untouched_connector_gets_the_reduced_grid(self):
         outcome = decide(environment=self.PULL, paths=lambda: ["app/Models/User.php", "lang/hu/home.php"])
         self.assertEqual(outcome, (False, list(ci_plan.REDUCED_CONNECTOR_EXCLUDE)))
 
+    def test_a_pull_request_to_another_branch_gets_the_full_grid(self):
+        self.assertEqual(decide(environment={**self.PULL, "GITHUB_BASE_REF": "topic-x"}, paths=lambda: ["README.md"]), FULL)
+
     def test_anything_that_can_reach_the_package_gets_the_full_grid(self):
         for path in ("wordpress/composer.lock", "wordpress/wp-caregrid-connector/wp-caregrid-connector.php",
                      ".github/workflows/ci.yml", "composer.lock", "composer.json", "scripts/ci_plan.py",
-                     "app/Connector/PackageBuilder.php", "config/connector.php", "scripts/check-connector-release.php"):
+                     "app/Connector/PackageBuilder.php", "config/connector.php", "config/compatibility.php", "scripts/check-connector-release.php"):
             with self.subTest(path):
                 self.assertEqual(decide(environment=self.PULL, paths=lambda: ["README.md", path]), FULL)
 
@@ -165,6 +170,9 @@ class Workflow(unittest.TestCase):
         # The release helper refuses a required name that appears twice in one run.
         for name in ci_plan.REQUIRED_JOBS:
             self.assertNotIn(f"\n    name: {name}\n", WORKFLOW)
+
+    def test_the_plan_job_name_records_the_base_branch(self):
+        self.assertIn("    name: Plan (base ${{ github.base_ref || github.ref_name }})\n", self.jobs()["plan"])
 
     def test_the_plan_token_only_reads(self):
         self.assertIn("    permissions:\n      contents: read\n      actions: read\n      pull-requests: read\n", self.jobs()["plan"])

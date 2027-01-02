@@ -34,6 +34,9 @@ REQUIRED_JOBS = (
 )
 # The advisory checks depend on the day, not only on the tree.
 MAX_AGE = timedelta(hours=24)
+# The Plan job's own name records the base branch a run was made against. Changing a
+# pull request's base starts no new run, so an earlier result may cover another tree.
+PLAN_JOB = f"Plan (base {PRIMARY_BRANCH})"
 SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 
 # Leaves PHP 8.4 / WordPress 7.1 on MySQL 8.4 and MariaDB 10.11 in the grid. The
@@ -45,7 +48,7 @@ REDUCED_CONNECTOR_EXCLUDE = (
 )
 # The package is built by the application, so its dependencies count as well.
 CONNECTOR_PREFIXES = ("wordpress/", ".github/")
-CONNECTOR_FILES = ("composer.json", "composer.lock", "scripts/ci_plan.py")
+CONNECTOR_FILES = ("composer.json", "composer.lock", "config/compatibility.php", "scripts/ci_plan.py")
 
 
 class NotProven(Exception):
@@ -102,14 +105,15 @@ def proven_head(sha, get, now):
     require(runs, "pull_request_run_missing")
     run = max(runs, key=lambda item: (item["created_at"], item["id"]))
     require(run["status"] == "completed" and run["conclusion"] == "success", "pull_request_run_not_green")
-    require(now - MAX_AGE <= timestamp(run["run_started_at"]) <= now, "pull_request_run_too_old")
 
     answer = get(f"{repo}/actions/runs/{run['id']}/jobs?per_page=100")
     require(answer["total_count"] == len(answer["jobs"]), "jobs_incomplete")
-    for name in REQUIRED_JOBS:
+    for name in (PLAN_JOB, *REQUIRED_JOBS):
         found = [job for job in answer["jobs"] if job["name"] == name]
         require(len(found) == 1 and found[0]["status"] == "completed"
                 and found[0]["conclusion"] == "success", "required_job_not_green")
+        # Per job: "Re-run failed jobs" renews the run's time but keeps the older results.
+        require(now - MAX_AGE <= timestamp(found[0]["started_at"]) <= now, "required_job_too_old")
     return head
 
 
@@ -136,6 +140,7 @@ def plan(environment, get=github_get, paths=changed_paths, now=None):
             head = proven_head(environment.get("GITHUB_SHA", ""), get, now or datetime.now(timezone.utc))
             reuse, note = True, f"same tree as the green pull request head {head}"
         elif event == "pull_request":
+            require(environment.get("GITHUB_BASE_REF") == PRIMARY_BRANCH, "other_base_branch")
             changed = paths()
             require(changed, "no_changed_paths")
             if not touches_connector(changed):

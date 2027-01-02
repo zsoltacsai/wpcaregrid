@@ -34,7 +34,8 @@ jobs:
   # Decides what this run has to do (scripts/ci_plan.py, docs/CI_RUNNER_TIME.md).
   # If it fails, every job below runs in full.
   plan:
-    name: Plan (what this run has to do)
+    # The name records the base branch; the proof for a merge reads it.
+    name: Plan (base ${{ github.base_ref || github.ref_name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
