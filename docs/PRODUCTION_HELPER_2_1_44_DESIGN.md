@@ -1,6 +1,6 @@
 # Production helper 2.1.44: admit kernel 7.0.0-56 (design)
 
-Status 2027-01-02: **all five phases done; the host runs -56 with helper 2.1.44 since 08:48 UTC.** Open: the first release. The Owner asked for this
+Status 2027-01-02: **all five phases done; the host runs -56 with helper 2.1.44 since 08:48 UTC.** First release by 2.1.44: `ce045b75`, 2027-01-02. The Owner asked for this
 milestone on 2027-01-02. Every host step still needs its own Owner GO and root card. Helper 2.1.43 and admission 1.0.3 do not change.
 
 The procedure, its reasons and what must not be done are in the
@@ -8,11 +8,13 @@ The procedure, its reasons and what must not be done are in the
 
 ## Why
 
-`unattended-upgrades` installed `linux-image-7.0.0-56-generic` (7.0.0-56.56) on 2027-01-01 and removed the old -44 kernel. The
-host keeps running -48: the saved GRUB default names -48, checked on 2027-01-02. Until a measurement on -56 is admitted, the host
-does not get the kernel security fixes in -56, because helper 2.1.43 releases only on `7.0.0-48-generic`.
+Written before the switch; the host ran -48 then.
 
-There is no deadline: admission 1.0.3 is valid to 2027-06-21 and releases keep working on -48.
+`unattended-upgrades` installed `linux-image-7.0.0-56-generic` (7.0.0-56.56) on 2027-01-01 and removed the old -44 kernel. The
+host kept running -48, the saved GRUB default. Until a measurement on -56 was admitted, the host
+did not get the kernel security fixes in -56, because helper 2.1.43 releases only on `7.0.0-48-generic`.
+
+There was no deadline: admission 1.0.3 is valid to 2027-06-21 and releases kept working on -48.
 
 ## Phases
 
@@ -99,4 +101,4 @@ Right before phase 3, check that -56 is still the newest offered kernel. If not,
 1. Time of the first release by 2.1.44.
 2. Length of the 1.0.4 window: 6 months, to 2027-07-02 (decided 2027-01-02).
 3. Kernel policy (decided 2027-01-02): a new kernel about once a quarter, and earlier only for a vulnerability that matters
-   on this host. Next one due around the end of March 2027.
+   on this host: the weekly maintenance reads the Ubuntu security notices for the kernel. Next one due around the end of March 2027.
