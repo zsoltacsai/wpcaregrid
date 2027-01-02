@@ -1,6 +1,6 @@
 # Production helper 2.1.44: admit kernel 7.0.0-56 (design)
 
-Status 2027-01-02: **phases 1 to 3 done, phase 4 in review, phase 5 open.** Nothing here is installed or enabled. The Owner asked for this
+Status 2027-01-02: **all five phases done; the host runs -56 with helper 2.1.44 since 08:48 UTC.** Open: the first release. The Owner asked for this
 milestone on 2027-01-02. Every host step still needs its own Owner GO and root card. Helper 2.1.43 and admission 1.0.3 do not change.
 
 The procedure, its reasons and what must not be done are in the
@@ -48,6 +48,11 @@ Admission [1.0.4](../deploy/php-fpm-confinement/production-admission/1.0.4/READM
 ([install document](PRODUCTION_HELPER_INSTALL_2_1_44.md)). Against 2.1.43 only version strings, install paths, the admission
 constants and one exact predecessor pin (live release `06e25258`) change.
 
+### Result of phase 5 (2027-01-02, 08:46 to 08:48 UTC)
+
+Disabled install on -48, one boot into -56, preflight PASS at the first try, saved GRUB default -56. Jobs, timers and pages
+run. 2.1.43 stays installed and refuses on -56. The -48 hold stays until the first 2.1.44 release.
+
 ## Measurement tool 1.0.1
 
 `deploy/php-fpm-confinement/measurement/1.0.1/`. `measure.py` and `fixtures.py` are byte-identical to 1.0.0; the collector and its
@@ -91,7 +96,7 @@ Right before phase 3, check that -56 is still the newest offered kernel. If not,
 
 ## Owner decisions
 
-1. Time of phase 5 (one reboot, workers stopped for a few minutes).
+1. Time of the first release by 2.1.44.
 2. Length of the 1.0.4 window: 6 months, to 2027-07-02 (decided 2027-01-02).
-3. Kernel policy, open since the 2.1.43 design. Proposal: adopt a new kernel about once a quarter, and earlier only for a
-   vulnerability that matters on this host.
+3. Kernel policy (decided 2027-01-02): a new kernel about once a quarter, and earlier only for a vulnerability that matters
+   on this host. Next one due around the end of March 2027.
