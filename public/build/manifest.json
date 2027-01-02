@@ -1,98 +1,54 @@
 {
-  "_module.esm-BdULjlLh.js": {
-    "file": "assets/module.esm-BdULjlLh.js",
+  "_module.esm-B6HlNKY4.js": {
+    "file": "assets/module.esm-B6HlNKY4.js",
     "name": "module.esm"
   },
-  "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff": {
-    "file": "assets/ibm-plex-mono-latin-400-normal-VQZwGNOI.woff",
-    "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2": {
-    "file": "assets/ibm-plex-mono-latin-400-normal-B6RhGwqP.woff2",
+    "file": "assets/ibm-plex-mono-latin-400-normal-DTeCSTVy.woff2",
     "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff": {
-    "file": "assets/ibm-plex-mono-latin-500-normal-DRBRHyJt.woff",
-    "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2": {
-    "file": "assets/ibm-plex-mono-latin-500-normal-DCk7SIos.woff2",
+    "file": "assets/ibm-plex-mono-latin-500-normal-drBo8nZk.woff2",
     "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-400-normal.woff": {
-    "file": "assets/ibm-plex-mono-latin-ext-400-normal-C-AVHoYA.woff",
-    "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-400-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-400-normal.woff2": {
-    "file": "assets/ibm-plex-mono-latin-ext-400-normal-BAy4Vx0-.woff2",
+    "file": "assets/ibm-plex-mono-latin-ext-400-normal-DNGzVuFP.woff2",
     "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-400-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-500-normal.woff": {
-    "file": "assets/ibm-plex-mono-latin-ext-500-normal-D1kGTuuX.woff",
-    "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-500-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-500-normal.woff2": {
-    "file": "assets/ibm-plex-mono-latin-ext-500-normal-DWtoqVZb.woff2",
+    "file": "assets/ibm-plex-mono-latin-ext-500-normal-XSQSeftP.woff2",
     "src": "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-500-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2",
+    "file": "assets/ibm-plex-sans-latin-400-normal-CvLX4pFo.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2",
+    "file": "assets/ibm-plex-sans-latin-500-normal-BHcJlBjt.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2",
+    "file": "assets/ibm-plex-sans-latin-600-normal-BHbqmqLR.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-700-normal-Bth3BMcD.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-700-normal-Bxkt5Cjx.woff2",
+    "file": "assets/ibm-plex-sans-latin-700-normal-C6DbiG9b.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-400-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-400-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-400-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2",
+    "file": "assets/ibm-plex-sans-latin-ext-400-normal-ukQYpYNQ.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-400-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-500-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-500-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-500-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2",
+    "file": "assets/ibm-plex-sans-latin-ext-500-normal-B6eOi71t.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-500-normal.woff2"
   },
-  "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff": {
-    "file": "assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff",
-    "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff"
-  },
   "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2": {
-    "file": "assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2",
+    "file": "assets/ibm-plex-sans-latin-ext-600-normal-BQvFDtHZ.woff2",
     "src": "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2"
   },
   "resources/css/console.css": {
-    "file": "assets/console-B9SqiP4D.css",
+    "file": "assets/console-Dla4Mq-6.css",
     "name": "console",
     "names": [
       "console.css"
@@ -100,28 +56,17 @@
     "src": "resources/css/console.css",
     "isEntry": true,
     "assets": [
-      "assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2",
-      "assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff",
-      "assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2",
-      "assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff",
-      "assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2",
-      "assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff",
-      "assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2",
-      "assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff",
-      "assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2",
-      "assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff",
-      "assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2",
-      "assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff",
-      "assets/ibm-plex-sans-latin-700-normal-Bxkt5Cjx.woff2",
-      "assets/ibm-plex-sans-latin-700-normal-Bth3BMcD.woff",
-      "assets/ibm-plex-mono-latin-400-normal-B6RhGwqP.woff2",
-      "assets/ibm-plex-mono-latin-400-normal-VQZwGNOI.woff",
-      "assets/ibm-plex-mono-latin-ext-400-normal-BAy4Vx0-.woff2",
-      "assets/ibm-plex-mono-latin-ext-400-normal-C-AVHoYA.woff",
-      "assets/ibm-plex-mono-latin-500-normal-DCk7SIos.woff2",
-      "assets/ibm-plex-mono-latin-500-normal-DRBRHyJt.woff",
-      "assets/ibm-plex-mono-latin-ext-500-normal-DWtoqVZb.woff2",
-      "assets/ibm-plex-mono-latin-ext-500-normal-D1kGTuuX.woff"
+      "assets/ibm-plex-sans-latin-400-normal-CvLX4pFo.woff2",
+      "assets/ibm-plex-sans-latin-ext-400-normal-ukQYpYNQ.woff2",
+      "assets/ibm-plex-sans-latin-500-normal-BHcJlBjt.woff2",
+      "assets/ibm-plex-sans-latin-ext-500-normal-B6eOi71t.woff2",
+      "assets/ibm-plex-sans-latin-600-normal-BHbqmqLR.woff2",
+      "assets/ibm-plex-sans-latin-ext-600-normal-BQvFDtHZ.woff2",
+      "assets/ibm-plex-sans-latin-700-normal-C6DbiG9b.woff2",
+      "assets/ibm-plex-mono-latin-400-normal-DTeCSTVy.woff2",
+      "assets/ibm-plex-mono-latin-ext-400-normal-DNGzVuFP.woff2",
+      "assets/ibm-plex-mono-latin-500-normal-drBo8nZk.woff2",
+      "assets/ibm-plex-mono-latin-ext-500-normal-XSQSeftP.woff2"
     ]
   },
   "resources/css/home.css": {
@@ -140,7 +85,7 @@
     ]
   },
   "resources/css/marketing.css": {
-    "file": "assets/marketing-BQixemMu.css",
+    "file": "assets/marketing-COHfpS80.css",
     "name": "marketing",
     "names": [
       "marketing.css"
@@ -148,28 +93,17 @@
     "src": "resources/css/marketing.css",
     "isEntry": true,
     "assets": [
-      "assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2",
-      "assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff",
-      "assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2",
-      "assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff",
-      "assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2",
-      "assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff",
-      "assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2",
-      "assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff",
-      "assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2",
-      "assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff",
-      "assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2",
-      "assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff",
-      "assets/ibm-plex-sans-latin-700-normal-Bxkt5Cjx.woff2",
-      "assets/ibm-plex-sans-latin-700-normal-Bth3BMcD.woff",
-      "assets/ibm-plex-mono-latin-400-normal-B6RhGwqP.woff2",
-      "assets/ibm-plex-mono-latin-400-normal-VQZwGNOI.woff",
-      "assets/ibm-plex-mono-latin-ext-400-normal-BAy4Vx0-.woff2",
-      "assets/ibm-plex-mono-latin-ext-400-normal-C-AVHoYA.woff",
-      "assets/ibm-plex-mono-latin-500-normal-DCk7SIos.woff2",
-      "assets/ibm-plex-mono-latin-500-normal-DRBRHyJt.woff",
-      "assets/ibm-plex-mono-latin-ext-500-normal-DWtoqVZb.woff2",
-      "assets/ibm-plex-mono-latin-ext-500-normal-D1kGTuuX.woff"
+      "assets/ibm-plex-sans-latin-400-normal-CvLX4pFo.woff2",
+      "assets/ibm-plex-sans-latin-ext-400-normal-ukQYpYNQ.woff2",
+      "assets/ibm-plex-sans-latin-500-normal-BHcJlBjt.woff2",
+      "assets/ibm-plex-sans-latin-ext-500-normal-B6eOi71t.woff2",
+      "assets/ibm-plex-sans-latin-600-normal-BHbqmqLR.woff2",
+      "assets/ibm-plex-sans-latin-ext-600-normal-BQvFDtHZ.woff2",
+      "assets/ibm-plex-sans-latin-700-normal-C6DbiG9b.woff2",
+      "assets/ibm-plex-mono-latin-400-normal-DTeCSTVy.woff2",
+      "assets/ibm-plex-mono-latin-ext-400-normal-DNGzVuFP.woff2",
+      "assets/ibm-plex-mono-latin-500-normal-drBo8nZk.woff2",
+      "assets/ibm-plex-mono-latin-ext-500-normal-XSQSeftP.woff2"
     ]
   },
   "resources/fonts/ibm-plex-sans-logo-400.woff2": {
@@ -237,21 +171,21 @@
     "src": "resources/images/home/webshop-cart-720.webp"
   },
   "resources/js/app.js": {
-    "file": "assets/app-CegT0jXm.js",
+    "file": "assets/app-Ccj00MRD.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "imports": [
-      "_module.esm-BdULjlLh.js"
+      "_module.esm-B6HlNKY4.js"
     ]
   },
   "resources/js/marketing.js": {
-    "file": "assets/marketing-acHA9XAO.js",
+    "file": "assets/marketing-KOViuM6n.js",
     "name": "marketing",
     "src": "resources/js/marketing.js",
     "isEntry": true,
     "imports": [
-      "_module.esm-BdULjlLh.js"
+      "_module.esm-B6HlNKY4.js"
     ]
   }
 }
