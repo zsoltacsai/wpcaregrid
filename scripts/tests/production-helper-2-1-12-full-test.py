@@ -118,7 +118,9 @@ class ConfinementContract(unittest.TestCase):
   server=workflow.split('\n  server:\n',1)[1].split('\n  sqlite_regressions:\n',1)[0]
   self.assertIn('name: Server tests (PHP ${{ matrix.php }}, mysql)',server)
   self.assertIn("php: ['8.5']",server)
-  resolved=literal|legacy|{'Server tests (PHP 8.5, mysql)'}
+  # The name a job carries when it runs (docs/CI_RUNNER_TIME.md).
+  conditional=set(re.findall(r"(?m)^    name: \$\{\{ needs\.plan\.outputs\.reuse == 'true' && 'Not run again' \|\| '([^']+)' \}\}$",workflow))
+  resolved=literal|legacy|conditional|{'Server tests (PHP 8.5, mysql)'}
   self.assertTrue(set(expected)<=resolved,sorted(set(expected)-resolved))
   self.assertNotIn('Server tests (PHP 8.4, mysql)',B.REQUIRED_CI_JOBS)
   self.assertNotIn('Server SQLite regression gate (PHP 8.4)',B.REQUIRED_CI_JOBS)

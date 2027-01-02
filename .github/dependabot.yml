@@ -7,7 +7,9 @@ updates:
       day: friday
       time: "19:00"
       timezone: Europe/Budapest
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
+    # Every automatic rebase would be another full CI run.
+    rebase-strategy: disabled
     groups:
       security-updates:
         applies-to: security-updates
@@ -24,7 +26,9 @@ updates:
       day: friday
       time: "19:00"
       timezone: Europe/Budapest
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
+    # Every automatic rebase would be another full CI run.
+    rebase-strategy: disabled
     groups:
       security-updates:
         applies-to: security-updates
@@ -41,7 +45,9 @@ updates:
       day: friday
       time: "19:00"
       timezone: Europe/Budapest
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
+    # Every automatic rebase would be another full CI run.
+    rebase-strategy: disabled
     groups:
       security-updates:
         applies-to: security-updates
@@ -58,7 +64,9 @@ updates:
       day: friday
       time: "19:00"
       timezone: Europe/Budapest
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
+    # Every automatic rebase would be another full CI run.
+    rebase-strategy: disabled
     groups:
       security-updates:
         applies-to: security-updates

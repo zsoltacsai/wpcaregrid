@@ -1,3 +1,13 @@
+## Update — 2027-01-02, night (the foreign sale is open; less runner time)
+
+- **Live release is `6d675f89`** (#694), released 2027-01-02 14:16 UTC with helper 2.1.44, PASS at the first try (receipt `deploy-957573463c9499c6e792-d5d84f6e3eec`, artifact `374d548a…`, no migration, vendor G9 reused). Previous live release `bf5d9a53`.
+- **The foreign sale is open** (Owner GO): version 2 of the terms, the privacy notice and the data processing agreement is published in both languages, then `PRODUCTION_FOREIGN_SALES_ENABLED` was switched on. Anyone from the EU and companies from Switzerland can order in EUR, USD or GBP; the checkout offers 28 countries. To close it again: switch that one variable off; version 2 also covers the Hungarian sale.
+- Before the first foreign-currency invoice: the notification about the exchange rate used has to be settled with the accountant.
+- **Owner decision: less runner time** ([CI_RUNNER_TIME.md](CI_RUNNER_TIME.md)). One open pull request at a time, security and Dependabot updates first, and a merge no longer repeats the tests its pull request passed on the same tree. A pull request that leaves the Connector untouched runs 6 Connector lanes instead of 44. Every missing proof means the full run.
+- 22 old pull requests (#218 to #673) were closed for this; their branches are kept and they can be reopened.
+- Still open for the foreign sale, and by Owner decision no obstacle to it: the lawyer's and the accountant's signature on the prepared sheets, and the data processing agreement of one processor.
+- Known limit: a payment without an invoice-data row is not counted towards the EU limit until the row is repaired.
+
 ## Update — 2027-01-02, evening (the Hungarian sale is open)
 
 - **Anyone with a Hungarian billing address can buy since 2027-01-02 13:28 UTC** (Owner GO). Switched on: `PRODUCTION_PUBLIC_CHECKOUT_ENABLED`, `BACKUP_SCHEDULER_ALL_WEBSITES`, `MAIL_OWNER_PAYMENT_NOTICES_ENABLED`. `PublicPurchase::problems()` is empty. To pause: [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md), last line; leave the portal on.

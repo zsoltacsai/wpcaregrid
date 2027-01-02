@@ -72,7 +72,7 @@ def main():
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "name: Server tests (PHP ${{ matrix.php }}, mysql)" in workflow
     assert "php: ['8.5']" in workflow
-    assert "name: Server SQLite regression gate (PHP 8.5)" in workflow
+    assert "name: ${{ needs.plan.outputs.reuse == 'true' && 'Not run again' || 'Server SQLite regression gate (PHP 8.5)' }}" in workflow
     assert "name: Server tests (PHP 8.4, mysql)" not in workflow
     assert "name: Server SQLite regression gate (PHP 8.4)" not in workflow
     for name in module.REQUIRED_JOBS[1:4]:

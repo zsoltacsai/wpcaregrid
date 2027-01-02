@@ -7,7 +7,7 @@ This workflow extends the existing protected-primary and host deployment paths. 
 | Local schedule | Workflow phase | Gate and outcome |
 |---|---|---|
 | Friday 19:00 | Dependabot and advisory intake | Classifies open Dependabot PRs against open advisories. Critical/high fixes are marked for expedited protected PR handling. Unpatched critical/high alerts or unclassified security PRs produce HOLD. |
-| Saturday 18:00 | Candidate admission and staging qualification | Requires the latest primary SHA, latest exact-SHA primary CI success, merged-PR provenance, exact-head V3 QA/AppSec artifacts, no open Dependabot PRs, and a fresh root-owned release-bound recovery receipt. Only then may the existing staging controller run. |
+| Saturday 18:00 | Candidate admission and staging qualification | Requires the latest primary SHA, latest exact-SHA primary CI success with the server job's own steps (a merge run that reused its pull request's result is refused: use "Re-run all jobs" first, docs/CI_RUNNER_TIME.md), merged-PR provenance, exact-head V3 QA/AppSec artifacts, no open Dependabot PRs, and a fresh root-owned release-bound recovery receipt. Only then may the existing staging controller run. |
 | Sunday 20:00 | Production promotion | Disabled unless the first launch is recorded and recurring production is explicitly enabled. It requires the exact staged SHA and successful deployment status, current recovery receipt, clean incident/lock gates, and the installed production helper 2.1.0. The helper still enforces its own admission and transaction controls. |
 | Monday 08:00 | Owner handoff | Creates an issue with the exact primary SHA and CI result, latest staging/production deployment SHA and state, dependency intake, outstanding high/critical alerts, and recurring-policy state. |
 
@@ -97,7 +97,7 @@ The production environment must also retain its GitHub environment protection ru
 
 ## Security and dependency policy
 
-Dependabot groups security and routine updates separately for GitHub Actions, Composer root, WordPress Composer and npm. Security advisory severity comes from the Dependabot alerts API, not PR title text. Critical/high alerts are expedited; they still use normal protected PR, full CI and independent exact-head QA/AppSec gates. No update is auto-merged. An unresolved high/critical alert with no matching update holds candidate admission. Incompatible updates require an explicit triage outcome before the open Dependabot PR is closed.
+Dependabot groups security and routine updates separately for GitHub Actions, Composer root, WordPress Composer and npm, with at most one open version update per ecosystem and no automatic rebase (docs/CI_RUNNER_TIME.md). Security advisory severity comes from the Dependabot alerts API, not PR title text. Critical/high alerts are expedited; they still use normal protected PR, full CI and independent exact-head QA/AppSec gates. No update is auto-merged. An unresolved high/critical alert with no matching update holds candidate admission. Incompatible updates require an explicit triage outcome before the open Dependabot PR is closed.
 
 The workflow uses the repository `GITHUB_TOKEN` with job-scoped read access for intake/admission. Only the staging job can write GitHub deployment records; only Monday handoff can create an issue. No long-lived GitHub token is stored on either host. The production helper retains its own release-review evidence and controller checks.
 

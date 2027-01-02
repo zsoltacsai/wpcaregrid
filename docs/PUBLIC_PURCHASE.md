@@ -1,6 +1,6 @@
 # Public purchase on production
 
-**Open for Hungarian billing addresses since 2027-01-02** (Owner GO); the foreign sale is still closed.
+**Open for Hungarian billing addresses since 2027-01-02** (Owner GO), **and for buyers from abroad since 2027-01-02, 14:16 UTC** (EU anyone, Switzerland companies only).
 
 Owner decision 2026-12-22: build the self-service purchase closed, open it later with a separate GO. Everything below is **off by default**.
 While it is off only the invited e-mails (docs/PRODUCTION_PILOT.md) can buy, and every plan button leads to contact.
@@ -45,7 +45,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 
 ## Before opening
 
-All done for Hungary, opened 2027-01-02. Open for the foreign sale: 8, then 9 with `PRODUCTION_FOREIGN_SALES_ENABLED`.
+All done for Hungary, opened 2027-01-02. 8 and 9 done for the foreign sale on the same day.
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
@@ -75,7 +75,7 @@ All done for Hungary, opened 2027-01-02. Open for the foreign sale: 8, then 9 wi
 
 ## Foreign buyers
 
-Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Closed: `PRODUCTION_FOREIGN_SALES_ENABLED` is off. It opens only together with version 2 of the terms, which version 1 (Hungarian addresses only) would contradict.
+Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Open since 2027-01-02 (`PRODUCTION_FOREIGN_SALES_ENABLED`), to be used only together with version 2 of the terms, which version 1 (Hungarian addresses only) would contradict.
 
 - **Who may order** is one list, `config/foreign_sales.php`, read by `App\Release\BuyerEligibility`: Hungary and the other 26 EU member states anyone; Switzerland companies only;
   every other country closed. Private EU buyers: Owner decision 2027-01-02, `foreign_sales.eu_private_buyers`; they give no declaration and no number. It always binds the production Owner profile, invited buyers included; elsewhere only with `FOREIGN_SALES_RULES_ENFORCED=true`.

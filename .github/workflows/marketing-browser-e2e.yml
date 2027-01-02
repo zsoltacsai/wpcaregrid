@@ -29,36 +29,6 @@ on:
       - 'package-lock.json'
       - 'playwright.config.ts'
       - 'vite.config.*'
-  push:
-    branches:
-      - claude/ecstatic-wozniak-oemyuf
-    paths:
-      - '.github/workflows/marketing-browser-e2e.yml'
-      - '.github/workflows/actions.lock'
-      - 'app/**'
-      - 'config/**'
-      - 'lang/**'
-      - 'resources/**'
-      - 'routes/**'
-      - 'database/migrations/**'
-      - 'tests/Feature/MarketingConversionLinksTest.php'
-      - 'tests/e2e/marketing-homepage-ux.spec.ts'
-      - 'tests/e2e/marketing-launch-ctas.spec.ts'
-      - 'tests/e2e/subscription-cancellation.spec.ts'
-      - 'tests/e2e/fixtures/seed-subscription-cancellation.php'
-      - 'tests/e2e/customer-dashboard.spec.ts'
-      - 'tests/e2e/fixtures/seed-customer-dashboard.php'
-      - 'tests/acceptance/marketing-only.spec.ts'
-      - 'playwright.marketing-acceptance.config.ts'
-      - 'tests/e2e/fixtures/marketing-test-router.php'
-      - 'tests/e2e/fixtures/marketing-enforced-test-router.php'
-      - 'scripts/tests/marketing-acceptance-workflow-policy-test.py'
-      - 'composer.json'
-      - 'composer.lock'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'playwright.config.ts'
-      - 'vite.config.*'
   workflow_dispatch:
 
 permissions:
