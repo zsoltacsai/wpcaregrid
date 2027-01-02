@@ -1,6 +1,6 @@
 # Production helper 2.1.44: admit kernel 7.0.0-56 (design)
 
-Status 2027-01-02: **phase 1 (VM rehearsal): two of three parts passed, `tool` repeated in run 53265927846; tool 1.0.1 in review.** Nothing here is installed or enabled. The Owner asked for this
+Status 2027-01-02: **phases 1 to 3 done, phase 4 in review, phase 5 open.** Nothing here is installed or enabled. The Owner asked for this
 milestone on 2027-01-02. Every host step still needs its own Owner GO and root card. Helper 2.1.43 and admission 1.0.3 do not change.
 
 The procedure, its reasons and what must not be done are in the
@@ -33,7 +33,20 @@ On `7.0.0-56-generic #56-Ubuntu`, run 53264629896: `primitives` passed, `full` (
 its last part with `metadata/worker changed`, after all its restore checks had passed. Cause: a timer started
 `update-notifier-download.service` five minutes after the boot, while the collector compared row 168 (`/proc/1/fd`). The link count
 of `/proc` follows the number of processes, so any new process at that moment rejects the row. This does not depend on the kernel.
-The rehearsal is repeated with the guest's timers stopped, and tool 1.0.1 does the same on the host.
+Repeated with the guest's timers stopped (run 53265927846): `tool` passed. Tool 1.0.1 does the same on the host.
+
+### Result of phase 3 (2027-01-02, 08:19:10 to 08:22:44 UTC)
+
+`COMPOSITE_SECURITY_ACCEPTANCE_PASS`, scope `PRODUCTION`, kernel `7.0.0-56-generic`, first try, run
+`a0ecf9f37c006061e163d8aae4afa63f05e5e3628d56ffa822ba7c001b7424ec`, evidence digest
+`15ca02053792468311eac2cda5043b5a664a102f4648dc5ef6bc412437008d1a`. No lost audit record, no restore problem. The host is back
+on -48 since 08:23 UTC with the jobs running. The Owner approved this digest for -56 until 2027-07-02.
+
+### Phase 4
+
+Admission [1.0.4](../deploy/php-fpm-confinement/production-admission/1.0.4/README.md) and helper 2.1.44
+([install document](PRODUCTION_HELPER_INSTALL_2_1_44.md)). Against 2.1.43 only version strings, install paths, the admission
+constants and one exact predecessor pin (live release `06e25258`) change.
 
 ## Measurement tool 1.0.1
 
@@ -78,7 +91,7 @@ Right before phase 3, check that -56 is still the newest offered kernel. If not,
 
 ## Owner decisions
 
-1. Time of phase 3 (two reboots and the maintenance page).
-2. Length of the 1.0.4 window. Proposal: 6 months, as for 1.0.3.
+1. Time of phase 5 (one reboot, workers stopped for a few minutes).
+2. Length of the 1.0.4 window: 6 months, to 2027-07-02 (decided 2027-01-02).
 3. Kernel policy, open since the 2.1.43 design. Proposal: adopt a new kernel about once a quarter, and earlier only for a
    vulnerability that matters on this host.
