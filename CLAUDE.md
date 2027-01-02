@@ -106,7 +106,7 @@ Brand assets are under `design/`. Inspect `design/brand/BRAND.md`, `design/brand
 
 ## 4. Public Homepage
 
-The homepage is already implemented (redesigned 2026-12 from the approved `design/previews/homepage-2026-12/`). Do not casually redesign it. Its plan buttons lead to the contact section; they lead to checkout only while the public purchase is open (open for Hungary since 2027-01-02, `docs/PUBLIC_PURCHASE.md`).
+The homepage is already implemented (redesigned 2026-12 from the approved `design/previews/homepage-2026-12/`). Do not casually redesign it. Its plan buttons lead to the contact section; they lead to checkout only while the public purchase is open (open since 2027-01-02, abroad for the EU and Swiss companies, `docs/PUBLIC_PURCHASE.md`).
 
 Main sections:
 
