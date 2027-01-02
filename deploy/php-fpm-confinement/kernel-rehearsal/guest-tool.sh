@@ -11,4 +11,6 @@ old = '''python3 vm-integration.py -v \\
 assert text.count(old) == 1
 open(target, 'w').write(text.replace(old, 'python3 %s ;;' % test))
 PY
+# A timer that starts a process changes the link count of /proc and with it the rows below it (run 53264629896, row 168).
+systemctl list-units --type=timer --state=active --plain --no-legend | awk '{print $1}' | xargs -r systemctl stop
 exec bash /run/wpcg-guest-tool.sh
