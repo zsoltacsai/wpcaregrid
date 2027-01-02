@@ -1,6 +1,6 @@
 # Production helper 2.1.44: admit kernel 7.0.0-56 (design)
 
-Status 2027-01-02: **phase 1 (VM rehearsal) running, tool in review.** Nothing here is installed or enabled. The Owner asked for this
+Status 2027-01-02: **phase 1 (VM rehearsal): two of three parts passed, `tool` repeated in run 53265927846; tool 1.0.1 in review.** Nothing here is installed or enabled. The Owner asked for this
 milestone on 2027-01-02. Every host step still needs its own Owner GO and root card. Helper 2.1.43 and admission 1.0.3 do not change.
 
 The procedure, its reasons and what must not be done are in the
@@ -47,11 +47,11 @@ packages stay 1.0.31 and 1.0.30. Only `host-steps.sh` differs:
   the workers off without saying so. The fence stays closed only where opening it would be wrong, and the script says so;
 - an unfinished measurement on the host stops every step before anything is opened or closed;
 - a measurement that was killed is restored at once, and nothing starts again until its state file is gone;
-- all system timers stop for the measurement, not only the apt ones, and start again after a stop (a reboot starts them too);
-  `prepare` puts the -48 image and modules packages on hold, and both reboots require that
-  the kernel needed afterwards is bootable.
+- all system timers and cron stop for the measurement, not only the apt timers, their running jobs are waited for, and they start
+  again after a stop (a reboot starts them too); `prepare` puts the -48 image and modules packages on hold, and both reboots
+  require that the kernel needed afterwards is bootable.
 
-`host-steps-test.sh` runs every path with stubbed commands and compares the end state (34 cases, in CI). It does not
+`host-steps-test.sh` runs every path with stubbed commands and compares the end state (38 cases, in CI). It does not
   check the SQL; run both queries read-only on the host before phase 3.
 
 Nothing that the collector binds is known to have changed on the host since 2026-12-21. Package updates since then are glibc,

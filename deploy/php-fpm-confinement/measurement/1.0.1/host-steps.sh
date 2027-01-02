@@ -51,6 +51,7 @@ UNIT
 }
 undo() {  # every end of a step except the reboot itself, also a lost connection
     if [ "$UNDO" != 1 ] || [ -e "$STATE" ]; then  # with a state file `current` may be the fixture: nothing may start
+        [ "$REBOOTING" = 1 ] || [ -z "$TIMERS" ] || echo "STOPPED UNITS: after the repair, systemctl start" $TIMERS "(a reboot starts them too)"
         [ "$REBOOTING" = 1 ] || [ ! -e "$CLOSED" ] || echo "JOBS FENCE IS CLOSED: repair first (measure.py restore if $STATE exists), then: $JOBS open"
         return 0
     fi
@@ -81,11 +82,19 @@ close_fence() {
     return 1
 }
 start_timers() { [ -z "$TIMERS" ] || systemctl start $TIMERS; TIMERS=''; }  # names without spaces, one word each
-quiet_host() {  # apt, certbot and every other system timer: a new process changes /proc, and the collector compares it
+timer_work_done() {  # stopping a timer does not stop what it has already started
+    local unit
+    for unit in $(systemctl show -p Unit --value $(grep '\.timer$' <<< "$TIMERS")); do
+        for _ in {1..24}; do systemctl is-active "$unit" | grep -qE '^(active|activating)$' || continue 2; sleep 5; done
+        echo "$unit is still running"; return 1
+    done
+}
+quiet_host() {  # apt, certbot, cron and every other system timer: a new process changes /proc, and the collector compares it
     TIMERS=$(systemctl list-units --type=timer --state=active --plain --no-legend | awk '$1 !~ /^wpc/ {print $1}')
     grep -qx apt-daily.timer <<< "$TIMERS" || return 1
+    systemctl is-active --quiet cron.service && TIMERS+=$'\ncron.service'
     systemctl stop $TIMERS
-    ! fuser -s /var/lib/dpkg/lock-frontend || { start_timers; return 1; }
+    ! fuser -s /var/lib/dpkg/lock-frontend && timer_work_done || { start_timers; return 1; }
 }
 bootable() { [ -s "/boot/vmlinuz-$1" ] && [ -s "/boot/initrd.img-$1" ] && grep -q "menuentry 'Ubuntu, with Linux $1'" /boot/grub/grub.cfg; }
 hold_old() { apt-mark hold "linux-image-$OLD" "linux-modules-$OLD" && [ "$(apt-mark showhold "linux-image-$OLD" "linux-modules-$OLD" | wc -l)" = 2 ]; }
@@ -134,8 +143,8 @@ prepare)
     fresh_platform_backup || die 'no verified platform backup with data from the last 26 hours'
     no_backup_running || die 'a backup is running, or the tables cannot be read'
     site_ok || die 'site is not healthy before the start'
-    quiet_host || die 'a package manager is running, or the timers cannot be read'
     UNDO=1
+    quiet_host || die 'a package manager or a timer job is running, or the timers cannot be read'
     hold_old || die 'the packages of the old kernel are not on hold'
     close_fence || die 'jobs fence did not close'
     "$JOBS" status
@@ -151,7 +160,7 @@ measure)
     default_is_old || die 'saved GRUB default is not the old kernel'
     grub-editenv list | grep '^next_entry=.' && die 'one-shot entry was not consumed'
     site_ok || die 'site is not healthy on the new kernel'
-    quiet_host || die 'a package manager is running, or the timers cannot be read'
+    quiet_host || die 'a package manager or a timer job is running, or the timers cannot be read'
     fresh_platform_backup || die 'no verified platform backup with data from the last 26 hours'
     no_backup_running || die 'a backup is running, or the tables cannot be read'
     close_fence || die 'jobs fence did not close'
