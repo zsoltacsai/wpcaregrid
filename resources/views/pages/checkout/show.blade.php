@@ -9,6 +9,8 @@
     $plan = $offer->plan;
     $interval = old('interval', $selection->interval->value);
     $country = old('country', $account?->country_code ?? 'HU');
+    // Without JavaScript nothing removes x-cloak: what a company from abroad must see is shown by the server.
+    $foreignCompany = $foreignRules && $country !== 'HU' && ($account ? $account->customer_type : old('customer_type', 'individual')) === 'company';
 @endphp
 
 <x-layouts.marketing locale-form="checkout-form" :title="__('checkout.meta.checkout_title')" :description="__('home.meta.description')">
@@ -44,16 +46,19 @@
                     prices: @js($priceMatrix),
                     purchasable: @js($purchasableCountries),
                     customerType: @js($account ? ($account->customer_type ?? 'individual') : old('customer_type', 'individual')),
-                    foreignCompaniesOnly: @js($foreignCompaniesOnly),
+                    foreignRules: @js($foreignRules),
+                    companiesOnly: @js($companiesOnlyCountries),
                     submitting: false,
-                    get foreignCompany() { return this.foreignCompaniesOnly && this.country !== 'HU'; },
+                    get foreign() { return this.foreignRules && this.country !== 'HU'; },
+                    get foreignCompany() { return this.foreign && this.customerType === 'company'; },
+                    get privateRefused() { return this.foreign && this.customerType !== 'company' && this.companiesOnly.includes(this.country); },
                     promotionPreview: null,
                     promotionPreviewKey: null,
                     previewError: '',
                     previewLoading: false,
                     previewVersion: 0,
                     get available() {
-                        return this.purchasable.includes(this.country) && (!this.foreignCompany || this.customerType === 'company')
+                        return this.purchasable.includes(this.country) && !this.privateRefused
                             && (!this.lockedCurrency || (this.country === 'HU' ? this.lockedCurrency === 'HUF' : this.lockedCurrency !== 'HUF'));
                     },
                     syncCurrency() {
@@ -194,7 +199,7 @@
                                     <div x-show="customerType === 'company'" @if(old('customer_type', 'individual') !== 'company') x-cloak @endif class="mt-5 grid gap-5 sm:grid-cols-2">
                                         <x-form.field name="company_name" :label="__('checkout.fields.company_name')" :value="old('company_name')" autocomplete="organization" maxlength="150" />
                                         <div>
-                                            <x-form.field name="tax_id" :label="$foreignCompaniesOnly ? __('checkout.fields.tax_id_any') : __('checkout.fields.tax_id')" :hint="$foreignCompaniesOnly ? __('checkout.fields.business_tax_id').'. '.__('checkout.fields.business_tax_id_hint') : null" :value="old('tax_id')" maxlength="50" autocomplete="off" />
+                                            <x-form.field name="tax_id" :label="$foreignRules ? __('checkout.fields.tax_id_any') : __('checkout.fields.tax_id')" :hint="$foreignRules ? __('checkout.fields.business_tax_id').'. '.__('checkout.fields.business_tax_id_hint') : null" :value="old('tax_id')" maxlength="50" autocomplete="off" />
                                         </div>
                                     </div>
                                 </div>
@@ -241,16 +246,16 @@
                                     <p role="alert" class="text-sm text-danger-ink">{{ $errors->first('tax_id') }} <a class="text-link underline" href="{{ route('account.profile', ['continue_checkout' => 1, 'product' => $selection->productType->value, 'plan' => $selection->tier->value, 'interval' => $selection->interval->value]) }}">{{ __('checkout.identity.change_profile') }}</a></p>
                                 @endif
                             @endif
-                            @if ($foreignCompaniesOnly)
-                                <p x-show="foreignCompany && customerType !== 'company'" x-cloak role="status" class="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-ink">{{ __('checkout.errors.foreign_companies_only') }}</p>
-                                <div x-show="foreignCompany && customerType === 'company'" @if ($country === 'HU' || ($account?->customer_type ?? old('customer_type', 'individual')) !== 'company') x-cloak @endif>
+                            @if ($foreignRules)
+                                <p x-show="privateRefused" x-cloak role="status" class="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-ink">{{ __('checkout.errors.foreign_companies_only') }}</p>
+                                <div x-show="foreignCompany" @if (! $foreignCompany) x-cloak @endif>
                                     <label class="flex items-start gap-2 text-sm"><input class="mt-1" type="checkbox" name="business_purpose" value="1" @checked(old('business_purpose'))><span>{{ __('checkout.legal.business_purpose') }}</span></label>
                                     @error('business_purpose')<p role="alert" class="mt-1 text-sm text-danger-ink">{{ $message }}</p>@enderror
                                 </div>
                             @endif
 
                             <p
-                                x-show="!available && !(foreignCompany && customerType !== 'company')"
+                                x-show="!available && !privateRefused"
                                 x-cloak
                                 role="status"
                                 class="flex items-start gap-3 rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-ink"
@@ -280,6 +285,7 @@
                             <ul class="grid gap-1 text-sm text-muted">
                                 @foreach (['renewal', 'invoice', 'transfer'] as $point)<li>{{ __('checkout.legal.points.'.$point) }}</li>@endforeach
                                 <li x-show="customerType === 'company'">{{ __('checkout.legal.points.liability') }}</li>
+                                @if ($foreignRules)<li x-show="foreignCompany" @if (! $foreignCompany) x-cloak @endif>{{ __('checkout.legal.points.foreign') }}</li>@endif
                             </ul>
                             @foreach ($agreements as $prefix => $agreement)
                                 <input type="hidden" name="{{ $prefix }}_document_uuid" value="{{ $agreement->uuid }}">
@@ -342,9 +348,12 @@
                             <p class="text-xs text-muted">{{ __('checkout.preview.estimate') }}</p>
                         </div>
 
-                        <p x-show="country === 'HU' && currency === 'HUF'" x-cloak class="mt-4 text-xs text-muted">
+                        <p x-show="(country === 'HU' && currency === 'HUF') || (foreign && customerType !== 'company')" x-cloak class="mt-4 text-xs text-muted">
                             {{ __('checkout.tax_note') }}
                         </p>
+                        @if ($foreignRules)
+                            <p x-show="foreignCompany" @if (! $foreignCompany) x-cloak @endif class="mt-4 text-xs text-muted">{{ __('checkout.tax_note_foreign') }}</p>
+                        @endif
                     </div>
 
                     <div class="border-b border-line p-6">

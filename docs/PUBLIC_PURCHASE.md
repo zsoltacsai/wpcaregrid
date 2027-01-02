@@ -1,7 +1,9 @@
 # Public purchase on production
 
+**Open for Hungarian billing addresses since 2027-01-02** (Owner GO); the foreign sale is still closed.
+
 Owner decision 2026-12-22: build the self-service purchase closed, open it later with a separate GO. Everything below is **off by default**.
-Until then only the invited e-mails (docs/PRODUCTION_PILOT.md) can buy, and every plan button leads to contact.
+While it is off only the invited e-mails (docs/PRODUCTION_PILOT.md) can buy, and every plan button leads to contact.
 
 There is no separate registration. The signed Stripe webhook creates the account after payment and sends the activation link.
 
@@ -11,7 +13,7 @@ There is no separate registration. The signed Stripe webhook creates the account
 |---|---|
 | `PRODUCTION_CUSTOMER_PORTAL_OPEN` | the portal for every activated customer, password reset for customers, cancel / undo cancel, the card-change page and the consumer withdrawal form. (Invited customers can reset their password without it.) Leave it on when the sale is paused: paying customers must keep their portal. |
 | `PRODUCTION_PUBLIC_CHECKOUT_ENABLED` | checkout for anyone, and the plan buttons on `/hu/`, `/en/` and `/pricing`, while every precondition below holds |
-| `PRODUCTION_FOREIGN_SALES_ENABLED` | live purchases from a billing country other than Hungary. Also binds invited buyers. The accountant's answer of 2026-12-22 allows it: foreign sales are watched per country, and reaching the EU threshold means filing duties and OSS registration. Not answered: foreign businesses (place of supply is the buyer's country) and buyers outside the EU, so it stays off until those are settled and the Owner approves. Nothing in the software watches the threshold yet. |
+| `PRODUCTION_FOREIGN_SALES_ENABLED` | live purchases from a billing country other than Hungary. Also binds invited buyers. The EU limit for private buyers is watched ([REVENUE_WATCH.md](REVENUE_WATCH.md)). Opens together with version 2 of the legal texts. |
 | `BACKUP_SCHEDULER_ALL_WEBSITES` | scheduled backups for every website instead of `BACKUP_SCHEDULER_WEBSITE_IDS` |
 | `BACKUP_SERVICE_END_DELETION_ENABLED` | deletes the stored backups of an ended subscription after 30 days or longer |
 | `PRIVACY_SHORT_RETENTION_ENABLED` | deletes finished technical data after the times of the privacy notice ([DATA_RETENTION.md](DATA_RETENTION.md)) |
@@ -43,7 +45,7 @@ still need the website in `PRODUCTION_OPERATOR_WEBSITE_IDS`: add each new custom
 
 ## Before opening
 
-Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a release), 8 and 9.
+All done for Hungary, opened 2027-01-02. Open for the foreign sale: 8, then 9 with `PRODUCTION_FOREIGN_SALES_ENABLED`.
 
 1. `BACKUP_SERVICE_END_DELETION_ENABLED` on, after a `backup:delete-after-service-end --dry-run` ([BACKUP_ENGINE.md](BACKUP_ENGINE.md), "Deletion after the service ends").
 2. `PRIVACY_SHORT_RETENTION_ENABLED` on, after a `privacy:expire-short-lived --dry-run`, and `PRIVACY_ACCOUNT_CLOSING_ENABLED` on, after a `privacy:close-ended-accounts --dry-run` ([DATA_RETENTION.md](DATA_RETENTION.md)).
@@ -56,8 +58,8 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
    win over both, so check there that `home.how`, `home.faq` and `home.final_cta` are not published with the old wording.
    The same the other way: a section published while the sale is open keeps the open wording after the sale closes.
    The texts and the plan buttons share one decision (`PublicPurchase::openInCurrency()`): while foreign sales are off, visitors who see another currency than HUF get the contact wording and contact buttons.
-8. Owner decision 2026-12-23: the sale does not open for Hungary only. So also before opening: the accountant's and the lawyer's approval for foreign businesses and buyers
-   outside the EU, version 2 of the terms (version 1 accepts only Hungarian billing addresses and names forints), and something that watches the EU threshold.
+8. Before the foreign sale opens: version 2 of the terms, privacy notice and data processing agreement is published (version 1 accepts only Hungarian billing addresses and names forints).
+   The Owner decided on 2027-01-02 to open Hungary first.
    `invoice_data_manage` must be in `PRODUCTION_OWNER_MUTATIONS` (own Owner approval): without it no foreign invoice can be decided or recorded ([INVOICE_DATA.md](INVOICE_DATA.md)).
 9. Release, then a separate Owner GO to set the switches and rebuild the config cache. Check `/checkout` with a non-invited e-mail, then System.
 
@@ -73,17 +75,18 @@ Done on 2026-12-23: 1 to 4, 6 and the portal switch. Open: 5, 7 (built, needs a 
 
 ## Foreign buyers
 
-Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Closed: `PRODUCTION_FOREIGN_SALES_ENABLED` is off.
+Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust after their answers. Closed: `PRODUCTION_FOREIGN_SALES_ENABLED` is off. It opens only together with version 2 of the terms, which version 1 (Hungarian addresses only) would contradict.
 
-- **Who may order** is one list, `config/foreign_sales.php`, read by `App\Release\BuyerEligibility`: Hungary anyone; the other 26 EU member states and Switzerland companies only;
-  every other country closed. It always binds the production Owner profile, invited buyers included; elsewhere only with `FOREIGN_SALES_RULES_ENFORCED=true`.
+- **Who may order** is one list, `config/foreign_sales.php`, read by `App\Release\BuyerEligibility`: Hungary and the other 26 EU member states anyone; Switzerland companies only;
+  every other country closed. Private EU buyers: Owner decision 2027-01-02, `foreign_sales.eu_private_buyers`; they give no declaration and no number. It always binds the production Owner profile, invited buyers included; elsewhere only with `FOREIGN_SALES_RULES_ENFORCED=true`.
 - **A company from abroad** ticks that it orders for its business (`checkout_intents.business_purpose_declared_at`) and gives an identifier. `App\Checkout\ForeignBuyerCheck` decides
   before a coupon is reserved or anything is created at Stripe.
 - **EU VAT number:** confirmed by VIES at the order. Not valid: refused. No answer, or too many questions: the order waits and the buyer is told to try later; an unchecked number never
   passes. The confirmation (`vat_validations`, encrypted, unchangeable) is linked to the order. A direct answer not older than 15 minutes is used again.
   VIES may return no name or address, or a name that differs from the company name: the order goes on, and a person must look at it before the invoice. The invoice data page shows it and holds the payment back until the Owner decides ([INVOICE_DATA.md](INVOICE_DATA.md)).
-  `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks, and the seller has none yet.
+  `checkVat` is used, not `checkVatApprox`: a consultation number needs the VAT number of the one who asks. The seller has one now; until this is built, a person asks VIES by hand with it before an EU company's invoice.
 - **Swiss companies:** the form and the check digit of the UID. The register (uid.admin.ch) is checked by a person before the first invoice.
+- **What the buyer is told:** the pricing table says who may order from abroad; the order page tells a company from abroad that it pays the tax due in its country and that Hungarian courts decide.
 - **Signed-in customers** are checked with the type, company name, number and country in their profile; the country of the order must be the same.
 
 ## Private buyers (45/2014. (II. 26.) Korm. rendelet)

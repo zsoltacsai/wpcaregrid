@@ -20,10 +20,16 @@ final class BuyerEligibility
         return $country === 'HU' || ($this->purchase->allowsCountry($country) && (! $this->applies() || $this->needsVatNumber($country) || $this->needsSwissUid($country)));
     }
 
-    /** Foreign buyers under the rule are companies that say what they buy for and identify themselves. */
-    public function companiesOnly(string $country): bool
+    /** A company from this country says what it buys for and identifies itself. */
+    public function bindsCompanies(string $country): bool
     {
         return $this->applies() && $this->code($country) !== 'HU';
+    }
+
+    /** No private buyers from this country. */
+    public function companiesOnly(string $country): bool
+    {
+        return $this->bindsCompanies($country) && ! (config('foreign_sales.eu_private_buyers') === true && $this->needsVatNumber($country));
     }
 
     public function needsVatNumber(string $country): bool

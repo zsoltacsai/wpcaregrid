@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 
 /**
- * A buyer from abroad must be a company, say that the order is for its business and give an identifier. An EU VAT number is confirmed by
- * VIES here, before anything is reserved or created at Stripe. No answer from VIES is not a yes and not a no: the order waits.
+ * A company from abroad must say that the order is for its business and give an identifier. Private buyers are accepted from the countries
+ * BuyerEligibility names, without either. An EU VAT number is confirmed by VIES here, before anything is reserved or created at Stripe. No answer from VIES is not a yes and not a no: the order waits.
  */
 final class ForeignBuyerCheck
 {
@@ -37,10 +37,11 @@ final class ForeignBuyerCheck
         if ($this->eligibility->applies() && filled($account?->country_code) && strtoupper($account->country_code) !== strtoupper($customer->country)) {
             throw new BuyerNotEligible('country', 'country_differs_from_profile');
         }
-        if (! $this->eligibility->companiesOnly($customer->country)) {
+        $private = $customer->customerType !== 'company';
+        if (! $this->eligibility->bindsCompanies($customer->country) || ($private && ! $this->eligibility->companiesOnly($customer->country))) {
             return $customer->checked(businessDeclared: false, vatValidationId: null);
         }
-        if ($customer->customerType !== 'company') {
+        if ($private) {
             throw new BuyerNotEligible($account ? 'country' : 'customer_type', 'foreign_companies_only');
         }
         if (! $customer->businessDeclared) {

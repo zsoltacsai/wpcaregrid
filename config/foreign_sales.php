@@ -1,14 +1,18 @@
 <?php
 
 /*
-| Who may order from which billing country (docs/PUBLIC_PURCHASE.md, "Foreign buyers"). Hungary: anyone. The countries below: companies only.
+| Who may order from which billing country (docs/PUBLIC_PURCHASE.md, "Foreign buyers"). Hungary: anyone. Other EU member states: companies, and
+| private buyers while the switch below says so. Switzerland: companies only.
 | Every country that is not listed is closed. PRODUCTION_FOREIGN_SALES_ENABLED stays the main lock: while it is off, nothing below is sold.
 */
 return [
     // The production Owner profile always follows these rules; other profiles only when this is on.
     'enforced' => (bool) env('FOREIGN_SALES_RULES_ENFORCED', false),
 
-    // Needs a VAT number that VIES confirms at the order.
+    // Private buyers from the EU member states below (Owner decision 2027-01-02). Anything but true keeps them out.
+    'eu_private_buyers' => true,
+
+    // A company needs a VAT number that VIES confirms at the order.
     'eu_company_countries' => [
         'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR',
         'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',

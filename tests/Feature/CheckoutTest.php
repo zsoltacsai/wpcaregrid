@@ -227,7 +227,7 @@ class CheckoutTest extends TestCase
             ->assertOk()
             ->assertSee('WooCommerce Business')
             ->assertSee($amount)
-            ->assertSee("x-show=\"country === 'HU' && currency === 'HUF'\"", false)
+            ->assertSee("x-show=\"(country === 'HU' && currency === 'HUF') || (foreign && customerType !== 'company')\"", false)
             ->assertSee(__('checkout.fields.currency_hint'))
             ->assertDontSee('Hungarian billing is charged in HUF');
 

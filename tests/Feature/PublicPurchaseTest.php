@@ -542,7 +542,11 @@ class PublicPurchaseTest extends TestCase
         $this->order(['early_start' => '1']);
         $this->withoutVite()->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly']))->assertOk()
             ->assertSee(route('legal.terms'), false)->assertSee(route('legal.dpa'), false)->assertSee('name="dpa_document_uuid"', false)
-            ->assertSee(__('checkout.legal.points.renewal'))->assertSee(__('checkout.legal.points.transfer'))->assertSee(__('checkout.legal.points.liability'));
+            ->assertSee(__('checkout.legal.points.renewal'))->assertSee(__('checkout.legal.points.transfer'))->assertSee(__('checkout.legal.points.liability'))
+            ->assertDontSee(__('checkout.legal.points.foreign'))->assertDontSee(__('checkout.tax_note_foreign'));
+        config(['marketing_release.production_foreign_sales_enabled' => true]);
+        $this->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'basic', 'interval' => 'monthly']))->assertOk()
+            ->assertSee(__('checkout.legal.points.foreign'))->assertSee(__('checkout.tax_note_foreign'));
     }
 
     public function test_a_tick_is_kept_only_for_the_texts_it_was_given_for(): void
@@ -719,11 +723,14 @@ class PublicPurchaseTest extends TestCase
         $page = fn () => $this->withHeader('Accept-Language', 'de-DE,de;q=0.9')->get('/en/')->assertOk()->assertSee('€');
 
         $page()->assertSee(__('pricing.contact_for_plan', [], 'en'))->assertSee(__('home.faq.items.start.answer', [], 'en'))
-            ->assertDontSee(__('home.purchase_open.faq.start', [], 'en'))->assertDontSee('/checkout?', false);
+            ->assertDontSee(__('home.purchase_open.faq.start', [], 'en'))->assertDontSee('/checkout?', false)->assertDontSee(__('pricing.foreign_note', [], 'en'));
 
         config(['marketing_release.production_foreign_sales_enabled' => true]);
         $page()->assertDontSee(__('pricing.contact_for_plan', [], 'en'))->assertDontSee(__('home.faq.items.start.answer', [], 'en'))
-            ->assertSee(__('home.purchase_open.faq.start', [], 'en'))->assertSee('/checkout?', false);
+            ->assertSee(__('home.purchase_open.faq.start', [], 'en'))->assertSee('/checkout?', false)
+            ->assertSee(__('pricing.foreign_note', [], 'en'));
+        config(['foreign_sales.eu_private_buyers' => false]);
+        $page()->assertSee(__('pricing.foreign_note_companies', [], 'en'))->assertDontSee(__('pricing.foreign_note', [], 'en'));
     }
 
     public function test_the_open_sale_texts_fit_the_owner_editor(): void

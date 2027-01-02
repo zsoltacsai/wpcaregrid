@@ -28,6 +28,11 @@
         default => false,
     };
     $taxNote = __('pricing.tax_notes.'.$market->taxTreatment->value);
+    // Who may order from abroad: say it next to the plan buttons, not at the end of the order.
+    $buyers = app(\App\Release\BuyerEligibility::class);
+    if ($selfService && $selectedCurrency !== 'HUF' && $buyers->applies()) {
+        $taxNote = trim($taxNote.' '.__($buyers->companiesOnly('DE') ? 'pricing.foreign_note_companies' : 'pricing.foreign_note'));
+    }
 @endphp
 
 <div
