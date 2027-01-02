@@ -5,9 +5,11 @@
 #   measure   on -56: measurement; REBOOT back to the saved default (-48) only after a restored PASS
 #   finish    on -48: open the fence, check the site and the jobs; `measure` installs it as a unit that runs once after
 #             the reboot and removes itself, output in /run/wpcg-measurement-finish.log
-# `prepare` and `measure` open the fence again when they stop without a reboot; after a failed `measure` the host stays on
-# -56 with the site and the jobs running, and `measure` can be repeated. Only a restore that failed twice
-# and a SIGKILL leave the fence closed; the operator watches and the heartbeats alert.
+# `prepare` and `measure` open the fence and start the apt timers again when they stop without a reboot; after a failed
+# `measure` the host stays on -56 with the site and the jobs running, and `measure` can be repeated. The fence stays closed
+# only after: a start on the wrong kernel or with an unfinished measurement, a restore that failed twice, a `finish` that
+# stops, a SIGKILL or a power loss. The script then says so, except after the last two; the operator watches and the heartbeats alert.
+# `prepare` puts the packages of the old kernel on hold: it is the only kernel that can release until the switch.
 set -uo pipefail
 export SYSTEMD_PAGER='' PAGER=cat LC_ALL=C.UTF-8
 STEP=${1:?prepare|measure|finish}
@@ -18,7 +20,9 @@ OUT=/root/wpcg-measurement-$(date -u +%Y%m%dT%H%M%SZ)
 COPY=/home/deploy/.private/wpcg-measurement-56.tgz
 PACKED=0
 JOBS=/usr/local/sbin/wpcaregrid-production-jobs
-UNDO=0
+UNDO=0 REBOOTING=0
+STATE=/root/wpcg-measurement-state.json  # measure.py keeps it while `current` may still point to the fixture release
+CLOSED=/var/lib/wpcaregrid-deploy/production/state/workers-disabled
 FINISH=/etc/systemd/system/wpcg-measurement-finish.service
 die() { echo "STOP: $*"; exit 1; }
 remove_finish() {
@@ -46,10 +50,14 @@ UNIT
         && [ "$(systemctl is-enabled wpcg-measurement-finish.service)" = enabled ]
 }
 undo() {  # every end of a step except the reboot itself, also a lost connection
-    [ "$UNDO" = 1 ] || return 0
+    if [ "$UNDO" != 1 ]; then
+        [ "$REBOOTING" = 1 ] || [ ! -e "$CLOSED" ] || echo "JOBS FENCE IS CLOSED: repair first, then: $JOBS open"
+        return 0
+    fi
     UNDO=0
     grub-editenv - unset next_entry
     remove_finish
+    start_apt
     "$JOBS" open 2>&1 | tail -5
 }
 trap undo EXIT
@@ -72,7 +80,10 @@ close_fence() {
     done
     return 1
 }
-quiet_apt() { systemctl stop apt-daily.timer apt-daily-upgrade.timer; ! fuser -s /var/lib/dpkg/lock-frontend; }
+start_apt() { systemctl start apt-daily.timer apt-daily-upgrade.timer; }
+quiet_apt() { systemctl stop apt-daily.timer apt-daily-upgrade.timer; ! fuser -s /var/lib/dpkg/lock-frontend || { start_apt; return 1; }; }
+bootable() { [ -s "/boot/vmlinuz-$1" ] && [ -s "/boot/initrd.img-$1" ] && grep -q "menuentry 'Ubuntu, with Linux $1'" /boot/grub/grub.cfg; }
+hold_old() { apt-mark hold "linux-image-$OLD" "linux-modules-$OLD" && [ "$(apt-mark showhold "linux-image-$OLD" "linux-modules-$OLD" | wc -l)" = 2 ]; }
 client_options() {  # read by mysql through a pipe, so the password never reaches a file or an argument
     python3 -I - <<'PY'
 import json
@@ -84,12 +95,16 @@ query() {
     local db
     db=$(sed -n 's/^DB_DATABASE=//p' /var/lib/wpcaregrid-deploy/production/shared/.env | tr -d '"')
     [[ $db =~ ^[A-Za-z0-9_]+$ ]] || return 1
-    mysql --defaults-extra-file=<(client_options) -N -e "$1" "$db"
+    mysql --defaults-extra-file=<(client_options) -N -e "SET time_zone='+00:00'; $1" "$db"
 }
 fresh_platform_backup() {  # the age of the data, not of the last verification
     query "SELECT CONCAT('platform backup data of ', MAX(created_for_backup_at)) FROM platform_database_backups WHERE status='verified' AND verified_at IS NOT NULL HAVING MAX(created_for_backup_at) > UTC_TIMESTAMP() - INTERVAL 26 HOUR" | grep 'platform backup data of'
 }
-no_backup_job() { [ "$(query "SELECT COUNT(*) FROM jobs WHERE queue='backups' AND reserved_at IS NOT NULL")" = 0 ]; }  # closing the fence would wait for it
+no_backup_running() {  # customer backups (queue and site) and a platform backup; rows older than the limits are leftovers
+    [ "$(query "SELECT (SELECT COUNT(*) FROM jobs WHERE queue='backups' AND reserved_at IS NOT NULL)
+        + (SELECT COUNT(*) FROM backups WHERE status IN ('running','uploading','uploaded','verifying') AND updated_at > UTC_TIMESTAMP() - INTERVAL 2 HOUR)
+        + (SELECT COUNT(*) FROM platform_database_backups WHERE status='creating' AND created_at > UTC_TIMESTAMP() - INTERVAL 2 HOUR)")" = 0 ]
+}
 pack_evidence() {  # root keeps the original; the copy is written by deploy itself, so no link of theirs is followed as root
     local sum
     rm -f "$OUT.tgz"
@@ -107,30 +122,33 @@ date -u +%FT%TZ
 case "$STEP" in
 prepare)
     kernel $OLD
+    [ ! -e "$STATE" ] || die 'an unfinished measurement is on the host; measure.py restore first'
     default_is_old || die 'saved GRUB default is not the old kernel'
-    grep -q "menuentry 'Ubuntu, with Linux $NEW'" /boot/grub/grub.cfg || die 'no menu entry for the new kernel'
-    [ -s "/boot/vmlinuz-$NEW" ] && [ -s "/boot/initrd.img-$NEW" ] || die 'new kernel files missing'
+    bootable $NEW || die 'the new kernel is not bootable'
+    bootable $OLD || die 'the old kernel is not bootable'
     fresh_platform_backup || die 'no verified platform backup with data from the last 26 hours'
-    no_backup_job || die 'a backup job is running, or the queue cannot be read'
+    no_backup_running || die 'a backup is running, or the tables cannot be read'
     site_ok || die 'site is not healthy before the start'
     quiet_apt || die 'a package manager is running'
     UNDO=1
+    hold_old || die 'the packages of the old kernel are not on hold'
     close_fence || die 'jobs fence did not close'
     "$JOBS" status
     python3 -I -B "$HERE/measure.py" check --kernel $OLD || die 'preconditions not met'
     grub-reboot "$MENU $NEW" && grub-editenv list | grep -qx "next_entry=$MENU $NEW" || die 'one-shot boot entry not set'
     default_is_old || die 'saved default changed'
     echo 'PREPARED: rebooting'; sync
-    systemctl reboot && UNDO=0 ;;
+    systemctl reboot && UNDO=0 REBOOTING=1 ;;
 measure)
     kernel $NEW
+    [ ! -e "$STATE" ] || die 'an unfinished measurement is on the host; measure.py restore first, the fence stays as it is'
+    UNDO=1  # the fence is still closed from `prepare`; every stop from here on opens it
     default_is_old || die 'saved GRUB default is not the old kernel'
     grub-editenv list | grep '^next_entry=.' && die 'one-shot entry was not consumed'
     site_ok || die 'site is not healthy on the new kernel'
     quiet_apt || die 'a package manager is running'
     fresh_platform_backup || die 'no verified platform backup with data from the last 26 hours'
-    no_backup_job || die 'a backup job is running, or the queue cannot be read'
-    UNDO=1
+    no_backup_running || die 'a backup is running, or the tables cannot be read'
     close_fence || die 'jobs fence did not close'
     python3 -I -B "$HERE/measure.py" run --kernel $NEW --output "$OUT"
     rc=$?
@@ -152,13 +170,15 @@ measure)
     site_ok || die 'site is not healthy after the measurement'
     [ $rc = 0 ] || die 'no PASS; the host stays on the new kernel for diagnosis'
     [ "$PACKED" = 1 ] || die 'evidence was not packed; not rebooting'
+    bootable $OLD || die 'the old kernel is no longer bootable; not rebooting'
     install_finish || die 'the finish unit could not be installed; not rebooting'
     echo 'MEASURED: rebooting'; sync
-    systemctl reboot && UNDO=0 ;;
+    systemctl reboot && UNDO=0 REBOOTING=1 ;;
 finish)
     remove_finish  # first, so that no later boot can run it again
     kernel $OLD
     python3 -I -B "$HERE/measure.py" status
+    [ ! -e "$STATE" ] || die 'an unfinished measurement is on the host; measure.py restore first, the fence stays closed'
     site_ok || die 'site is not healthy; the fence stays closed'
     "$JOBS" open || die 'jobs fence did not open'
     sleep 8

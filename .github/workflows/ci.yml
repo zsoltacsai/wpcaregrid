@@ -383,6 +383,7 @@ jobs:
           python3 scripts/tests/production-helper-2-1-37-owner-acceptance-test.py
           python3 scripts/tests/build-host-node-wrapper-test.py
           python3 scripts/tests/production-runtime-jobs-test.py
+          deploy/php-fpm-confinement/measurement/1.0.1/host-steps-test.sh
           python3 scripts/tests/production-helper-2-1-38-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-39-owner-runtime-test.py
           python3 scripts/tests/production-helper-2-1-40-owner-runtime-test.py

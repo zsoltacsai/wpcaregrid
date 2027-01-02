@@ -1,7 +1,7 @@
 # Production helper 2.1.43: admit kernel 7.0.0-48 (design)
 
-Status 2026-12-22: **phases 1 to 3 done, phase 4 in review, phase 5 open.** Nothing here is installed or enabled. Every host step below needs
-its own Owner GO and root card. This document does not change helper 2.1.42 or admission 1.0.2.
+Status 2026-12-22: **all phases done.** Helper 2.1.43 is installed and enabled on -48 ([record](PRODUCTION_HELPER_INSTALL_2_1_43.md)).
+Successor: [2.1.44 design](PRODUCTION_HELPER_2_1_44_DESIGN.md). Every host step below needed its own Owner GO and root card. This document does not change helper 2.1.42 or admission 1.0.2.
 
 ## 1. Why
 

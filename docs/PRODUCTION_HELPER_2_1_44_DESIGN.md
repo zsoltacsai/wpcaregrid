@@ -34,18 +34,35 @@ packages stay 1.0.31 and 1.0.30. Only `host-steps.sh` differs:
 
 - old kernel -48, new kernel -56, and its own name for the evidence copy;
 - the platform backup is judged by the time of its data (`created_for_backup_at`), not by its last verification;
-- it stops before closing the jobs fence while a customer backup job runs, instead of waiting for it.
+- it stops before closing the jobs fence while a customer or platform backup runs, instead of waiting for it;
+- **every stop of `measure` opens the jobs fence again.** In 1.0.0 an early stop after the first reboot left the scheduler and
+  the workers off without saying so. The fence stays closed only where opening it would be wrong, and the script says so;
+- an unfinished measurement on the host stops every step before anything is opened or closed;
+- a stop starts the apt timers again; `prepare` puts the -48 image and modules packages on hold, and both reboots require that
+  the kernel needed afterwards is bootable.
+
+`host-steps-test.sh` runs every path with stubbed commands and compares the end state (29 cases, in CI).
 
 Nothing that the collector binds is known to have changed on the host since 2026-12-21. Package updates since then are glibc,
-libexpat1 and libtirpc; the nginx port 80 block changed on 2026-12-30 and is not part of the matrix. `measure.py check` verifies
+libexpat1 and libtirpc; the nginx site file changed on 2026-12-22 (`gzip_types`, cache header for `/build/assets/`, `/robots.txt`)
+and 2026-12-30 (port 80). The matrix does not read the site file. `measure.py check` verifies
 the preconditions on the host before the first reboot.
 
 ## Way back
 
 - The saved default stays -48 through phase 3, so any reboot or power cycle returns to -48.
 - -44 is no longer installed. Until the phase 5 switch, -48 is the only kernel that can release.
-- -48 must stay installed until the first release by 2.1.44. `unattended-upgrades` keeps the running kernel, so this needs care
-  only while the host runs -56.
+- -48 must stay installed until the first release by 2.1.44; `prepare` sets `apt-mark hold` on it. Remove the hold after that
+  release (`apt-mark unhold linux-image-7.0.0-48-generic linux-modules-7.0.0-48-generic`).
+
+| Situation | What to do, as root |
+|---|---|
+| `measure` stopped; host on -56, site and jobs running | Repair and repeat `measure`, or reboot to get back to -48. No release is possible on -56 |
+| Power loss after `prepare`; host on -48, jobs fence closed | `host-steps.sh finish` |
+| Power loss during the measurement; site answers 503 | `measure.py restore`, then `host-steps.sh finish` on -48 |
+| `finish` stopped; jobs fence closed | Repair the named cause, then `host-steps.sh finish` |
+
+Right before phase 3, check that -56 is still the newest offered kernel. If not, rehearse and measure the newer one.
 
 ## Owner decisions
 
