@@ -66,6 +66,9 @@ Route::controller(CheckoutController::class)->prefix('checkout')->name('checkout
 // Consumer withdrawal form; no sign-in needed. On production it opens with the customer portal (App\Release\ProductionPilot).
 Route::get('/withdrawal', [WithdrawalController::class, 'create'])->name('withdrawal.create');
 Route::post('/withdrawal', [WithdrawalController::class, 'store'])->middleware('throttle:withdrawal')->name('withdrawal.store');
+// Public termination of a contract (§ 312k BGB); same rules as the withdrawal form.
+Route::get('/termination', [WithdrawalController::class, 'createTermination'])->name('termination.create');
+Route::post('/termination', [WithdrawalController::class, 'storeTermination'])->middleware('throttle:withdrawal')->name('termination.store');
 
 // Signed by Stripe, so it is exempt from CSRF (see bootstrap/app.php).
 Route::post('/stripe/webhook', StripeWebhookController::class)->middleware(EnsurePlatformRecoveryQuarantine::class)->name('stripe.webhook');

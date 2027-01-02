@@ -1,6 +1,6 @@
 # Public purchase on production
 
-**Open for Hungarian billing addresses since 2027-01-02** (Owner GO), **and for buyers from abroad since 2027-01-02, 14:16 UTC** (EU anyone, Switzerland companies only).
+**Open for Hungarian billing addresses since 2027-01-02** (Owner GO), **and for buyers from abroad since 2027-01-02, shortly after 14:16 UTC** (EU anyone, Switzerland companies only).
 
 Owner decision 2026-12-22: build the self-service purchase closed, open it later with a separate GO. Everything below is **off by default**.
 While it is off only the invited e-mails (docs/PRODUCTION_PILOT.md) can buy, and every plan button leads to contact.
@@ -96,6 +96,16 @@ Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust a
   **It cancels and refunds nothing.** Owner steps within 14 days of receipt: compare it with the order, cancel the subscription in Stripe, refund the
   amount due, reply. Every statement is stored. At most 3 receipts a day go to one address, and 30 receipts and 30 Owner notices an hour in all; the rest wait for `withdrawals:send-pending`, which puts them together (one mail per address, one for the Owner), and System asks for attention while any wait. The waiting ones have their own allowance of the same size (so at most 60 receipts and 60 notices an hour in all), so a flood of new statements cannot hold them back. Variants with a `+` share one daily limit, so they cannot flood a mailbox; a plain address and a known customer keep their own. Owner Admin → Withdrawals lists every statement with its 14-day deadline, also when a mail is lost or late (surface `customers_read`); System shows how many arrived in the last 30 days.
   Statements are kept as legal evidence. The privacy export and the anonymiser do not cover `withdrawal_statements`: handle them by hand in a privacy request.
+- **Termination form** `/termination` ("Cancel contracts here" / "Szerződés felmondása"), for § 312k BGB: German consumers must be able to end a
+  contract online without signing in; without it they could terminate at any time without notice. Open to everybody, linked in every page's footer, on the
+  subscription page and in the order confirmation. It opens and closes with the withdrawal form and uses the same table (`kind = termination`), mails
+  and command, with its own mail allowance. The page shows the whole statement with its time once more, to be saved or printed.
+  **It cancels nothing**, because the sender is not proven. Owner steps before the next charge: compare with the order, set the subscription to end
+  on the day shown, and when no exact day is shown, write it to the address in the customer's record, never to another address typed in the form. The exact end of the paid period goes only into the mails, and only when
+  the address belongs to a customer with exactly one running, paid subscription. A cancellation for good cause counts at once (or from the chosen day): check whether a
+  refund is due (terms, section 10).
+  **Going back to a release before this form:** keep the columns (never run the migration's `down()` once a termination exists, it deletes evidence), run
+  `withdrawals:send-pending` and let the queue empty first, and handle the terminations already stored by hand: the older code shows and mails them as withdrawals.
 - **Order button** says "Megrendelés fizetési kötelezettséggel" / "Order with obligation to pay".
 - **Start within the 14 days:** while the sale is switched on, a private buyer must tick an express request; the time is stored on the order
   (`checkout_intents.early_start_requested_at`). Companies do not see it.

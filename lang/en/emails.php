@@ -91,6 +91,20 @@ return [
         'action' => 'Open customer',
     ],
 
+    'termination_receipt' => [
+        'subject' => 'We received your cancellation',
+        'intro' => 'We confirm that we have received the cancellation of your contract.',
+        'next' => 'If the exact end day is not shown above, we send it in a separate email. No further fee is due for the time after the contract ends. If you did not send this cancellation, please reply to this email.',
+    ],
+
+    'termination_received_owner' => [
+        'matched' => 'The address belongs to a customer.',
+        'not_matched' => 'The address belongs to no customer.',
+        'subject' => 'Contract cancellation received: act before the next charge',
+        'intro' => 'Somebody cancelled a contract through the public form. The cancellation counts from the time of receipt. Set the subscription to end on the day below before Stripe charges the next period.',
+        'next' => 'The sender is not verified: compare the details with the order first, and ask at the customer\'s known address if in doubt. If no exact day is shown, find the contract and write the day to the address in the customer\'s record, never to another address typed in the form. Nothing has been cancelled or refunded automatically.',
+    ],
+
     'withdrawal_receipt' => [
         'subject' => 'We received your withdrawal statement',
         'intro' => 'We confirm that we have received your statement of withdrawal from the contract.',
@@ -110,6 +124,7 @@ return [
         'plan' => 'Plan', 'website' => 'Website', 'price' => 'Fee', 'coupon' => 'Coupon',
         'coupon_once' => 'for the first billing period', 'coupon_forever' => 'for every billing period', 'coupon_repeating' => '{1} for :count month|[2,*] for :count months',
         'renewal' => 'The subscription renews automatically until you cancel. You can cancel at any time in your account.',
+        'cancel_online' => 'You can also cancel without signing in:',
         'early_start' => 'Your request for an early start',
         'withdrawal' => 'Withdrawal and termination',
         'withdrawal_text' => 'If you ordered as a private person, you may withdraw from or terminate the contract without giving a reason within 14 days of its conclusion. The terms below contain the details.',

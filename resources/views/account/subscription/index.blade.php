@@ -75,5 +75,6 @@
     @endforelse
     @if (app(\App\Release\PublicPurchase::class)->withdrawalFormReachable())
         <p class="text-sm"><a href="{{ route('withdrawal.create') }}" class="text-link underline">{{ __('withdrawal.title') }}</a></p>
+        <p class="text-sm"><a href="{{ route('termination.create') }}" class="text-link underline">{{ __('termination.link') }}</a></p>
     @endif
 </x-layouts.account>

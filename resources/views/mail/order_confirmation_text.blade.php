@@ -11,7 +11,7 @@
 {!! $label !!}: {!! $value !!}
 @endforeach
 
-{!! __('emails.order_confirmation.renewal') !!}
+{!! __('emails.order_confirmation.renewal') !!}{!! $terminationUrl ? ' '.__('emails.order_confirmation.cancel_online').' '.$terminationUrl : '' !!}
 
 @if ($intent->early_start_requested_at)
 {!! __('emails.order_confirmation.early_start') !!}

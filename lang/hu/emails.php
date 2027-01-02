@@ -72,6 +72,20 @@ return [
         'action' => 'Ügyfél megnyitása',
     ],
 
+    'termination_receipt' => [
+        'subject' => 'Megkaptuk a felmondását',
+        'intro' => 'Visszaigazoljuk, hogy megkaptuk a szerződése felmondását.',
+        'next' => 'Ha fent nem szerepel a megszűnés pontos napja, külön e-mailben megírjuk. A szerződés megszűnése utáni időre nem kell díjat fizetnie. Ha nem Ön küldte ezt a felmondást, válaszoljon erre az e-mailre.',
+    ],
+
+    'termination_received_owner' => [
+        'matched' => 'A cím egy ügyfélé.',
+        'not_matched' => 'A cím egyik ügyfélhez sem tartozik.',
+        'subject' => 'Szerződésfelmondás érkezett: a következő terhelés előtt intézni kell',
+        'intro' => 'Valaki a nyilvános űrlapon felmondott egy szerződést. A felmondás a beérkezés időpontjától számít. Állítsa be, hogy az előfizetés az alábbi napon megszűnjön, mielőtt a Stripe a következő időszakot megterheli.',
+        'next' => 'A küldő kiléte nem igazolt: előbb vesse össze az adatokat a rendeléssel, és kétség esetén kérdezzen rá az ügyfél ismert címén. Ha nincs pontos nap, keresse meg a szerződést, és a napot az ügyfélnél nyilvántartott címre írja meg, az űrlapba beírt más címre soha. Automatikus lemondás vagy visszatérítés nem történt.',
+    ],
+
     'withdrawal_receipt' => [
         'subject' => 'Megkaptuk az elállási nyilatkozatát',
         'intro' => 'Visszaigazoljuk, hogy megkaptuk a szerződéstől való elállásról szóló nyilatkozatát.',
@@ -91,6 +105,7 @@ return [
         'plan' => 'Csomag', 'website' => 'Weboldal', 'price' => 'Díj', 'coupon' => 'Kupon',
         'coupon_once' => 'az első fizetési időszakra', 'coupon_forever' => 'minden fizetési időszakra', 'coupon_repeating' => ':count hónapig',
         'renewal' => 'Az előfizetés automatikusan megújul, amíg le nem mondja. A fiókjában bármikor lemondhatja.',
+        'cancel_online' => 'Bejelentkezés nélkül is felmondhatja:',
         'early_start' => 'Az Ön kérése a korai kezdésre',
         'withdrawal' => 'Elállás és felmondás',
         'withdrawal_text' => 'Ha magánszemélyként rendelt, a szerződéskötéstől számított 14 napon belül indokolás nélkül elállhat a szerződéstől, illetve felmondhatja. A részletek a lenti szerződésben vannak.',

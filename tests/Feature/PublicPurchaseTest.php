@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Billing\ProvisionCustomer;
+use App\Billing\SubscriptionStatus;
 use App\Checkout\CheckoutGateway;
 use App\Checkout\CheckoutOfferResolver;
 use App\Connector\HealthStatus;
@@ -339,6 +340,99 @@ class PublicPurchaseTest extends TestCase
         $last->assertStatus(429);
     }
 
+    public function test_a_contract_can_be_terminated_without_signing_in_and_the_sender_keeps_the_whole_statement(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $owner = User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        $this->withSession(['locale' => 'en'])->get('/termination')->assertOk()->assertSee('form id="termination-form"', false)->assertSee('Cancel now');
+        $this->get('/en')->assertSee('Cancel contracts here');
+        $this->post('/termination', ['name' => 'Erika Muster', 'email' => 'buyer@example.com', 'contract_reference' => 'WordPress Basic, my.example',
+            'type' => 'for_cause', 'reason' => 'No backups [x](https://evil.example)'])->assertRedirect(route('termination.create'));
+        $statement = WithdrawalStatement::sole();
+        $this->assertTrue($statement->isTermination());
+        $this->get('/termination')->assertOk()->assertSee('Erika Muster')->assertSee('WordPress Basic, my.example')->assertSee('No backups')
+            ->assertSee(__('termination.ends_at_once'))->assertSee($statement->receivedAtLabel())->assertDontSee('termination-form"', false);
+        $this->get('/termination')->assertSee('Erika Muster');
+        $this->followingRedirects()->from('/termination')->post('/termination', ['name' => 'Second Contract'])->assertSee('form id="termination-form"', false)->assertSee('Second Contract')->assertDontSee('Erika Muster');
+        $this->assertSame(1, WithdrawalStatement::count());
+        $this->get('/termination?new=1')->assertSee('form id="termination-form"', false)->assertDontSee('Erika Muster');
+        $this->withSession(['termination_received' => $statement->uuid])->travel(16)->minutes();
+        $this->get('/termination')->assertSee('form id="termination-form"', false)->assertDontSee('Erika Muster');
+        $this->assertStringContainsString(__('emails.termination_received_owner.not_matched', locale: 'en'), (new WithdrawalReceivedOwner(new Collection([$statement])))->render());
+        Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->hasTo('buyer@example.com') && $mail->envelope()->subject === 'We received your cancellation');
+        Mail::assertQueued(WithdrawalReceivedOwner::class, fn ($mail) => $mail->hasTo($owner->email) && str_contains($mail->envelope()->subject, 'before the next charge'));
+        $html = (new WithdrawalReceipt(new Collection([$statement])))->render();
+        foreach (['Erika Muster', 'No backups', $statement->receivedAtLabel(), __('termination.ends_at_once')] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        $this->assertStringNotContainsString('evil.example', $html, 'A mail program must not turn a typed address into a link.');
+    }
+
+    public function test_the_termination_form_asks_only_for_what_it_needs_and_refuses_a_past_day(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $valid = ['name' => 'Teszt', 'email' => 'buyer@example.com', 'contract_reference' => 'x', 'type' => 'ordinary'];
+        $this->post('/termination', [])->assertSessionHasErrors(['name', 'email', 'contract_reference', 'type']);
+        $this->post('/termination', ['type' => 'other', 'end_on' => now()->subDays(2)->toDateString(), 'reason' => ['a']] + $valid)->assertSessionHasErrors(['type', 'end_on', 'reason']);
+        $this->post('/termination', ['end_on' => 'tomorrow'] + $valid)->assertSessionHasErrors('end_on');
+        $this->assertSame(0, WithdrawalStatement::count());
+        $this->post('/termination', ['end_on' => '', 'reason' => ''] + $valid)->assertSessionHasNoErrors();
+        $this->assertNull(WithdrawalStatement::sole()->requested_end_on);
+    }
+
+    public function test_the_end_of_the_paid_period_is_told_only_by_mail_and_only_when_it_is_certain(): void
+    {
+        $this->ready();
+        Mail::fake();
+        $this->travelTo('2027-01-10 12:00:00');
+        $customer = Customer::factory()->create(['email' => 'buyer@example.com']);
+        $subscription = fn () => Subscription::factory()->for($customer)->create(['status' => SubscriptionStatus::Active, 'current_period_end' => '2027-02-02 12:00:00']);
+        $subscription();
+        $send = function (array $fields = []): WithdrawalStatement {
+            $this->withSession(['locale' => 'en'])->post('/termination', $fields + ['name' => 'Teszt', 'email' => 'buyer@example.com', 'contract_reference' => 'x', 'type' => 'ordinary'])->assertSessionHasNoErrors();
+
+            return WithdrawalStatement::query()->latest('id')->first();
+        };
+        $statement = $send();
+        $this->get('/termination')->assertDontSee('2027-02-02')->assertSee(__('termination.ends_period'));
+        $this->assertSame('2027-02-02', $statement->endLabel());
+        $this->assertStringContainsString('2027-02-02', (new WithdrawalReceipt(new Collection([$statement])))->render());
+        $this->assertSame('2027-02-02', $send(['end_on' => '2027-01-20'])->endLabel());
+        $this->assertSame(__('termination.ends_period_after', ['date' => '2027-03-20']), $send(['end_on' => '2027-03-20'])->endLabel());
+        $this->assertSame('2027-01-20', $send(['type' => 'for_cause', 'end_on' => '2027-01-20'])->endLabel());
+        $this->assertSame(SubscriptionStatus::Active, Subscription::sole()->status);
+        $this->assertFalse(Subscription::sole()->cancel_at_period_end, 'An unproven sender must not end a subscription.');
+        $this->travel(2)->minutes();
+        Subscription::sole()->forceFill(['status' => SubscriptionStatus::PastDue, 'grace_ends_at' => now()->addDays(5)])->save();
+        $this->assertSame(__('termination.ends_period'), $send()->endLabel(), 'The period after a failed renewal is not paid.');
+        Subscription::sole()->forceFill(['status' => SubscriptionStatus::Active])->save();
+        $subscription();
+        $this->assertSame(__('termination.ends_period'), $send()->endLabel());
+    }
+
+    public function test_withdrawals_and_terminations_never_share_a_mail_or_an_allowance(): void
+    {
+        Mail::fake();
+        User::factory()->create(['email' => 'owner@example.com', 'role' => User::ROLE_OWNER, 'email_verified_at' => now()]);
+        foreach (['withdrawal', 'withdrawal', 'termination', 'termination'] as $kind) {
+            WithdrawalStatement::create(['kind' => $kind, 'name' => 'Teszt', 'email' => 'buyer@example.com', 'contract_reference' => 'x', 'locale' => 'hu', 'received_at' => now()]);
+        }
+        $this->artisan('withdrawals:send-pending')->assertSuccessful();
+        foreach ([WithdrawalReceipt::class, WithdrawalReceivedOwner::class] as $mail) {
+            Mail::assertQueued($mail, 2);
+            Mail::assertQueued($mail, fn ($queued) => $queued->statements->count() === 2 && $queued->statements->pluck('kind')->unique()->count() === 1);
+        }
+        // Three withdrawals today use up that form's receipts for the address, not the other form's.
+        $this->ready();
+        foreach (['withdrawal', 'withdrawal', 'withdrawal', 'termination'] as $form) {
+            $this->post('/'.$form, ['name' => 'Teszt', 'email' => 'buyer@example.com', 'contract_reference' => 'x', 'type' => 'ordinary'])->assertSessionHasNoErrors();
+        }
+        $this->assertNotNull(WithdrawalStatement::query()->latest('id')->first()->receipt_queued_at);
+        $this->assertSame(1, WithdrawalStatement::query()->whereNull('receipt_queued_at')->count());
+    }
+
     public function test_waiting_receipts_are_never_combined_across_lookalike_addresses(): void
     {
         // MySQL's default collation takes the accented and the plain address for equal; SQLite does not, CI runs both.
@@ -446,6 +540,9 @@ class PublicPurchaseTest extends TestCase
         $this->get('/owner/withdrawals')->assertOk()->assertSee('<b>Teszt</b>')->assertDontSee('<b>Teszt</b>', false)
             ->assertSee('2027-01-06 00:30')->assertSee('2027-01-20')->assertSee(route('owner.customers.show', $customer), false)
             ->assertSee(__('owner.withdrawals.receipt_waiting'));
+        WithdrawalStatement::create(['kind' => 'termination', 'name' => 'Erika', 'email' => 'e@example.com', 'contract_reference' => 'x', 'for_cause' => true, 'reason' => '<i>why</i>',
+            'requested_end_on' => '2027-03-01', 'locale' => 'en', 'received_at' => '2027-01-05 10:00:00']);
+        $this->get('/owner/withdrawals')->assertSee(__('owner.withdrawals.kind_termination'))->assertSee('<i>why</i>')->assertSee('2027-03-01')->assertDontSee('2027-01-19');
     }
 
     public function test_a_payment_is_recorded_when_the_address_became_a_staff_login_after_the_order(): void
@@ -461,14 +558,18 @@ class PublicPurchaseTest extends TestCase
     public function test_the_withdrawal_form_follows_the_portal_and_outlives_a_paused_sale(): void
     {
         $this->ready(['marketing_release.production_public_checkout_enabled' => false]);
-        foreach (['GET', 'POST'] as $method) {
-            $this->assertTrue($this->allows($method, '/withdrawal'));
+        foreach (['withdrawal', 'termination'] as $form) {
+            foreach (['GET', 'POST'] as $method) {
+                $this->assertTrue($this->allows($method, '/'.$form));
+            }
+            $this->assertFalse($this->allows('GET', "/{$form}/x"));
+            $this->get('/hu')->assertSee('href="'.route($form.'.create').'"', false);
         }
-        $this->assertFalse($this->allows('GET', '/withdrawal/x'));
-        $this->get('/hu')->assertSee('href="'.route('withdrawal.create').'"', false);
         config(['marketing_release.production_customer_portal_open' => false]);
-        $this->assertFalse($this->allows('GET', '/withdrawal'));
-        $this->get('/hu')->assertDontSee('href="'.route('withdrawal.create').'"', false);
+        foreach (['withdrawal', 'termination'] as $form) {
+            $this->assertFalse($this->allows('GET', '/'.$form));
+            $this->get('/hu')->assertDontSee('href="'.route($form.'.create').'"', false);
+        }
     }
 
     /** @param array<string, mixed> $overrides */

@@ -11,7 +11,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** Owner notice of a withdrawal statement. Always English (Owner area). It carries the statement, because handling it has a 14-day deadline. */
+/** Owner notice of withdrawal or termination statements, all of one kind. Always English (Owner area). It carries the statement, because handling it has a deadline. */
 class WithdrawalReceivedOwner extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
@@ -24,11 +24,11 @@ class WithdrawalReceivedOwner extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: __('emails.withdrawal_received_owner.subject'));
+        return new Envelope(subject: __('emails.'.$this->statements->first()->kind.'_received_owner.subject'));
     }
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.withdrawal_received_owner', 'statements' => $this->statements]);
+        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.'.$this->statements->first()->kind.'_received_owner', 'statements' => $this->statements, 'forOwner' => true]);
     }
 }

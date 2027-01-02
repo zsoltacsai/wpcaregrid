@@ -44,6 +44,7 @@
             <p>{{ __('home.footer.copyright', ['year' => now()->year]) }}</p>
             @if (app(\App\Release\PublicPurchase::class)->withdrawalFormReachable())
                 <p><a href="{{ route('withdrawal.create') }}" class="rounded-sm text-on-dark underline underline-offset-4 hover:text-white">{{ __('withdrawal.title') }}</a></p>
+                <p><a href="{{ route('termination.create') }}" class="rounded-sm text-on-dark underline underline-offset-4 hover:text-white">{{ __('termination.link') }}</a></p>
             @endif
             <p>{{ $footer['descriptor'] }}</p>
         </div>
