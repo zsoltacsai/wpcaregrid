@@ -35,11 +35,16 @@ final class WithdrawalController extends Controller
     /** The termination form (§ 312k BGB). The confirmation shows the whole statement again, so that it can be saved with its time. */
     public function createTermination(Request $request): View
     {
+        if ($request->query->has('new')) {
+            $request->session()->forget('termination_received');
+        }
         $uuid = $request->session()->get('termination_received');
 
         return view('pages.termination', [
             'customer' => $request->user()?->customer,
-            'statement' => is_string($uuid) ? WithdrawalStatement::query()->where('kind', WithdrawalStatement::TERMINATION)->where('uuid', $uuid)->first() : null,
+            // A reload or a language switch must not take the statement away before it is saved; on a shared computer it must not stay.
+            'statement' => is_string($uuid) ? WithdrawalStatement::query()->where('kind', WithdrawalStatement::TERMINATION)
+                ->where('uuid', $uuid)->where('received_at', '>=', now()->subMinutes(15))->first() : null,
         ]);
     }
 
@@ -47,11 +52,13 @@ final class WithdrawalController extends Controller
     {
         $statement = $this->record($request, $mails, WithdrawalStatement::TERMINATION, [
             'type' => ['required', Rule::in(['ordinary', 'for_cause'])],
-            'reason' => ['nullable', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:500'],
             'end_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.now('Europe/Budapest')->toDateString(), 'before:2100-01-01'],
         ], ['type' => __('termination.type'), 'reason' => __('termination.reason'), 'end_on' => __('termination.end')]);
 
-        return redirect()->route('termination.create')->with('termination_received', $statement->uuid);
+        $request->session()->put('termination_received', $statement->uuid);
+
+        return redirect()->route('termination.create');
     }
 
     /**
@@ -104,7 +111,8 @@ final class WithdrawalController extends Controller
             ->reject(fn (Subscription $subscription) => $subscription->isInternal() || $subscription->status->hasEnded());
 
         $only = $running?->count() === 1 ? $running->first() : null;
-        $end = $only?->grantsAccess() ? $only->current_period_end : null;
+        // Stripe moves the period on even when the renewal was not paid.
+        $end = $only?->status->grantsAccess() ? $only->current_period_end : null;
 
         return $end?->isFuture() ? $end->copy()->timezone('Europe/Budapest')->toDateString() : null;
     }

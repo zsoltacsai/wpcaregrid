@@ -29,5 +29,6 @@ return [
     'ends_period_after' => 'annak a kifizetett időszaknak a végén, amelybe :date esik; a pontos napot megírjuk',
     'done' => 'Megkaptuk a felmondását.',
     'done_next' => 'Mentse el vagy nyomtassa ki ezt az oldalt. A visszaigazolást e-mailben is elküldjük. Ha nem érkezik meg, írjon nekünk.',
+    'another' => 'Másik szerződés felmondása',
     'withdrawal_hint' => 'Magánszemélyként, 14 napnál nem régebben rendelt? Akkor a szerződéstől el is állhat:',
 ];

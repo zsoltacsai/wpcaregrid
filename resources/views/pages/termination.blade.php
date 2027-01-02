@@ -20,6 +20,7 @@
                         <dt class="text-muted">{{ __('termination.received_at') }}</dt><dd class="text-ink">{{ $statement->receivedAtLabel() }}</dd>
                     </dl>
                 </div>
+                <p class="mt-6 text-sm"><a href="{{ route('termination.create', ['new' => 1]) }}" class="text-link underline">{{ __('termination.another') }}</a></p>
             @else
                 <p class="mt-3 text-base text-muted">{{ __('termination.lead') }}</p>
                 <form id="termination-form" method="POST" action="{{ route('termination.store') }}" class="mt-8 grid gap-5 rounded-lg border border-line bg-surface p-6 sm:p-8" novalidate>
@@ -38,7 +39,7 @@
                         @endforeach
                         @error('type')<p class="mt-2 text-sm text-danger-ink">{{ $message }}</p>@enderror
                     </fieldset>
-                    <x-form.field name="reason" :label="__('termination.reason')" optional maxlength="1000" />
+                    <x-form.field name="reason" :label="__('termination.reason')" optional maxlength="500" />
                     <x-form.field name="end_on" type="date" :label="__('termination.end')" :hint="__('termination.end_hint')" optional />
                     <x-ui.button type="submit" size="lg" class="w-full sm:w-auto sm:justify-self-start">{{ __('termination.confirm') }}</x-ui.button>
                 </form>

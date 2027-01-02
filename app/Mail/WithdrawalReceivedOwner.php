@@ -29,6 +29,6 @@ class WithdrawalReceivedOwner extends Mailable implements ShouldQueue
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.'.$this->statements->first()->kind.'_received_owner', 'statements' => $this->statements]);
+        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.'.$this->statements->first()->kind.'_received_owner', 'statements' => $this->statements, 'forOwner' => true]);
     }
 }

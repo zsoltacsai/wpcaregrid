@@ -101,9 +101,11 @@ Built on the proposals of 2026-12-23 for the accountant and the lawyer; adjust a
   subscription page and in the order confirmation. It opens and closes with the withdrawal form and uses the same table (`kind = termination`), mails
   and command, with its own mail allowance. The page shows the whole statement with its time once more, to be saved or printed.
   **It cancels nothing**, because the sender is not proven. Owner steps before the next charge: compare with the order, set the subscription to end
-  on the day shown, and when no exact day is shown, write it to the customer. The exact end of the paid period goes only into the mails, and only when
+  on the day shown, and when no exact day is shown, write it to the address in the customer's record, never to another address typed in the form. The exact end of the paid period goes only into the mails, and only when
   the address belongs to a customer with exactly one running, paid subscription. A cancellation for good cause counts at once (or from the chosen day): check whether a
   refund is due (terms, section 10).
+  **Going back to a release before this form:** keep the columns (never run the migration's `down()` once a termination exists, it deletes evidence), run
+  `withdrawals:send-pending` and let the queue empty first, and handle the terminations already stored by hand: the older code shows and mails them as withdrawals.
 - **Order button** says "Megrendelés fizetési kötelezettséggel" / "Order with obligation to pay".
 - **Start within the 14 days:** while the sale is switched on, a private buyer must tick an express request; the time is stored on the order
   (`checkout_intents.early_start_requested_at`). Companies do not see it.

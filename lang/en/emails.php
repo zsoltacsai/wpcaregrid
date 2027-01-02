@@ -98,9 +98,11 @@ return [
     ],
 
     'termination_received_owner' => [
+        'matched' => 'The address belongs to a customer.',
+        'not_matched' => 'The address belongs to no customer.',
         'subject' => 'Contract cancellation received: act before the next charge',
         'intro' => 'Somebody cancelled a contract through the public form. The cancellation counts from the time of receipt. Set the subscription to end on the day below before Stripe charges the next period.',
-        'next' => 'The sender is not verified: compare the details with the order first, and ask at the customer\'s known address if in doubt. If no exact day is shown, find the contract and write the day to the customer. Nothing has been cancelled or refunded automatically.',
+        'next' => 'The sender is not verified: compare the details with the order first, and ask at the customer\'s known address if in doubt. If no exact day is shown, find the contract and write the day to the address in the customer\'s record, never to another address typed in the form. Nothing has been cancelled or refunded automatically.',
     ],
 
     'withdrawal_receipt' => [

@@ -29,5 +29,6 @@ return [
     'ends_period_after' => 'at the end of the paid period that includes :date; we send you the exact day',
     'done' => 'We have received your cancellation.',
     'done_next' => 'Please save or print this page. We also send the confirmation by email. If it does not arrive, please write to us.',
+    'another' => 'Cancel another contract',
     'withdrawal_hint' => 'Did you order as a private individual less than 14 days ago? Then you can withdraw from the contract instead:',
 ];

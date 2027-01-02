@@ -353,7 +353,11 @@ class PublicPurchaseTest extends TestCase
         $this->assertTrue($statement->isTermination());
         $this->get('/termination')->assertOk()->assertSee('Erika Muster')->assertSee('WordPress Basic, my.example')->assertSee('No backups')
             ->assertSee(__('termination.ends_at_once'))->assertSee($statement->receivedAtLabel())->assertDontSee('termination-form"', false);
+        $this->get('/termination')->assertSee('Erika Muster');
+        $this->get('/termination?new=1')->assertSee('form id="termination-form"', false)->assertDontSee('Erika Muster');
+        $this->withSession(['termination_received' => $statement->uuid])->travel(16)->minutes();
         $this->get('/termination')->assertSee('form id="termination-form"', false)->assertDontSee('Erika Muster');
+        $this->assertStringContainsString(__('emails.termination_received_owner.not_matched', locale: 'en'), (new WithdrawalReceivedOwner(new Collection([$statement])))->render());
         Mail::assertQueued(WithdrawalReceipt::class, fn ($mail) => $mail->hasTo('buyer@example.com') && $mail->envelope()->subject === 'We received your cancellation');
         Mail::assertQueued(WithdrawalReceivedOwner::class, fn ($mail) => $mail->hasTo($owner->email) && str_contains($mail->envelope()->subject, 'before the next charge'));
         $html = (new WithdrawalReceipt(new Collection([$statement])))->render();
@@ -398,8 +402,11 @@ class PublicPurchaseTest extends TestCase
         $this->assertSame('2027-01-20', $send(['type' => 'for_cause', 'end_on' => '2027-01-20'])->endLabel());
         $this->assertSame(SubscriptionStatus::Active, Subscription::sole()->status);
         $this->assertFalse(Subscription::sole()->cancel_at_period_end, 'An unproven sender must not end a subscription.');
-        $subscription();
         $this->travel(2)->minutes();
+        Subscription::sole()->forceFill(['status' => SubscriptionStatus::PastDue])->save();
+        $this->assertSame(__('termination.ends_period'), $send()->endLabel(), 'The period after a failed renewal is not paid.');
+        Subscription::sole()->forceFill(['status' => SubscriptionStatus::Active])->save();
+        $subscription();
         $this->assertSame(__('termination.ends_period'), $send()->endLabel());
     }
 

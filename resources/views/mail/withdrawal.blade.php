@@ -10,6 +10,9 @@
 <p>{{ $label }}: {{ $value === $statement->email ? $value : $plain($value) }}</p>
 @endforeach
 @if ($statement->isTermination())
+@if ($forOwner ?? false)
+<p>{{ __('emails.termination_received_owner.'.($statement->customer_id ? 'matched' : 'not_matched')) }}</p>
+@endif
 <p>{{ __('termination.ends') }}: {{ $statement->endLabel() }}</p>
 @endif
 <p>{{ __($statement->kind.'.received_at') }}: {{ $statement->receivedAtLabel() }}</p>

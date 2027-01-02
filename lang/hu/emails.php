@@ -79,9 +79,11 @@ return [
     ],
 
     'termination_received_owner' => [
+        'matched' => 'A cím egy ügyfélé.',
+        'not_matched' => 'A cím egyik ügyfélhez sem tartozik.',
         'subject' => 'Szerződésfelmondás érkezett: a következő terhelés előtt intézni kell',
         'intro' => 'Valaki a nyilvános űrlapon felmondott egy szerződést. A felmondás a beérkezés időpontjától számít. Állítsa be, hogy az előfizetés az alábbi napon megszűnjön, mielőtt a Stripe a következő időszakot megterheli.',
-        'next' => 'A küldő kiléte nem igazolt: előbb vesse össze az adatokat a rendeléssel, és kétség esetén kérdezzen rá az ügyfél ismert címén. Ha nincs pontos nap, keresse meg a szerződést, és írja meg a napot az ügyfélnek. Automatikus lemondás vagy visszatérítés nem történt.',
+        'next' => 'A küldő kiléte nem igazolt: előbb vesse össze az adatokat a rendeléssel, és kétség esetén kérdezzen rá az ügyfél ismert címén. Ha nincs pontos nap, keresse meg a szerződést, és a napot az ügyfélnél nyilvántartott címre írja meg, az űrlapba beírt más címre soha. Automatikus lemondás vagy visszatérítés nem történt.',
     ],
 
     'withdrawal_receipt' => [
