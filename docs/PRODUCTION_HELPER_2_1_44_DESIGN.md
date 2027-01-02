@@ -73,7 +73,8 @@ the preconditions on the host before the first reboot.
 | Power loss during the measurement; site answers 503 | `measure.py restore`, then `host-steps.sh finish` on -48 |
 | `finish` stopped; jobs fence closed | Repair the named cause, then `host-steps.sh finish` |
 
-Right before phase 3, check that -56 is still the newest offered kernel. If not, rehearse and measure the newer one.
+Right before phase 3, check that -56 is still the newest offered kernel. If not, rehearse and measure the newer one. Start
+`measure` well away from minute 17 (hourly cron jobs; a job that cron has already started is not waited for).
 
 ## Owner decisions
 

@@ -85,7 +85,12 @@ start_timers() { [ -z "$TIMERS" ] || systemctl start $TIMERS; TIMERS=''; }  # na
 timer_work_done() {  # stopping a timer does not stop what it has already started
     local unit
     for unit in $(systemctl show -p Unit --value $(grep '\.timer$' <<< "$TIMERS")); do
-        for _ in {1..24}; do systemctl is-active "$unit" | grep -qE '^(active|activating)$' || continue 2; sleep 5; done
+        for _ in {1..24}; do  # not is-active: it exits with 3 for a oneshot job that is running
+            case $(systemctl show -p ActiveState --value "$unit") in
+                inactive|failed) continue 2 ;;
+                *) sleep 5 ;;
+            esac
+        done
         echo "$unit is still running"; return 1
     done
 }
