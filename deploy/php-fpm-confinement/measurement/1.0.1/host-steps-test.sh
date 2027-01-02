@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs host-steps.sh in a temporary directory with stubbed commands and compares the end state of every path. No root, no host access.
-# Each case: name, step, expected "fence/one-shot entry/finish unit/reboot/apt timers", expected text.
+# Each case: name, step, expected "fence/one-shot entry/finish unit/reboot/system timers", expected text.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=$(mktemp -d) && cd "$B" || exit 1
@@ -17,11 +17,13 @@ stub fuser '[ -e $S/aptbusy ]'
 stub apt-mark 'case $1 in hold) [ -e $S/nohold ] && exit 1; shift; printf "%s\n" "$@" > $S/hold ;; showhold) cat $S/hold ;; esac'
 stub grub-editenv 'if [ "$1" = list ]; then cat $S/grubenv; else grep -v ^next_entry= $S/grubenv > $S/g; mv $S/g $S/grubenv; fi'
 stub grub-reboot 'echo "next_entry=$1" >> $S/grubenv'
-stub systemctl 'case "$1 ${2:-}" in reboot*) [ -e $S/refuse ] && exit 1; touch $S/rebooted ;; is-enabled*) echo enabled ;; "stop apt-daily.timer") echo off > $S/apt ;; "start apt-daily.timer") echo on > $S/apt ;; esac; exit 0'
+stub systemctl 'case "$1 ${2:-}" in reboot*) [ -e $S/refuse ] && exit 1; touch $S/rebooted ;; is-enabled*) echo enabled ;; list-units*) [ -e $S/notimers ] || printf "%s loaded active waiting x\n" apt-daily.timer certbot.timer wpcaregrid-production-scheduler.timer ;; *wpcaregrid-production-scheduler.timer*) exit 9 ;; "stop apt-daily.timer") [ "$*" = "stop apt-daily.timer certbot.timer" ] && echo off > $S/apt ;; "start apt-daily.timer") [ "$*" = "start apt-daily.timer certbot.timer" ] && echo on > $S/apt ;; esac; exit 0'
 stub jobs 'case $1 in close) touch $S/workers-disabled ;; open) rm -f $S/workers-disabled ;; esac; exit 0'
 stub mysql '[ -e $S/dbfail ] && exit 1
 case "$*" in *"FROM jobs"*) cat $S/busy ;; *) [ -e $S/stale ] || echo "platform backup data of x" ;; esac'
-stub py 'case $2 in check) [ ! -e $S/checkfail ] ;; run) mkdir -p "$6"; echo {} > "$6/summary.json"; echo {} > "$6/host-identity.json"; exit $(cat $S/rc) ;; restore) [ ! -e $S/restorefail ] ;; esac'
+stub py 'case $2 in check) [ ! -e $S/checkfail ] ;; run) mkdir -p "$6"; echo {} > "$6/summary.json"; echo {} > "$6/host-identity.json"; [ -e $S/killed ] && { touch ROOT/wpcg-measurement-state.json; echo 503 > $S/http; }; exit $(cat $S/rc) ;;
+restore) [ -e $S/restorefail ] && exit 3; rm -f ROOT/wpcg-measurement-state.json; echo 200 > $S/http ;; esac'
+sed -i "s#ROOT/#$B/root/#g" bin/py
 stub runuser 'shift 3; exec "$@"'
 stub supervisorctl 'echo x wpcaregrid-production RUNNING'
 FAILED=0 N=0
@@ -44,6 +46,7 @@ run 'prepare, database fails' prepare $OLD open $STOP 'no verified platform back
 run 'prepare, old backup' prepare $OLD open $STOP 'no verified platform backup' stale
 run 'prepare, backup running' prepare $OLD open $STOP 'a backup is running' busy=1
 run 'prepare, apt running' prepare $OLD open $STOP 'package manager' aptbusy
+run 'prepare, timers unreadable' prepare $OLD open $STOP 'timers cannot be read' notimers
 run 'prepare, no hold' prepare $OLD open $STOP 'not on hold' nohold
 run 'prepare, old kernel gone' prepare $OLD open $STOP 'old kernel is not bootable' NO_OLD
 run 'prepare, unfinished measurement' prepare $OLD open $STOP 'unfinished' STATE
@@ -60,6 +63,10 @@ run 'measure, site down' measure $NEW closed $STOP 'not healthy' http=500
 run 'measure, no result' measure $NEW closed $STOP 'no PASS' rc=1
 run 'measure, refused' measure $NEW closed $STOP 'no PASS' rc=2
 run 'measure, second restore' measure $NEW closed $STOP 'second restore succeeded' rc=3
+for rc in 130 137; do
+    run "measure, killed ($rc), restored" measure $NEW closed $STOP 'second restore succeeded' rc=$rc killed
+    run "measure, killed ($rc), restore fails" measure $NEW closed closed/0/0/stay/off 'JOBS FENCE IS CLOSED' rc=$rc killed restorefail
+done
 run 'measure, restore fails' measure $NEW closed closed/0/0/stay/off 'JOBS FENCE IS CLOSED' rc=3 restorefail
 run 'measure, old kernel gone' measure $NEW closed $STOP 'no longer bootable' NO_OLD
 run 'measure, reboot refused' measure $NEW closed $STOP MEASURED refuse

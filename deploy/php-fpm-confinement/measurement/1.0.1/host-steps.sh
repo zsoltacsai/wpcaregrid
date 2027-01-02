@@ -5,7 +5,7 @@
 #   measure   on -56: measurement; REBOOT back to the saved default (-48) only after a restored PASS
 #   finish    on -48: open the fence, check the site and the jobs; `measure` installs it as a unit that runs once after
 #             the reboot and removes itself, output in /run/wpcg-measurement-finish.log
-# `prepare` and `measure` open the fence and start the apt timers again when they stop without a reboot; after a failed
+# `prepare` and `measure` open the fence and start the system timers again when they stop without a reboot; after a failed
 # `measure` the host stays on -56 with the site and the jobs running, and `measure` can be repeated. The fence stays closed
 # only after: a start on the wrong kernel or with an unfinished measurement, a restore that failed twice, a `finish` that
 # stops, a SIGKILL or a power loss. The script then says so, except after the last two; the operator watches and the heartbeats alert.
@@ -18,7 +18,7 @@ MENU='Advanced options for Ubuntu>Ubuntu, with Linux'
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=/root/wpcg-measurement-$(date -u +%Y%m%dT%H%M%SZ)
 COPY=/home/deploy/.private/wpcg-measurement-56.tgz
-PACKED=0
+PACKED=0 TIMERS=''
 JOBS=/usr/local/sbin/wpcaregrid-production-jobs
 UNDO=0 REBOOTING=0
 STATE=/root/wpcg-measurement-state.json  # measure.py keeps it while `current` may still point to the fixture release
@@ -50,14 +50,14 @@ UNIT
         && [ "$(systemctl is-enabled wpcg-measurement-finish.service)" = enabled ]
 }
 undo() {  # every end of a step except the reboot itself, also a lost connection
-    if [ "$UNDO" != 1 ]; then
-        [ "$REBOOTING" = 1 ] || [ ! -e "$CLOSED" ] || echo "JOBS FENCE IS CLOSED: repair first, then: $JOBS open"
+    if [ "$UNDO" != 1 ] || [ -e "$STATE" ]; then  # with a state file `current` may be the fixture: nothing may start
+        [ "$REBOOTING" = 1 ] || [ ! -e "$CLOSED" ] || echo "JOBS FENCE IS CLOSED: repair first (measure.py restore if $STATE exists), then: $JOBS open"
         return 0
     fi
     UNDO=0
     grub-editenv - unset next_entry
     remove_finish
-    start_apt
+    start_timers
     "$JOBS" open 2>&1 | tail -5
 }
 trap undo EXIT
@@ -80,8 +80,13 @@ close_fence() {
     done
     return 1
 }
-start_apt() { systemctl start apt-daily.timer apt-daily-upgrade.timer; }
-quiet_apt() { systemctl stop apt-daily.timer apt-daily-upgrade.timer; ! fuser -s /var/lib/dpkg/lock-frontend || { start_apt; return 1; }; }
+start_timers() { [ -z "$TIMERS" ] || systemctl start $TIMERS; TIMERS=''; }  # names without spaces, one word each
+quiet_host() {  # apt, certbot and every other system timer: a new process changes /proc, and the collector compares it
+    TIMERS=$(systemctl list-units --type=timer --state=active --plain --no-legend | awk '$1 !~ /^wpc/ {print $1}')
+    grep -qx apt-daily.timer <<< "$TIMERS" || return 1
+    systemctl stop $TIMERS
+    ! fuser -s /var/lib/dpkg/lock-frontend || { start_timers; return 1; }
+}
 bootable() { [ -s "/boot/vmlinuz-$1" ] && [ -s "/boot/initrd.img-$1" ] && grep -q "menuentry 'Ubuntu, with Linux $1'" /boot/grub/grub.cfg; }
 hold_old() { apt-mark hold "linux-image-$OLD" "linux-modules-$OLD" && [ "$(apt-mark showhold "linux-image-$OLD" "linux-modules-$OLD" | wc -l)" = 2 ]; }
 client_options() {  # read by mysql through a pipe, so the password never reaches a file or an argument
@@ -102,8 +107,8 @@ fresh_platform_backup() {  # the age of the data, not of the last verification
 }
 no_backup_running() {  # customer backups (queue and site) and a platform backup; rows older than the limits are leftovers
     [ "$(query "SELECT (SELECT COUNT(*) FROM jobs WHERE queue='backups' AND reserved_at IS NOT NULL)
-        + (SELECT COUNT(*) FROM backups WHERE status IN ('running','uploading','uploaded','verifying') AND updated_at > UTC_TIMESTAMP() - INTERVAL 2 HOUR)
-        + (SELECT COUNT(*) FROM platform_database_backups WHERE status='creating' AND created_at > UTC_TIMESTAMP() - INTERVAL 2 HOUR)")" = 0 ]
+        + (SELECT COUNT(*) FROM backups WHERE status IN ('running','uploading','uploaded','verifying') AND updated_at > UTC_TIMESTAMP() - INTERVAL 6 HOUR)
+        + (SELECT COUNT(*) FROM platform_database_backups WHERE status IN ('creating','stored') AND created_at > UTC_TIMESTAMP() - INTERVAL 2 HOUR)")" = 0 ]
 }
 pack_evidence() {  # root keeps the original; the copy is written by deploy itself, so no link of theirs is followed as root
     local sum
@@ -129,7 +134,7 @@ prepare)
     fresh_platform_backup || die 'no verified platform backup with data from the last 26 hours'
     no_backup_running || die 'a backup is running, or the tables cannot be read'
     site_ok || die 'site is not healthy before the start'
-    quiet_apt || die 'a package manager is running'
+    quiet_host || die 'a package manager is running, or the timers cannot be read'
     UNDO=1
     hold_old || die 'the packages of the old kernel are not on hold'
     close_fence || die 'jobs fence did not close'
@@ -146,20 +151,20 @@ measure)
     default_is_old || die 'saved GRUB default is not the old kernel'
     grub-editenv list | grep '^next_entry=.' && die 'one-shot entry was not consumed'
     site_ok || die 'site is not healthy on the new kernel'
-    quiet_apt || die 'a package manager is running'
+    quiet_host || die 'a package manager is running, or the timers cannot be read'
     fresh_platform_backup || die 'no verified platform backup with data from the last 26 hours'
     no_backup_running || die 'a backup is running, or the tables cannot be read'
     close_fence || die 'jobs fence did not close'
-    python3 -I -B "$HERE/measure.py" run --kernel $NEW --output "$OUT"
+    setsid --wait python3 -I -B "$HERE/measure.py" run --kernel $NEW --output "$OUT"  # own session: Ctrl-C or a lost terminal does not reach it
     rc=$?
     echo "measure rc=$rc"
     if [ -d "$OUT" ]; then
         cat "$OUT/summary.json" "$OUT/host-identity.json"
         pack_evidence && PACKED=1
     fi
-    if [ $rc = 3 ]; then  # the restore was incomplete: once more, then either a normal failure or a clear stop
+    if [ $rc = 3 ] || [ -e "$STATE" ]; then  # the restore was incomplete or never ran (killed): once more, then either a normal failure or a clear stop
         sleep 10
-        if python3 -I -B "$HERE/measure.py" restore && site_ok; then
+        if python3 -I -B "$HERE/measure.py" restore && [ ! -e "$STATE" ] && site_ok; then
             systemctl stop wpcg-measurement-guard.timer
             die 'no result; the second restore succeeded, the jobs are opened again'
         fi

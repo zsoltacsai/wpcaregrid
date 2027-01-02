@@ -27,6 +27,14 @@ There is no deadline: admission 1.0.3 is valid to 2027-06-21 and releases keep w
 Phase 5 must use the live release as exact predecessor. **After the phase 4 pins are written, no release by 2.1.43 until the
 switch is done**, or the pins have to be made again.
 
+### Result of phase 1 (2027-01-02)
+
+On `7.0.0-56-generic #56-Ubuntu`, run 53264629896: `primitives` passed, `full` (complete A, B and C collection) passed. `tool` failed once in
+its last part with `metadata/worker changed`, after all its restore checks had passed. Cause: a timer started
+`update-notifier-download.service` five minutes after the boot, while the collector compared row 168 (`/proc/1/fd`). The link count
+of `/proc` follows the number of processes, so any new process at that moment rejects the row. This does not depend on the kernel.
+The rehearsal is repeated with the guest's timers stopped, and tool 1.0.1 does the same on the host.
+
 ## Measurement tool 1.0.1
 
 `deploy/php-fpm-confinement/measurement/1.0.1/`. `measure.py` and `fixtures.py` are byte-identical to 1.0.0; the collector and its
@@ -38,10 +46,13 @@ packages stay 1.0.31 and 1.0.30. Only `host-steps.sh` differs:
 - **every stop of `measure` opens the jobs fence again.** In 1.0.0 an early stop after the first reboot left the scheduler and
   the workers off without saying so. The fence stays closed only where opening it would be wrong, and the script says so;
 - an unfinished measurement on the host stops every step before anything is opened or closed;
-- a stop starts the apt timers again; `prepare` puts the -48 image and modules packages on hold, and both reboots require that
+- a measurement that was killed is restored at once, and nothing starts again until its state file is gone;
+- all system timers stop for the measurement, not only the apt ones, and start again after a stop (a reboot starts them too);
+  `prepare` puts the -48 image and modules packages on hold, and both reboots require that
   the kernel needed afterwards is bootable.
 
-`host-steps-test.sh` runs every path with stubbed commands and compares the end state (29 cases, in CI).
+`host-steps-test.sh` runs every path with stubbed commands and compares the end state (34 cases, in CI). It does not
+  check the SQL; run both queries read-only on the host before phase 3.
 
 Nothing that the collector binds is known to have changed on the host since 2026-12-21. Package updates since then are glibc,
 libexpat1 and libtirpc; the nginx site file changed on 2026-12-22 (`gzip_types`, cache header for `/build/assets/`, `/robots.txt`)
