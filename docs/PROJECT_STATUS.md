@@ -1,3 +1,11 @@
+## Update — 2027-01-02, evening (the Hungarian sale is open)
+
+- **Anyone with a Hungarian billing address can buy since 2027-01-02 13:28 UTC** (Owner GO). Switched on: `PRODUCTION_PUBLIC_CHECKOUT_ENABLED`, `BACKUP_SCHEDULER_ALL_WEBSITES`, `MAIL_OWNER_PAYMENT_NOTICES_ENABLED`. `PublicPurchase::problems()` is empty. To pause: [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md), last line; leave the portal on.
+- **Live release is `bf5d9a53`** (#693), released 2027-01-02 13:28 UTC with helper 2.1.44, PASS at the first try (receipt `deploy-d48124657063ee7a8c2f-159f59ead5cd`, artifact `02cf7f35…`, no migration, vendor G9 reused). Previous live release `ce045b75`. The coupon fix works: the pilot subscription shows 899 HUF, reconciliation without failure.
+- Each new customer's website must be added to `PRODUCTION_OPERATOR_WEBSITE_IDS` before an operator can work on it.
+- **Foreign sale: prepared, still closed.** Owner decisions of today: private buyers from the other EU member states may order too; version 2 of the legal texts is approved by the Owner and is published before the lawyer's signature; the missing data processing agreement with the invoicing server's provider does not hold the opening back (the Owner is getting it). The Owner confirmed that the seller's EU VAT number is valid in VIES and that the foreign VAT codes in Vendolum are on. Open: this pull request's release, then publishing version 2 and `PRODUCTION_FOREIGN_SALES_ENABLED` in one step.
+- Next after that: a cancellation button that German consumers can reach without signing in (from the legal research; until it exists they can terminate at any time without notice).
+
 ## Update — 2027-01-02, later (first release by helper 2.1.44, first real purchase and refund)
 
 - **Live release is `ce045b75`** (#689 to #692), released 2027-01-02 09:33 UTC, the first by helper 2.1.44, PASS at the first try (receipt `deploy-fc43a047296ec81af320-4ddfc036a3a3`, artifact `8c7ab761…`, no migration, no switch change, vendor G9 reused). Previous live release `06e25258`. Helper 2.1.43 can no longer be used. The hold on kernel -48 can be removed with the next root session.
