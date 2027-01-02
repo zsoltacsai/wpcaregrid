@@ -6,7 +6,7 @@
 # overlay disk is created, a first boot installs the kernel from its own pinned apt snapshot and powers off. The second
 # boot is the original harness. The result is a rehearsal, never production, admission or Owner acceptance evidence.
 set -euo pipefail
-export WPCG_KERNEL=7.0.0-48-generic WPCG_KERNEL_VERSION=7.0.0-48.48 WPCG_KERNEL_SNAPSHOT=20261215T000000Z
+export WPCG_KERNEL=7.0.0-56-generic WPCG_KERNEL_VERSION=7.0.0-56.56 WPCG_KERNEL_SNAPSHOT=20270101T000000Z
 MODE=${1:?mode}; WORK=${2:?work directory}
 HOST_MODE=${MODE/tool/full}
 export WPCG_KERNEL_STAGE=$(cd "$(dirname "$0")" && pwd)/kernel-stage.sh

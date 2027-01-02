@@ -3,7 +3,7 @@ name: Confinement kernel rehearsal (disposable VM)
 on:
   push:
     branches:
-      - claude/vm-rehearsal-kernel-48
+      - claude/vm-rehearsal-kernel-56
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [tool]
+        mode: [primitives, full, tool]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
