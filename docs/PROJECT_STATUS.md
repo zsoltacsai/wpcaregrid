@@ -1,3 +1,9 @@
+## Update — 2027-01-02, late night (public termination form, not released)
+
+- Built: `/termination`, a contract can be cancelled without signing in (§ 312k BGB; [PUBLIC_PURCHASE.md](PUBLIC_PURCHASE.md), private buyers). One migration: five columns on `withdrawal_statements`. No switch: it opens with the customer portal, so it is live with the release.
+- To go with the release or right after it: one row in the privacy notice (the reason and the requested day of a termination) and one sentence in section 10 of the terms (the form as a third way to cancel). Both need the Owner's approval and go to the lawyer with the open sheet.
+- The first merge with reuse (#695) took 27 runner seconds instead of 7,855, and helper 2.1.44 accepts that run.
+
 ## Update — 2027-01-02, night (the foreign sale is open; less runner time)
 
 - **Live release is `6d675f89`** (#694), released 2027-01-02 14:16 UTC with helper 2.1.44, PASS at the first try (receipt `deploy-957573463c9499c6e792-d5d84f6e3eec`, artifact `374d548a…`, no migration, vendor G9 reused). Previous live release `bf5d9a53`.

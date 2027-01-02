@@ -11,7 +11,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** The consumer's receipt on a durable medium: the content of the statement and the time it arrived. */
+/** The receipt on a durable medium: the content of the statements (all of one kind) and the time they arrived. */
 class WithdrawalReceipt extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
@@ -24,11 +24,11 @@ class WithdrawalReceipt extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: __('emails.withdrawal_receipt.subject'));
+        return new Envelope(subject: __('emails.'.$this->statements->first()->kind.'_receipt.subject'));
     }
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.withdrawal_receipt', 'statements' => $this->statements]);
+        return new Content(markdown: 'mail.withdrawal', with: ['texts' => 'emails.'.$this->statements->first()->kind.'_receipt', 'statements' => $this->statements]);
     }
 }

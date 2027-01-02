@@ -43,6 +43,7 @@ class OrderConfirmation extends Mailable
         return new Content(view: 'mail.order_confirmation', text: 'mail.order_confirmation_text', with: [
             'rows' => $this->rows(),
             'consumer' => $this->intent->customer_type !== 'company',
+            'terminationUrl' => app(PublicPurchase::class)->withdrawalFormReachable() ? route('termination.create') : null,
             'withdrawalUrl' => app(PublicPurchase::class)->withdrawalFormReachable() ? route('withdrawal.create') : null,
             'documents' => collect([$this->intent->legalDocumentVersion, $this->intent->dpaDocumentVersion])->filter()
                 ->map(fn (LegalDocumentVersion $document) => [

@@ -5,11 +5,14 @@
 {{ __($texts.'.intro') }}
 
 @foreach ($statements as $statement)
-<p><strong>{{ __('withdrawal.statement') }}</strong></p>
-<p>{{ __('withdrawal.name') }}: {{ $plain($statement->name) }}</p>
-<p>{{ __('withdrawal.email') }}: {{ $statement->email }}</p>
-<p>{{ __('withdrawal.contract') }}: {{ $plain($statement->contract_reference) }}</p>
-<p>{{ __('withdrawal.received_at') }}: {{ $statement->receivedAtLabel() }}</p>
+<p><strong>{{ __($statement->kind.'.statement') }}</strong></p>
+@foreach ($statement->contentLines() as $label => $value)
+<p>{{ $label }}: {{ $value === $statement->email ? $value : $plain($value) }}</p>
+@endforeach
+@if ($statement->isTermination())
+<p>{{ __('termination.ends') }}: {{ $statement->endLabel() }}</p>
+@endif
+<p>{{ __($statement->kind.'.received_at') }}: {{ $statement->receivedAtLabel() }}</p>
 
 @endforeach
 

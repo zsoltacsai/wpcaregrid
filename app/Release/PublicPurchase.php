@@ -57,7 +57,7 @@ final class PublicPurchase
         return config('marketing_release.production_customer_portal_open') === true && $this->pilot->enabled();
     }
 
-    /** Is the consumer withdrawal form reachable here? Used to show its link. */
+    /** Are the public withdrawal and termination forms reachable here? Used to show their links. */
     public function withdrawalFormReachable(): bool
     {
         return match (config('marketing_release.profile', 'marketing_only')) {

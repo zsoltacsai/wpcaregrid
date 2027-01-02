@@ -1,0 +1,33 @@
+<?php
+
+return [
+    // BGB 312k. § (2): a hivatkozáson és a gombon csak ez a szöveg állhat.
+    'link' => 'Szerződés felmondása',
+    'confirm' => 'Felmondás most',
+    'title' => 'Szerződés felmondása',
+    'lead' => 'Itt bármikor felmondhatja az előfizetését. Bejelentkezés nem szükséges.',
+    'declaration' => 'Felmondom az alábbi szerződést.',
+    'contract' => 'Melyik szerződést mondja fel?',
+    'contract_hint' => 'Például: WordPress Basic, sajatoldal.hu',
+    'name' => 'Név',
+    'email' => 'E-mail-cím',
+    'email_hint' => 'Lehetőleg azt a címet adja meg, amellyel rendelt. Erre küldjük a visszaigazolást.',
+    'type' => 'A felmondás módja',
+    'ordinary' => 'Rendes felmondás',
+    'ordinary_hint' => 'Nem kell indokolni. A szerződés a kifizetett időszak végén szűnik meg.',
+    'for_cause' => 'Azonnali hatályú felmondás',
+    'for_cause_hint' => 'Például súlyos szerződésszegésünk miatt. A szerződés azonnal vagy az Ön által választott napon szűnik meg.',
+    'reason' => 'Azonnali hatályú felmondásnál az indok',
+    'end' => 'A szerződés megszűnésének napja',
+    'end_hint' => 'Ha üresen hagyja, a szerződés a lehető legkorábban szűnik meg.',
+    'statement' => 'A felmondás tartalma',
+    'received_at' => 'Beérkezés ideje',
+    'ends' => 'A szerződés megszűnése',
+    'ends_at_once' => 'a felmondás beérkezésekor',
+    'ends_on' => ':date',
+    'ends_period' => 'a most kifizetett időszak végén; a pontos napot megírjuk',
+    'ends_period_after' => 'annak a kifizetett időszaknak a végén, amelybe :date esik; a pontos napot megírjuk',
+    'done' => 'Megkaptuk a felmondását.',
+    'done_next' => 'Mentse el vagy nyomtassa ki ezt az oldalt. A visszaigazolást e-mailben is elküldjük. Ha nem érkezik meg, írjon nekünk.',
+    'withdrawal_hint' => 'Magánszemélyként, 14 napnál nem régebben rendelt? Akkor a szerződéstől el is állhat:',
+];

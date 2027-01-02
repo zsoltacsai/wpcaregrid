@@ -26,7 +26,8 @@ a { color: #3d6a53; }
 <tr><th>{{ $label }}</th><td>{{ $value }}</td></tr>
 @endforeach
 </table>
-<p>{{ __('emails.order_confirmation.renewal') }}</p>
+<p>{{ __('emails.order_confirmation.renewal') }}
+@if ($terminationUrl){{ __('emails.order_confirmation.cancel_online') }} <a href="{{ $terminationUrl }}">{{ $terminationUrl }}</a>@endif</p>
 @if ($intent->early_start_requested_at)
 <h2>{{ __('emails.order_confirmation.early_start') }}</h2>
 <p>{{ __('checkout.legal.early_start') }}</p>
