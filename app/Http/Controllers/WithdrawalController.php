@@ -38,7 +38,8 @@ final class WithdrawalController extends Controller
         if ($request->query->has('new')) {
             $request->session()->forget('termination_received');
         }
-        $uuid = $request->session()->get('termination_received');
+        // A refused second termination must show its errors, never the confirmation of the first one.
+        $uuid = $request->session()->has('errors') ? null : $request->session()->get('termination_received');
 
         return view('pages.termination', [
             'customer' => $request->user()?->customer,
