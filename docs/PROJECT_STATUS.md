@@ -1,3 +1,10 @@
+## Update — 2027-01-02 (weekly maintenance, test-mode Stripe IDs removed, kernel -56 work started)
+
+- **No release.** Live stays `06e25258`. #689 (PHPUnit 13.5.7, Vite 8.4.6, Fontsource 6 with rebuilt assets) is merged and goes out with the next release; the runtime packages are unchanged, so vendor generation G9 can be reused.
+- **Maintenance:** no package to install, two old releases removed (`0efac36b`, `80f3059d`), pages, workers and certificate (to 2027-03-30) fine. The Ubuntu MySQL packages stay left out on purpose.
+- **Kernel -56 was installed by `unattended-upgrades` on 2027-01-01** and -44 was removed. The host still runs -48 and would boot -48 again. Admitting -56 is the current milestone: [design](PRODUCTION_HELPER_2_1_44_DESIGN.md). Do not reboot into -56 outside that plan. `/run/reboot-required` is present because of it and is not a reason to reboot.
+- **Stripe reconciliation is green again** (Owner approved). Since 2026-12-12 it had failed every 15 minutes, because subscription 14 (pilot website) still held a Stripe test-mode ID that the live account does not know; this also kept the billing monitor on "attention". The test-mode IDs of subscription 14 and customer 1 are now empty; the service, the website and its backups are unchanged (root-only copy of the old values: `/root/wpcg-sub14-20270102T071419Z.json`). Still open before the first real purchase: end subscription 14 locally, and billing invoice 4, which must not be invoiced.
+
 ## Update — 2026-12-30 (Laravel 13.50.0 live, certificate renewal fixed)
 
 - **Live release is `06e25258`** (#684), released 2026-12-30 10:39 UTC with helper 2.1.43 (receipt `deploy-c333ebd11f22b817b715-8a4c5ca6cbeb`, artifact `bbf71426…`, no migration, journal COMPLETE). New vendor generation G9 (`b5039cda…`, 97 packages). Previous live release `f89d9400`. No switch or environment change; the sale stays closed.
