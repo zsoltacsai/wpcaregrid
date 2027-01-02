@@ -126,7 +126,8 @@ class ForeignCheckoutTest extends TestCase
         $this->assertCount(26, config('foreign_sales.eu_company_countries'));
         $this->assertSame([], array_diff(config('foreign_sales.eu_company_countries'), array_keys((array) __('countries'))));
         $page = $this->get(route('checkout.show', ['product' => 'wordpress', 'plan' => 'business', 'interval' => 'monthly']))->assertOk();
-        $page->assertSee('value="DE"', false)->assertSee('value="CH"', false)->assertDontSee('value="GB"', false)->assertSee(__('checkout.legal.business_purpose'));
+        $page->assertSee('value="DE"', false)->assertSee('value="CH"', false)->assertDontSee('value="GB"', false)->assertSee(__('checkout.legal.business_purpose'))
+            ->assertSee(__('checkout.tax_note_foreign'));
     }
 
     public function test_the_business_declaration_is_required_and_kept_only_for_buyers_from_abroad(): void

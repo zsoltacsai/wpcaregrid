@@ -280,6 +280,7 @@
                             <ul class="grid gap-1 text-sm text-muted">
                                 @foreach (['renewal', 'invoice', 'transfer'] as $point)<li>{{ __('checkout.legal.points.'.$point) }}</li>@endforeach
                                 <li x-show="customerType === 'company'">{{ __('checkout.legal.points.liability') }}</li>
+                                @if ($foreignCompaniesOnly)<li x-show="foreignCompany" @if ($country === 'HU') x-cloak @endif>{{ __('checkout.legal.points.foreign') }}</li>@endif
                             </ul>
                             @foreach ($agreements as $prefix => $agreement)
                                 <input type="hidden" name="{{ $prefix }}_document_uuid" value="{{ $agreement->uuid }}">
@@ -345,6 +346,9 @@
                         <p x-show="country === 'HU' && currency === 'HUF'" x-cloak class="mt-4 text-xs text-muted">
                             {{ __('checkout.tax_note') }}
                         </p>
+                        @if ($foreignCompaniesOnly)
+                            <p x-show="foreignCompany" @if ($country === 'HU') x-cloak @endif class="mt-4 text-xs text-muted">{{ __('checkout.tax_note_foreign') }}</p>
+                        @endif
                     </div>
 
                     <div class="border-b border-line p-6">

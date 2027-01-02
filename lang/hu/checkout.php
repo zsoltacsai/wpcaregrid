@@ -21,6 +21,7 @@ return [
         'incomplete' => 'A fizetés folytatásához adja meg a kötelező számlázási adatokat.',
     ],
     'tax_note' => 'Az ár weboldalanként értendő. Ez a végleges ár; áfát nem számítunk fel.',
+    'tax_note_foreign' => 'Az ár weboldalanként értendő. Magyar áfát nem számítunk fel; az országában fizetendő adót a vállalkozás vallja be és fizeti meg.',
 
     'plan_heading' => 'Csomag',
     'change_plan' => 'Csomag módosítása',
@@ -62,6 +63,7 @@ return [
             'invoice' => 'A számlát elektronikusan, e-mailben küldjük.',
             'transfer' => 'Ha más jogi formában vagy cégben folytatjuk a tevékenységünket, a szerződés változatlan feltételekkel átszáll rá. Erről legalább 30 nappal előre értesítjük, és díjmentesen felmondhatja.',
             'liability' => 'Vállalkozásokkal szemben a kártérítési felelősségünk az előző 12 hónapban megfizetett díjra korlátozódik, és az elmaradt haszonért nem felelünk.',
+            'foreign' => 'Jogvita esetén a magyar bíróságok járnak el, a magyar jog szerint. Az országában fizetendő adót a vállalkozás vallja be és fizeti meg.',
         ], 'privacy' => 'Így kezeljük az adatait:',
         'business_purpose' => 'Kijelentem, hogy a szolgáltatást a vállalkozásom gazdasági tevékenységéhez rendelem, nem magáncélra.',
         'changed' => 'A szerződés szövege megváltozott, mióta megnyitotta ezt az oldalt. Kérjük, olvassa el az aktuális változatot, és azt fogadja el.',

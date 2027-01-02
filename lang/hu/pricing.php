@@ -54,6 +54,7 @@ return [
         'final_price_no_vat_added' => 'Az árak magyar forintban, weboldalanként értendők. Végleges árak: áfát nem számítunk fel.',
         'undetermined' => '',
     ],
+    'foreign_companies_note' => 'Magyarországon kívülről jelenleg csak vállalkozás rendelhet. Magyar áfát nem számítunk fel; az országában fizetendő adót a vállalkozás vallja be.',
     'licenses_note' => 'A harmadik féltől származó bővítmények és témák licencei nem tartoznak bele.',
 
     'product_types' => [

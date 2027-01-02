@@ -21,6 +21,7 @@ return [
         'incomplete' => 'Add the required billing details before you can continue to payment.',
     ],
     'tax_note' => 'Prices are per website. This is the final price; no VAT is added.',
+    'tax_note_foreign' => 'Prices are per website. We add no Hungarian VAT; the business declares and pays any tax due in its own country.',
 
     'plan_heading' => 'Plan',
     'change_plan' => 'Change plan',
@@ -62,6 +63,7 @@ return [
             'invoice' => 'We send the invoice electronically, by email.',
             'transfer' => 'If we continue our business in another legal form or company, the contract passes to it on unchanged terms. We tell you at least 30 days in advance, and you can terminate free of charge.',
             'liability' => 'Towards businesses, our liability for damages is limited to the fees paid in the previous 12 months, and we are not liable for loss of profit.',
+            'foreign' => 'Hungarian courts decide disputes, under Hungarian law. The business declares and pays any tax due in its own country.',
         ], 'privacy' => 'How we handle your data:',
         'business_purpose' => 'I declare that I order the service for the purposes of my business, not for private use.',
         'changed' => 'The contract texts have changed since you opened this page. Please read the current version and accept it.',

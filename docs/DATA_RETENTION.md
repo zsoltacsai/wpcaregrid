@@ -19,7 +19,7 @@ defaults of `App\Privacy\RetentionPolicyDefaults`, for unpaid orders a constant 
 | Withdrawal statements | 5 years | kept; the first deletion is due in 2031 |
 | Complaints, data protection requests | 3 years | by hand (mailbox, `privacy_requests`); the first is due in 2029 |
 | Contact messages | 1 year after the last message | by hand, in the mailbox |
-| Invoices | 8 years | Számlázz.hu and the accountant |
+| Invoices | 8 years | Vendolum (our own invoicing system) and the accountant |
 | Platform database backups | at most 12 months | `platform:database-backup-expire` ([PLATFORM_DISASTER_RECOVERY.md](PLATFORM_DISASTER_RECOVERY.md)), off by default |
 
 ## `privacy:expire-short-lived`
